@@ -443,7 +443,6 @@ export function carForm(id) {
       '<button class="tab" data-tab="gastos" onclick="setTabAuto(\'gastos\')">Gastos</button>' +
       '<button class="tab" data-tab="hist" onclick="setTabAuto(\'hist\')">Historial</button>' +
     '</div>';
-    h += saveCancelRow;
     h += tabpanel('datos', true, datos);
     h += tabpanel('contrato', false, contrato);
     h += tabpanel('seguro', false, seguroTab);
@@ -451,6 +450,8 @@ export function carForm(id) {
     h += tabpanel('gastos', false, gastos);
     h += tabpanel('hist', false, hist);
     h += accionesRow;
+    // Guardar al final y fijo abajo: se ve siempre, en cualquier pestaña y bajando hasta el fondo.
+    h += saveCancelRow;
   } else {
     h += datos + seguroTab + contrato + saveCancelRow;
   }

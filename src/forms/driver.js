@@ -245,12 +245,13 @@ export function driverForm(id) {
       '<button class="tab" data-tab="sanciones" onclick="setTabChofer(\'sanciones\')">Sanciones y multas</button>' +
       '<button class="tab" data-tab="hist" onclick="setTabChofer(\'hist\')">Historial</button>' +
     '</div>';
-    h += saveCancelRow;
     h += tabpanelChofer('datos', true, datos);
     h += tabpanelChofer('financiacion', false, financiacion);
     h += tabpanelChofer('sanciones', false, sanciones);
     h += tabpanelChofer('hist', false, hist);
     h += accionesRow;
+    // Guardar al final y fijo abajo: se ve siempre, en cualquier pestaña y bajando hasta el fondo.
+    h += saveCancelRow;
   } else {
     h += datos + financiacion + saveCancelRow;
   }
