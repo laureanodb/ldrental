@@ -59,6 +59,6 @@ export function avisarUnaVez(clave, mensaje, toast) {
   const t = armados.get(clave);
   if (t && Date.now() - t < 8000) { armados.delete(clave); return false; }
   armados.set(clave, Date.now());
-  toast(mensaje + ' Tocá Guardar otra vez para guardar igual.');
+  toast(mensaje + ' Tocá Guardar otra vez para guardar igual.', 'error');
   return true;
 }

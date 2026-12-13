@@ -6,5 +6,5 @@ export function toast(m, type) {
   t = document.createElement('div'); t.className = 'toast ' + (esError ? 'bad' : 'ok');
   t.textContent = (esError ? '⚠ ' : '✓ ') + m;
   document.body.appendChild(t);
-  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 3200);
+  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), Math.min(9000, Math.max(3200, String(m).length * 55)));
 }

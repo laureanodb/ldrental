@@ -497,7 +497,14 @@ export async function saveCar(btn, id) {
   if (poliza && S.cars.some(x => x.id !== id && String(x.polizaNumero || '').trim() === poliza)) { toast('Ya existe un auto con ese número de póliza'); return; }
   const vin = val('c_vin').trim();
   if (vin && S.cars.some(x => x.id !== id && String(x.vin || '').trim().toUpperCase() === vin.toUpperCase())) { toast('Ya existe un auto con ese VIN/chasis'); return; }
-  const tipo = val('c_tipo'), con = tipo === 'alquiler' || tipo === 'financiado';
+  let tipo = val('c_tipo'), con = tipo === 'alquiler' || tipo === 'financiado';
+  // Alquilado o financiado sin chofer: no se puede cobrar a nadie. En vez de trabar el guardado,
+  // avisa una vez y, si se confirma, lo guarda como Disponible con el monto como valor de referencia.
+  let pasoADisponible = false;
+  if (con && !val('c_chofer')) {
+    if (avisarUnaVez('sinchofer' + id, 'Este auto está como ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ' pero no tiene chofer. Si seguís, queda como Disponible y el monto semanal queda como valor de referencia. Para que siga ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ', elegí el chofer.', toast)) return;
+    pasoADisponible = true; tipo = 'disponible'; con = false;
+  }
   const ex = de('cars', 'id', id)[0];
   const hoy = iso(today());
   const avisos = [];
@@ -582,7 +589,7 @@ export async function saveCar(btn, id) {
     mantenimientoPlan: (ex && ex.mantenimientoPlan) || planMantenimientoDefault(kmNuevo, iso(today())),
     kmHistorial: (kmNuevo && kmNuevo !== kmViejo) ? kmHistorial.concat([{ fecha: iso(today()), km: kmNuevo }]) : kmHistorial,
     montoHistorial: actualizarHistorialMonto(ex, con ? (+val('c_monto') || 0) : 0),
-    valorSemanal: tipo === 'alquiler' ? (+val('c_monto') || 0) : ((ex && ex.valorSemanal) || (ex && ex.tipo === 'alquiler' ? +ex.monto || 0 : 0)),
+    valorSemanal: tipo === 'alquiler' ? (+val('c_monto') || 0) : pasoADisponible ? (+val('c_monto') || (ex && ex.valorSemanal) || (ex && +ex.monto) || 0) : ((ex && ex.valorSemanal) || (ex && ex.tipo === 'alquiler' ? +ex.monto || 0 : 0)),
   });
   VENC.forEach(v => { o[v[0]] = val('v_' + v[0]); });
   o.vencHistorial = actualizarHistorialVenc(ex, o);
