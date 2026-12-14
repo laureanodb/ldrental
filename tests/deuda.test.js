@@ -80,3 +80,29 @@ describe('puntualidad', () => {
     expect(driverScore('d1')).toBe(100);
   });
 });
+
+import { esperadoSinCorte } from '../src/calc.js';
+describe('poner la deuda en cero (corte)', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 16, 12)); S.depositos = []; S.drivers = [{ id: 'd1', nombre: 'Ana' }]; });
+  afterEach(() => vi.useRealTimers());
+  const auto = extra => ({ id: 'c1', tipo: 'alquiler', choferId: 'd1', monto: 190000, inicio: '2026-10-30', ...extra });
+  it('queda en cero el día del corte y no cuenta cobros ni ajustes anteriores', () => {
+    S.cars = [auto({ ajustesDeuda: [{ fecha: '2026-11-10', monto: -50000 }] })];
+    S.payments = [{ id: 'p0', carId: 'c1', tipo: 'alquiler', monto: 100000, fecha: '2026-11-05' }]; tocarDatos();
+    expect(calc(S.cars[0]).debt).toBeGreaterThan(0);
+    S.cars = [Object.assign({}, S.cars[0], { corteDeuda: { fecha: '2026-12-16', inicio: '2026-10-30', esperado: esperadoSinCorte(S.cars[0]) } })]; tocarDatos();
+    expect(calc(S.cars[0]).debt).toBe(0);
+  });
+  it('después del corte suma cada semana y resta los cobros nuevos', () => {
+    const c0 = auto(); S.cars = [c0]; S.payments = []; tocarDatos();
+    const corte = { fecha: '2026-12-16', inicio: '2026-10-30', esperado: esperadoSinCorte(c0) };
+    vi.setSystemTime(new Date(2026, 11, 20, 12)); // 4 días después: el 18/12 empezó una semana nueva del contrato
+    S.cars = [Object.assign({}, c0, { corteDeuda: corte })];
+    S.payments = [{ id: 'p1', carId: 'c1', tipo: 'alquiler', monto: 90000, fecha: '2026-12-20' }]; tocarDatos();
+    expect(calc(S.cars[0]).debt).toBe(100000);
+  });
+  it('si cambia el contrato (otro inicio), el corte deja de aplicarse', () => {
+    S.cars = [auto({ inicio: '2026-12-10', corteDeuda: { fecha: '2026-12-01', inicio: '2026-10-30', esperado: 9999999 } })]; S.payments = []; tocarDatos();
+    expect(calc(S.cars[0]).debt).toBe(190000);
+  });
+});

@@ -1,7 +1,7 @@
 import { preferenciasCard } from '../preferencias.js';
 import { ui } from '../state.js';
 import { esc, val, fdate, iso, today } from '../utils.js';
-import { badge, usoDeDatos, saludDeDatos } from '../calc.js';
+import { badge, usoDeDatos, saludDeDatos , alerts } from '../calc.js';
 import { settings, saveSettings } from '../settings.js';
 import { CASAS_DOLAR, cotizacion, textoCotizacion, cargarDolar } from '../dolar.js';
 import { PANEL_KPIS, FEATURES_TOGGLEABLES } from '../constants.js';
@@ -285,6 +285,8 @@ export function alertRow(a) {
   '<button class="btn sec sm" onclick="toggleEnTramite(\'' + esc(a.key) + '\')">' + (enTramite ? 'Quitar trámite' : 'En trámite') + '</button>' +
   '<button class="btn sec sm" onclick="snoozeAlert(\'' + esc(a.key) + '\')">Posponer</button></div></div></div>';
 }
-export function snoozeAlert(key) { snooze(key, 7); toast('Pospuesto 7 días'); render(); }
-export function toggleEnTramite(key) { if (isEnTramite(key)) quitarEnTramite(key); else marcarEnTramite(key); render(); }
+// Un aviso agrupado (varias multas, varios motivos de un chofer) se pospone entero.
+export const clavesDeAviso = key => { const a = alerts().find(x => x.key === key); return a && a.grupo ? a.grupo.map(x => x.key) : [key]; };
+export function snoozeAlert(key, dias) { const n = +dias || 7; clavesDeAviso(key).forEach(k => snooze(k, n)); toast(n === 7 ? 'Pospuesto 7 días' : 'Oculto por ' + n + ' días'); render(); }
+export function toggleEnTramite(key) { const ks = clavesDeAviso(key); const on = !isEnTramite(key); ks.concat([key]).forEach(k => (on ? marcarEnTramite(k) : quitarEnTramite(k))); render(); }
 export function silenciarAlertasAuto(id) { snooze('car:' + id + ':all', 30); toast('Alertas de este auto silenciadas por 30 días'); render(); }

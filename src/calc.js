@@ -33,21 +33,33 @@ export function calc(c) {
   let weeks = Math.floor(d / 7) + 1;
   const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
   if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
-  const paid = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio).reduce((a, p) => a + (+p.monto || 0), 0);
-  const ajustes = (c.ajustesDeuda || []).reduce((a, x) => a + (+x.monto || 0), 0);
+  // Corte de deuda ("poner en cero"): lo esperado hasta esa fecha no se cuenta, y desde ahí
+  // solo cuentan los cobros y ajustes posteriores. Vale mientras el contrato sea el mismo (mismo inicio).
+  const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
+  const desde = corte ? corte.fecha : c.inicio;
+  const pagos = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio);
+  const paidTodo = pagos.reduce((a, p) => a + (+p.monto || 0), 0);
+  const paid = corte ? pagos.filter(p => p.fecha >= desde).reduce((a, p) => a + (+p.monto || 0), 0) : paidTodo;
+  const ajustes = (c.ajustesDeuda || []).filter(x => !corte || String(x.fecha || '') >= desde).reduce((a, x) => a + (+x.monto || 0), 0);
   // Plan mensual: se cuentan los meses empezados; los arreglos financiados suman sus cuotas.
   // La deuda inicial (lo que ya debía al arrancar) se suma desde el primer día.
   const inicial = Math.max(0, +c.deudaInicial || 0);
-  const due = (esMensual(c) ? vencidoMensual(c) : weeks * c.monto) + cargosVencidos(c) + inicial;
+  const dueTotal = (esMensual(c) ? vencidoMensual(c) : weeks * c.monto) + cargosVencidos(c) + inicial;
+  const due = corte ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
   const adelantoDisponible = c.choferId ? saldoSemanaAdelantada(c.choferId) : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);
   r.weeks = weeks; r.paid = paid; r.due = due; r.ajustes = ajustes;
   r.adelantoAplicado = Math.min(adelantoDisponible, debtSinAdelanto);
   r.debt = Math.max(0, debtSinAdelanto - adelantoDisponible); r.late = r.debt / c.monto;
-  if (c.tipo === 'financiado') { r.total = totalPlan(c) + totalCargos(c) + inicial; r.saldo = Math.max(0, r.total - paid); }
+  r.corte = corte;
+  if (c.tipo === 'financiado') { r.total = totalPlan(c) + totalCargos(c) + inicial; r.saldo = Math.max(0, r.total - paidTodo); }
   return r;
 }
 
+// Lo esperado hasta hoy de un contrato, sin corte (lo que se guarda al poner la deuda en cero).
+export function esperadoSinCorte(c) {
+  return calc(Object.assign({}, c, { corteDeuda: null })).due;
+}
 // Fechas que no pueden ser reales (vencida hace más de 3 años, o para dentro de más de 15):
 // casi siempre un año mal tipeado o mal leído. Se avisa como "fecha dudosa" con la fecha guardada.
 export function fechaDudosa(f) {
@@ -424,7 +436,57 @@ export function sugerirAptoFinanciar(driverId) {
   const sancionesRecientes = de('sanciones', 'driverId', driverId).some(s => s.driverId === driverId && days(parse(s.fecha), today()) <= 180);
   return { cumple: score != null && score >= 80 && antiguedadDias >= 90 && !sancionesRecientes, score, antiguedadDias, sancionesRecientes };
 }
-export const alerts = () => enPasada('alerts', _alerts);
+// Avisos ya ordenados: sin repetidos, agrupados y con gravedad (urgente / importante / info).
+export const alerts = () => enPasada('alerts', () => agruparAlertas(_alerts()));
+export const alertasCrudas = () => enPasada('alertasCrudas', _alerts);
+export const gravedadDe = a => (a.cls === 'bad' ? 'urgente' : a.cls === 'warn' ? 'importante' : 'info');
+const ORDEN_GRAV = { urgente: 0, importante: 1, info: 2 };
+const ORDEN_CLS = { bad: 0, warn: 1, soft: 2, info: 3, ok: 4 };
+// Motivos de atraso de un chofer, del más grave al más leve: se muestra uno solo por chofer.
+const MOTIVOS_CHOFER = ['Chofer en riesgo por atrasos', 'Posible chofer inactivo', 'Sin cobro cargado esta semana', 'Empezó a atrasarse'];
+function agruparAlertas(L) {
+  const out = [], porChofer = new Map(), porMultas = new Map(), faltantes = [];
+  const agregar = (M, k, a) => { if (!M.has(k)) M.set(k, []); M.get(k).push(a); };
+  for (const a of L) {
+    if (a.sub === 'Dato faltante para la rentabilidad') { faltantes.push(a); continue; }
+    if (MOTIVOS_CHOFER.includes(a.sub)) {
+      const choferId = a.kind === 'driver' ? a.id : ((carById(a.id) || {}).choferId || '');
+      if (choferId) { agregar(porChofer, choferId, a); continue; }
+    }
+    if (a.kind === 'multa') {
+      const m = de('multas', 'id', a.id)[0];
+      agregar(porMultas, a.carId + '|' + ((m && m.fechaLimitePago) || (m && m.fecha) || ''), a); continue;
+    }
+    out.push(a);
+  }
+  porChofer.forEach((G, choferId) => {
+    if (G.length === 1) { out.push(G[0]); return; }
+    G.sort((x, y) => MOTIVOS_CHOFER.indexOf(x.sub) - MOTIVOS_CHOFER.indexOf(y.sub));
+    const p = G[0], car = S.cars.find(c => c.choferId === choferId && !c.vendido);
+    out.push(Object.assign({}, p, {
+      who: (driverName(choferId) || p.who) + (car && car.patente ? ' · ' + car.patente : ''), kind: 'driver', id: choferId,
+      // "Sin cobros hace N días" y "Hace N días que no se carga un cobro" dicen lo mismo: queda uno.
+      t: [...new Set(G.filter(x => !(x.sub === 'Sin cobro cargado esta semana' && G.some(y => y.sub === 'Posible chofer inactivo'))).map(x => x.t))].join(' · '), key: 'grupo:chofer:' + choferId, grupo: G,
+      cls: G.map(x => x.cls).sort((x, y) => ORDEN_CLS[x] - ORDEN_CLS[y])[0], d: Math.min(...G.map(x => x.d)),
+    }));
+  });
+  porMultas.forEach((G, k) => {
+    if (G.length === 1) { out.push(G[0]); return; }
+    const total = G.reduce((s2, a) => s2 + (+((de('multas', 'id', a.id)[0] || {}).monto) || 0), 0);
+    const carId = k.split('|')[0];
+    out.push(Object.assign({}, G[0], {
+      sub: G.length + ' multas pendientes de pago · total ' + money(total), key: 'grupo:multas:' + k, grupo: G,
+      accion: "ui.muAuto='" + carId + "';goMas('multas')",
+      cls: G.map(x => x.cls).sort((x, y) => ORDEN_CLS[x] - ORDEN_CLS[y])[0], d: Math.min(...G.map(x => x.d)),
+    }));
+  });
+  if (faltantes.length) {
+    out.push({ who: faltantes.length + (faltantes.length === 1 ? ' auto' : ' autos') + ' sin monto de seguro o patente', sub: 'Dato faltante para la rentabilidad',
+      kind: 'sistema', id: '', key: 'grupo:gastofijo', d: 25, cls: 'soft', t: 'Ver la lista en Salud de los datos', accion: "goMas('saluddatos')", grupo: faltantes });
+  }
+  return out.map(a => Object.assign(a, { gravedad: gravedadDe(a) }))
+    .sort((a, b) => ORDEN_GRAV[a.gravedad] - ORDEN_GRAV[b.gravedad] || a.d - b.d);
+}
 function _alerts() {
   const out = [];
   activeCars().forEach(c => VENC.forEach(([k, l]) => {
@@ -560,7 +622,9 @@ function _alerts() {
     if (!cars.length) return;
     const ultimoPago = de('payments', 'choferId', d.id).filter(p => p.choferId === d.id).reduce((max, p) => (!max || p.fecha > max ? p.fecha : max), null);
     const inicioMasViejo = cars.reduce((min, c) => (!min || c.inicio < min ? c.inicio : min), null);
-    const desde = ultimoPago || inicioMasViejo;
+    // Si se pusieron las deudas en cero, se cuenta desde ese día (no desde antes).
+    const corte = cars.map(c => (c.corteDeuda && c.corteDeuda.inicio === c.inicio ? c.corteDeuda.fecha : '')).sort().slice(-1)[0] || '';
+    const desde = [ultimoPago || inicioMasViejo, corte].filter(Boolean).sort().slice(-1)[0];
     if (!desde) return;
     const diasSinPago = days(parse(desde), today());
     if (diasSinPago < 14) return;
@@ -613,7 +677,8 @@ function _alerts() {
   activeCars().forEach(c => {
     if (!c.choferId || !isContract(c)) return;
     const ultimoPago = de('payments', 'carId', c.id).filter(p => p.carId === c.id).map(p => p.fecha).sort().slice(-1)[0];
-    const desde = ultimoPago || c.inicio; if (!desde) return;
+    const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio ? c.corteDeuda.fecha : '';
+    const desde = [ultimoPago || c.inicio, corte].filter(Boolean).sort().slice(-1)[0]; if (!desde) return;
     const diasSinCobro = days(parse(desde), today());
     if (diasSinCobro < 8) return;
     const key = 'car:' + c.id + ':sincobrosemana'; if (isSnoozed(key)) return;
@@ -655,7 +720,8 @@ export function diasSinCobrosGlobal() {
   const ultima = S.payments.reduce((max, p) => (!max || p.fecha > max ? p.fecha : max), null);
   return ultima ? days(parse(ultima), today()) : null;
 }
-export const urgent = () => alerts().filter(a => a.d <= settings.avisoWarn);
+// Lo urgente (lo que cuenta el globito de Vencimientos y el Panel).
+export const urgent = () => alerts().filter(a => a.gravedad === 'urgente');
 export const driverName = id => { const d = de('drivers', 'id', id)[0]; return d ? d.nombre : ''; };
 export const carById = id => de('cars', 'id', id)[0];
 /* Seguro: quién lo paga ('empresa' = costo propio, 'recupera' = lo paga la empresa y se lo cobra

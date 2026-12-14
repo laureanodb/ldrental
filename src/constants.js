@@ -4,6 +4,10 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-18', items: [
+    'Poner las deudas en cero (Más → Cobros y facturación): para empezar a cargar los cobros desde hoy sin arrastrar lo anterior. No borra nada y se puede deshacer.',
+    'Avisos más ordenados: un solo aviso por chofer atrasado (con el motivo más grave), las multas del mismo auto y vencimiento juntas, los autos sin monto de seguro o patente en un solo aviso, y el globito de Vencimientos cuenta solo lo urgente.',
+  ] },
   { v: '2026-12-17', items: [
     'Los roles ahora se aplican de verdad: la app lee tu perfil al entrar (antes, por un error, tomaba a todos como administradores).',
     'Las ventanas de Más (Cierre de mes, Gastos generales, Auditoría, Patrimonio, Glosario y todas las demás) tienen su dirección: se pueden recargar y Atrás vuelve a Más.',
