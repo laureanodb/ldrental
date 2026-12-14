@@ -9,7 +9,7 @@ const PESTANAS = {
   autos: 'Todos los autos de la flota. Tocá uno para ver su ficha: chofer, contrato, deuda, papeles, seguro, mantenimiento, daños y actas. El botón + agrega un auto.',
   choferes: 'Los choferes activos, los dados de baja y los postulantes. Desde la ficha del chofer mandás su link del portal, ves su cuenta corriente y lo liquidás.',
   cobros: 'Lo que pagó cada chofer en la semana. "Registrar cobro" anota un pago; si te equivocás, lo podés editar o borrar desde la lista (queda registrado quién lo hizo).',
-  venc: 'Los papeles que vencen: VTV, seguro, patente, cédula, licencias de los choferes. Los rojos ya vencieron; los amarillos vencen pronto.',
+  venc: 'Todo lo que hay que atender, por gravedad: Urgente (ya vencido o atrasado), Importante (vence pronto) e Info. Filtrá por tipo, auto o chofer, y elegí varios avisos para marcarlos resueltos, posponerlos o ponerlos en trámite. El número del menú cuenta solo lo urgente.',
   mas: 'Todo lo demás: mantenimiento, multas, siniestros, pañol, reportes, herramientas, comunicación con los choferes y la administración de la app.',
   'mas/mantenimiento': 'Services y arreglos de cada auto. La app avisa cuándo toca el próximo según los km o la fecha del plan de mantenimiento.',
   'mas/multas': 'Las multas de cada auto, con su estado. Si fue del chofer, podés descontársela de la cuenta o del depósito.',

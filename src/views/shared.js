@@ -20,9 +20,14 @@ import { lineaUltimaCopia } from '../forms/prueba-copia.js';
 export function saludDatosCard() {
   if (!isAdmin()) return '';
   const items = saludDeDatos();
-  if (!items.length) return '<div class="card"><b>Salud de los datos</b><div class="small muted" style="margin-top:6px">Todo en orden. Los totales de cobros y gastos se calculan siempre en vivo a partir de lo cargado, así que no pueden desincronizarse.</div></div>';
-  return '<div class="card"><b>Salud de los datos</b><div class="small muted" style="margin:4px 0 8px">' + items.length + ' cosa' + (items.length === 1 ? '' : 's') + ' para revisar. Los totales de cobros y gastos siempre se calculan en vivo, no pueden desincronizarse.</div>' +
-  items.map(x => '<div class="row between small tap" style="padding:4px 0" onclick="' + (x.tipo === 'car' ? "carForm('" + x.id + "')" : x.tipo === 'driver' ? "driverForm('" + x.id + "')" : '') + '"><span>' + esc(x.texto) + '</span>' + (x.tipo !== 'sistema' ? '<span class="muted">›</span>' : '') + '</div>').join('') + '</div>';
+  if (!items.length) return '<div class="card"><b>Salud de los datos</b><div class="small muted" style="margin-top:6px">Todo en orden: no falta ningún dato.</div></div>';
+  // Solo datos faltantes o inconsistentes (los vencimientos están en Vencimientos). Los autos sin
+  // monto de seguro o patente van en una sola línea, con la lista desplegable.
+  const fila = x => '<div class="row between small tap" style="padding:4px 0" onclick="' + (x.tipo === 'car' ? "carForm('" + x.id + "')" : x.tipo === 'driver' ? "driverForm('" + x.id + "')" : '') + '"><span>' + esc(x.texto) + '</span><span class="muted">›</span></div>';
+  const gf = items.filter(x => x.grupo === 'gastofijo'), resto = items.filter(x => x.grupo !== 'gastofijo');
+  return '<div class="card"><b>Salud de los datos</b><div class="small muted" style="margin:4px 0 8px">Datos que faltan o no cierran. Tocá cada uno para corregirlo.</div>' +
+    (gf.length ? '<details' + (gf.length <= 3 ? ' open' : '') + '><summary class="small" style="cursor:pointer;padding:4px 0"><b>' + gf.length + (gf.length === 1 ? ' auto' : ' autos') + ' sin monto mensual de seguro o patente</b> <span class="muted">(hace falta para calcular la rentabilidad)</span></summary>' + gf.map(fila).join('') + '</details>' : '') +
+    resto.map(fila).join('') + '</div>';
 }
 function biometricCard() {
   if (!biometricSoportado()) return '';
@@ -275,11 +280,12 @@ export function backupCard() {
   (canVerFinanzas() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Exportá todos los datos a un archivo Excel (una hoja por sección) para analizarlos o compartirlos.</div>' +
   '<button class="btn sec block" onclick="exportarExcel()">Exportar todo a Excel</button></div>' : '');
 }
-export function alertRow(a) {
+export function alertRow(a, conCasilla) {
   const open = a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'proveedor' ? "proveedoresView('" + a.id + "')" : a.kind === 'recordatorio' ? "recordatoriosView('" + a.id + "')" : a.kind === 'repuesto' ? "repuestoForm('" + a.id + "')" : a.kind === 'sistema' ? "go('cobros')" : "driverForm('" + a.id + "')";
   const enTramite = isEnTramite(a.key);
   const vencCls = a.d < 0 ? ' alert-vencida' : (a.d <= 7 ? ' alert-proxima' : '');
-  return '<div class="card row' + vencCls + '"><div class="grow tap" onclick="' + open + '"><div>' + esc(a.who) + '</div><div class="small muted">' + esc(a.sub) + '</div></div>' +
+  const detalle = a.grupo && a.grupo.length > 1 ? '<details class="small muted" onclick="event.stopPropagation()" style="margin-top:2px"><summary style="cursor:pointer">' + a.grupo.length + ' avisos juntos</summary>' + a.grupo.map(x => '<div>· ' + esc(x.who !== a.who ? x.who + ': ' : '') + esc(x.sub) + ' — ' + esc(x.t) + '</div>').join('') + '</details>' : '';
+  return '<div class="card row' + vencCls + '">' + (conCasilla ? '<input type="checkbox" class="al-sel" data-key="' + esc(a.key) + '" aria-label="Elegir este aviso" style="flex:none;margin-right:8px" onchange="contarAvisosSel()">' : '') + '<div class="grow tap" onclick="' + open + '"><div>' + esc(a.who) + '</div><div class="small muted">' + esc(a.sub) + '</div>' + detalle + '</div>' +
   '<div class="right">' + badge(a.cls, a.t) + (enTramite ? ' ' + badge('info', 'En trámite') : '') +
   '<div style="margin-top:4px;display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">' +
   '<button class="btn sec sm" onclick="toggleEnTramite(\'' + esc(a.key) + '\')">' + (enTramite ? 'Quitar trámite' : 'En trámite') + '</button>' +

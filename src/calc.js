@@ -370,7 +370,7 @@ export function saludDeDatos() {
   activeCars().forEach(c => {
     const faltaSeg = seguroPaga(c) !== 'chofer' && !(+c.seguroMensual > 0);
     if (faltaSeg || !(+c.patenteMensual > 0)) {
-      items.push({ tipo: 'car', id: c.id, texto: (c.patente || 'Auto') + ': falta el monto mensual de ' + (faltaSeg && !(+c.patenteMensual > 0) ? 'seguro y patente' : faltaSeg ? 'seguro' : 'patente') });
+      items.push({ tipo: 'car', id: c.id, grupo: 'gastofijo', texto: (c.patente || 'Auto') + ': falta el monto mensual de ' + (faltaSeg && !(+c.patenteMensual > 0) ? 'seguro y patente' : faltaSeg ? 'seguro' : 'patente') });
     }
   });
   const huerfanos = S.payments.filter(p => p.carId && !S.cars.some(c => c.id === p.carId)).length;

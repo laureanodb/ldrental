@@ -7,6 +7,8 @@ export const CHANGELOG = [
   { v: '2026-12-18', items: [
     'Poner las deudas en cero (Más → Cobros y facturación): para empezar a cargar los cobros desde hoy sin arrastrar lo anterior. No borra nada y se puede deshacer.',
     'Avisos más ordenados: un solo aviso por chofer atrasado (con el motivo más grave), las multas del mismo auto y vencimiento juntas, los autos sin monto de seguro o patente en un solo aviso, y el globito de Vencimientos cuenta solo lo urgente.',
+    'Vencimientos: avisos por gravedad (Urgente, Importante, Info), filtros por tipo, auto, chofer y gravedad, y acciones en bloque (resuelto, posponer, en trámite).',
+    'Salud de los datos muestra solo lo que falta o no cierra, con los autos sin monto de seguro o patente en una sola línea.',
   ] },
   { v: '2026-12-17', items: [
     'Los roles ahora se aplican de verdad: la app lee tu perfil al entrar (antes, por un error, tomaba a todos como administradores).',

@@ -27,7 +27,7 @@ import { anotarPantalla } from '../rutas.js';
 const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', cruce: 'cobros' };
 export function goMas(v) {
   if (SECCION_DE_VISTA[v] && !puedeVer(SECCION_DE_VISTA[v])) { window.toast('Tu usuario no tiene esta sección', 'error'); return; }
-  ui.masView = v;
+  ui.masView = v; ui.tab = 'mas';
   if (document.querySelector('#modal.pagina')) window.closeModal(true);
   render(); anotarPantalla(); window.scrollTo(0, 0);
 }
