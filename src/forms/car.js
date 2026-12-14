@@ -30,6 +30,7 @@ import { de } from '../memo.js';
 import { SEGURO_PAGA, ayudaSeguroPaga, pasarSeguroDelMesAlChofer, renovacionSeguroHtml, seguroDocsHtml, tarjetaSeguroRecupera } from './car-seguro.js';
 import { marcarEnTaller, toggleVendido, valorSemanalRow, venderAutoForm } from './car-acciones.js';
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
+import { anotarFicha } from '../rutas.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
 
@@ -457,7 +458,7 @@ export function carForm(id) {
   } else {
     h += datos + seguroTab + contrato + saveCancelRow;
   }
-  openModal(h); onTipo($('#c_tipo'), true); renderFiles('cars', ex ? ex.id : null);
+  openModal(h); if (ex) anotarFicha('auto', c); onTipo($('#c_tipo'), true); renderFiles('cars', ex ? ex.id : null);
 }
 
 // Deuda que el chofer ya traía al arrancar el contrato. Si cambia el chofer o el tipo

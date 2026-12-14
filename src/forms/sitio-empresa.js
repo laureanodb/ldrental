@@ -17,7 +17,7 @@ const CAMPOS = [
   ['instagram', 'Instagram (opcional)', 'ej: @ldrental', 'input'],
 ];
 const valor = (s, k) => (Array.isArray(s[k]) ? s[k].join('\n') : s[k] || '');
-export const urlPaginaEmpresa = () => location.origin + location.pathname + '#/empresa';
+export const urlPaginaEmpresa = () => location.origin + '/#/empresa';
 
 export function sitioEmpresaForm() {
   const s = settings.sitioEmpresa || {};

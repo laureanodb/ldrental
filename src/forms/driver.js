@@ -22,6 +22,7 @@ import { campoReferidoPor } from './referidos.js';
 import { normalizarTelAR, dniValido, cuitValido, mismoTel, mismoDni, avisarUnaVez } from '../validar.js';
 import { urlPortal, linkVencido, nuevoToken } from './portal-ajustes.js';
 import { membrete, pies, proximoNumero } from '../membrete.js';
+import { anotarFicha } from '../rutas.js';
 
 function telRow(t) {
   t = t || {};
@@ -255,7 +256,7 @@ export function driverForm(id) {
   } else {
     h += datos + financiacion + saveCancelRow;
   }
-  openModal(h); renderFiles('drivers', ex ? ex.id : null); hydrateThumbs(document.getElementById('modal'));
+  openModal(h); if (ex) anotarFicha('chofer', ex); renderFiles('drivers', ex ? ex.id : null); hydrateThumbs(document.getElementById('modal'));
 }
 export async function saveDriver(id) {
   const nombre = val('d_nombre');

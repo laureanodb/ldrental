@@ -162,3 +162,15 @@ nav .dot{position:absolute;top:2px;left:calc(50% + 8px);background:var(--bad);co
 
 /* Letra grande (Más → Cuenta): agranda todo junto, por celular. */
 html.letra-grande body{zoom:var(--zoom-letra,1);}
+
+/* Menú Más: buscador y ítems que solo van en el celular */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
+@media (min-width:1000px){ .mas-item.solo-celu{display:none !important;} body.mas-buscando .mas-item.solo-celu.coincide{display:flex !important;} }
+/* Lo que se abre desde Más se ve como página: ocupa la pantalla (sin tapar el menú) y tiene "‹ Más" arriba. */
+#modal.pagina{pointer-events:none;}
+#modal.pagina .scrim{display:none;}
+#modal.pagina .sheet{pointer-events:auto;top:0;bottom:calc(62px + env(safe-area-inset-bottom,0px));left:0;right:0;max-width:none;max-height:none;border-radius:0;animation:none;padding-top:calc(12px + env(safe-area-inset-top,0px));}
+#modal.pagina .volver-mas{display:inline-flex;margin-bottom:10px;}
+@media (min-width:1000px){
+  #modal.pagina .sheet{left:200px;bottom:0;top:0;padding:28px max(28px,calc((100vw - 200px - 880px)/2));}
+}

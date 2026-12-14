@@ -8,7 +8,7 @@ import { settings, saveSettings } from '../settings.js';
 // Dirección base del portal: la propia si está configurada, si no la de esta app.
 export function basePortal() {
   const b = String(settings.portalBaseUrl || '').trim();
-  return /^https:\/\/[^\s/]+/.test(b) ? b.replace(/\/+$/, '') + '/' : location.origin + location.pathname;
+  return /^https:\/\/[^\s/]+/.test(b) ? b.replace(/\/+$/, '') + '/' : location.origin + '/';
 }
 export const urlPortal = d => (d && d.portalToken ? basePortal() + '#/portal/' + d.id + '/' + d.portalToken : '');
 // ¿El link del chofer venció según la vigencia elegida?

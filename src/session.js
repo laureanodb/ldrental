@@ -21,6 +21,7 @@ import { verificarCierreForzado } from './forms/contrasena.js';
 import { cargarSensibles } from './sensibles.js';
 import { cargarCajaChica } from './forms/caja-chica.js';
 import { enPractica, crearSbPractica, USUARIO_PRACTICA } from './practica.js';
+import { aplicarRutaInicial, instalarRutas } from './rutas.js';
 
 export function viewSetup() {
   return '<div class="login">' + brandH1() + '<div class="card"><b>Falta configurar la conexión</b><p class="small muted">Completá VITE_SUPABASE_URL y VITE_SUPABASE_KEY en el archivo .env, con los datos de tu proyecto de Supabase.</p></div></div>';
@@ -62,6 +63,7 @@ export async function start() {
   await flushQueue();
   await Promise.all([...PRIORITY_COLS.map(load), loadOwnProfile()]);
   S.ready = true; render();
+  aplicarRutaInicial();
   checkChangelog();
   ejecutarAtajo();
   iniciarAlertasSupervisor();
@@ -125,6 +127,7 @@ export function stop() {
 }
 
 export async function init() {
+  instalarRutas();
   render();
   if (enPractica()) {
     // Modo práctica: base de datos falsa en memoria, con datos de ejemplo.

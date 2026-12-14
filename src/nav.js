@@ -21,6 +21,7 @@ import { guardarFiltros } from './preferencias.js';
 import { enPractica } from './practica.js';
 import { puedeVer } from './roles.js';
 import { programarRecorrido } from './recorrido.js';
+import { anotarPantalla } from './rutas.js';
 
 const ICONS = {
   panel: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z"/>',
@@ -42,7 +43,11 @@ export function renderNav() {
   const activo = k => (k === 'multas' ? ui.tab === 'mas' && ui.masView === 'multas' : k === 'mas' ? ui.tab === 'mas' && ui.masView !== 'multas' : ui.tab === k);
   $('#nav').innerHTML = items.map(([k, l]) => '<button class="' + (activo(k) ? 'on' : '') + (k === 'multas' ? ' solo-compu' : '') + '" onclick="' + (k === 'autos' ? "ui.filtroAutoTipo='';" : '') + (k === 'mas' ? "ui.masView='';" : '') + (k === 'multas' ? "ui.masView='multas';go('mas')" : 'go(\'' + k + '\')') + '"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg>' + l + (k === 'venc' && n ? '<span class="dot">' + n + '</span>' : '') + (k === 'multas' && nMultas ? '<span class="dot">' + nMultas + '</span>' : '') + (k === 'mas' && nMas ? '<span class="dot solo-celu">' + nMas + '</span>' : '') + (k === 'mas' && nMas - nMultas > 0 && puedeVer('multas') ? '<span class="dot solo-compu">' + (nMas - nMultas) + '</span>' : '') + (k === 'mas' && nMas && !puedeVer('multas') ? '<span class="dot solo-compu">' + nMas + '</span>' : '') + '</button>').join('');
 }
-export function go(t) { ui.tab = t; render(); window.scrollTo(0, 0); }
+export function go(t) {
+  ui.tab = t;
+  if (document.querySelector('#modal.pagina')) window.closeModal();
+  render(); anotarPantalla(); window.scrollTo(0, 0);
+}
 function offlineBar() {
   const n = queueLength();
   if (navigator.onLine && !n) return '';

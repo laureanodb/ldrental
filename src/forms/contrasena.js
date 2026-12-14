@@ -55,7 +55,7 @@ export async function olvideContrasena() {
   const msg = (t, color) => { if (err) { err.textContent = t; err.style.color = color || 'var(--muted)'; } };
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg('Escribí tu email arriba y tocá de nuevo "¿Olvidaste tu contraseña?".', 'var(--bad)'); document.getElementById('l_email')?.focus(); return; }
   msg('Enviando…');
-  const r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  const r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' });
   if (r.error) { msg(/rate|too many|seconds/i.test(r.error.message) ? 'Ya se mandaron varios mails. Esperá un rato y probá de nuevo.' : 'No se pudo mandar el mail: ' + r.error.message, 'var(--bad)'); return; }
   // Por seguridad no se dice si el email existe o no.
   msg('Si ese email tiene usuario, te llegó un mail con un link para elegir una contraseña nueva. Revisá también la carpeta de spam. Si no te llega, pedile al administrador que te la cambie.', 'var(--ok)');

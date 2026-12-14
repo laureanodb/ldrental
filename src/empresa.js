@@ -38,7 +38,7 @@ export function pagina(j) {
   document.title = nombre + (s.titulo ? ' · ' + s.titulo : '');
   const wa = String(s.whatsapp || '').replace(/\D/g, '');
   const waUrl = wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola, quiero información para manejar con ' + nombre + '.') : '';
-  const postular = location.pathname + '#/postulacion';
+  const postular = '/#/postulacion';
   const lista = L => '<ul class="em-lista">' + L.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
   return '<div class="em">' +
     '<div class="em-top">' + (j.companyLogo ? '<img src="' + esc(j.companyLogo) + '" alt="' + esc(nombre) + '">' : '<b>' + esc(nombre) + '</b>') + '</div>' +

@@ -4,6 +4,11 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-16', items: [
+    'Cada sección tiene su dirección (/autos, /autos/AF127DW, /choferes, /cobros, /multas, /vencimientos, /mas/…): podés guardar o compartir un link, y el botón Atrás del navegador funciona (también cierra la ficha de un auto o chofer).',
+    'Menú Más ordenado en 8 grupos (Flota, Cobros y facturación, Finanzas, Análisis, Herramientas, Comunicación, Administración, Cuenta) y con buscador arriba.',
+    'Todo lo que abrís desde Más se ve como página, con "‹ Más" para volver.',
+  ] },
   { v: '2026-12-15', items: [
     'Al borrar un auto se borran también sus multas (quedan 30 días en la papelera, como el auto).',
     'Cobro de financiados: elegís si pagó en dólares o en pesos; en pesos ponés lo que dio y a cuánto tomás el dólar, y se convierte solo.',

@@ -6,7 +6,7 @@ import { DOCS, RATINGS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS } from '../constants.
 import { copiarLinkPortal } from '../forms/driver.js';
 import { de } from '../memo.js';
 
-function linkPostulacion() { return location.origin + location.pathname + '#/postulacion'; }
+function linkPostulacion() { return location.origin + '/#/postulacion'; }
 function tarjetaPostulacion() {
   const url = linkPostulacion();
   return '<div class="card" style="margin-bottom:10px"><div class="small muted" style="margin-bottom:6px">Link público para que alguien interesado se postule solo (sin loguearse). Se crea como prospecto.</div>' +

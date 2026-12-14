@@ -22,24 +22,44 @@ import { googleCard } from './google-ui.js';
 import { featureOculta } from '../settings.js';
 import { viewCruce } from '../forms/cruce.js';
 import { TAMANOS_LETRA, tamanoLetra } from '../preferencias.js';
+import { anotarPantalla } from '../rutas.js';
 
 const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', cruce: 'cobros' };
 export function goMas(v) {
   if (SECCION_DE_VISTA[v] && !puedeVer(SECCION_DE_VISTA[v])) { window.toast('Tu usuario no tiene esta sección', 'error'); return; }
-  ui.masView = v; render(); window.scrollTo(0, 0);
+  ui.masView = v;
+  if (document.querySelector('#modal.pagina')) window.closeModal();
+  render(); anotarPantalla(); window.scrollTo(0, 0);
 }
 
 function backBar(title) {
   return '<div class="row between" style="margin-bottom:6px"><button class="btn sec sm" onclick="goMas(\'\')">‹ Más</button><b>' + title + '</b><span style="width:1px"></span></div>';
 }
-function tarjeta(label, action) {
-  return '<div class="card row between tap" onclick="' + action + '"><span>' + label + '</span><span class="muted">›</span></div>';
+function tarjeta(label, action, clase) {
+  // Todo lo que se abre desde Más se ve como página (con "‹ Más" arriba), sea una sección o una ventana.
+  return '<div class="card row between tap mas-item' + (clase ? ' ' + clase : '') + '" data-q="' + esc(sinAcentos(label.toLowerCase())) + '" onclick="ui.desdeMas=Date.now();' + action + '"><span>' + label + '</span><span class="muted">›</span></div>';
+}
+const sinAcentos = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Buscador del menú: muestra solo lo que coincide y los títulos de los grupos que quedan con algo.
+export function filtrarMas(q) {
+  const t = sinAcentos(String(q || '').toLowerCase().trim());
+  let hay = 0;
+  document.querySelectorAll('.mas-grupo').forEach(g => {
+    let n = 0;
+    const compu = window.matchMedia('(min-width:1000px)').matches;
+    // Buscando, también aparece lo que en la compu está en el menú de la izquierda (ej. Multas).
+    g.querySelectorAll('.mas-item').forEach(el => { const ok = !t || el.dataset.q.includes(t) || sinAcentos(g.dataset.titulo).includes(t); el.style.display = ok ? '' : 'none'; el.classList.toggle('coincide', Boolean(t && ok)); if (ok && !(compu && !t && el.classList.contains('solo-celu'))) n++; });
+    g.style.display = n ? '' : 'none'; hay += n;
+  });
+  const v = document.getElementById('mas_vacio'); if (v) v.style.display = hay ? 'none' : '';
+  document.querySelectorAll('.mas-extra').forEach(el => { el.style.display = t ? 'none' : ''; });
+  document.body.classList.toggle('mas-buscando', Boolean(t));
 }
 function grupo(titulo, items) {
   // Un tercer dato en el ítem es la sección: si el rol no la ve, no aparece.
   items = items.filter(x => !x[2] || puedeVer(x[2]));
   if (!items.length) return '';
-  return '<div class="sec-t">' + titulo + '</div>' + items.map(([label, action]) => tarjeta(label, action)).join('');
+  return '<div class="mas-grupo" data-titulo="' + esc(titulo.toLowerCase()) + '"><div class="sec-t">' + titulo + '</div>' + items.map(([label, action, , clase]) => tarjeta(label, action, clase)).join('') + '</div>';
 }
 
 export function viewMas() {
@@ -57,16 +77,20 @@ export function viewMas() {
   if (v === 'cruce' && canVerFinanzas()) return backBar('Cruce con Mercado Pago / banco') + viewCruce();
 
   let h = '<h1>Más</h1>';
+  h += '<label class="f" style="margin-bottom:6px"><span class="sr-only">Buscar en el menú</span><input id="mas_q" type="search" placeholder="Buscar en el menú (ej: patente, contador, usuarios)" oninput="filtrarMas(this.value)" autocomplete="off"></label>' +
+    '<div id="mas_vacio" class="small muted" style="display:none;margin:10px 0">No hay nada con esa palabra.</div>';
+  // [texto, acción, sección para los permisos por rol (opcional), clase (opcional)]
   h += grupo('Flota', [
     ['Datos que faltan cargar (ficha completa)', 'datosFaltantesView()'],
     ['Ficha técnica por modelo', 'fichasModeloView()'],
     ['Mantenimiento', "goMas('mantenimiento')", 'mantenimiento'],
     ['Órdenes de trabajo del taller', 'ordenesView()', 'mantenimiento'],
-    ['Multas', "goMas('multas')", 'multas'],
+    ['Mantenimiento preventivo en lote', 'mantenimientoLoteForm()', 'mantenimiento'],
+    // En la compu, Multas ya está en el menú de la izquierda.
+    ['Multas', "goMas('multas')", 'multas', 'solo-celu'],
     ['Deuda de patente (AGIP, ARBA, municipio)', 'consultaPatenteView()', 'multas'],
     ['Siniestros', "goMas('siniestros')", 'siniestros'],
     ['Pañol (repuestos, insumos y herramientas)', "goMas('stock')", 'stock'],
-    ['Gastos generales', 'gastosGeneralesView()', 'gastos'],
     ['Proveedores y talleres', 'proveedoresView()', 'gastos'],
     ['Mapa de flota', 'mapaFlotaView()'],
     ['GPS de la flota (zonas, batería, velocidad)', 'gpsView()'],
@@ -74,36 +98,64 @@ export function viewMas() {
     ['Autos para comprar (checklist de revisión)', 'candidatosCompraView()', 'compras'],
     ['Cuándo conviene comprar otro auto', 'calendarioComprasView()', 'compras'],
     ['Cómo salió cada compra (por vendedor)', 'comprasPorVendedorView()', 'compras'],
-    ['Mantenimiento preventivo en lote', 'mantenimientoLoteForm()', 'mantenimiento'],
   ]);
-  if (canVerFinanzas() && puedeVer('cobros')) h += grupo('Cobros', [['Cruzar con el resumen de Mercado Pago o del banco', "goMas('cruce')"], ['Corregir montos cargados sin los ceros', 'corregirMontosView()'], ['Inicio de los contratos (desde cuándo se cuenta la deuda)', 'inicioContratosView()'], ['Exportación para el contador (mensual)', 'contadorForm()']].concat(isAdmin() ? [['Facturación electrónica (ARCA)', 'arcaForm()']] : []).concat(isAdmin() ? [['Cierre de mes', 'cierreMesView()']] : []));
-  h += grupo('Plata del negocio', [['Caja chica del equipo', 'cajaChicaView(\'\')', 'cajachica']].concat(canVerFinanzas() ? [['Patrimonio de la empresa', 'patrimonioView()']] : []));
-  h += grupo('Análisis', [['Cobranza de la semana (meta)', 'metaSemanalView()', 'reportes'], ['Pantalla para la oficina (TV)', 'pantallaOficina()', 'reportes'], ['Chequeo trimestral del negocio (IA)', 'chequeoView()', 'reportes'], ['Cuánto tardás en resolver cada cosa', 'tiemposRespuestaView()', 'reportes'], ['Km de la flota por semana', 'kmFlotaView()', 'reportes'], ['Services hechos a tiempo', 'servicesATiempoView()', 'reportes'], ['Cuánto duran los choferes (edad y experiencia)', 'duracionChoferesView()', 'reportes'], ['Tablero semanal por auto', "goMas('tablero')", 'reportes'], ['Reportes', "goMas('reportes')", 'reportes'], ['Reporte personalizado', 'reportePersonalizadoForm()', 'reportes'], ['Metas de la flota', 'metasForm()', 'reportes']].concat(canVerFinanzas() ? [['Rendimiento de las financiaciones', 'rankingFinanciacionesView()', 'reportes']] : []));
+  if (canVerFinanzas()) h += grupo('Cobros y facturación', [
+    ['Cruzar con el resumen de Mercado Pago o del banco', "goMas('cruce')", 'cobros'],
+    ['Inicio de los contratos (desde cuándo se cuenta la deuda)', 'inicioContratosView()', 'cobros'],
+    ['Corregir montos cargados sin los ceros', 'corregirMontosView()', 'cobros'],
+    ['Exportación para el contador (mensual)', 'contadorForm()', 'cobros'],
+  ].concat(isAdmin() ? [['Facturación electrónica (ARCA)', 'arcaForm()', 'cobros'], ['Cierre de mes', 'cierreMesView()', 'cobros']] : []));
+  h += grupo('Finanzas', [
+    ['Gastos generales', 'gastosGeneralesView()', 'gastos'],
+    ['Caja chica del equipo', "cajaChicaView('')", 'cajachica'],
+  ].concat(canVerFinanzas() ? [['Patrimonio de la empresa', 'patrimonioView()']].concat(featureOculta('autoseguro') ? [] : [['Fondo de autoseguro', 'autoseguroForm()']]) : []));
+  h += grupo('Análisis', [
+    ['Reportes', "goMas('reportes')", 'reportes'],
+    ['Tablero semanal por auto', "goMas('tablero')", 'reportes'],
+    ['Reporte personalizado', 'reportePersonalizadoForm()', 'reportes'],
+    ['Cobranza de la semana (meta)', 'metaSemanalView()', 'reportes'],
+    ['Metas de la flota', 'metasForm()', 'reportes'],
+    ['Chequeo trimestral del negocio (IA)', 'chequeoView()', 'reportes'],
+    ['Cuánto tardás en resolver cada cosa', 'tiemposRespuestaView()', 'reportes'],
+    ['Km de la flota por semana', 'kmFlotaView()', 'reportes'],
+    ['Services hechos a tiempo', 'servicesATiempoView()', 'reportes'],
+    ['Cuánto duran los choferes (edad y experiencia)', 'duracionChoferesView()', 'reportes'],
+    ['Pantalla para la oficina (TV)', 'pantallaOficina()', 'reportes'],
+  ].concat(canVerFinanzas() ? [['Rendimiento de las financiaciones', 'rankingFinanciacionesView()', 'reportes']] : []));
   h += grupo('Herramientas', [
-    ['Tareas y recordatorios (del equipo)', 'recordatoriosView()', 'reportes'],
-    ['Agenda de hoy y mañana', 'agendaView()', 'reportes'],
-    ['Simulador de financiación', 'simuladorFinanciacionForm()', 'herramientas', 'reportes'],
-    ['Calculadora: financiar vs. alquilar', 'calculadoraForm()', 'herramientas', 'reportes'],
-    ['Calculadora: ROI antes de comprar', 'roiAutoForm()', 'herramientas', 'reportes'],
-    ['Simular un aumento general de la flota', 'escenarioFlotaForm()', 'herramientas', 'reportes'],
-    ['Comparar autos', 'compararAutosForm()', 'herramientas', 'reportes'],
-    ['Protocolo de emergencia', 'protocoloEmergenciaForm()', 'reportes'],
-    ['Novedades de la app', 'mostrarNovedades()', 'reportes'],
-    ['Glosario (qué significa cada cosa)', 'glosarioView()', 'reportes'],
-    ['Modo práctica (datos de ejemplo, para aprender)', 'entrarPractica()', 'reportes'],
-  ]);
-  if (isAdmin() && !featureOculta('desafios')) h += grupo('Motivación', [['Desafío del mes', 'desafioMesForm()']]);
-  h += grupo('Choferes', [['Premio por referido', 'referidosView()', 'comunicacion']]);
-  h += grupo('Comunicación', [['Mensaje a todos los choferes', 'mensajeATodosForm()', 'comunicacion'], ['Mensajes programados por WhatsApp', 'mensajesProgramadosView()', 'comunicacion'], ['Mensaje de bienvenida', 'bienvenidaConfigForm()', 'comunicacion'], ['Portal del chofer: ajustes', 'portalAjustesForm()', 'comunicacion'], ['Guías para el chofer (portal)', 'guiasView()', 'comunicacion'], ['Página de la empresa (web)', 'sitioEmpresaForm()', 'comunicacion']].concat(isAdmin() ? [['Tablón de anuncios (portal del chofer)', 'anunciosForm()', 'comunicacion']] : []));
-  const admin = [['Ajustes', "goMas('ajustes')", 'comunicacion'], ['Copia de seguridad', "goMas('backup')", 'comunicacion'], ['Google', "goMas('google')", 'comunicacion'], ['Salud de los datos', "goMas('saluddatos')", 'comunicacion']];
-  if (canVerFinanzas() && !featureOculta('autoseguro')) admin.push(['Fondo de autoseguro', 'autoseguroForm()']);
-  if (isAdmin()) admin.push(['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ['Bitácora de decisiones', 'bitacoraView()'], ['Errores de la app', 'erroresView()'], ['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']);
+    ['Tareas y recordatorios (del equipo)', 'recordatoriosView()'],
+    ['Agenda de hoy y mañana', 'agendaView()'],
+    ['Simulador de financiación', 'simuladorFinanciacionForm()', 'herramientas'],
+    ['Calculadora: financiar vs. alquilar', 'calculadoraForm()', 'herramientas'],
+    ['Calculadora: ROI antes de comprar', 'roiAutoForm()', 'herramientas'],
+    ['Simular un aumento general de la flota', 'escenarioFlotaForm()', 'herramientas'],
+    ['Comparar autos', 'compararAutosForm()', 'herramientas'],
+    ['Protocolo de emergencia', 'protocoloEmergenciaForm()'],
+  ].concat(isAdmin() && !featureOculta('desafios') ? [['Desafío del mes', 'desafioMesForm()']] : []).concat([
+    ['Glosario (qué significa cada cosa)', 'glosarioView()'],
+    ['Modo práctica (datos de ejemplo, para aprender)', 'entrarPractica()'],
+    ['Novedades de la app', 'mostrarNovedades()'],
+  ]));
+  h += grupo('Comunicación', [
+    ['Mensaje a todos los choferes', 'mensajeATodosForm()', 'comunicacion'],
+    ['Mensajes programados por WhatsApp', 'mensajesProgramadosView()', 'comunicacion'],
+    ['Mensaje de bienvenida', 'bienvenidaConfigForm()', 'comunicacion'],
+    ['Premio por referido', 'referidosView()', 'comunicacion'],
+    ['Portal del chofer: ajustes', 'portalAjustesForm()', 'comunicacion'],
+    ['Guías para el chofer (portal)', 'guiasView()', 'comunicacion'],
+  ].concat(isAdmin() ? [['Tablón de anuncios (portal del chofer)', 'anunciosForm()', 'comunicacion']] : []).concat([
+    ['Página de la empresa (web)', 'sitioEmpresaForm()', 'comunicacion'],
+  ]));
   const nPend = cantidadPendientes();
-  if (isAdmin() || nPend) admin.unshift(['Gastos para aprobar' + (nPend ? ' (' + nPend + ')' : ''), 'aprobacionesView()']);
-  admin.push(['Papelera (lo borrado en los últimos 30 días)', 'papeleraView()']);
+  const admin = (isAdmin() || nPend ? [['Gastos para aprobar' + (nPend ? ' (' + nPend + ')' : ''), 'aprobacionesView()']] : [])
+    .concat([['Ajustes', "goMas('ajustes')"], ['Copia de seguridad', "goMas('backup')"], ['Salud de los datos', "goMas('saluddatos')"], ['Google (Calendar, Sheets, Drive)', "goMas('google')"]])
+    .concat(isAdmin() ? [['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ['Bitácora de decisiones', 'bitacoraView()'], ['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Errores de la app', 'erroresView()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']] : [])
+    .concat([['Papelera (lo borrado en los últimos 30 días)', 'papeleraView()']]);
   h += grupo('Administración', admin);
+  h += '<div class="mas-extra">';
   h += '<div class="sec-t">Tamaño de letra <span class="small muted" style="font-weight:400">en este celular</span></div><div class="row" style="gap:8px;margin-bottom:6px">' +
     TAMANOS_LETRA.map(([k, l]) => '<button class="btn ' + (tamanoLetra() === k ? '' : 'sec ') + 'sm grow" onclick="elegirLetra(\'' + k + '\');render()">' + l + '</button>').join('') + '</div>';
+  h += '</div>';
   h += grupo('Cuenta', [['Cambiar mi contraseña', 'cambiarMiContrasenaForm()'], ['Cerrar mi sesión en todos los dispositivos', 'cerrarSesionGlobal()'], ['Cerrar sesión (' + esc(S.user && S.user.email || '') + ')', 'logout()']]);
   const ver = typeof __VERSION__ !== 'undefined' ? __VERSION__ : '';
   h += '<div class="small muted" style="text-align:center;margin:18px 0 6px">' + (ver ? 'Versión del ' + esc(ver.slice(8, 10) + '/' + ver.slice(5, 7) + ' ' + ver.slice(11)) + ' · ' : '') + '<a class="tap" style="text-decoration:underline" onclick="buscarActualizacion()">Buscar actualización</a> · <a class="tap" style="text-decoration:underline" onclick="go(\'panel\');setTimeout(()=>recorridoApp(true),300)">Ver cómo usar la app</a></div>';
