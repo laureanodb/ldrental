@@ -3,7 +3,7 @@ import { toast } from './modal.js';
 import { render } from './nav.js';
 import { normCar } from './constants.js';
 import { queueOp, getQueue, setQueue, cacheCollection, readCachedCollection, programarCache, isNetworkError } from './offline.js';
-import { modoConsultaActivo } from './consulta.js';
+import { modoConsultaActivo, rolSoloLectura } from './consulta.js';
 import { tocarDatos } from './memo.js';
 import { isAdmin } from './roles.js';
 import { settings } from './settings.js';
@@ -175,7 +175,7 @@ export async function load(col) {
   }
 }
 export async function save(col, obj) {
-  if (modoConsultaActivo()) { toast('No se puede guardar: modo solo consulta activado', 'error'); return false; }
+  if (modoConsultaActivo()) { toast(rolSoloLectura() ? 'Tu usuario es de solo lectura: no puede cargar ni cambiar datos' : 'No se puede guardar: modo solo consulta activado', 'error'); return false; }
   const base = todasDe(col).find(x => x.id === obj.id);
   const cerrado = mesCerrado(col, obj) || mesCerrado(col, base);
   if (cerrado && !isAdmin()) { toast(nombreMes(cerrado) + ' está cerrado: solo un administrador puede cambiar sus cobros y gastos.', 'error'); return false; }
@@ -232,6 +232,7 @@ async function guardarConVersion(col, obj, base) {
 // Alta en lote (importaciones): manda de a 200 filas nuevas, anota sus versiones y dibuja una sola vez.
 // Devuelve cuántas se guardaron. Solo para registros nuevos: los cambios a existentes van por save().
 export async function guardarLote(col, arr, accion) {
+  if (modoConsultaActivo()) { toast('Tu usuario no puede cargar datos', 'error'); return 0; }
   let n = 0;
   for (let i = 0; i < arr.length; i += 200) {
     const parte = arr.slice(i, i + 200);
@@ -254,7 +255,7 @@ export async function saveMany(col, arr) {
   return true;
 }
 export async function remove(col, id) {
-  if (modoConsultaActivo()) { toast('No se puede eliminar: modo solo consulta activado', 'error'); return false; }
+  if (modoConsultaActivo()) { toast(rolSoloLectura() ? 'Tu usuario es de solo lectura: no puede borrar' : 'No se puede eliminar: modo solo consulta activado', 'error'); return false; }
   const previo = (S[col] || []).find(x => x.id === id) || ((S.pendientes || {})[col] || []).find(x => x.id === id);
   const cerrado = mesCerrado(col, previo);
   if (cerrado && !isAdmin()) { toast(nombreMes(cerrado) + ' está cerrado: solo un administrador puede borrar sus cobros y gastos.', 'error'); return false; }

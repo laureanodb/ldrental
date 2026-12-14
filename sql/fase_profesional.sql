@@ -22,6 +22,9 @@ begin
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'is_admin') then
     create function public.is_admin() returns boolean language sql stable as 'select auth.uid() is not null';
   end if;
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'can_write') then
+    create function public.can_write() returns boolean language sql stable as 'select public.is_active_user()';
+  end if;
   if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'can_delete') then
     create function public.can_delete() returns boolean language sql stable as 'select public.is_admin()';
   end if;
@@ -42,8 +45,8 @@ begin
     from pg_policies where schemaname = 'public' and tablename = 'cajachica'
   ), 'select 1;');
   create policy cajachica_select on public.cajachica for select to authenticated using (is_active_user());
-  create policy cajachica_insert on public.cajachica for insert to authenticated with check (is_active_user());
-  create policy cajachica_update on public.cajachica for update to authenticated using (is_active_user()) with check (is_active_user());
+  create policy cajachica_insert on public.cajachica for insert to authenticated with check (can_write());
+  create policy cajachica_update on public.cajachica for update to authenticated using (can_write()) with check (can_write());
   create policy cajachica_delete on public.cajachica for delete to authenticated using (can_delete());
 end $$;
 

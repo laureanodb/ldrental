@@ -2,22 +2,66 @@
 // la función backup-semanal), revisa que se pueda leer y que traiga todo, y avisa si algo
 // falta. Corre sola una vez por mes en el celular del administrador. No cambia nada.
 import { S, sb } from '../state.js';
-import { BUCKET } from '../config.js';
+import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
 import { COLS } from '../constants.js';
 import { settings, saveSettings } from '../settings.js';
 import { esc, iso, today, fdate, days, parse } from '../utils.js';
+import { toast } from '../modal.js';
 import { openModal } from '../modal.js';
 import { isAdmin } from '../roles.js';
 import { enPractica } from '../practica.js';
 
+// Las copias automáticas van al espacio privado "backups", carpeta backups/ (ver backup-semanal).
+export const BUCKET_COPIAS = 'backups';
+// Última copia automática: { nombre, fecha (Date) } o null. Devuelve { error } si no se puede ver.
+export async function ultimaCopiaAutomatica() {
+  const L = await sb.storage.from(BUCKET_COPIAS).list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } }).catch(e => ({ error: e }));
+  if (!L || L.error) return { error: (L && L.error && L.error.message) || 'sin acceso' };
+  const f = (L.data || []).filter(x => /\.json$/.test(x.name)).sort((a, b) => String(b.name).localeCompare(String(a.name)))[0];
+  if (!f) return null;
+  const ms = +((/-(\d{13})\.json$/.exec(f.name) || [])[1] || 0);
+  return { nombre: f.name, fecha: ms ? new Date(ms) : null };
+}
+const cuando = d => d ? d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+// Línea "Última copia automática: …" para Ajustes y Copia de seguridad. Se completa sola después de dibujar.
+let nLinea = 0;
+export function lineaUltimaCopia() {
+  if (!isAdmin()) return '';
+  const id = 'uc_' + (++nLinea);
+  setTimeout(async () => {
+    const el = document.getElementById(id); if (!el) return;
+    if (enPractica()) { el.textContent = 'Modo práctica: sin copias automáticas.'; return; }
+    const u = await ultimaCopiaAutomatica();
+    if (!document.getElementById(id)) return;
+    const horas = u && u.fecha ? (Date.now() - u.fecha) / 3600e3 : null;
+    el.innerHTML = u && u.error ? '<span style="color:var(--warn)">No se pueden ver las copias automáticas: falta correr sql/fase_backup_diario.sql.</span>'
+      : !u ? '<span style="color:var(--warn)">Todavía no hay copias automáticas.</span>'
+      : 'Última copia automática: <b>' + esc(cuando(u.fecha)) + '</b>' + (horas > 36 ? ' <span style="color:var(--bad)">(hace más de un día: revisá la tarea programada)</span>' : '');
+  }, 0);
+  return '<div class="small muted" id="' + id + '" style="margin:6px 0">Buscando la última copia automática…</div>';
+}
+// "Hacer una copia ahora" (administrador): llama a la función, que acepta forzar si sos admin.
+export async function hacerCopiaAhora(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Haciendo la copia…'; }
+  try {
+    const g = await sb.auth.getSession(); const token = g.data && g.data.session && g.data.session.access_token;
+    const r = await fetch(SUPABASE_URL + '/functions/v1/backup-semanal', { method: 'POST', headers: { Authorization: 'Bearer ' + token, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: '{}' });
+    const j = await r.json().catch(() => null);
+    if (!j || !j.ok) toast(r.status === 404 ? 'Falta publicar la función backup-semanal en Supabase' : 'No se pudo hacer la copia: ' + ((j && j.error) || 'error'), 'error');
+    else toast('Copia hecha: ' + (j.registros || 0) + ' registros');
+  } catch (e) { toast('No se pudo hacer la copia (sin conexión)', 'error'); }
+  if (btn) { btn.disabled = false; btn.textContent = 'Hacer una copia ahora'; }
+  window.render();
+}
+
 export async function probarUltimaCopia() {
   const r = { fecha: iso(today()), ok: false, copiaFecha: '', problemas: [], conteos: {} };
-  const L = await sb.storage.from(BUCKET).list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } }).catch(e => ({ error: e }));
+  const L = await sb.storage.from(BUCKET_COPIAS).list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } }).catch(e => ({ error: e }));
   if (!L || L.error) { r.problemas.push('No se pudo ver la carpeta de copias automáticas.'); return r; }
   const archivos = (L.data || []).filter(f => /\.json$/.test(f.name)).sort((a, b) => String(b.name).localeCompare(String(a.name)));
   if (!archivos.length) { r.problemas.push('No hay copias automáticas guardadas. Revisá que esté programada la función backup-semanal.'); return r; }
   const f = archivos[0];
-  const d = await sb.storage.from(BUCKET).download('backups/' + f.name).catch(e => ({ error: e }));
+  const d = await sb.storage.from(BUCKET_COPIAS).download('backups/' + f.name).catch(e => ({ error: e }));
   if (!d || d.error || !d.data) { r.problemas.push('No se pudo bajar la última copia (' + f.name + ').'); return r; }
   let j; try { j = JSON.parse(await d.data.text()); } catch (e) { r.problemas.push('La última copia está dañada: no se puede leer.'); return r; }
   r.copiaFecha = String(j.fecha || '').slice(0, 10);

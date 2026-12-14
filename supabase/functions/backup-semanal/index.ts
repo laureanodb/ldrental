@@ -1,13 +1,19 @@
-// LD Rental — backup automático semanal.
-// Junta todas las tablas de datos en el mismo formato que "Descargar copia"
-// de la app, y lo sube al bucket de Storage "backups". Se dispara por un
-// cron job de Postgres (ver sql/fase5_backups_automaticos.sql) o se puede
-// invocar a mano para probar: `supabase functions invoke backup-semanal`.
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+// LD Rental — copia de seguridad automática (diaria).
+// (El nombre "backup-semanal" quedó de cuando era semanal: se mantiene para no romper la tarea programada.)
+// Junta todas las tablas de datos, los ajustes compartidos y la caja chica, en el mismo formato que
+// "Descargar copia" de la app, y lo sube al bucket privado "backups" (carpeta backups/).
+//
+// La dispara una tarea programada de Postgres una vez por día (sql/fase_backup_diario.sql).
+// Para que nadie la use para llenar el espacio, si ya hay una copia de las últimas 20 horas no
+// hace otra; un administrador con sesión puede forzarla ("Hacer una copia ahora" en la app).
+import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos'];
+const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos',
+  'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 const BUCKET = 'backups';
-const KEEP = 8; // cuántas copias recientes conservar antes de borrar las viejas
+const KEEP = 35; // copias que se conservan (un mes de diarias, más un margen)
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
 async function fetchAll(sb: ReturnType<typeof createClient>, col: string) {
   const out: any[] = [];
@@ -21,14 +27,32 @@ async function fetchAll(sb: ReturnType<typeof createClient>, col: string) {
   return out.map((x: any) => Object.assign({ id: x.id }, x.data || {}));
 }
 
-Deno.serve(async () => {
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const sb = createClient(supabaseUrl, serviceKey);
+    const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-    const payload: Record<string, unknown> = { app: 'mi-flota', version: 1, fecha: new Date().toISOString() };
-    for (const col of COLS) payload[col] = await fetchAll(sb, col);
+    // ¿La pide un administrador desde la app? Entonces puede forzar una copia ya.
+    let forzar = false, quien = 'tarea programada';
+    const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    if (jwt) {
+      const { data: u } = await sb.auth.getUser(jwt);
+      if (u && u.user) {
+        const { data: p } = await sb.from('profiles').select('rol,activo').eq('id', u.user.id).maybeSingle();
+        if (!p || (p.rol === 'admin' && p.activo !== false)) { forzar = true; quien = u.user.email || 'admin'; }
+      }
+    }
+
+    const list0 = await sb.storage.from(BUCKET).list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } });
+    if (list0.error) throw new Error('No se puede usar el bucket "backups" (¿corriste sql/fase_backup_diario.sql?): ' + list0.error.message);
+    const ultima = (list0.data || []).filter((f: any) => /\.json$/.test(f.name)).sort((a: any, b: any) => String(b.name).localeCompare(String(a.name)))[0];
+    const ms = ultima ? +((/-(\d{13})\.json$/.exec(ultima.name) || [])[1] || 0) : 0;
+    if (!forzar && ms && Date.now() - ms < 20 * 3600e3) return json({ ok: true, salteada: true, ultima: ultima.name });
+
+    const payload: Record<string, unknown> = { app: 'mi-flota', version: 1, fecha: new Date().toISOString(), origen: quien };
+    for (const col of COLS) {
+      try { payload[col] = await fetchAll(sb, col); } catch (_) { payload[col] = []; /* tabla que todavía no existe */ }
+    }
     // También los ajustes compartidos y la caja chica (si ya existe su tabla).
     const cfg = await sb.from('app_settings').select('data').eq('id', 'main').maybeSingle();
     if (!cfg.error && cfg.data) payload.ajustes = cfg.data.data || {};
@@ -39,14 +63,14 @@ Deno.serve(async () => {
     const up = await sb.storage.from(BUCKET).upload(filename, body, { upsert: false, contentType: 'application/json' });
     if (up.error) throw up.error;
 
-    const list = await sb.storage.from(BUCKET).list('backups', { sortBy: { column: 'name', order: 'desc' } });
+    const list = await sb.storage.from(BUCKET).list('backups', { limit: 200, sortBy: { column: 'name', order: 'desc' } });
     if (!list.error && list.data && list.data.length > KEEP) {
-      const borrar = list.data.slice(KEEP).map((f) => 'backups/' + f.name);
+      const borrar = list.data.slice().sort((a: any, b: any) => String(b.name).localeCompare(String(a.name))).slice(KEEP).map((f: any) => 'backups/' + f.name);
       if (borrar.length) await sb.storage.from(BUCKET).remove(borrar);
     }
-
-    return new Response(JSON.stringify({ ok: true, filename }), { headers: { 'Content-Type': 'application/json' } });
+    const registros = COLS.reduce((a, c) => a + ((payload[c] as unknown[]) || []).length, 0);
+    return json({ ok: true, filename, registros });
   } catch (e) {
-    return new Response(JSON.stringify({ ok: false, error: String(e) }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    return json({ ok: false, error: String((e as Error).message || e) }, 500);
   }
 });

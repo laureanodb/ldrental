@@ -1,6 +1,10 @@
 const KEY = 'flota-modoconsulta-hasta';
 
+import { S } from './state.js';
+// Usuario con rol "Solo lectura": la app se comporta como en modo solo consulta, siempre.
+export const rolSoloLectura = () => Boolean(S.profilesEnabled && S.profile && S.profile.rol === 'lectura');
 export function modoConsultaActivo() {
+  if (rolSoloLectura()) return true;
   try {
     const h = localStorage.getItem(KEY);
     return Boolean(h && h > new Date().toISOString());

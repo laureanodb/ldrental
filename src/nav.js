@@ -15,7 +15,7 @@ import { listStock } from './views/stock.js';
 import { listTablero } from './views/tablero.js';
 import { queueLength } from './offline.js';
 import { settings, featureOculta } from './settings.js';
-import { modoConsultaActivo, modoConsultaHasta } from './consulta.js';
+import { modoConsultaActivo, modoConsultaHasta, rolSoloLectura } from './consulta.js';
 import { nuevaPasada } from './memo.js';
 import { guardarFiltros } from './preferencias.js';
 import { enPractica } from './practica.js';
@@ -57,6 +57,7 @@ function consultaBar() {
   if (!modoConsultaActivo()) return '';
   const hasta = modoConsultaHasta();
   const txt = hasta ? new Date(hasta).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  if (rolSoloLectura()) return '<div class="offlinebar row between"><span>Tu usuario es de solo lectura: podés ver, no cambiar</span></div>';
   return '<div class="offlinebar row between"><span>Modo solo consulta activado' + (txt ? ' hasta ' + txt : '') + '</span></div>';
 }
 function syncDot() {

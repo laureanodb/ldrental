@@ -15,6 +15,7 @@ import { canVerFinanzas } from '../roles.js';
 import { biometricSoportado, biometricRegistrado } from '../biometric.js';
 import { modoConsultaActivo, modoConsultaHasta, activarModoConsulta, desactivarModoConsulta } from '../consulta.js';
 import { cbuValido, cuitValido, avisarUnaVez } from '../validar.js';
+import { lineaUltimaCopia } from '../forms/prueba-copia.js';
 
 export function saludDatosCard() {
   if (!isAdmin()) return '';
@@ -47,7 +48,7 @@ function pushCard() {
 }
 
 export function ajustesCard() {
-  return '<h2>Ajustes</h2>' + preferenciasCard() + '<div class="card"><div class="small muted" style="margin-bottom:10px">Cuántos días antes querés que un vencimiento se marque como urgente o próximo.</div>' +
+  return '<h2>Ajustes</h2>' + (isAdmin() ? '<div class="card">' + lineaUltimaCopia() + '<a class="tap small" style="text-decoration:underline" onclick="goMas(\'backup\')">Copia de seguridad</a></div>' : '') + preferenciasCard() + '<div class="card"><div class="small muted" style="margin-bottom:10px">Cuántos días antes querés que un vencimiento se marque como urgente o próximo.</div>' +
   '<div class="two"><label class="f"><span>Aviso urgente (días)</span><input id="a_warn" inputmode="numeric" value="' + settings.avisoWarn + '"></label>' +
   '<label class="f"><span>Aviso próximo (días)</span><input id="a_soft" inputmode="numeric" value="' + settings.avisoSoft + '"></label></div>' +
   '<button class="btn sec block" onclick="saveAjustes()">Guardar ajustes</button></div>' +
@@ -267,6 +268,7 @@ export function backupCard() {
   '<div class="row">' + '<button class="btn grow" onclick="backup()">Descargar copia</button>' + '<label class="btn sec grow filebtn">Restaurar copia<input id="restoreIn" type="file" onchange="pickRestore(this)"></label></div></div>' +
   '<div class="card"><div class="row between"><span class="muted">Uso de datos</span><b>' + u.registros + ' registros · ' + fmtBytes(u.bytes) + '</b></div>' +
   u.porColeccion.slice(0, 6).map(x => '<div class="row between small" style="padding:2px 0"><span class="muted">' + esc(x.col) + '</span><span>' + x.n + ' · ' + fmtBytes(x.bytes) + '</span></div>').join('') +
+  (isAdmin() ? lineaUltimaCopia() + '<button class="btn sec block" style="margin-top:8px" onclick="hacerCopiaAhora(this)">Hacer una copia ahora</button>' : '') +
   (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="probarCopiaAhora()">Probar la última copia automática</button>' + (settings.pruebaCopia ? '<div class="small muted" style="margin-top:4px">Última prueba: ' + fdate(settings.pruebaCopia.fecha) + ' · ' + (settings.pruebaCopia.ok ? '✓ completa' : '✗ con problemas') + '</div>' : '') : '') +
   (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="buscarArchivosHuerfanos()">Buscar archivos huérfanos</button>' : '') +
   (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="archivarCobrosViejosForm()">Archivar cobros viejos</button>' : '') + '</div>' +

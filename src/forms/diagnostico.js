@@ -6,13 +6,13 @@ import { SUPABASE_URL, SUPABASE_KEY, BUCKET } from '../config.js';
 import { COLS } from '../constants.js';
 import { esc } from '../utils.js';
 import { openModal } from '../modal.js';
-import { isAdmin } from '../roles.js';
+import { isAdmin, nombreRol } from '../roles.js';
 import { settings } from '../settings.js';
 import { marcarTabla } from '../tablas.js';
 
 // Versión que tiene que tener publicada cada función (la que está en supabase/functions).
 const VERSIONES = { 'portal-chofer': '2026-11-22', postulacion: '2026-11-22' };
-const EXTRAS = [['app_settings', 'sql/fase_settings_compartidos.sql'], ['profiles', 'sql/fase4_usuarios_roles.sql'], ['audit_log', 'sql/fase4_usuarios_roles.sql'],
+const EXTRAS = [['app_settings', 'sql/fase_settings_compartidos.sql'], ['profiles', 'sql/fase_roles.sql'], ['audit_log', 'sql/fase_roles.sql'],
   ['cajachica', 'sql/fase_profesional.sql'], ['app_errores', 'sql/fase_profesional.sql'], ['push_subscriptions', 'sql/fase_push.sql']];
 
 const fila = (estado, titulo, detalle) => '<div class="row" style="gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)">' +
@@ -48,14 +48,14 @@ export async function revisarInstalacion() {
     faltan.length ? 'Faltan: ' + faltan.map(f => '<b>' + esc(f[0]) + '</b> (' + esc(f[1]) + ')').join(', ') + '. Se crean corriendo ese archivo en Supabase → SQL Editor.' : 'Están todas (' + (COLS.length + EXTRAS.length) + ').')); pintar();
 
   // 3. Usuario y permisos
-  out.push(fila(S.profilesEnabled ? 'ok' : 'warn', 'Usuarios y roles', S.profilesEnabled ? 'Tu rol: ' + esc((S.profile && S.profile.rol) || '—') : 'No está activada la tabla de perfiles: todos los usuarios son administradores. Correr sql/fase4_usuarios_roles.sql.'));
+  out.push(fila(S.profilesEnabled ? 'ok' : 'warn', 'Usuarios y roles', S.profilesEnabled ? 'Tu rol: ' + esc(nombreRol(S.profile && S.profile.rol)) : 'No está activada la tabla de perfiles: todos los usuarios son administradores. Correr sql/fase_roles.sql.'));
 
   // 4. Archivos
   const st = await sb.storage.from(BUCKET).list('', { limit: 1 }).catch(e => ({ error: e }));
   out.push(fila(st && !st.error ? 'ok' : 'bad', 'Archivos (fotos y PDF)', st && !st.error ? '' : 'No se puede leer el espacio de archivos "' + esc(BUCKET) + '". Revisá en Supabase → Storage que exista y tenga sus permisos.')); pintar();
 
   // 4b. Copias automáticas
-  const bk = await sb.storage.from(BUCKET).list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } }).catch(e => ({ error: e }));
+  const bk = await sb.storage.from('backups').list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } }).catch(e => ({ error: e }));
   const ultimas = bk && !bk.error ? (bk.data || []).filter(f => /\.json$/.test(f.name)).sort((a, b) => String(b.name).localeCompare(String(a.name))) : [];
   const fechaBk = ultimas.length ? (/copia-(\d{4}-\d{2}-\d{2})/.exec(ultimas[0].name) || [])[1] : '';
   const diasBk = fechaBk ? Math.round((Date.now() - new Date(fechaBk + 'T12:00:00')) / 864e5) : null;
