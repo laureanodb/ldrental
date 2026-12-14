@@ -6,6 +6,7 @@ export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sa
 export const CHANGELOG = [
   { v: '2026-12-15', items: [
     'Al borrar un auto se borran también sus multas (quedan 30 días en la papelera, como el auto).',
+    'Cobro de financiados: elegís si pagó en dólares o en pesos; en pesos ponés lo que dio y a cuánto tomás el dólar, y se convierte solo.',
     'Si quedaron multas de autos ya borrados, en Multas aparece un aviso con un botón para borrarlas.',
   ] },
   { v: '2026-12-15', items: [

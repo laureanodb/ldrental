@@ -58,8 +58,10 @@ export function payForm(carId, comprobante) {
   '<div class="two"><label class="f"><span id="p_lblmonto">Monto</span><input id="p_monto" inputmode="decimal" oninput="avisoMontoCobro()"></label>' +
   '<label class="f"><span>Fecha</span><input id="p_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
   '<div id="p_montoAviso" class="small" style="margin:-6px 0 10px;display:none"></div>' +
-  '<div id="p_pesosBox" class="card small" style="display:none;margin-bottom:10px"><div class="two"><label class="f"><span>Te pagó en pesos <small>opcional</small></span><input id="p_pesos" inputmode="decimal" oninput="onPayPesos()"></label>' +
-  '<label class="f"><span>Dólar a</span><input id="p_cot" inputmode="decimal" oninput="onPayPesos()"></label></div><div class="small muted" id="p_cotInfo"></div></div>' +
+  '<div id="p_pesosBox" class="card small" style="display:none;margin-bottom:10px">' +
+  '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><span>Pagó en</span><button type="button" class="btn sm" id="p_enUsd" onclick="monedaCobro(\'USD\')">Dólares</button><button type="button" class="btn sec sm" id="p_enArs" onclick="monedaCobro(\'ARS\')">Pesos</button></div>' +
+  '<div id="p_pesosCampos" style="display:none"><div class="two"><label class="f"><span>Pesos que te dio</span><input id="p_pesos" inputmode="decimal" oninput="onPayPesos()"></label>' +
+  '<label class="f"><span>Dólar a</span><input id="p_cot" inputmode="decimal" oninput="onPayPesos()"></label></div></div><div class="small muted" id="p_cotInfo"></div></div>' +
   '<div class="two"><label class="f"><span>Tipo</span><select id="p_tipo" onchange="onPayTipo()"><option value="alquiler">Alquiler</option><option value="cuota">Cuota de financiación</option><option value="seguro">Seguro (en pesos)</option><option value="otro">Otro (anticipo, seña, etc.)</option></select></label>' +
   '<label class="f"><span>Método de pago</span><select id="p_metodo">' + METODOS_PAGO.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label></div>' +
   '<label class="chk"><input type="checkbox" id="p_parcial" onchange="avisoMontoCobro()"><span>Es un pago parcial</span></label>' +
@@ -148,6 +150,19 @@ function actualizarPesosBox() {
   if (!val('p_cot') && cot) $('#p_cot').value = cot.valor;
   $('#p_cotInfo').textContent = cot ? textoCotizacion() + (cot.manual ? '' : ' (cotización del día)') : 'Sin cotización del día: escribí a cuánto tomás el dólar.';
 }
+// Financiados: la cuota se lleva en dólares. Si pagó en pesos, se escribe lo que dio y el dólar, y se convierte.
+export function monedaCobro(m) {
+  const ars = m === 'ARS';
+  const box = document.getElementById('p_pesosCampos'); if (!box) return;
+  box.style.display = ars ? '' : 'none';
+  document.getElementById('p_enUsd').className = 'btn ' + (ars ? 'sec ' : '') + 'sm';
+  document.getElementById('p_enArs').className = 'btn ' + (ars ? '' : 'sec ') + 'sm';
+  const mon = document.getElementById('p_monto');
+  mon.readOnly = ars; mon.style.opacity = ars ? '.7' : '';
+  if ($('#p_tipo').value === 'cuota') $('#p_lblmonto').textContent = ars ? 'Equivale a (en dólares)' : 'Monto (en dólares)';
+  if (ars) { if (!val('p_pesos') && +mon.value && +val('p_cot')) $('#p_pesos').value = Math.round(+mon.value * +val('p_cot')); setTimeout(() => $('#p_pesos').focus(), 0); onPayPesos(); }
+  else { $('#p_pesos').value = ''; actualizarPesosBox(); }
+}
 export function onPayPesos() {
   const pesos = +val('p_pesos'), cot = +val('p_cot');
   if (!pesos) { actualizarPesosBox(); return; }
@@ -159,6 +174,7 @@ export function onPayPesos() {
 export function onPayTipo() {
   const c = carById($('#p_car').value); if (!c) return;
   const t = $('#p_tipo').value;
+  if (t !== 'cuota') monedaCobro('USD');
   actualizarPesosBox();
   $('#p_lblmonto').textContent = t === 'cuota' ? 'Monto (en dólares)' : t === 'seguro' ? 'Monto del seguro (en pesos)' : 'Monto';
   if (t === 'seguro') $('#p_info').textContent = 'Seguro pendiente de ' + (driverName(c.choferId) || 'el chofer') + ': ' + money(c.choferId ? seguroPendiente(c.choferId) : 0) + '.';
@@ -178,7 +194,7 @@ export function onPayCar() {
   $('#p_info').textContent = (i.debt > 0 ? 'Debe ' + mon(i.debt) + ' (' + num1(i.late) + ' semanas). ' : 'Está al día. ') + (c.tipo === 'alquiler' ? 'Alquiler semanal: ' + mon(c.monto) : esMensual(c) ? 'Cuota mensual: ' + mon(montoMensual(c)) : 'Cuota semanal: ' + mon(c.monto)) + '.';
   const metodoHabitual = metodoPreferidoChofer(c.choferId);
   if (metodoHabitual) $('#p_metodo').value = metodoHabitual;
-  if (document.getElementById('p_pesos')) $('#p_pesos').value = '';
+  if (document.getElementById('p_pesos')) { $('#p_pesos').value = ''; monedaCobro('USD'); }
   actualizarPesosBox();
   avisoMontoCobro();
 }
