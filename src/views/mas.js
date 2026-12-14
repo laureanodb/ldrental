@@ -28,16 +28,34 @@ const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', sin
 export function goMas(v) {
   if (SECCION_DE_VISTA[v] && !puedeVer(SECCION_DE_VISTA[v])) { window.toast('Tu usuario no tiene esta sección', 'error'); return; }
   ui.masView = v;
-  if (document.querySelector('#modal.pagina')) window.closeModal();
+  if (document.querySelector('#modal.pagina')) window.closeModal(true);
   render(); anotarPantalla(); window.scrollTo(0, 0);
 }
 
 function backBar(title) {
   return '<div class="row between" style="margin-bottom:6px"><button class="btn sec sm" onclick="goMas(\'\')">‹ Más</button><b>' + title + '</b><span style="width:1px"></span></div>';
 }
+// Acciones de Más que no abren una pantalla (no llevan dirección propia).
+const SIN_RUTA = ['entrarPractica', 'logout', 'cerrarSesionGlobal', 'pantallaOficina', 'buscarActualizacion'];
+// Pantallas de Más que son ventanas: dirección /mas/<nombre> → acción. Se completa al dibujar el menú.
+export const PAGINAS_MAS = new Map();
+export const slugMas = label => sinAcentos(String(label).toLowerCase()).replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 function tarjeta(label, action, clase) {
-  // Todo lo que se abre desde Más se ve como página (con "‹ Más" arriba), sea una sección o una ventana.
-  return '<div class="card row between tap mas-item' + (clase ? ' ' + clase : '') + '" data-q="' + esc(sinAcentos(label.toLowerCase())) + '" onclick="ui.desdeMas=Date.now();' + action + '"><span>' + label + '</span><span class="muted">›</span></div>';
+  // Todo lo que se abre desde Más se ve como página (con "‹ Más" arriba), sea una sección o una ventana,
+  // y las ventanas tienen su dirección (/mas/cierre-de-mes) para recargar, compartir y volver con Atrás.
+  const fn = (/^(\w+)\(/.exec(action) || [])[1] || '';
+  const conRuta = fn && fn !== 'goMas' && !SIN_RUTA.includes(fn);
+  const slug = conRuta ? slugMas(label) : '';
+  if (slug) PAGINAS_MAS.set(slug, action);
+  return '<div class="card row between tap mas-item' + (clase ? ' ' + clase : '') + '" data-q="' + esc(sinAcentos(label.toLowerCase())) + '" onclick="ui.desdeMas=Date.now();' + (slug ? "anotarPaginaMas('" + slug + "');" : '') + action + '"><span>' + label + '</span><span class="muted">›</span></div>';
+}
+// Ejecuta una acción del menú escrita como texto ("cajaChicaView('')") sin usar eval.
+export function ejecutarAccionMas(action) {
+  const m = /^(\w+)\((.*)\)$/.exec(String(action).trim()); if (!m || typeof window[m[1]] !== 'function') return false;
+  const args = m[2].trim() ? m[2].split(',').map(a => a.trim().replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1')) : [];
+  ui.desdeMas = Date.now();
+  window[m[1]](...args);
+  return true;
 }
 const sinAcentos = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 // Buscador del menú: muestra solo lo que coincide y los títulos de los grupos que quedan con algo.

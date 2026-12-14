@@ -13,7 +13,8 @@ export function openModal(html) {
   $('#modal').classList.add('open'); $('#modal').classList.toggle('pagina', pagina); document.body.style.overflow = pagina ? '' : 'hidden';
   ponerAyudaVentana($('#modal'));
 }
-export function closeModal() { $('#modal').classList.remove('open', 'pagina'); $('#modal').innerHTML = ''; document.body.style.overflow = ''; cerrarFicha(); }
+// sinHistoria: al ir a otra sección del menú se cierra sin volver atrás en el historial.
+export function closeModal(sinHistoria) { $('#modal').classList.remove('open', 'pagina', 'lectura'); $('#modal').innerHTML = ''; document.body.style.overflow = ''; cerrarFicha(sinHistoria === true); }
 
 export { toast } from './toast.js';
 

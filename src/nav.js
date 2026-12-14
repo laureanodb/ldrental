@@ -45,7 +45,7 @@ export function renderNav() {
 }
 export function go(t) {
   ui.tab = t;
-  if (document.querySelector('#modal.pagina')) window.closeModal();
+  if (document.querySelector('#modal.pagina')) window.closeModal(true);
   render(); anotarPantalla(); window.scrollTo(0, 0);
 }
 function offlineBar() {

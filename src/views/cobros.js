@@ -86,7 +86,7 @@ export function viewCobros() {
   h += '<h2>Historial</h2><div class="bar"><select onchange="ui.filterCar=this.value;render()"><option value="">Todos los autos</option>' + S.cars.map(c => '<option value="' + c.id + '"' + (ui.filterCar === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select>' +
   '<select onchange="ui.filtroCobrosMetodo=this.value;render()"><option value="">Todos los métodos</option>' + METODOS_PAGO.map(m => '<option value="' + m[0] + '"' + (ui.filtroCobrosMetodo === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select></div>';
   const P = S.payments.filter(p => (!ui.filterCar || p.carId === ui.filterCar) && (!ui.filtroCobrosMetodo || p.metodo === ui.filtroCobrosMetodo)).sort((a, b) => (a.fecha === b.fecha ? (b.id > a.id ? 1 : b.id < a.id ? -1 : 0) : b.fecha > a.fecha ? 1 : -1));
-  if (!P.length) h += '<div class="card muted">Todavía no hay cobros registrados.</div>';
+  if (!P.length) h += '<div class="card muted">Todavía no hay cobros registrados' + (ui.filterCar || ui.filtroCobrosMetodo ? ' con estos filtros' : '') + '.' + (!S.payments.length && act.some(x => x.i.debt > 0) ? ' Por eso la deuda de cada auto (arriba y en el Panel) es todo el alquiler esperado desde el inicio de su contrato. Si los contratos no empezaron en esa fecha, corregila en Más → Cobros y facturación → Inicio de los contratos.' : '') + '</div>';
   P.slice(0, 40).forEach(p => {
     const c = carById(p.carId);
     const editable = puedeEditarCobro(p);

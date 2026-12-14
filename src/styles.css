@@ -174,3 +174,8 @@ html.letra-grande body{zoom:var(--zoom-letra,1);}
 @media (min-width:1000px){
   #modal.pagina .sheet{left:200px;bottom:0;top:0;padding:28px max(28px,calc((100vw - 200px - 880px)/2));}
 }
+
+/* Ficha del auto: en modo lectura no se ven Guardar ni la zona de acciones; al editar, no se ve "Editar". */
+#modal.lectura .solo-edicion, #modal.lectura .stickysave:not(.solo-lectura){display:none;}
+#modal:not(.lectura) .solo-lectura{display:none;}
+#modal.lectura input:disabled, #modal.lectura select:disabled, #modal.lectura textarea:disabled{opacity:1;color:var(--ink);background:var(--soft);border-color:transparent;-webkit-text-fill-color:var(--ink);}

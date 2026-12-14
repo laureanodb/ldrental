@@ -4,6 +4,13 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-17', items: [
+    'Los roles ahora se aplican de verdad: la app lee tu perfil al entrar (antes, por un error, tomaba a todos como administradores).',
+    'Las ventanas de Más (Cierre de mes, Gastos generales, Auditoría, Patrimonio, Glosario y todas las demás) tienen su dirección: se pueden recargar y Atrás vuelve a Más.',
+    'La ficha del auto se abre para mirar; para cambiar algo, tocá "Editar". Guardar, Eliminar y Marcar como vendido aparecen solo al editar.',
+    'Reportes: un auto sin cobros ni gastos ya no cuenta como "en ganancia", mejores y peores no se repiten, y las multas sin chofer asignado se cuentan al chofer que tenía el auto ese día.',
+    'Fechas imposibles (por ejemplo, una multa vencida hace 9 años) se muestran como "Fecha dudosa" con la fecha guardada, para corregirla.',
+  ] },
   { v: '2026-12-16', items: [
     'Cada sección tiene su dirección (/autos, /autos/AF127DW, /choferes, /cobros, /multas, /vencimientos, /mas/…): podés guardar o compartir un link, y el botón Atrás del navegador funciona (también cierra la ficha de un auto o chofer).',
     'Menú Más ordenado en 8 grupos (Flota, Cobros y facturación, Finanzas, Análisis, Herramientas, Comunicación, Administración, Cuenta) y con buscador arriba.',

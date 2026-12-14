@@ -11,6 +11,8 @@ const TAB_A_RUTA = { panel: '', autos: 'autos', choferes: 'choferes', cobros: 'c
 const RUTA_A_TAB = Object.fromEntries(Object.entries(TAB_A_RUTA).map(([k, v]) => [v, k]));
 const MAS_A_RUTA = { stock: 'panol', saluddatos: 'salud-de-los-datos', backup: 'copia-de-seguridad' };
 const RUTA_A_MAS = Object.fromEntries(Object.entries(MAS_A_RUTA).map(([k, v]) => [v, k]));
+// Secciones que se muestran dentro de Más (no son ventanas).
+const VISTAS_MAS = ['mantenimiento', 'reportes', 'multas', 'siniestros', 'stock', 'tablero', 'ajustes', 'backup', 'saluddatos', 'google', 'cruce'];
 const slugPatente = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 let aplicando = false;      // mientras se aplica una dirección (Atrás/Adelante o al abrir), no se escribe otra
@@ -41,11 +43,19 @@ export function anotarFicha(tipo, obj) {
   fichaAbierta = { tipo, id: obj.id };
   if (!yaEstaba) escribir(ruta, Boolean(location.pathname.match(/^\/(autos|choferes)\/./)), { ficha: true });
 }
+// Ventana abierta desde Más: /mas/<nombre> (cierre-de-mes, auditoria, glosario…).
+export function anotarPaginaMas(slug) {
+  if (aplicando || !slug) return;
+  fichaAbierta = { tipo: 'mas', id: slug };
+  escribir('/mas/' + slug, Boolean(location.pathname.match(/^\/mas\/./) && history.state && history.state.ficha), { ficha: true });
+  // Si la acción no terminó abriendo una ventana (por ejemplo, un aviso de permisos), se vuelve a /mas.
+  setTimeout(() => { if (fichaAbierta && fichaAbierta.id === slug && !document.querySelector('#modal.open')) { fichaAbierta = null; escribir('/mas', true); } }, 2500);
+}
 // Al cerrar la ventana de una ficha: volver a la dirección de la pantalla.
-export function cerrarFicha() {
+export function cerrarFicha(sinHistoria) {
   if (!fichaAbierta) return;
   fichaAbierta = null;
-  if (aplicando) return;
+  if (aplicando || sinHistoria) return;
   if (history.state && history.state.ficha) { aplicando = true; history.back(); setTimeout(() => { aplicando = false; }, 300); }
   else escribir(rutaDePantalla(), true);
 }
@@ -56,8 +66,14 @@ export function aplicarRuta() {
   const [a, b] = partes;
   aplicando = true;
   try {
+    let paginaMas = '';
     if (a === 'multas') { ui.tab = 'mas'; ui.masView = 'multas'; }
-    else if (a === 'mas') { ui.tab = 'mas'; ui.masView = b ? (RUTA_A_MAS[b] || b) : ''; }
+    else if (a === 'mas') {
+      ui.tab = 'mas';
+      const vista = b ? (RUTA_A_MAS[b] || b) : '';
+      // ¿Es una sección propia de Más (reportes, mantenimiento…) o una ventana (cierre-de-mes…)?
+      if (vista && !VISTAS_MAS.includes(vista)) { ui.masView = ''; paginaMas = b; } else ui.masView = vista;
+    }
     else if (a in RUTA_A_TAB) { ui.tab = RUTA_A_TAB[a]; if (ui.tab !== 'mas') ui.masView = ''; }
     else if (!a) { ui.tab = 'panel'; }
     window.render && window.render();
@@ -70,7 +86,11 @@ export function aplicarRuta() {
       const d = S.drivers.find(x => x.id === b);
       if (d) ficha = { tipo: 'chofer', id: d.id };
     }
-    if (ficha) {
+    if (paginaMas) {
+      const accion = window.PAGINAS_MAS && window.PAGINAS_MAS.get(paginaMas);
+      if (accion) { fichaAbierta = { tipo: 'mas', id: paginaMas }; window.ejecutarAccionMas(accion); }
+      else { fichaAbierta = null; ui.masView = ''; history.replaceState(null, '', '/mas'); }
+    } else if (ficha) {
       fichaAbierta = ficha;
       if (ficha.tipo === 'auto') window.carForm(ficha.id); else window.driverForm(ficha.id);
     } else if (fichaAbierta || document.querySelector('#modal.open')) {

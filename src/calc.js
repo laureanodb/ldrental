@@ -48,9 +48,17 @@ export function calc(c) {
   return r;
 }
 
+// Fechas que no pueden ser reales (vencida hace más de 3 años, o para dentro de más de 15):
+// casi siempre un año mal tipeado o mal leído. Se avisa como "fecha dudosa" con la fecha guardada.
+export function fechaDudosa(f) {
+  if (!f || !/^\d{4}-\d{2}-\d{2}$/.test(String(f))) return Boolean(f);
+  const d = days(today(), parse(f));
+  return d < -1095 || d > 5475;
+}
 export function vs(f) {
   if (!f) return null;
   const d = days(today(), parse(f));
+  if (fechaDudosa(f)) return { d: 0, cls: 'warn', t: 'Fecha dudosa: ' + fdate(f) + ' (revisala)', dudosa: true };
   if (d < 0) return { d, cls: 'bad', t: 'Vencido hace ' + (-d) + ' d' };
   if (d === 0) return { d, cls: 'bad', t: 'Vence hoy' };
   if (d <= settings.avisoWarn) return { d, cls: 'warn', t: 'Vence en ' + d + ' d' };
@@ -466,7 +474,7 @@ function _alerts() {
     const s = vs(m.fechaLimitePago); if (!s) return;
     const key = 'multa:' + m.id; if (isSnoozed(key)) return;
     const auto = carById(m.carId);
-    out.push(Object.assign({ who: (auto && auto.patente) || 'Auto', sub: 'Multa pendiente de pago', kind: 'multa', id: m.id, carId: m.carId, key }, s));
+    out.push(Object.assign({ who: (auto && auto.patente) || 'Auto', sub: 'Multa pendiente de pago' + (m.numeroActa ? ' · acta ' + m.numeroActa : '') + (s.dudosa ? ' · vencimiento cargado: ' + fdate(m.fechaLimitePago) : ''), kind: 'multa', id: m.id, carId: m.carId, key }, s));
   });
   activeDrivers().forEach(d => {
     const objetivo = +d.depositoObjetivo || 0; if (!objetivo) return;
@@ -1073,14 +1081,17 @@ export function rankingRoiAutos() {
 export function porcentajePerdidaGanancia() {
   const rows = activeCars().filter(c => c.tipo !== 'financiado').map(c => rentabilidadAuto(c)).filter(r => r.neta != null);
   if (!rows.length) return null;
-  const ganancia = rows.filter(r => r.neta >= 0).length;
-  return { total: rows.length, ganancia, perdida: rows.length - ganancia, pctGanancia: Math.round(ganancia / rows.length * 100) };
+  // Un auto sin cobros ni gastos no está en ganancia ni en pérdida: "sin movimientos".
+  const sinMov = rows.filter(r => !(+r.cobrado) && !(+r.gastos)).length;
+  const ganancia = rows.filter(r => r.neta > 0).length, perdida = rows.filter(r => r.neta < 0).length;
+  return { total: rows.length, ganancia, perdida, sinMovimientos: sinMov, pctGanancia: Math.round(ganancia / rows.length * 100) };
 }
 export function saludChoferes() {
   return S.drivers.filter(d => !d.inactivo && !d.prospecto).map(d => {
-    const multas = multasDeChofer(d.id).filter(m => m.estado === 'pendiente' || m.estado === 'vencida').length;
+    const pend = S.multas.filter(m => (m.estado === 'pendiente' || m.estado === 'vencida') && (responsableMulta(m) || {}).choferId === d.id);
+    const multas = pend.length, multasPorFecha = pend.filter(m => !m.choferId).length;
     const siniestros = de('siniestros', 'choferId', d.id).filter(s => s.choferId === d.id).length;
-    return { driverId: d.id, nombre: d.nombre, score: driverScore(d.id), deuda: driverDebt(d.id), multas, siniestros };
+    return { driverId: d.id, nombre: d.nombre, score: driverScore(d.id), deuda: driverDebt(d.id), multas, multasPorFecha, siniestros };
   });
 }
 export function alertasTendencia() {
@@ -1237,6 +1248,13 @@ export const plate = p => '<span class="plate">' + esc(p || 'Sin patente') + '</
 export const badge = (cls, t) => '<span class="badge b-' + cls + '">' + esc(t) + '</span>';
 export const tipoBadge = t => badge(t === 'alquiler' ? 'info' : t === 'financiado' ? 'ok' : 'mute', TIPOS[t] || t);
 export const estadoMultaCls = e => e === 'pagada' ? 'ok' : e === 'vencida' ? 'bad' : e === 'apelada' ? 'info' : 'warn';
+// Responsable de una multa: el chofer asignado o, si está sin asignar, quien tenía el auto ese día.
+export function responsableMulta(m) {
+  if (m.choferId) return { choferId: m.choferId, porFecha: false };
+  const c = carById(m.carId);
+  const id = c && m.fecha ? choferEnFecha(c, m.fecha) : '';
+  return id ? { choferId: id, porFecha: true } : null;
+}
 export function multasDeChofer(driverId) {
   return de('multas', 'choferId', driverId).filter(m => m.choferId === driverId).sort((a, b) => b.fecha.localeCompare(a.fecha));
 }
@@ -1264,9 +1282,10 @@ export function multasPendientesCount() {
 }
 export function rankingMultasChoferes() {
   const porChofer = {};
-  S.multas.filter(m => m.choferId).forEach(m => {
-    if (!porChofer[m.choferId]) porChofer[m.choferId] = { driverId: m.choferId, cantidad: 0, total: 0 };
-    porChofer[m.choferId].cantidad++; porChofer[m.choferId].total += (+m.monto || 0);
+  S.multas.forEach(m => {
+    const r = responsableMulta(m); if (!r) return;
+    if (!porChofer[r.choferId]) porChofer[r.choferId] = { driverId: r.choferId, cantidad: 0, total: 0, porFecha: 0 };
+    porChofer[r.choferId].cantidad++; porChofer[r.choferId].total += (+m.monto || 0); if (r.porFecha) porChofer[r.choferId].porFecha++;
   });
   return Object.values(porChofer).map(x => Object.assign(x, { nombre: driverName(x.driverId) })).sort((a, b) => b.total - a.total);
 }

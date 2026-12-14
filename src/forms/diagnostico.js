@@ -48,7 +48,13 @@ export async function revisarInstalacion() {
     faltan.length ? 'Faltan: ' + faltan.map(f => '<b>' + esc(f[0]) + '</b> (' + esc(f[1]) + ')').join(', ') + '. Se crean corriendo ese archivo en Supabase → SQL Editor.' : 'Están todas (' + (COLS.length + EXTRAS.length) + ').')); pintar();
 
   // 3. Usuario y permisos
-  out.push(fila(S.profilesEnabled ? 'ok' : 'warn', 'Usuarios y roles', S.profilesEnabled ? 'Tu rol: ' + esc(nombreRol(S.profile && S.profile.rol)) : 'No está activada la tabla de perfiles: todos los usuarios son administradores. Correr sql/fase_roles.sql.'));
+  // Se consulta el perfil en la base (no lo que quedó en memoria al entrar).
+  const pr = await sb.from('profiles').select('rol,activo').eq('id', S.user.id).maybeSingle();
+  out.push(pr.error
+    ? fila('warn', 'Usuarios y roles', 'No está activada la tabla de perfiles: todos los usuarios son administradores. Correr sql/fase_roles.sql.')
+    : !pr.data
+      ? fila('warn', 'Usuarios y roles', 'La tabla de perfiles existe, pero tu usuario no tiene perfil. Volvé a correr sql/fase_roles.sql (crea los perfiles que faltan).')
+      : fila(S.profilesEnabled ? 'ok' : 'warn', 'Usuarios y roles', 'Tu rol: ' + esc(nombreRol(pr.data.rol)) + (pr.data.activo === false ? ' (inactivo)' : '') + (S.profilesEnabled ? '' : '. La app todavía no lo tomó: cerrá y abrí la app.')));
 
   // 4. Archivos
   const st = await sb.storage.from(BUCKET).list('', { limit: 1 }).catch(e => ({ error: e }));

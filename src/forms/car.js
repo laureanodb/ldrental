@@ -75,6 +75,23 @@ function actualizarHistorialVenc(ex, nuevos) {
   return historial;
 }
 
+// La ficha de un auto existente se abre para mirar: los campos quedan bloqueados y
+// Guardar/Eliminar aparecen recién al tocar "Editar".
+const CAMPOS_FICHA = '#modal [id^="c_"], #modal [id^="v_"], #modal [id^="nm_"], #modal [id^="cn_"], #modal [id^="es_"], #modal [id^="cs_"]';
+export function fichaEnLectura(lectura) {
+  const m = document.getElementById('modal'); if (!m) return;
+  m.classList.toggle('lectura', lectura);
+  document.querySelectorAll(CAMPOS_FICHA).forEach(el => {
+    if (!/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || el.type === 'file') return;
+    if (lectura) { if (!el.disabled) { el.disabled = true; el.dataset.bloqueado = '1'; } }
+    else if (el.dataset.bloqueado) { el.disabled = false; delete el.dataset.bloqueado; }
+  });
+}
+export function editarFichaAuto() {
+  fichaEnLectura(false);
+  const t = document.querySelector('#modal .tab.on'); if (t && t.dataset.tab !== 'datos' && t.dataset.tab !== 'contrato' && t.dataset.tab !== 'seguro') setTabAuto('datos');
+  const f = document.querySelector('#modal .tabpanel:not([style*="none"]) input:not([type=hidden]):not([type=file])'); if (f) f.focus();
+}
 export function setTabAuto(t) {
   document.querySelectorAll('.tabpanel[data-scope="auto"]').forEach(el => { el.style.display = el.dataset.tab === t ? '' : 'none'; });
   document.querySelectorAll('.tabs[data-scope="auto"] .tab').forEach(b => { b.classList.toggle('on', b.dataset.tab === t); });
@@ -425,6 +442,7 @@ export function carForm(id) {
   }
 
   const saveCancelRow = '<div class="row stickysave"><button class="btn grow" onclick="saveCar(this' + (ex ? ",'" + c.id + "'" : ',null') + ')">Guardar</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>';
+  // Zona de acciones que cambian el auto: solo se ve al editar.
   let accionesRow = ex ? '<div class="row" style="margin-top:20px"><button class="btn sec grow" onclick="' + (c.vendido ? "toggleVendido('" + c.id + "')" : "venderAutoForm('" + c.id + "')") + '">' + (c.vendido ? 'Restaurar de vendidos' : 'Marcar como vendido') + '</button></div>' : '';
   if (ex && !c.vendido) {
     accionesRow += '<div class="row" style="margin-top:8px"><button class="btn sec grow" onclick="silenciarAlertasAuto(\'' + c.id + '\')">Silenciar alertas 30 días</button></div>';
@@ -452,13 +470,15 @@ export function carForm(id) {
     h += tabpanel('mant', false, mant);
     h += tabpanel('gastos', false, gastos);
     h += tabpanel('hist', false, hist);
-    h += accionesRow;
+    h += '<div class="solo-edicion">' + accionesRow + '</div>';
     // Guardar al final y fijo abajo: se ve siempre, en cualquier pestaña y bajando hasta el fondo.
     h += saveCancelRow;
   } else {
     h += datos + seguroTab + contrato + saveCancelRow;
   }
-  openModal(h); if (ex) anotarFicha('auto', c); onTipo($('#c_tipo'), true); renderFiles('cars', ex ? ex.id : null);
+  if (ex) h += '<div class="row stickysave solo-lectura"><button class="btn grow" onclick="editarFichaAuto()">Editar</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>';
+  openModal(h); if (ex) anotarFicha('auto', c); onTipo($('#c_tipo'), true);
+  if (ex) fichaEnLectura(true); renderFiles('cars', ex ? ex.id : null);
 }
 
 // Deuda que el chofer ya traía al arrancar el contrato. Si cambia el chofer o el tipo

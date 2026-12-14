@@ -5,8 +5,10 @@ import { days, parse, today } from './utils.js';
 
 export async function loadOwnProfile() {
   if (!S.user) { S.profile = null; return; }
+  // Las consultas de Supabase no tienen .catch(): los errores de estas dos llamadas
+  // (por ejemplo si falta la función) no tienen que impedir leer el perfil.
+  try { await sb.rpc('revisar_reactivacion'); } catch (e) { /* opcional */ }
   try {
-    await sb.rpc('revisar_reactivacion').catch(() => {});
     const r = await sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle();
     if (r.error) { S.profilesEnabled = false; S.profile = null; return; }
     S.profilesEnabled = true;
@@ -16,7 +18,7 @@ export async function loadOwnProfile() {
       await sb.auth.signOut();
       return;
     }
-    sb.rpc('marcar_ultimo_ingreso').catch(() => {});
+    sb.rpc('marcar_ultimo_ingreso').then(() => {}, () => {});
   } catch (e) { S.profilesEnabled = false; S.profile = null; }
 }
 export const isAdmin = () => !S.profilesEnabled || Boolean(S.profile && S.profile.rol === 'admin' && S.profile.activo);
