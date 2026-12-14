@@ -28,14 +28,19 @@ const ICONS = {
   choferes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
   cobros: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
   venc: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M12 13v3l2 1"/>',
+  multas: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
   mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 export function renderNav() {
   if (!configured() || !S.user) { $('#nav').innerHTML = ''; return; }
   const n = urgent().length;
   const nMas = mantenimientoVencidosCount() + multasPendientesCount();
-  const items = [['panel', 'Panel'], ['autos', 'Autos'], ['choferes', 'Choferes'], ['cobros', 'Cobros'], ['venc', 'Vencimientos'], ['mas', 'Más']].filter(x => x[0] !== 'cobros' || puedeVer('cobros'));
-  $('#nav').innerHTML = items.map(([k, l]) => '<button class="' + (ui.tab === k ? 'on' : '') + '" onclick="' + (k === 'autos' ? "ui.filtroAutoTipo='';" : '') + (k === 'mas' ? "ui.masView='';" : '') + 'go(\'' + k + '\')"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg>' + l + (k === 'venc' && n ? '<span class="dot">' + n + '</span>' : '') + (k === 'mas' && nMas ? '<span class="dot">' + nMas + '</span>' : '') + '</button>').join('');
+  const nMultas = multasPendientesCount();
+  // Multas va directo a Más → Multas. Solo en el menú de la izquierda (compu): en el celular la barra de abajo no tiene lugar.
+  const items = [['panel', 'Panel'], ['autos', 'Autos'], ['choferes', 'Choferes'], ['cobros', 'Cobros'], ['venc', 'Vencimientos'], ['multas', 'Multas'], ['mas', 'Más']]
+    .filter(x => (x[0] !== 'cobros' || puedeVer('cobros')) && (x[0] !== 'multas' || puedeVer('multas')));
+  const activo = k => (k === 'multas' ? ui.tab === 'mas' && ui.masView === 'multas' : k === 'mas' ? ui.tab === 'mas' && ui.masView !== 'multas' : ui.tab === k);
+  $('#nav').innerHTML = items.map(([k, l]) => '<button class="' + (activo(k) ? 'on' : '') + (k === 'multas' ? ' solo-compu' : '') + '" onclick="' + (k === 'autos' ? "ui.filtroAutoTipo='';" : '') + (k === 'mas' ? "ui.masView='';" : '') + (k === 'multas' ? "ui.masView='multas';go('mas')" : 'go(\'' + k + '\')') + '"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg>' + l + (k === 'venc' && n ? '<span class="dot">' + n + '</span>' : '') + (k === 'multas' && nMultas ? '<span class="dot">' + nMultas + '</span>' : '') + (k === 'mas' && nMas ? '<span class="dot solo-celu">' + nMas + '</span>' : '') + (k === 'mas' && nMas - nMultas > 0 && puedeVer('multas') ? '<span class="dot solo-compu">' + (nMas - nMultas) + '</span>' : '') + (k === 'mas' && nMas && !puedeVer('multas') ? '<span class="dot solo-compu">' + nMas + '</span>' : '') + '</button>').join('');
 }
 export function go(t) { ui.tab = t; render(); window.scrollTo(0, 0); }
 function offlineBar() {
