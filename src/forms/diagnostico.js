@@ -8,6 +8,7 @@ import { esc } from '../utils.js';
 import { openModal } from '../modal.js';
 import { isAdmin } from '../roles.js';
 import { settings } from '../settings.js';
+import { marcarTabla } from '../tablas.js';
 
 // Versión que tiene que tener publicada cada función (la que está en supabase/functions).
 const VERSIONES = { 'portal-chofer': '2026-11-22', postulacion: '2026-11-22' };
@@ -42,7 +43,7 @@ export async function revisarInstalacion() {
   // 2. Tablas
   const faltan = [];
   await Promise.all(COLS.map(async c => { const r = await sb.from(c).select('id').limit(1); if (r.error) faltan.push([c, 'sql/fase2_tablas.sql (o el script de esa función)']); }));
-  await Promise.all(EXTRAS.map(async ([t, sql]) => { const r = await sb.from(t).select('*').limit(1); if (r.error) faltan.push([t, sql]); }));
+  await Promise.all(EXTRAS.map(async ([t, sql]) => { const r = await sb.from(t).select('*').limit(1); if (r.error) faltan.push([t, sql]); marcarTabla(t, !!r.error); }));
   out.push(fila(faltan.length ? (faltan.every(f => ['cajachica', 'app_errores', 'push_subscriptions'].includes(f[0])) ? 'warn' : 'bad') : 'ok', 'Tablas de la base de datos',
     faltan.length ? 'Faltan: ' + faltan.map(f => '<b>' + esc(f[0]) + '</b> (' + esc(f[1]) + ')').join(', ') + '. Se crean corriendo ese archivo en Supabase → SQL Editor.' : 'Están todas (' + (COLS.length + EXTRAS.length) + ').')); pintar();
 

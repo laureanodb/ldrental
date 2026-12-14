@@ -10,6 +10,7 @@ import { calc, isContract, alerts, rentabilidadAuto, driverDebt } from '../calc.
 import { leerDocumento } from '../ia.js';
 import { isSnoozed } from '../snooze.js';
 import { fechaIngreso } from './choferes-extra.js';
+import { kmHistorialAjustado } from '../km.js';
 
 const barra = (pct, color) => '<div style="background:var(--soft);border-radius:6px;height:8px;overflow:hidden;margin:4px 0"><div style="width:' + Math.max(0, Math.min(100, pct)) + '%;height:100%;background:' + (color || 'var(--btn)') + '"></div></div>';
 const cerrar = '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>';
@@ -100,7 +101,7 @@ export function kmFlotaPorSemana(semanas = 12) {
   const inicio = new Date(hoy); inicio.setDate(inicio.getDate() - semanas * 7 + 1);
   const out = Array.from({ length: semanas }, (_, i) => { const d = new Date(inicio); d.setDate(d.getDate() + i * 7); return { desde: iso(d), km: 0 }; });
   S.cars.forEach(c => {
-    const H = (c.kmHistorial || []).filter(h => h.fecha && +h.km).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const H = kmHistorialAjustado(c);
     for (let i = 1; i < H.length; i++) {
       const a = H[i - 1], b = H[i], kmDif = +b.km - +a.km, dd = days(parse(a.fecha), parse(b.fecha));
       if (kmDif <= 0 || dd <= 0 || kmDif / dd > 1500) continue;

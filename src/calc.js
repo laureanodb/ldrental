@@ -11,6 +11,7 @@ import { alertasControl } from './forms/control.js';
 import { alertasPortal } from './forms/portal-pedidos.js';
 import { alertasExtra } from './alertas-extra.js';
 import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, montoMensual, cuotasMensuales, fechaMes } from './financiados.js';
+import { kmHistorialAjustado } from './km.js';
 
 export const isContract = c => c.tipo === 'alquiler' || c.tipo === 'financiado';
 export const activeCars = () => S.cars.filter(c => !c.vendido);
@@ -397,7 +398,7 @@ export function alertaFotoControl(c) {
   return { cls, restante };
 }
 export function kmUltimaSemana(c) {
-  const hist = (c.kmHistorial || []).slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const hist = kmHistorialAjustado(c);
   if (hist.length < 2) return null;
   const ultima = hist[hist.length - 1];
   const dLimite = parse(ultima.fecha); dLimite.setDate(dLimite.getDate() - 7);
@@ -1122,7 +1123,11 @@ export function driverWeeksInfo(driverId) {
 }
 export function driverScore(driverId) {
   const { totalWeeks, lateWeeks, tieneCars } = driverWeeksInfo(driverId);
-  if (!tieneCars || !totalWeeks) return null;
+  // Sin historial suficiente no hay puntualidad para medir: "sin datos" en vez de 0%.
+  // Hace falta al menos 2 semanas de contrato y algún cobro cargado desde el inicio.
+  if (!tieneCars || totalWeeks < 2) return null;
+  const autos = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c) && c.inicio);
+  if (!autos.some(c => calc(c).paid > 0)) return null;
   return Math.max(0, Math.round((1 - lateWeeks / totalWeeks) * 100));
 }
 export function driverEnRiesgo(driverId) {

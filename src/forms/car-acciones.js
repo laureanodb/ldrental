@@ -10,6 +10,7 @@ import { settings } from '../settings.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { de } from '../memo.js';
 import { actualizarHistorialMonto, actualizarHistorialTaller, carForm } from './car.js';
+import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 
 export function valorSemanalRow(c, volver) {
   const fin = c.tipo === 'financiado', alq = c.tipo === 'alquiler';
@@ -154,6 +155,8 @@ export async function actualizarKm(carId, km) {
   const k = +km || 0;
   const c = de('cars', 'id', carId)[0];
   if (!c || !k || k <= (+c.km || 0)) return;
+  // Un salto imposible (casi siempre un número mal tipeado) no se toma en silencio.
+  if (motivoKmRaro(ultimaLecturaKm(c), k, iso(today()))) { toast('No se actualizó el km de ' + (c.patente || 'el auto') + ': ' + motivoKmRaro(ultimaLecturaKm(c), k, iso(today())) + '. Si es correcto, cargalo en la ficha del auto.', 'error'); return; }
   const kmHistorial = (c.kmHistorial || []).concat([{ fecha: iso(today()), km: k }]);
   await save('cars', Object.assign({}, c, { km: k, kmHistorial }));
 }

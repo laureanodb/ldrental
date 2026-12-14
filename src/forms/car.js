@@ -29,6 +29,7 @@ import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
 import { SEGURO_PAGA, ayudaSeguroPaga, pasarSeguroDelMesAlChofer, renovacionSeguroHtml, seguroDocsHtml, tarjetaSeguroRecupera } from './car-seguro.js';
 import { marcarEnTaller, toggleVendido, valorSemanalRow, venderAutoForm } from './car-acciones.js';
+import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
 
@@ -126,7 +127,7 @@ export function carForm(id) {
   '<label class="f"><span>Etiquetas <small>separadas por coma</small></span><input id="c_tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="ej: premium, ejecutivo, nuevo"></label>' +
   '<div class="two"><label class="f"><span>Número de flota</span><input id="c_numflota" value="' + esc(c.numeroFlota) + '"></label>' +
   '<label class="f"><span>Combustible</span><select id="c_combustible"><option value="">Sin especificar</option>' + COMBUSTIBLES.map(x => '<option value="' + x[0] + '"' + (c.combustible === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' +
-  '<div class="two"><label class="f"><span>Kilometraje actual</span><input id="c_km" inputmode="numeric" value="' + esc(c.km) + '"></label>' +
+  '<div class="two"><label class="f"><span>Kilometraje actual' + (ex && (c.kmHistorial || []).length ? ' <a class="tap small" style="text-decoration:underline;font-weight:400" onclick="kmHistorialView(\'' + c.id + '\')">historial</a>' : '') + '</span><input id="c_km" inputmode="numeric" value="' + esc(c.km) + '"></label>' +
   '<label class="f"><span>Costo de compra</span><input id="c_costocompra" inputmode="decimal" value="' + esc(c.costoCompra || '') + '"></label></div>' +
   camposOrigenCompra(c) +
   '<label class="f"><span>Valor de mercado actual</span><input id="c_valormercado" inputmode="decimal" value="' + esc(c.valorMercado || '') + '"></label>' + (ex ? seccionValorMercado(c) : '') +
@@ -271,12 +272,12 @@ export function carForm(id) {
       '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:var(--bad)">' + money(mp.peor[1]) + '</b></div></div>';
     }
   }
-  contrato += '<div id="contrato"><label class="f"><span>Chofer</span><select id="c_chofer"><option value="">Elegir chofer</option>' + S.drivers.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
+  contrato += '<div id="contrato"><label class="f"><span>Chofer</span><select id="c_chofer"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '" onchange="if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'"' : '') + '><option value="">Elegir chofer</option>' + S.drivers.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
   '<div id="finbox" class="two"><label class="f"><span id="lbltotal">Total a pagar en cuotas</span><input id="c_total" inputmode="decimal" value="' + esc(c.total || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Cantidad de cuotas</span><input id="c_cuotas" inputmode="numeric" value="' + esc(c.cuotas || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Anticipo pagado <small>opcional</small></span><input id="c_anticipo" inputmode="decimal" value="' + esc(c.anticipo || '') + '"></label></div>' +
   '<div class="two"><label class="f"><span id="lblmonto">Monto semanal</span><input id="c_monto" inputmode="decimal" value="' + esc(c.monto || '') + '" data-vs="' + esc(c.valorSemanal || '') + '" oninput="this.dataset.touched=1;onFrecuencia()"></label>' +
-  '<label class="f"><span>Inicio del contrato</span><input id="c_inicio" type="date" value="' + esc(c.inicio) + '"></label></div>' +
+  '<label class="f"><span>Inicio del contrato <small>desde acá se cuenta la deuda</small></span><input id="c_inicio" type="date" value="' + esc(c.inicio) + '"></label></div>' +
   '<div class="two"><label class="f"><span id="lbldeudaini">Deuda inicial <small>opcional</small></span><input id="c_deudaInicial" inputmode="decimal" placeholder="0" value="' + esc(c.deudaInicial || '') + '" data-orig="' + esc(c.deudaInicial || '') + '"></label>' +
   '<label class="f"><span>¿De qué es? <small>opcional</small></span><input id="c_deudaInicialNota" placeholder="ej: semanas que debía antes de usar la app" value="' + esc(c.deudaInicialNota || '') + '"></label></div>' +
   '<div class="small muted" style="margin:-4px 0 12px">Lo que el chofer ya debía al empezar a usar la app (o de un contrato anterior). Se suma a la deuda y se descuenta con los cobros, como una semana más.</div>' +
@@ -524,9 +525,12 @@ export async function saveCar(btn, id) {
     if (nuevoSeguro && promSeguro && nuevoSeguro > promSeguro * 5) avisos.push('el seguro mensual parece muy alto comparado con el resto de la flota (¿ceros de más?)');
     if (nuevaPatente && promPatente && nuevaPatente > promPatente * 5) avisos.push('la patente mensual parece muy alta comparada con el resto de la flota (¿ceros de más?)');
   }
+  // Km: si baja o el salto es imposible, se avisa; si se confirma, queda como corrección (no cuenta como km recorridos).
+  const motivoKm = ex ? motivoKmRaro(ultimaLecturaKm(ex), +val('c_km') || 0, hoy) : '';
+  if (motivoKm) avisos.push(motivoKm + '. Si estás corrigiendo un km mal cargado, se guarda como corrección y no cuenta como km recorridos');
   if (avisos.length && saveCarAvisoArmed !== btn) {
     saveCarAvisoArmed = btn;
-    toast('Atención: ' + avisos.join('; ') + '. Tocá "Guardar" de nuevo para confirmar.');
+    toast('Atención: ' + avisos.join('; ') + '. Tocá "Guardar" de nuevo para confirmar.', 'error');
     return;
   }
   saveCarAvisoArmed = null;
@@ -588,7 +592,7 @@ export async function saveCar(btn, id) {
     historialChoferes: actualizarHistorialChoferes(ex, choferId),
     historialTaller: actualizarHistorialTaller(ex, tipo),
     mantenimientoPlan: (ex && ex.mantenimientoPlan) || planMantenimientoDefault(kmNuevo, iso(today())),
-    kmHistorial: (kmNuevo && kmNuevo !== kmViejo) ? kmHistorial.concat([{ fecha: iso(today()), km: kmNuevo }]) : kmHistorial,
+    kmHistorial: (kmNuevo && kmNuevo !== kmViejo) ? kmHistorial.concat([Object.assign({ fecha: iso(today()), km: kmNuevo }, motivoKm ? { correccion: true } : {})]) : kmHistorial,
     montoHistorial: actualizarHistorialMonto(ex, con ? (+val('c_monto') || 0) : 0),
     valorSemanal: tipo === 'alquiler' ? (+val('c_monto') || 0) : pasoADisponible ? (+val('c_monto') || (ex && ex.valorSemanal) || (ex && +ex.monto) || 0) : ((ex && ex.valorSemanal) || (ex && ex.tipo === 'alquiler' ? +ex.monto || 0 : 0)),
   });

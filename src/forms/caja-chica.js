@@ -3,6 +3,7 @@
 // como gasto normal (del auto o general), así cuenta en la rentabilidad. Al final devuelve
 // lo que sobró. El saldo de cada persona es: lo que le diste − lo que gastó − lo que devolvió.
 import { S, sb } from '../state.js';
+import { tablaFalta, marcarTabla, esTablaFaltante } from '../tablas.js';
 import { esc, val, uid, iso, today, fdate, money } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -18,8 +19,10 @@ let tabla = null; // null: no se sabe todavía · false: no existe · array: fil
 const movs = () => (Array.isArray(tabla) ? tabla : settings.cajaChica || []);
 export async function cargarCajaChica() {
   if (!sb) return;
+  if (tablaFalta('cajachica')) { tabla = false; return; }
   const r = await sb.from('cajachica').select('id,data').order('id').limit(5000);
-  if (r.error) { tabla = false; return; }
+  if (r.error) { tabla = false; if (esTablaFaltante(r.error)) marcarTabla('cajachica', true); return; }
+  marcarTabla('cajachica', false);
   const filas = (r.data || []).map(x => Object.assign({ id: x.id }, x.data || {}));
   const viejos = (settings.cajaChica || []).filter(m => m && m.id && !filas.some(f => f.id === m.id));
   if (viejos.length) {

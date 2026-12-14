@@ -14,7 +14,7 @@ function campos(prefix, tipo, c) {
   '<div id="' + prefix + '_finbox" class="two" style="display:' + (tipo === 'financiado' ? '' : 'none') + '"><label class="f"><span>Total a pagar (USD)</span><input id="' + prefix + '_total" inputmode="decimal" value="' + esc((c && c.total) || '') + '" oninput="calcularCuotaAsignacion(\'' + prefix + '\')"></label>' +
   '<label class="f"><span>Cantidad de cuotas</span><input id="' + prefix + '_cuotas" inputmode="numeric" value="' + esc((c && c.cuotas) || '') + '" oninput="calcularCuotaAsignacion(\'' + prefix + '\')"></label></div>' +
   '<label class="f"><span id="' + prefix + '_lblmonto">' + (tipo === 'financiado' ? 'Cuota semanal (USD)' : 'Alquiler semanal') + '</span><input id="' + prefix + '_monto" inputmode="decimal" value="' + esc((c && (c.monto || (tipo === 'alquiler' ? c.valorSemanal : ''))) || '') + '" oninput="this.dataset.touched=1"></label>' +
-  '<label class="f"><span>Fecha de inicio</span><input id="' + prefix + '_inicio" type="date" value="' + esc((c && c.inicio) || iso(today())) + '"></label>';
+  '<label class="f"><span>Fecha de inicio <small>desde acá se cuenta la deuda</small></span><input id="' + prefix + '_inicio" type="date" value="' + esc((c && c.choferId && c.inicio) || iso(today())) + '"></label>';
 }
 export function onAsignacionTipo(prefix) {
   const t = val(prefix + '_tipo');
@@ -39,7 +39,7 @@ export function asignarChoferForm(carId) {
   const drivers = S.drivers.filter(d => !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const tipo = c.tipo === 'financiado' ? 'financiado' : 'alquiler';
   const h = '<h3>Asignar chofer — ' + esc(c.patente) + '</h3>' +
-  '<label class="f"><span>Chofer</span><select id="ac_chofer"><option value="">Elegir chofer</option>' + drivers.map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
+  '<label class="f"><span>Chofer</span><select id="ac_chofer" data-orig="' + esc(c.choferId || '') + '" onchange="if(this.value!==this.dataset.orig)document.getElementById(\'ac_inicio\').value=\'' + iso(today()) + '\'"><option value="">Elegir chofer</option>' + drivers.map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
   campos('ac', tipo, c) +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarAsignacionChofer(\'' + c.id + '\')">Asignar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
   openModal(h);

@@ -50,3 +50,33 @@ describe('deuda de un alquiler semanal', () => {
     expect(calc(S.cars[0]).debt).toBe(0);
   });
 });
+
+import { kmHistorialAjustado, motivoKmRaro } from '../src/km.js';
+describe('kilometraje', () => {
+  it('una corrección no cuenta como km recorridos', () => {
+    const c = { kmHistorial: [{ fecha: '2026-10-30', km: 1000 }, { fecha: '2026-11-05', km: 115174, correccion: true }, { fecha: '2026-12-13', km: 120174 }] };
+    const A = kmHistorialAjustado(c);
+    expect(A[A.length - 1].km - A[0].km).toBe(5000);
+    expect(A[A.length - 1].kmReal).toBe(120174);
+  });
+  it('avisa saltos imposibles y km que baja', () => {
+    expect(motivoKmRaro({ fecha: '2026-10-30', km: 1000 }, 115174, '2026-12-13')).toMatch(/serían 114\.174 km en 44 días/);
+    expect(motivoKmRaro({ fecha: '2026-10-30', km: 50000 }, 49000, '2026-12-13')).toMatch(/baja/);
+    expect(motivoKmRaro({ fecha: '2026-12-06', km: 50000 }, 51500, '2026-12-13')).toBe('');
+  });
+});
+
+import { driverScore } from '../src/calc.js';
+describe('puntualidad', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 13, 12)); S.depositos = []; S.drivers = [{ id: 'd1', nombre: 'Ana' }]; });
+  afterEach(() => vi.useRealTimers());
+  it('sin cobros cargados es "sin datos", no 0%', () => {
+    S.cars = [{ id: 'c1', tipo: 'alquiler', choferId: 'd1', monto: 190000, inicio: '2026-10-30' }]; S.payments = []; tocarDatos();
+    expect(driverScore('d1')).toBe(null);
+  });
+  it('con cobros sí se calcula', () => {
+    S.cars = [{ id: 'c1', tipo: 'alquiler', choferId: 'd1', monto: 190000, inicio: '2026-10-30' }];
+    S.payments = [{ id: 'p1', carId: 'c1', tipo: 'alquiler', monto: 190000 * 7, fecha: '2026-12-01' }]; tocarDatos();
+    expect(driverScore('d1')).toBe(100);
+  });
+});

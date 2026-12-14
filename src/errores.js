@@ -5,6 +5,7 @@
 import { S, sb, ui } from './state.js';
 import { toast } from './toast.js';
 import { openModal } from './modal.js';
+import { tablaFalta, marcarTabla, esTablaFaltante } from './tablas.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : '';
 let enviados = 0, ultimoAviso = 0;
@@ -19,7 +20,7 @@ export function reportarError(mensaje, extra) {
   }
   if (Date.now() - ultimoAviso > 15000) { ultimoAviso = Date.now(); toast('Algo no funcionó como debía. Si vuelve a pasar, cerrá y abrí la app.'); }
   const clave = msg + '|' + ((extra && extra.donde) || '');
-  if (vistos.has(clave) || enviados >= 20 || !sb || !S.user) return;
+  if (vistos.has(clave) || enviados >= 20 || !sb || !S.user || tablaFalta('app_errores')) return;
   vistos.add(clave); enviados++;
   sb.from('app_errores').insert({
     data: {
@@ -27,7 +28,7 @@ export function reportarError(mensaje, extra) {
       pantalla: ui.tab + (ui.masView ? '/' + ui.masView : ''), version: VERSION, usuario: S.user.email || '',
       navegador: navigator.userAgent.slice(0, 200), fecha: new Date().toISOString(),
     },
-  }).then(() => {}, () => {});
+  }).then(r => { if (r && r.error && esTablaFaltante(r.error)) marcarTabla('app_errores', true); }, () => {});
 }
 export function instalarReporteErrores() {
   window.addEventListener('error', e => {
@@ -51,6 +52,8 @@ export async function erroresView() {
   if (!sb) { el().textContent = 'No disponible.'; return; }
   const r = await sb.from('app_errores').select('id,data,created_at').order('created_at', { ascending: false }).limit(60);
   if (!el()) return;
+  if (r.error && esTablaFaltante(r.error)) marcarTabla('app_errores', true);
+  if (!r.error) marcarTabla('app_errores', false);
   if (r.error) { el().innerHTML = 'Todavía no está creada la tabla de errores en Supabase. Está en la guía de configuración (SQL para Supabase).'; return; }
   const L = r.data || [];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

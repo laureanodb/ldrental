@@ -43,6 +43,7 @@ import { portalAjustesForm, guardarPortalAjustes } from './forms/portal-ajustes.
 import { instalarReporteErrores, erroresView } from './errores.js';
 import { actaForm, limpiarFirmaActa, guardarActa } from './forms/acta.js';
 import { ayudaPantalla, glosarioView } from './ayuda.js';
+import { kmHistorialView, marcarCorreccionKm, borrarLecturaKm } from './forms/km-raros.js';
 import { arcaForm, guardarArca, generarCsrArca, guardarCertArca, probarArca, facturarCobro, facturaPDF } from './forms/arca.js';
 import { instalarBloqueo } from './bloqueo.js';
 import { permisosSeccionesForm, guardarPermisosSecciones } from './forms/permisos.js';
@@ -94,7 +95,7 @@ instalarNormalizadorNumeros();
 aplicarLetra();
 instalarReporteErrores();
 instalarBloqueo();
-Object.assign(window, { arcaForm, guardarArca, generarCsrArca, guardarCertArca, probarArca, facturarCobro, facturaPDF, permisosSeccionesForm, guardarPermisosSecciones, ayudaPantalla, glosarioView, entrarPractica, salirPractica, actaForm, limpiarFirmaActa, guardarActa, erroresView, portalAjustesForm, guardarPortalAjustes, cierreMesView, cerrarMes, reabrirMes, cerrarSesionGlobal, cerrarSesionDe, vencimientosAlCalendario, agendaAlCalendario, elegirLetra, metaSemanalView, fichasModeloView, fichaModeloForm, guardarFichaModelo, danosView, clickMapaDano, nuevoDanoForm, guardarDano, repararDano, mensajeATodosForm, armarMensajeATodos, bienvenidaForm, enviarBienvenida, copiarBienvenida, bienvenidaConfigForm, guardarBienvenidaConfig, volverTextoBienvenida, cajaChicaView, guardarCajaChica, agendaView, referidosView, guardarReglaReferido, darPremioReferido, consultaPatenteView, rondaPatente, pasoPatente, cambiarLugarPatente, abrirConsultaPatente, resultadoPatente, guardarDeudaPatente, patentePagada, gastoPatente, lugaresPatenteView, guardarLugaresPatente, quitarLugarPatente, datosFaltantesView, corregirMontosView, aplicarCorreccionMontos, cambiarMiContrasenaForm, guardarMiContrasena, olvideContrasena, guardarNuevaContrasena, contrasenaUsuarioForm, generarContrasena, guardarContrasenaUsuario, leerTituloAuto,
+Object.assign(window, { kmHistorialView, marcarCorreccionKm, borrarLecturaKm, arcaForm, guardarArca, generarCsrArca, guardarCertArca, probarArca, facturarCobro, facturaPDF, permisosSeccionesForm, guardarPermisosSecciones, ayudaPantalla, glosarioView, entrarPractica, salirPractica, actaForm, limpiarFirmaActa, guardarActa, erroresView, portalAjustesForm, guardarPortalAjustes, cierreMesView, cerrarMes, reabrirMes, cerrarSesionGlobal, cerrarSesionDe, vencimientosAlCalendario, agendaAlCalendario, elegirLetra, metaSemanalView, fichasModeloView, fichaModeloForm, guardarFichaModelo, danosView, clickMapaDano, nuevoDanoForm, guardarDano, repararDano, mensajeATodosForm, armarMensajeATodos, bienvenidaForm, enviarBienvenida, copiarBienvenida, bienvenidaConfigForm, guardarBienvenidaConfig, volverTextoBienvenida, cajaChicaView, guardarCajaChica, agendaView, referidosView, guardarReglaReferido, darPremioReferido, consultaPatenteView, rondaPatente, pasoPatente, cambiarLugarPatente, abrirConsultaPatente, resultadoPatente, guardarDeudaPatente, patentePagada, gastoPatente, lugaresPatenteView, guardarLugaresPatente, quitarLugarPatente, datosFaltantesView, corregirMontosView, aplicarCorreccionMontos, cambiarMiContrasenaForm, guardarMiContrasena, olvideContrasena, guardarNuevaContrasena, contrasenaUsuarioForm, generarContrasena, guardarContrasenaUsuario, leerTituloAuto,
   agendarServiceForm, guardarServiceAgendado, recordarServiceView, marcarServiceRecordado, agregarReclamo, resolverReclamo, borrarReclamo, llamarYAnotar, saludoView, mandarSaludo, marcarSaludado,
   aprobarGastoChofer, rechazarGastoChofer, cerrarAvisoAtraso, cerrarDevolucion,
   consultaMultasView, rondaMultas, abrirConsultaMulta, resultadoConsultaMulta, cargarMultaManual, terminarConMultas, leerCapturaMultas, guardarMultasLeidas, lugaresMultasView, guardarLugaresMultas,
@@ -147,6 +148,7 @@ Object.assign(window, { arcaForm, guardarArca, generarCsrArca, guardarCertArca, 
 
 // Pantallas que se usan menos: se bajan recién la primera vez que se abren, así la app arranca más rápido.
 Object.assign(window,
+  perezoso(() => import('./forms/inicio-contratos.js'), ['inicioContratosView', 'guardarInicioContratos']),
   perezoso(() => import('./forms/importar-multas.js'), ['importarMultasForm', 'bajarModeloMultasCSV', 'leerArchivoMultas', 'confirmarImportacionMultas', 'bajarErroresMultas']),
   perezoso(() => import('./forms/contador.js'), ['contadorForm', 'exportarContador']),
   perezoso(() => import('./forms/modelo-contrato.js'), ['modeloContratoForm', 'guardarModeloContrato', 'verificarVersionesContrato']),

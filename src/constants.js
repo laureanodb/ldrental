@@ -4,6 +4,13 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-15', items: [
+    'Inicio de los contratos (Más → Cobros): ves y corregís en un solo lugar desde qué fecha se cuenta la deuda de cada auto, y la deuda inicial.',
+    'Al reasignar un auto a otro chofer, la deuda empieza a contarse desde ese día (antes quedaba la fecha del chofer anterior).',
+    'La puntualidad muestra "sin datos" cuando todavía no hay cobros cargados, en vez de 0%.',
+    'Kilometraje: si el km baja o el salto es imposible, la app avisa; si era una corrección, no cuenta como km recorridos. Nuevo historial de km en la ficha del auto.',
+    'Si faltan las tablas de caja chica o de errores, la app deja de pedirlas en cada pantalla.',
+  ] },
   { v: '2026-12-14', items: [
     'Importar multas desde un CSV (Multas → Importar CSV): vista previa con lo que se crea, lo que se actualiza y lo que tiene error, sin duplicar actas, y descarga de las filas con error.',
     'Multas en el menú de la izquierda (en la compu).',

@@ -1,7 +1,8 @@
 -- LD Rental — Tablas para la profesionalización (noviembre 2026)
 -- Correr una sola vez en el SQL Editor de Supabase (Project → SQL Editor → New query → pegar → Run).
--- Es seguro volver a correrlo. Usa las funciones is_active_user(), is_admin() y can_delete()
--- que ya crearon los scripts anteriores.
+-- Es seguro volver a correrlo. Funciona aunque todavía no hayas corrido el script de usuarios
+-- y roles: en ese caso cualquier usuario con sesión puede usar estas tablas (como el resto de
+-- la app hoy). Cuando corras el de roles, volvé a correr este y quedan con los permisos por rol.
 --
 -- Qué crea:
 --   1. cajachica: los movimientos de la caja chica (antes estaban dentro de los ajustes).
@@ -10,6 +11,21 @@
 --      Cualquier usuario activo puede anotar un error; solo el administrador los ve.
 --   3. arca_config: la clave, el certificado y el ticket de acceso de la facturación
 --      electrónica. No la puede leer nadie desde la app: solo la función facturar-arca.
+
+-- 0) Ayudantes: si faltan las funciones de roles, se usan versiones que dejan pasar a cualquier
+--    usuario con sesión. Si ya existen (script de roles corrido), no se tocan.
+do $$
+begin
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'is_active_user') then
+    create function public.is_active_user() returns boolean language sql stable as 'select auth.uid() is not null';
+  end if;
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'is_admin') then
+    create function public.is_admin() returns boolean language sql stable as 'select auth.uid() is not null';
+  end if;
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'can_delete') then
+    create function public.can_delete() returns boolean language sql stable as 'select public.is_admin()';
+  end if;
+end $$;
 
 -- 1) Caja chica ---------------------------------------------------------
 create table if not exists public.cajachica (
