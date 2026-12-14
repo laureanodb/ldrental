@@ -430,8 +430,9 @@ export function carForm(id) {
   }
   if (ex && canDelete()) {
     const nPagos = de('payments', 'carId', c.id).filter(p => p.carId === c.id).length;
-    const nOtros = de('gastos', 'carId', c.id).filter(g => g.carId === c.id).length + de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).length + de('multas', 'carId', c.id).filter(m => m.carId === c.id).length;
-    const avisoHist = (nPagos || nOtros) ? '<div class="small muted" style="margin:8px 0 4px">Este auto tiene ' + [nPagos ? nPagos + ' cobro' + (nPagos === 1 ? '' : 's') : '', nOtros ? nOtros + ' registro' + (nOtros === 1 ? '' : 's') + ' de gastos/mantenimiento/multas' : ''].filter(Boolean).join(' y ') + '. Al eliminar el auto se borran los cobros' + (nOtros ? '; el resto queda sin auto asociado' : '') + '.</div>' : '';
+    const nMultas = de('multas', 'carId', c.id).filter(m => m.carId === c.id).length;
+    const nOtros = de('gastos', 'carId', c.id).filter(g => g.carId === c.id).length + de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).length;
+    const avisoHist = (nPagos || nMultas || nOtros) ? '<div class="small muted" style="margin:8px 0 4px">Este auto tiene ' + [nPagos ? nPagos + ' cobro' + (nPagos === 1 ? '' : 's') : '', nMultas ? nMultas + ' multa' + (nMultas === 1 ? '' : 's') : '', nOtros ? nOtros + ' registro' + (nOtros === 1 ? '' : 's') + ' de gastos/mantenimiento' : ''].filter(Boolean).join(', ') + '. Al eliminar el auto se borran ' + [nPagos ? 'los cobros' : '', nMultas ? 'las multas' : ''].filter(Boolean).join(' y ') + (nPagos || nMultas ? ' (quedan 30 días en la papelera)' : '') + (nOtros ? (nPagos || nMultas ? '; ' : '') + 'los gastos y mantenimientos quedan sin auto asociado' : '') + '.</div>' : '';
     accionesRow += '<div style="margin-top:8px">' + avisoHist + '<button class="btn danger block" onclick="confirmDel(this,()=>delCar(\'' + c.id + '\'))">Eliminar auto</button></div>';
   }
 

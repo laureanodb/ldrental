@@ -108,7 +108,11 @@ export function cronogramaCuotasForm(id) {
 export async function delCar(id) {
   await purgeFiles(de('cars', 'id', id)[0]);
   for (const p of de('payments', 'carId', id).filter(p => p.carId === id)) await remove('payments', p.id);
-  if (await remove('cars', id)) { closeModal(); toast('Auto eliminado'); }
+  // Las multas del auto también se borran (van a la papelera, como el auto, por si fue un error).
+  const multas = de('multas', 'carId', id).filter(m => m.carId === id);
+  let nMultas = 0;
+  for (const m of multas) if (await remove('multas', m.id)) nMultas++;
+  if (await remove('cars', id)) { closeModal(); toast('Auto eliminado' + (nMultas ? ' junto con ' + nMultas + (nMultas === 1 ? ' multa' : ' multas') : '')); }
 }
 export function accesorioForm(carId, idx) {
   const c = de('cars', 'id', carId)[0]; if (!c) return;

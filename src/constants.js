@@ -5,6 +5,10 @@ export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sa
 
 export const CHANGELOG = [
   { v: '2026-12-15', items: [
+    'Al borrar un auto se borran también sus multas (quedan 30 días en la papelera, como el auto).',
+    'Si quedaron multas de autos ya borrados, en Multas aparece un aviso con un botón para borrarlas.',
+  ] },
+  { v: '2026-12-15', items: [
     'Inicio de los contratos (Más → Cobros): ves y corregís en un solo lugar desde qué fecha se cuenta la deuda de cada auto, y la deuda inicial.',
     'Al reasignar un auto a otro chofer, la deuda empieza a contarse desde ese día (antes quedaba la fecha del chofer anterior).',
     'La puntualidad muestra "sin datos" cuando todavía no hay cobros cargados, en vez de 0%.',

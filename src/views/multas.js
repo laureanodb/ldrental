@@ -3,6 +3,27 @@ import { esc, money, fdate } from '../utils.js';
 import { carById, driverName, estadoMultaCls, badge } from '../calc.js';
 import { MULTA_ESTADOS } from '../constants.js';
 import { pendientes, activas } from '../forms/consulta-multas.js';
+import { settings } from '../settings.js';
+import { canDelete } from '../roles.js';
+
+// Multas cuyo auto ya no existe (se borró el auto antes de que se borraran sus multas solas).
+export function multasHuerfanas() {
+  if (!S.cars.length) return [];
+  const ids = new Set(S.cars.map(c => c.id));
+  return S.multas.filter(m => m.carId && !ids.has(m.carId));
+}
+// Patentes de los autos borrados, según la papelera (si todavía están ahí).
+function patentesBorradas(L) {
+  const P = {};
+  (settings.papelera || []).filter(x => x.col === 'cars' && x.obj).forEach(x => { P[x.obj.id] = x.obj.patente; });
+  return [...new Set(L.map(m => P[m.carId] || 'auto ya borrado'))];
+}
+function avisoHuerfanas() {
+  const L = multasHuerfanas(); if (!L.length) return '';
+  return '<div class="card" style="border-color:var(--warn);margin-bottom:12px"><b>' + L.length + (L.length === 1 ? ' multa es' : ' multas son') + ' de autos que ya borraste</b>' +
+    '<div class="small muted" style="margin:4px 0 8px">' + esc(patentesBorradas(L).join(', ')) + '. Al borrar un auto ahora se borran también sus multas; estas quedaron de antes.</div>' +
+    (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarMultasHuerfanas())">Borrar ' + (L.length === 1 ? 'esa multa' : 'esas ' + L.length + ' multas') + '</button>' : '<div class="small muted">Pedile a un administrador que las borre.</div>') + '</div>';
+}
 
 export function multasFiltradas() {
   let L = S.multas.slice();
@@ -29,6 +50,7 @@ export function viewMultas() {
   const cars = S.cars.filter(c => !c.vendido).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   let h = '<h1>Multas</h1><p class="sub">Todas las infracciones de la flota</p>' +
   '<div class="row" style="margin-bottom:14px"><button class="btn grow" onclick="multaForm()">+ Registrar multa</button><button class="btn sec" onclick="consultaMultasView()">Consultar multas' + (activas().length && pendientes().length ? ' (' + pendientes().length + ')' : '') + '</button><button class="btn sec" onclick="importarMultasForm()">Importar CSV</button></div>';
+  h += avisoHuerfanas();
   h += seccionResumen(L);
   h += '<div class="two" style="margin:10px 0"><label class="f"><span>Auto</span><select onchange="ui.muAuto=this.value;render()"><option value="">Todos los autos</option>' + cars.map(c => '<option value="' + c.id + '"' + (ui.muAuto === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Estado</span><select onchange="ui.muEstado=this.value;render()"><option value="">Todos</option>' + MULTA_ESTADOS.map(x => '<option value="' + x[0] + '"' + (ui.muEstado === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>';

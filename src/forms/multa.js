@@ -110,3 +110,11 @@ export async function delMulta(id) {
   const m = de('multas', 'id', id)[0];
   if (await remove('multas', id)) { toast('Multa borrada'); if (m) carForm(m.carId); }
 }
+
+// Borra las multas de autos que ya no existen (quedan 30 días en la papelera).
+export async function borrarMultasHuerfanas() {
+  const { multasHuerfanas } = await import('../views/multas.js');
+  let n = 0;
+  for (const m of multasHuerfanas()) if (await remove('multas', m.id)) n++;
+  toast(n ? n + (n === 1 ? ' multa borrada' : ' multas borradas') + ' (quedan 30 días en la papelera)' : 'No se pudo borrar', n ? undefined : 'error');
+}
