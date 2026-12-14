@@ -13,6 +13,10 @@ verify_jwt = false
 [functions.gps-webhook]
 verify_jwt = false
 
+# Se protege sola: clave x-api-key (secreto MULTAS_API_TOKEN) o sesión de un usuario activo.
+[functions.importar-multas]
+verify_jwt = false
+
 # Estas solo las usan usuarios con sesión (o las tareas programadas con la clave de servicio).
 [functions.leer-documento]
 verify_jwt = true

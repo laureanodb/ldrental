@@ -35,6 +35,7 @@ const VENTANAS = [
   ['Cierre de mes', 'Cuando cerrás un mes, nadie puede cambiar cobros ni gastos de ese mes salvo el administrador, y si lo hace queda registrado. Así los números del mes no se mueven.'],
   ['Nuevo mantenimiento', 'Anotá el service o el arreglo. Con la foto de la factura, la app completa los datos sola.'],
   ['Mantenimiento', 'Anotá el service o el arreglo. Con la foto de la factura, la app completa los datos sola.'],
+  ['Importar multas', 'Elegí un CSV con una multa por fila. Antes de guardar ves cuántas se crean, cuántas se actualizan (mismo número de acta) y cuáles tienen error y por qué. Las que tienen error se saltean y las podés bajar para corregirlas.'],
   ['Multa', 'Los datos de la multa y su estado. Si fue del chofer, podés descontársela de la cuenta o del depósito.'],
   ['Nuevo daño', 'Marcá dónde está el daño, qué tipo es y sacale una foto.'],
   ['Renovar contrato', 'Arma un contrato nuevo para el mismo chofer, con el monto y la fecha que elijas.'],

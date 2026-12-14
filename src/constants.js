@@ -4,6 +4,12 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-14', items: [
+    'Importar multas desde un CSV (Multas → Importar CSV): vista previa con lo que se crea, lo que se actualiza y lo que tiene error, sin duplicar actas, y descarga de las filas con error.',
+    'Multas en el menú de la izquierda (en la compu).',
+    'El botón Guardar queda siempre visible en la ficha del auto y del chofer.',
+    'Un auto alquilado sin chofer ya se puede guardar: queda como Disponible, con aviso.',
+  ] },
   { v: '2026-11-22', items: [
     'Si dos personas editan lo mismo a la vez, la app junta los cambios; si tocaron el mismo dato, te pregunta cuál dejar.',
     'Cierre de mes (Más → Administración): un mes cerrado ya no se puede tocar salvo el administrador, y queda registrado.',

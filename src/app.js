@@ -147,6 +147,7 @@ Object.assign(window, { arcaForm, guardarArca, generarCsrArca, guardarCertArca, 
 
 // Pantallas que se usan menos: se bajan recién la primera vez que se abren, así la app arranca más rápido.
 Object.assign(window,
+  perezoso(() => import('./forms/importar-multas.js'), ['importarMultasForm', 'bajarModeloMultasCSV', 'leerArchivoMultas', 'confirmarImportacionMultas', 'bajarErroresMultas']),
   perezoso(() => import('./forms/contador.js'), ['contadorForm', 'exportarContador']),
   perezoso(() => import('./forms/modelo-contrato.js'), ['modeloContratoForm', 'guardarModeloContrato', 'verificarVersionesContrato']),
   perezoso(() => import('./forms/prueba-copia.js'), ['probarCopiaAhora']),

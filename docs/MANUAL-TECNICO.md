@@ -84,6 +84,7 @@ mes cerrado solo los toca un administrador, y queda en la auditoría como cambio
 | `gps-webhook` | Recibe posiciones del GPS (clave propia). | sí |
 | `leer-documento` | Lee títulos, pólizas, facturas y comprobantes con IA (secreto `ANTHROPIC_API_KEY`). | no |
 | `usuarios-admin` | Cambiar contraseñas y crear usuarios (solo administrador). | no |
+| `importar-multas` | Carga de multas en lote por API (JSON), con las mismas reglas que Multas → Importar CSV (`supabase/functions/_shared/multas-csv.js`). Autenticación: header `x-api-key` con el secreto `MULTAS_API_TOKEN`, o la sesión de un usuario activo. `"simular": true` prueba sin guardar. | sí (se protege sola) |
 | `facturar-arca` | Facturación electrónica con ARCA (WSAA + WSFEv1). Genera la clave y el pedido de certificado; guarda clave, certificado y ticket en `arca_config` (sin acceso desde la app). Homologación por defecto. | no |
 | `push-diario`, `push-semanal` | Notificaciones. | tarea programada |
 | `backup-semanal` | Copia semanal a Storage. | tarea programada |

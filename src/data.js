@@ -229,6 +229,21 @@ async function guardarConVersion(col, obj, base) {
   }
   toast('No se pudo guardar: muchos cambios al mismo tiempo. Probá de nuevo.'); return 'error';
 }
+// Alta en lote (importaciones): manda de a 200 filas nuevas, anota sus versiones y dibuja una sola vez.
+// Devuelve cuántas se guardaron. Solo para registros nuevos: los cambios a existentes van por save().
+export async function guardarLote(col, arr, accion) {
+  let n = 0;
+  for (let i = 0; i < arr.length; i += 200) {
+    const parte = arr.slice(i, i + 200);
+    const r = await sb.from(col).upsert(parte.map(rowOf)).select('id,updated_at');
+    if (r.error) { toast('Se cortó la importación después de ' + n + ': ' + r.error.message, 'error'); break; }
+    (r.data || []).forEach(x => anotarVersion(col, x.id, x.updated_at));
+    parte.forEach(o => putLocal(col, o));
+    n += parte.length;
+  }
+  if (n) { render(); logAudit((accion || 'alta_en_lote') + '(' + n + ')', col, null); }
+  return n;
+}
 export async function saveMany(col, arr) {
   for (let i = 0; i < arr.length; i += 200) {
     const r = await sb.from(col).upsert(arr.slice(i, i + 200).map(rowOf));
