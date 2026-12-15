@@ -7,7 +7,7 @@
 --   2. Deja que solo los administradores de la app vean y bajen esas copias (para la fecha de la
 --      última copia en Ajustes y la prueba mensual de restauración).
 --   3. Programa la copia todos los días a las 3:00 de Argentina (6:00 UTC) y saca la semanal vieja.
---      Si ya hay una copia de las últimas 20 horas, la función no hace otra.
+--      Si ya hay una copia de hoy (fecha de Argentina), la función no hace otra.
 
 -- 1) Espacio privado para las copias
 insert into storage.buckets (id, name, public)
@@ -55,4 +55,8 @@ select cron.schedule(
 );
 
 -- Para ver que quedó programada:   select jobname, schedule from cron.job;
--- Para ver cómo salieron las últimas: select status, return_message, start_time from cron.job_run_details order by start_time desc limit 5;
+-- Para ver si la tarea corrió (solo dice si se mandó el pedido, no si la copia salió bien):
+--   select d.status, d.return_message, d.start_time from cron.job_run_details d join cron.job j on j.jobid = d.jobid
+--   where j.jobname = 'backup-diario-ldrental' order by d.start_time desc limit 10;
+-- Para ver qué contestó la función (ok, salteada o error):
+--   select created, status_code, left(content::text, 200) from net._http_response order by created desc limit 10;

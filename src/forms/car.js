@@ -1,3 +1,4 @@
+import { modoConsultaActivo } from '../consulta.js';
 import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
@@ -446,14 +447,14 @@ export function carForm(id) {
   const saveCancelRow = '<div class="row stickysave"><button class="btn grow" onclick="saveCar(this' + (ex ? ",'" + c.id + "'" : ',null') + ')">Guardar</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>';
   // Acciones que cambian el auto: solo se ven al editar. Vender y eliminar van en una zona aparte,
   // plegada y lejos de Guardar, y piden confirmación.
-  let accionesRow = '';
+  let accionesRow = '', zonaPeligro = '';
   if (ex && !c.vendido) accionesRow += '<div class="row" style="margin-top:20px"><button class="btn sec grow" onclick="silenciarAlertasAuto(\'' + c.id + '\')">Silenciar alertas 30 días</button></div>';
   if (ex) {
     const vender = c.vendido
       ? '<button class="btn sec block" onclick="confirmDel(this,()=>toggleVendido(\'' + c.id + '\'))">Restaurar de vendidos</button>'
       : '<button class="btn sec block" onclick="venderAutoForm(\'' + c.id + '\')">Marcar como vendido…</button>';
     const eliminar = canDelete() ? '<button class="btn danger block" style="margin-top:8px" onclick="eliminarAutoForm(\'' + c.id + '\')">Eliminar auto…</button>' : '';
-    accionesRow += '<details class="grupo peligro" style="margin-top:28px"><summary><b>Zona de peligro</b><span class="small muted">' + (c.vendido ? 'restaurar' : 'vender') + (eliminar ? ' o eliminar' : '') + ' este auto</span></summary><div class="grupo-c">' +
+    zonaPeligro = modoConsultaActivo() ? '' : '<details class="grupo peligro" style="margin-top:28px"><summary><b>Zona de peligro</b><span class="small muted">' + (c.vendido ? 'restaurar' : 'vender') + (eliminar ? ' o eliminar' : '') + ' este auto</span></summary><div class="grupo-c">' +
       '<div class="small muted" style="margin-bottom:8px">Estas acciones sacan el auto de la flota. Te vamos a pedir que confirmes.</div>' + vender + eliminar + '</div></details>';
   }
 
@@ -473,6 +474,8 @@ export function carForm(id) {
     h += tabpanel('gastos', false, gastos);
     h += tabpanel('hist', false, hist);
     h += '<div class="solo-edicion">' + accionesRow + '</div>';
+    // La zona de peligro se ve siempre al final (también sin tocar Editar): vender y eliminar piden confirmación igual.
+    h += zonaPeligro;
     // Guardar al final y fijo abajo: se ve siempre, en cualquier pestaña y bajando hasta el fondo.
     h += saveCancelRow;
   } else {

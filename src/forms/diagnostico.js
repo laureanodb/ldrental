@@ -9,6 +9,7 @@ import { openModal } from '../modal.js';
 import { isAdmin, nombreRol } from '../roles.js';
 import { settings } from '../settings.js';
 import { marcarTabla } from '../tablas.js';
+import { revisarCopias, textoPrueba, textoFechaCopia } from './prueba-copia.js';
 
 // Versión que tiene que tener publicada cada función (la que está en supabase/functions).
 const VERSIONES = { 'portal-chofer': '2026-11-22', postulacion: '2026-11-22' };
@@ -61,11 +62,19 @@ export async function revisarInstalacion() {
   out.push(fila(st && !st.error ? 'ok' : 'bad', 'Archivos (fotos y PDF)', st && !st.error ? '' : 'No se puede leer el espacio de archivos "' + esc(BUCKET) + '". Revisá en Supabase → Storage que exista y tenga sus permisos.')); pintar();
 
   // 4b. Copias automáticas
-  const bk = await sb.storage.from('backups').list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } }).catch(e => ({ error: e }));
-  const ultimas = bk && !bk.error ? (bk.data || []).filter(f => /\.json$/.test(f.name)).sort((a, b) => String(b.name).localeCompare(String(a.name))) : [];
-  const fechaBk = ultimas.length ? (/copia-(\d{4}-\d{2}-\d{2})/.exec(ultimas[0].name) || [])[1] : '';
-  const diasBk = fechaBk ? Math.round((Date.now() - new Date(fechaBk + 'T12:00:00')) / 864e5) : null;
-  out.push(fila(diasBk != null && diasBk <= 10 ? 'ok' : 'warn', 'Copia de seguridad automática', diasBk == null ? 'No hay copias automáticas. Programá la función backup-semanal (ver la guía).' : 'La última es de hace ' + diasBk + ' día(s)' + (diasBk > 10 ? ': no se están haciendo todas las semanas.' : '.') + (settings.pruebaCopia ? ' Última prueba de restauración: ' + (settings.pruebaCopia.ok ? 'completa' : 'con problemas') + '.' : '')));
+  // Mismo estado que Ajustes y Vencimientos (ver prueba-copia.js), con el motivo concreto si la prueba falla.
+  const ec = await revisarCopias();
+  if (!ec) out.push(fila('warn', 'Copia de seguridad automática', 'Solo un administrador puede ver las copias.'));
+  else if (ec.error) out.push(fila('bad', 'Copia de seguridad automática', 'No se pueden ver las copias (' + esc(ec.error) + '). Corré sql/fase_backup_diario.sql.'));
+  else if (!ec.ultima) out.push(fila('warn', 'Copia de seguridad automática', 'No hay copias automáticas. Revisá la tarea programada (sql/fase_backup_diario.sql).'));
+  else {
+    const h = (Date.now() - ec.ultima.fecha) / 3600e3;
+    const p = ec.prueba;
+    const malo = h > 36 || (p && !p.ok);
+    out.push(fila(malo ? 'warn' : 'ok', 'Copia de seguridad automática', 'Última copia: ' + esc(textoFechaCopia(ec.ultima.fecha)) + (h > 36 ? ' (hace más de un día: la copia diaria no se está haciendo)' : '') +
+      '. Última prueba de restauración: ' + esc(textoPrueba(p)) + '. <a class="tap" style="text-decoration:underline" onclick="probarCopiaAhora()">Probar ahora</a>'));
+  }
+  pintar();
 
   // 5. Ajustes compartidos
   const cfg = await sb.from('app_settings').select('id').eq('id', 'main').maybeSingle();

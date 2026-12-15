@@ -4,7 +4,7 @@
 // "Descargar copia" de la app, y lo sube al bucket privado "backups" (carpeta backups/).
 //
 // La dispara una tarea programada de Postgres una vez por día (sql/fase_backup_diario.sql).
-// Para que nadie la use para llenar el espacio, si ya hay una copia de las últimas 20 horas no
+// Para que nadie la use para llenar el espacio, si ya hay una copia de hoy (fecha de Argentina) no
 // hace otra; un administrador con sesión puede forzarla ("Hacer una copia ahora" en la app).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -46,10 +46,13 @@ Deno.serve(async req => {
     const list0 = await sb.storage.from(BUCKET).list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } });
     if (list0.error) throw new Error('No se puede usar el bucket "backups" (¿corriste sql/fase_backup_diario.sql?): ' + list0.error.message);
     const ultima = (list0.data || []).filter((f: any) => /\.json$/.test(f.name)).sort((a: any, b: any) => String(b.name).localeCompare(String(a.name)))[0];
-    const ms = ultima ? +((/-(\d{13})\.json$/.exec(ultima.name) || [])[1] || 0) : 0;
-    if (!forzar && ms && Date.now() - ms < 20 * 3600e3) return json({ ok: true, salteada: true, ultima: ultima.name });
+    // Una copia por día (fecha de Argentina): si hoy ya hay una, la tarea programada no hace otra.
+    // Antes era "si hay una de las últimas 20 horas", y una copia manual a la tarde hacía que se
+    // salteara la automática de la madrugada siguiente.
+    const hoyAR = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    if (!forzar && ultima && String(ultima.name).startsWith('copia-' + hoyAR)) return json({ ok: true, salteada: true, motivo: 'ya hay una copia de hoy', ultima: ultima.name });
 
-    const payload: Record<string, unknown> = { app: 'mi-flota', version: 1, fecha: new Date().toISOString(), origen: quien };
+    const payload: Record<string, unknown> = { app: 'mi-flota', version: 1, fecha: new Date().toISOString(), origen: forzar ? 'manual: ' + quien : quien };
     for (const col of COLS) {
       try { payload[col] = await fetchAll(sb, col); } catch (_) { payload[col] = []; /* tabla que todavía no existe */ }
     }
@@ -58,7 +61,7 @@ Deno.serve(async req => {
     if (!cfg.error && cfg.data) payload.ajustes = cfg.data.data || {};
     try { payload.cajachica = await fetchAll(sb, 'cajachica'); } catch (_) { /* la tabla todavía no existe */ }
 
-    const filename = 'backups/copia-' + new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10) + '-' + Date.now() + '.json';
+    const filename = 'backups/copia-' + hoyAR + '-' + Date.now() + '.json';
     const body = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     const up = await sb.storage.from(BUCKET).upload(filename, body, { upsert: false, contentType: 'application/json' });
     if (up.error) throw up.error;

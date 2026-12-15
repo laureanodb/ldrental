@@ -33,7 +33,7 @@ verify_jwt = true
 [functions.push-semanal]
 verify_jwt = true
 
-# Sin clave: la llama la tarea programada diaria. Se protege sola (una copia cada 20 horas como máximo,
+# Sin clave: la llama la tarea programada diaria. Se protege sola (una copia por día como máximo,
 # salvo que la pida un administrador con sesión).
 [functions.backup-semanal]
 verify_jwt = false
