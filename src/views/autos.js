@@ -3,13 +3,32 @@ import { esc, money, moneyUSD } from '../utils.js';
 import { isContract, calc, vs, driverName, plate, tipoBadge, badge, peorItemMantenimiento, estadoGeneralAuto } from '../calc.js';
 import { VENC, MOTIVOS_REEMPLAZO, TIPOS, CUMPLIMIENTO_NORMATIVO_ITEMS } from '../constants.js';
 import { de } from '../memo.js';
+import { registrarExportable } from '../exportar.js';
 
+// Chips de estado del listado de autos. 'deuda' y 'sinChofer' no son tipos, pero son los filtros que más se usan.
+const ESTADOS_AUTO = [['', 'Todos'], ['alquiler', 'Alquilado'], ['financiado', 'Financiado'], ['disponible', 'Disponible'], ['taller', 'En taller'], ['deuda', 'Con deuda'], ['preparacion', 'En preparación'], ['reservado', 'Reservado']];
+function pasaEstado(c, f) {
+  if (!f) return true;
+  if (TIPOS[f]) return c.tipo === f;
+  if (f === 'deuda') return isContract(c) && calc(c).debt > 0;
+  if (f === 'preparacion') return Boolean(c.enPreparacion);
+  if (f === 'reservado') return Boolean(c.reservado);
+  return true;
+}
+export function chipsFiltro(opciones, actual, onclick, contar) {
+  return '<div class="chips">' + opciones.map(([k, l]) => {
+    const n = contar(k);
+    if (k && !n && actual !== k) return '';
+    return '<button class="chip' + (actual === k ? ' on' : '') + '" onclick="' + onclick.replace('%', k) + '">' + esc(l) + ' <span class="n">' + n + '</span></button>';
+  }).join('') + '</div>';
+}
 export function viewAutos() {
   const nVendidos = S.cars.filter(c => c.vendido).length;
-  return '<h1>Autos</h1><p class="sub">' + S.cars.filter(c => !c.vendido).length + ' en total' + (nVendidos ? ' · <span class="tap" style="text-decoration:underline" onclick="ui.showVendidos=!ui.showVendidos;renderList()">' + (ui.showVendidos ? 'ocultar' : 'ver') + ' ' + nVendidos + ' vendidos</span>' : '') + ' · <span class="tap" style="text-decoration:underline" onclick="mapaFlotaView()">ver mapa</span></p>' +
+  const base = S.cars.filter(c => ui.showVendidos || !c.vendido);
+  return '<h1>Autos</h1><p class="sub">' + S.cars.filter(c => !c.vendido).length + ' en total' + (nVendidos ? ' · <span class="tap" style="text-decoration:underline" onclick="ui.showVendidos=!ui.showVendidos;render()">' + (ui.showVendidos ? 'ocultar' : 'ver') + ' ' + nVendidos + ' vendidos</span>' : '') + ' · <span class="tap" style="text-decoration:underline" onclick="mapaFlotaView()">ver mapa</span></p>' +
   (() => { const n = S.cars.filter(c => !c.vendido && !c.llaveDuplicada).length; return n || ui.filtroSinLlave ? '<div class="small" style="margin:-4px 0 10px"><span class="tap" style="text-decoration:underline" onclick="ui.filtroSinLlave=!ui.filtroSinLlave;ui.autosLimite=30;render()">' + (ui.filtroSinLlave ? 'Ver todos los autos' : n === 1 ? 'Ver el auto sin segunda llave' : 'Ver los ' + n + ' autos sin segunda llave') + '</span></div>' : ''; })() +
-  (ui.filtroAutoTipo ? '<div class="card row between" style="margin-bottom:10px"><span class="small">Filtrando: ' + esc(TIPOS[ui.filtroAutoTipo] || ui.filtroAutoTipo) + '</span><span class="tap small" style="text-decoration:underline" onclick="ui.filtroAutoTipo=\'\';renderList()">Quitar filtro</span></div>' : '') +
-  '<div class="bar"><input type="search" placeholder="Buscar patente, marca o chofer" value="' + esc(ui.qCars) + '" oninput="ui.qCars=this.value;ui.autosLimite=30;renderList()"><button class="btn" onclick="altaRapidaAutoForm()">Agregar</button></div>' +
+  chipsFiltro(ESTADOS_AUTO, ui.filtroAutoTipo || '', "ui.filtroAutoTipo='%';ui.autosLimite=30;render()", k => base.filter(c => pasaEstado(c, k)).length) +
+  '<div class="bar"><input type="search" placeholder="Buscar patente, marca o chofer" value="' + esc(ui.qCars) + '" oninput="ui.qCars=this.value;ui.autosLimite=30;renderList()"><button class="btn sec exp" onclick="exportarListaForm(\'autos\')" title="Bajar este listado en Excel o CSV" aria-label="Exportar">⤓<span class="t"> Exportar</span></button><button class="btn" onclick="altaRapidaAutoForm()">Agregar</button></div>' +
   '<label class="f" style="margin-bottom:10px"><span>Ordenar por</span><select onchange="ui.ordenAutos=this.value;renderList()">' +
   '<option value="patente"' + (ui.ordenAutos === 'patente' ? ' selected' : '') + '>Patente (A-Z)</option>' +
   '<option value="deuda"' + (ui.ordenAutos === 'deuda' ? ' selected' : '') + '>Deuda (mayor primero)</option>' +
@@ -17,14 +36,27 @@ export function viewAutos() {
   '<div id="list"></div>';
 }
 const valorSem = c => isContract(c) ? +c.monto || 0 : +c.valorSemanal || 0;
-export function listAutos() {
+export function autosFiltrados() {
   const q = ui.qCars.trim().toLowerCase();
   const qPatente = q.replace(/[\s-]/g, '');
-  const L = S.cars.filter(c => (ui.showVendidos || !c.vendido) && (!ui.filtroAutoTipo || c.tipo === ui.filtroAutoTipo) && (!ui.filtroSinLlave || (!c.vendido && !c.llaveDuplicada)) &&
+  return S.cars.filter(c => (ui.showVendidos || !c.vendido) && pasaEstado(c, ui.filtroAutoTipo) && (!ui.filtroSinLlave || (!c.vendido && !c.llaveDuplicada)) &&
     (!q || [c.patente, c.marca, c.modelo, driverName(c.choferId), (c.tags || []).join(' ')].join(' ').toLowerCase().includes(q) ||
     (qPatente && String(c.patente || '').toLowerCase().replace(/[\s-]/g, '').includes(qPatente))))
     .sort((a, b) => (Boolean(b.favorito) - Boolean(a.favorito)) || (ui.ordenAutos === 'deuda' ? calc(b).debt - calc(a).debt : ui.ordenAutos === 'monto' ? valorSem(b) - valorSem(a) : String(a.patente).localeCompare(String(b.patente))));
-  if (!L.length) return '<div class="card empty">' + (S.cars.length ? 'Ningún auto coincide con la búsqueda.' : '<b>Todavía no cargaste autos</b>Tocá "Agregar" para empezar.') + '</div>';
+}
+// Qué falta del cumplimiento normativo. Lo que se puede saber por las fechas (VTV, seguro, habilitación, cédula vigentes) cuenta aunque no esté tildado.
+const CAMPO_FECHA_CN = { vtv: 'vtv', seguro: 'seguro', habilitacion: 'habilitacion', cedula: 'cedula' };
+export function faltantesCumplimiento(c) {
+  return CUMPLIMIENTO_NORMATIVO_ITEMS.filter(([k]) => {
+    if (c.cumplimientoNormativo && c.cumplimientoNormativo[k]) return false;
+    const f = CAMPO_FECHA_CN[k] && c[CAMPO_FECHA_CN[k]];
+    const v = f ? vs(f) : null;
+    return !(v && !v.dudosa && v.d >= 0);
+  }).map(x => x[1]);
+}
+export function listAutos() {
+  const L = autosFiltrados();
+  if (!L.length) return '<div class="card empty">' + (S.cars.length ? 'Ningún auto coincide con la búsqueda o el filtro.' : '<b>Todavía no cargaste autos</b>Tocá "Agregar" para empezar.') + '</div>';
   const limite = ui.autosLimite || 30;
   const visibles = L.slice(0, limite);
   const restantes = L.length - visibles.length;
@@ -45,8 +77,8 @@ export function listAutos() {
     if (!c.vendido && de('siniestros', 'carId', c.id).some(s => s.carId === c.id && s.estado !== 'cerrado')) b += ' ' + badge('bad', 'Siniestro abierto');
     if (c.files && c.files.length) b += ' ' + badge('mute', c.files.length + (c.files.length === 1 ? ' archivo' : ' archivos'));
     if (!c.vendido) {
-      const gotCn = CUMPLIMIENTO_NORMATIVO_ITEMS.filter(x => c.cumplimientoNormativo && c.cumplimientoNormativo[x[0]]).length;
-      if (gotCn < CUMPLIMIENTO_NORMATIVO_ITEMS.length) b += ' ' + badge('soft', 'Cumplimiento ' + gotCn + '/' + CUMPLIMIENTO_NORMATIVO_ITEMS.length);
+      const falta = faltantesCumplimiento(c);
+      if (falta.length) b += ' <span class="badge b-soft" style="cursor:help" title="' + esc('Falta: ' + falta.join(', ')) + '">Cumplimiento ' + (CUMPLIMIENTO_NORMATIVO_ITEMS.length - falta.length) + '/' + CUMPLIMIENTO_NORMATIVO_ITEMS.length + '</span>';
     }
     (c.tags || []).forEach(tg => b += ' ' + badge('mute', tg));
     const estGen = !c.vendido ? estadoGeneralAuto(c) : null;
@@ -57,3 +89,12 @@ export function listAutos() {
     (b ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.autosLimite=(ui.autosLimite||30)+30;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
 }
+
+const TXT_CN = c => { const f = faltantesCumplimiento(c); return f.length ? 'Falta: ' + f.join(', ') : 'Completo'; };
+registrarExportable('autos', () => ({
+  titulo: 'autos', nombre: 'autos',
+  columnas: ['Patente', 'Marca', 'Modelo', 'Año', 'Estado', 'Chofer', 'Monto semanal', 'Moneda', 'Deuda', 'Vendido', 'VTV', 'Seguro', 'Patente (impuesto)', 'Km', 'Cumplimiento', 'Etiquetas'],
+  filas: autosFiltrados().map(c => [c.patente || '', c.marca || '', c.modelo || '', c.anio || '', TIPOS[c.tipo] || c.tipo || '', c.choferId ? driverName(c.choferId) : '',
+    valorSem(c), c.tipo === 'financiado' ? 'USD' : 'ARS', isContract(c) ? Math.round(calc(c).debt) : 0, c.vendido ? 'Sí' : 'No',
+    c.vtv || '', c.seguro || '', c.impuesto || '', +c.km || '', TXT_CN(c), (c.tags || []).join(', ')]),
+}));

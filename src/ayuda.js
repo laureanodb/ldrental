@@ -6,13 +6,13 @@ import { openModal } from './modal.js';
 
 const PESTANAS = {
   panel: 'El resumen del día: cuánto te deben, quién está atrasado, qué vence pronto y qué conviene hacer hoy. Tocá cualquier tarjeta para ir al detalle.',
-  autos: 'Todos los autos de la flota. Tocá uno para ver su ficha: chofer, contrato, deuda, papeles, seguro, mantenimiento, daños y actas. El botón + agrega un auto.',
-  choferes: 'Los choferes activos, los dados de baja y los postulantes. Desde la ficha del chofer mandás su link del portal, ves su cuenta corriente y lo liquidás.',
+  autos: 'Todos los autos de la flota. Tocá uno para ver su ficha: chofer, contrato, deuda, papeles, seguro, mantenimiento, daños y actas. Arriba filtrás por estado (alquilado, financiado, disponible, en taller, con deuda) y con Exportar bajás lo que ves en Excel o CSV. "Cumplimiento 3/5" aparece solo si falta algo: pasá el mouse para ver qué.',
+  choferes: 'Los choferes activos, los dados de baja y los postulantes. Arriba filtrás por estado (con deuda, en riesgo, al día, sin auto, papeles incompletos, inactivos, prospectos) y con Exportar bajás la lista. Cada chofer muestra solo su etiqueta más importante; las demás se ven al pasar el mouse por "+N más" o en su ficha. Desde la ficha mandás su link del portal, ves su cuenta corriente y lo liquidás.',
   cobros: 'Lo que pagó cada chofer en la semana. "Registrar cobro" anota un pago; si te equivocás, lo podés editar o borrar desde la lista (queda registrado quién lo hizo).',
   venc: 'Todo lo que hay que atender, por gravedad: Urgente (ya vencido o atrasado), Importante (vence pronto) e Info. Filtrá por tipo, auto o chofer, y elegí varios avisos para marcarlos resueltos, posponerlos o ponerlos en trámite. El número del menú cuenta solo lo urgente.',
   mas: 'Todo lo demás: mantenimiento, multas, siniestros, pañol, reportes, herramientas, comunicación con los choferes y la administración de la app.',
   'mas/mantenimiento': 'Services y arreglos de cada auto. La app avisa cuándo toca el próximo según los km o la fecha del plan de mantenimiento.',
-  'mas/multas': 'Las multas de cada auto, con su estado. Si fue del chofer, podés descontársela de la cuenta o del depósito.',
+  'mas/multas': 'Las multas de cada auto, con su estado, tipo y responsable. Buscás por patente, acta o chofer; tildás varias y las marcás como pagadas de una vez; con Exportar bajás lo que ves. Las pendientes de hace más de un año aparecen con borde rojo. Si fue del chofer, podés descontársela de la cuenta o del depósito.',
   'mas/siniestros': 'Choques y robos: denuncia, fotos, presupuestos y quién paga. Desde acá armás la denuncia al seguro.',
   'mas/stock': 'Pañol: repuestos, insumos y herramientas. Cada uso descuenta del stock y avisa cuando hay que comprar.',
   'mas/reportes': 'Rentabilidad por auto y por chofer, gastos por categoría y la evolución mes a mes.',

@@ -60,6 +60,8 @@ function datosEjemplo() {
   ];
   const multas = [
     { id: 'pmu1', carId: 'pc2', numeroActa: 'Q12345678', fecha: haceDias(20), tipoInfraccion: 'velocidad', organismo: 'CABA', monto: 120000, fechaLimitePago: enDias(10), estado: 'pendiente', choferId: 'pd2', puntos: 5 },
+    { id: 'pmu2', carId: 'pc1', numeroActa: 'BA-998877', fecha: haceDias(420), tipoInfraccion: 'estacionamiento', organismo: 'Provincia de Buenos Aires', monto: 45000, fechaLimitePago: haceDias(400), estado: 'vencida', puntos: 1 },
+    { id: 'pmu3', carId: 'pc2', numeroActa: 'Q55500011', fecha: haceDias(90), tipoInfraccion: 'semaforo', organismo: 'CABA', monto: 200000, fechaLimitePago: haceDias(80), estado: 'pagada', fechaPago: haceDias(82), choferId: 'pd2', puntos: 7 },
   ];
   const recordatorios = [
     { id: 'pr1', texto: 'Llamar al seguro por la renovación del Onix', fecha: enDias(1), hecho: false },

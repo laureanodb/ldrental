@@ -4,6 +4,11 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-19', items: [
+    'Autos: filtros por estado arriba de la lista (alquilado, financiado, disponible, en taller, con deuda) y botón Exportar a Excel o CSV. "Cumplimiento" aparece solo si falta algo, y al pasar el mouse dice qué.',
+    'Choferes: filtros por estado (con deuda, en riesgo, al día, sin auto, papeles incompletos, inactivos, prospectos), Exportar, y una sola etiqueta por chofer (la más importante).',
+    'Multas: buscador por patente, acta o chofer; marcar varias como pagadas de una vez; Exportar; cada multa muestra el tipo de infracción y el responsable; las pendientes de hace más de un año se destacan.',
+  ] },
   { v: '2026-12-18', items: [
     'Poner las deudas en cero (Más → Cobros y facturación): para empezar a cargar los cobros desde hoy sin arrastrar lo anterior. No borra nada y se puede deshacer.',
     'Avisos más ordenados: un solo aviso por chofer atrasado (con el motivo más grave), las multas del mismo auto y vencimiento juntas, los autos sin monto de seguro o patente en un solo aviso, y el globito de Vencimientos cuenta solo lo urgente.',

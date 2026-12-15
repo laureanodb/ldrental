@@ -4,7 +4,7 @@ import { ui } from './state.js';
 
 const KEY_FILTROS = 'ld-filtros', KEY_INICIO = 'ld-inicio';
 const FILTROS = ['filterCar', 'showVendidos', 'showInactivos', 'showProspectos', 'mantProveedor', 'mantDesde', 'mantHasta', 'mantAuto', 'mantItem', 'mantTipo', 'mantOrden',
-  'ordenAutos', 'ordenChoferes', 'filtroAutoTipo', 'filtroSinLlave', 'filtroCobrosMetodo', 'muAuto', 'muEstado', 'muOrden', 'siAuto', 'siEstado', 'siOrden',
+  'ordenAutos', 'ordenChoferes', 'filtroAutoTipo', 'filtroChofer', 'filtroSinLlave', 'filtroCobrosMetodo', 'muAuto', 'muEstado', 'muOrden', 'siAuto', 'siEstado', 'siOrden',
   'stockCat', 'stockSoloBajo', 'panolTipo', 'panolUbicacion', 'panolValuacion', 'otFiltro', 'tableroOrden', 'ordenCompChoferes', 'ordenCompAutos'];
 export const PANTALLAS_INICIO = [['panel', 'Panel'], ['cobros', 'Cobros'], ['autos', 'Autos'], ['choferes', 'Choferes'], ['venc', 'Vencimientos'], ['stock', 'Pañol'], ['tablero', 'Tablero semanal']];
 
