@@ -189,7 +189,7 @@ export function calendarioComprasView() {
     '<button class="btn sec block" style="margin-bottom:10px" onclick="guardarCalendarioCompras()">Recalcular</button>' +
     (precio ? '<div class="card" style="margin-bottom:10px"><b>' + (primero === 0 ? 'Ya te alcanza para comprar' : primero > 0 ? 'Te alcanza en ' + meses[primero].mes : neto > 0 ? 'En 12 meses no llegás: faltan ' + money(precio - meses[11].acum) : 'Con lo que deja hoy la flota no se junta la plata') + '</b>' +
       (primero >= 0 && demanda[0] === 'ok' ? '<div class="small" style="color:var(--ok)">Y hay demanda: es buen momento.</div>' : primero >= 0 && demanda[0] === 'warn' ? '<div class="small" style="color:var(--warn)">Pero tenés autos parados: conviene esperar a alquilarlos.</div>' : '') + '</div>' : '') +
-    meses.slice(0, 12).map((m, i) => '<div class="row between small" style="padding:3px 0;' + (i === primero ? 'font-weight:700;color:var(--ok)' : '') + '"><span>' + esc(m.mes) + '</span><span>' + money(m.acum) + (m.alcanza ? ' ✓' : '') + '</span></div>').join('') +
+    meses.slice(0, 12).map((m, i) => '<div class="row between small" style="padding:3px 0;' + (i === primero ? 'font-weight:600;color:var(--ok)' : '') + '"><span>' + esc(m.mes) + '</span><span>' + money(m.acum) + (m.alcanza ? ' ✓' : '') + '</span></div>').join('') +
     '<div class="small muted" style="margin-top:8px">Es una estimación: no descuenta retiros ni impuestos. Ajustá la plata disponible cuando cambie.</div>' +
     '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>');
 }

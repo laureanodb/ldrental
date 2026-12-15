@@ -296,7 +296,7 @@ function seccionComparacionMensual() {
   const color = delta > 0 ? 'var(--ok)' : delta < 0 ? 'var(--bad)' : 'var(--muted)';
   return '<h2>Este mes vs. el anterior</h2><div class="card row between">' +
     '<div><div class="small muted">Mes anterior</div><b>' + money(ant.total) + '</b></div>' +
-    '<div style="color:' + color + ';font-weight:700;text-align:center">' + arrow + ' ' + Math.abs(delta) + '%</div>' +
+    '<div style="color:' + color + ';font-weight:600;text-align:center">' + arrow + ' ' + Math.abs(delta) + '%</div>' +
     '<div style="text-align:right"><div class="small muted">Este mes</div><b>' + money(act.total) + '</b></div></div>';
 }
 
@@ -429,7 +429,7 @@ function seccionComparacionAnual() {
   const color = delta > 0 ? 'var(--ok)' : delta < 0 ? 'var(--bad)' : 'var(--muted)';
   return '<h2>Este año vs. el anterior</h2><div class="card row between">' +
     '<div><div class="small muted">' + (anio - 1) + '</div><b>' + money(ant.neta) + '</b></div>' +
-    '<div style="color:' + color + ';font-weight:700;text-align:center">' + arrow + ' ' + Math.abs(delta) + '%</div>' +
+    '<div style="color:' + color + ';font-weight:600;text-align:center">' + arrow + ' ' + Math.abs(delta) + '%</div>' +
     '<div style="text-align:right"><div class="small muted">' + anio + '</div><b>' + money(act.neta) + '</b></div></div>';
 }
 function seccionProyeccionRentabilidad() {

@@ -112,7 +112,7 @@ export function simuladorCalcular() {
   const linea = (l, v, color) => '<div class="row between small"><span class="muted">' + l + '</span><span' + (color ? ' style="color:' + color + '"' : '') + '>' + v + '</span></div>';
   el.innerHTML = '<div class="grid" style="margin-top:10px">' + R.map((r, i) => '<div class="card" style="margin:0">' +
       '<b>' + r.label + '</b><div class="small muted">' + r.semanas + ' semanas · tasa ' + r.tasa + '%</div>' +
-      '<div style="font-size:22px;font-weight:700;margin:4px 0 0">' + moneyUSD(r.cuota) + '<span class="small muted" style="font-weight:400"> /sem</span></div>' +
+      '<div style="font-size:22px;font-weight:600;margin:4px 0 0">' + moneyUSD(r.cuota) + '<span class="small muted" style="font-weight:400"> /sem</span></div>' +
       (cot ? '<div class="small muted" style="margin-bottom:4px">≈ ' + money(enPesos(r.cuota)) + '</div>' : '') +
       linea('Por mes', moneyUSD(r.mensual)) + linea('Total', moneyUSD(r.total)) + linea('Ganancia', moneyUSD(r.ganancia), 'var(--ok)') + linea('Recargo', r.recargoPct + '%') +
       '<button class="btn sm block" style="margin-top:8px" onclick="simuladorUsar(' + i + ')">Usar este plan</button></div>').join('') + '</div>' +

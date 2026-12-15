@@ -27,8 +27,8 @@ export default defineConfig({
         short_name: 'LD Rental',
         description: 'Autos, choferes, cobros y vencimientos en un solo lugar.',
         lang: 'es',
-        theme_color: '#222b33',
-        background_color: '#eef0ee',
+        theme_color: '#FAFAFA',
+        background_color: '#FAFAFA',
         display: 'standalone',
         start_url: './',
         scope: './',
@@ -46,7 +46,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
         // Las librerías pesadas de PDF y Excel no se bajan al instalar: se guardan la primera vez que se usan.
         globIgnores: ['**/xlsx-*.js', '**/jspdf*.js', '**/html2canvas*.js', '**/purify.es-*.js', '**/index.es-*.js'],
         navigateFallback: 'index.html',

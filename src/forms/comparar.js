@@ -16,9 +16,9 @@ function filaComparacion(label, dispA, dispB, rawA, rawB, masAlto) {
     ganaA = aGana; ganaB = !aGana;
   }
   return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--border)">' +
-  '<div style="flex:1;text-align:right;padding-right:8px' + (ganaA ? ';color:var(--ok);font-weight:700' : '') + '">' + dispA + '</div>' +
+  '<div style="flex:1;text-align:right;padding-right:8px' + (ganaA ? ';color:var(--ok);font-weight:600' : '') + '">' + dispA + '</div>' +
   '<div style="width:120px;text-align:center" class="small muted">' + label + '</div>' +
-  '<div style="flex:1;padding-left:8px' + (ganaB ? ';color:var(--ok);font-weight:700' : '') + '">' + dispB + '</div></div>';
+  '<div style="flex:1;padding-left:8px' + (ganaB ? ';color:var(--ok);font-weight:600' : '') + '">' + dispB + '</div></div>';
 }
 export function compararAutosForm() {
   const h = '<h3>Comparar autos</h3>' +

@@ -15,7 +15,7 @@ const CSS = `
 .em-cta{display:flex;flex-wrap:wrap;gap:10px}.em-cta a{text-decoration:none}
 .em-sec{display:flex;flex-direction:column;gap:10px}.em-sec h2{margin:0;font-size:22px}
 .em-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-.em-paso{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}.em-paso .n{font-weight:800;font-size:13px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.em-paso{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}.em-paso .n{font-weight:600;font-size:13px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
 .em-lista{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:17px}
 .em-pie{color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:4px}
 `;

@@ -48,7 +48,7 @@ export function patrimonioView() {
   anotarMes(p);
   const fila = (t, v, nota, signo) => '<div class="row between" style="padding:4px 0;gap:10px"><span style="min-width:0">' + esc(t) + (nota ? '<div class="small muted">' + nota + '</div>' : '') + '</span><b style="white-space:nowrap">' + (signo || '') + money(v) + '</b></div>';
   let h = '<h3>Patrimonio de la empresa</h3>' +
-    '<div class="card" style="text-align:center;margin-bottom:10px"><div class="small muted">Lo que vale hoy la empresa</div><div style="font-size:30px;font-weight:800">' + money(p.total) + '</div>' +
+    '<div class="card" style="text-align:center;margin-bottom:10px"><div class="small muted">Lo que vale hoy la empresa</div><div style="font-size:30px;font-weight:600">' + money(p.total) + '</div>' +
     '<div class="small muted">Tenés ' + money(p.activo) + ' y debés ' + money(p.pasivo) + '</div></div>';
   h += '<div class="card"><b>Lo que tenés</b>' +
     fila('Autos', p.valorAutos, (p.porCosto ? p.porCosto + (p.porCosto === 1 ? ' auto sin valor de mercado: va lo que costó' : ' autos sin valor de mercado: va lo que costaron') + '. ' : '') + (p.sinValor ? '<span style="color:var(--warn)">' + p.sinValor + (p.sinValor === 1 ? ' auto sin valor ni costo: no suma.' : ' autos sin valor ni costo: no suman.') + '</span>' : '')) +

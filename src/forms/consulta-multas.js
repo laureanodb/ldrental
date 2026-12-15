@@ -82,7 +82,7 @@ export function rondaMultas(i, carId) {
   const { c, j } = ronda[i];
   const u = ultima(c, j.id);
   openModal('<div class="small muted">' + (i + 1) + ' de ' + ronda.length + '</div><h3>' + esc(j.nombre) + '</h3>' +
-    '<div class="card" style="text-align:center"><div class="small muted">Patente</div><div style="font-size:32px;font-weight:800;letter-spacing:2px">' + esc(c.patente) + '</div>' +
+    '<div class="card" style="text-align:center"><div class="small muted">Patente</div><div style="font-size:32px;font-weight:600;letter-spacing:2px">' + esc(c.patente) + '</div>' +
     (u ? '<div class="small muted">Última consulta acá: ' + fdate(u.fecha) + (u.resultado === 'con' ? ' (tenía multas)' : ' (sin multas)') + '</div>' : '') + '</div>' +
     (j.nota ? '<div class="small muted" style="margin-bottom:10px">' + esc(j.nota) + '</div>' : '') +
     '<button class="btn block" style="margin-bottom:8px" onclick="abrirConsultaMulta(\'' + esc(c.patente) + '\',\'' + esc(j.url) + '\')">Copiar patente y abrir la página</button>' +

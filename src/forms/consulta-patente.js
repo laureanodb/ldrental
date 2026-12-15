@@ -70,7 +70,7 @@ export function pasoPatente(i) {
   const L = lugares(), l = lugar(c.patenteJur);
   const u = ultima(c);
   openModal('<div class="small muted">' + (i + 1) + ' de ' + ronda.length + '</div><h3>Patente de ' + esc(c.patente || 'auto') + '</h3>' +
-    '<div class="card" style="text-align:center"><div class="small muted">Dominio</div><div style="font-size:32px;font-weight:800;letter-spacing:2px">' + esc(c.patente || '') + '</div>' +
+    '<div class="card" style="text-align:center"><div class="small muted">Dominio</div><div style="font-size:32px;font-weight:600;letter-spacing:2px">' + esc(c.patente || '') + '</div>' +
     (u ? '<div class="small muted">Última consulta: ' + fdate(u.fecha) + (u.resultado === 'debe' ? ' (debía ' + money(u.monto) + ')' : ' (al día)') + '</div>' : '') + '</div>' +
     '<label class="f"><span>¿Dónde paga patente este auto?</span><select id="rp_jur" onchange="cambiarLugarPatente(\'' + c.id + '\',' + i + ')"><option value="">Elegir</option>' +
     L.map(x => '<option value="' + esc(x.id) + '"' + (c.patenteJur === x.id ? ' selected' : '') + '>' + esc(x.nombre) + '</option>').join('') + '</select></label>' +
