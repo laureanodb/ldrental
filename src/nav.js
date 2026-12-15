@@ -1,3 +1,4 @@
+import { salirDeAjustes, capturarAjustes, restaurarAjustes } from './ajustes-cambios.js';
 import { $, esc } from './utils.js';
 import { S, ui, configured } from './state.js';
 import { urgent, mantenimientoVencidosCount, multasPendientesCount } from './calc.js';
@@ -44,6 +45,7 @@ export function renderNav() {
   $('#nav').innerHTML = items.map(([k, l]) => '<button class="' + (activo(k) ? 'on' : '') + (k === 'multas' ? ' solo-compu' : '') + '" onclick="' + (k === 'autos' ? "ui.filtroAutoTipo='';" : '') + (k === 'mas' ? "ui.masView='';" : '') + (k === 'multas' ? "ui.masView='multas';go('mas')" : 'go(\'' + k + '\')') + '"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg>' + l + (k === 'venc' && n ? '<span class="dot">' + n + '</span>' : '') + (k === 'multas' && nMultas ? '<span class="dot">' + nMultas + '</span>' : '') + (k === 'mas' && nMas ? '<span class="dot solo-celu">' + nMas + '</span>' : '') + (k === 'mas' && nMas - nMultas > 0 && puedeVer('multas') ? '<span class="dot solo-compu">' + (nMas - nMultas) + '</span>' : '') + (k === 'mas' && nMas && !puedeVer('multas') ? '<span class="dot solo-compu">' + nMas + '</span>' : '') + '</button>').join('');
 }
 export function go(t) {
+  if (!salirDeAjustes()) return;
   ui.tab = t;
   if (document.querySelector('#modal.pagina')) window.closeModal(true);
   render(); anotarPantalla(); window.scrollTo(0, 0);
@@ -114,10 +116,12 @@ export function render() {
   if (!S.user) { app.innerHTML = viewLogin(); return; }
   if (!S.ready) { app.innerHTML = '<div class="loading">Cargando tu flota…</div>'; return; }
   if (ui.tab === 'cobros' && !puedeVer('cobros')) ui.tab = 'panel';
+  const aj = capturarAjustes();
   const v = { panel: viewPanel, autos: viewAutos, choferes: viewChoferes, cobros: viewCobros, venc: viewVenc, mas: viewMas }[ui.tab]();
   app.innerHTML = practicaBar() + offlineBar() + consultaBar() + topBar() + v + (modoConsultaActivo() ? '' : fabBar());
   if (!modoConsultaActivo()) bindFabScroll();
   renderList();
+  restaurarAjustes(aj);
   programarRecorrido();
   // Si está abierta la pantalla para la oficina, que muestre los datos nuevos.
   if (document.getElementById('po') && window.refrescarPantallaOficina) window.refrescarPantallaOficina();

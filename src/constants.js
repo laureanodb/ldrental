@@ -4,6 +4,12 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-20', items: [
+    'Ficha del auto: los datos están en secciones que se abren y cierran (Identificación, Compra, Papeles, Llaves, Mantenimiento, Ubicación, Estado de flota, Accesorios). "Fecha de compra" aparece una sola vez y "Es" ahora dice "Tipo de vendedor".',
+    'Vender y eliminar un auto están en una "Zona de peligro" al final, lejos de Guardar. Para eliminar hay que escribir la patente.',
+    'Ficha del chofer: los datos opcionales, el contacto de emergencia y los papeles van en secciones plegadas.',
+    'Ajustes: un solo botón "Guardar cambios" para toda la pantalla, que aparece cuando cambiás algo, y aviso si te vas sin guardar.',
+  ] },
   { v: '2026-12-19', items: [
     'Autos: filtros por estado arriba de la lista (alquilado, financiado, disponible, en taller, con deuda) y botón Exportar a Excel o CSV. "Cumplimiento" aparece solo si falta algo, y al pasar el mouse dice qué.',
     'Choferes: filtros por estado (con deuda, en riesgo, al día, sin auto, papeles incompletos, inactivos, prospectos), Exportar, y una sola etiqueta por chofer (la más importante).',

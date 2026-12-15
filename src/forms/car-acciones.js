@@ -105,8 +105,31 @@ export function cronogramaCuotasForm(id) {
   '<div class="row" style="margin-top:14px"><button class="btn sec grow" onclick="carForm(\'' + c.id + '\')">Volver</button></div>';
   openModal(h);
 }
+// Confirmación fuerte antes de eliminar: hay que escribir la patente.
+const normPat = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export function textoBorrarAuto(id) {
+  const nPagos = de('payments', 'carId', id).filter(p => p.carId === id).length;
+  const nMultas = de('multas', 'carId', id).filter(m => m.carId === id).length;
+  const nOtros = de('gastos', 'carId', id).filter(g => g.carId === id).length + de('mantenimientos', 'carId', id).filter(m => m.carId === id).length;
+  if (!nPagos && !nMultas && !nOtros) return 'El auto no tiene cobros, multas ni gastos cargados.';
+  return 'Este auto tiene ' + [nPagos ? nPagos + ' cobro' + (nPagos === 1 ? '' : 's') : '', nMultas ? nMultas + ' multa' + (nMultas === 1 ? '' : 's') : '', nOtros ? nOtros + ' registro' + (nOtros === 1 ? '' : 's') + ' de gastos/mantenimiento' : ''].filter(Boolean).join(', ') + '. ' +
+    (nPagos || nMultas ? 'Se borran también ' + [nPagos ? 'los cobros' : '', nMultas ? 'las multas' : ''].filter(Boolean).join(' y ') + ' (quedan 30 días en la papelera). ' : '') +
+    (nOtros ? 'Los gastos y mantenimientos quedan sin auto asociado.' : '');
+}
+export function eliminarAutoForm(id) {
+  const c = de('cars', 'id', id)[0]; if (!c) return;
+  const clave = normPat(c.patente) || 'ELIMINAR';
+  openModal('<h3>Eliminar el auto ' + esc(c.patente || '') + '</h3>' +
+    '<div class="card" style="border-color:var(--bad)"><div class="small">' + esc(textoBorrarAuto(id)) + '</div>' +
+    (c.vendido ? '' : '<div class="small muted" style="margin-top:6px">Si lo vendiste, mejor usá "Marcar como vendido": así queda el historial y el resultado de la venta.</div>') + '</div>' +
+    '<label class="f"><span>Para confirmar, escribí ' + (normPat(c.patente) ? 'la patente (' + esc(c.patente) + ')' : 'ELIMINAR') + '</span><input id="ea_clave" autocapitalize="characters" autocomplete="off" data-clave="' + esc(clave) + '" oninput="document.getElementById(\'ea_btn\').disabled=this.value.toUpperCase().replace(/[^A-Z0-9]/g,\'\')!==this.dataset.clave"></label>' +
+    '<div class="row"><button id="ea_btn" class="btn danger grow" disabled onclick="delCar(\'' + c.id + '\')">Eliminar definitivamente</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
+}
 export async function delCar(id) {
-  await purgeFiles(de('cars', 'id', id)[0]);
+  const c = de('cars', 'id', id)[0]; if (!c) return;
+  const inp = document.getElementById('ea_clave');
+  if (inp && normPat(inp.value) !== (normPat(c.patente) || 'ELIMINAR')) { toast('Escribí la patente para confirmar', 'error'); return; }
+  await purgeFiles(c);
   for (const p of de('payments', 'carId', id).filter(p => p.carId === id)) await remove('payments', p.id);
   // Las multas del auto también se borran (van a la papelera, como el auto, por si fue un error).
   const multas = de('multas', 'carId', id).filter(m => m.carId === id);

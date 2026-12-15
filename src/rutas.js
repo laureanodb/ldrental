@@ -5,6 +5,7 @@
 //   /cobros  /vencimientos /multas
 //   /mas                   Más            /mas/<sección>   (mantenimiento, reportes, panol, …)
 // El portal del chofer, la postulación y la página de la empresa siguen con # (#/portal/…), como siempre.
+import { salirDeAjustes, hayCambiosAjustes } from './ajustes-cambios.js';
 import { S, ui } from './state.js';
 
 const TAB_A_RUTA = { panel: '', autos: 'autos', choferes: 'choferes', cobros: 'cobros', venc: 'vencimientos', mas: 'mas' };
@@ -102,7 +103,11 @@ export function aplicarRuta() {
 let instalado = false;
 export function instalarRutas() {
   if (instalado) return; instalado = true;
-  window.addEventListener('popstate', () => aplicarRuta());
+  window.addEventListener('popstate', () => {
+    // Con cambios sin guardar en Ajustes, Atrás pregunta antes de salir.
+    if (hayCambiosAjustes() && !salirDeAjustes()) { history.pushState(history.state, '', rutaDePantalla()); return; }
+    aplicarRuta();
+  });
 }
 
 // Al abrir la app con una dirección (ej. un link a /autos/AF127DW): una sola vez, cuando ya hay datos.

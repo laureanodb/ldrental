@@ -16,7 +16,7 @@ const PESTANAS = {
   'mas/siniestros': 'Choques y robos: denuncia, fotos, presupuestos y quién paga. Desde acá armás la denuncia al seguro.',
   'mas/stock': 'Pañol: repuestos, insumos y herramientas. Cada uso descuenta del stock y avisa cuando hay que comprar.',
   'mas/reportes': 'Rentabilidad por auto y por chofer, gastos por categoría y la evolución mes a mes.',
-  'mas/ajustes': 'Datos de la empresa (nombre, logo, CUIT, teléfono), datos de pago, dólar y preferencias de la app.',
+  'mas/ajustes': 'Datos de la empresa (nombre, logo, CUIT, teléfono), datos de pago, dólar y preferencias de la app. Cambiá lo que quieras y tocá "Guardar cambios" en la barra de abajo: guarda todo junto. Si te vas sin guardar, la app te pregunta.',
   'mas/backup': 'Descargá una copia de todo y guardala en un lugar seguro. Para restaurar, primero probá la copia: te dice qué cambiaría sin tocar nada.',
 };
 

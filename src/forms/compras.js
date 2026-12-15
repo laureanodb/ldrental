@@ -56,7 +56,7 @@ export function candidatoCompraForm(id) {
     '<div class="two"><label class="f"><span>Año</span><input id="cc_anio" inputmode="numeric" value="' + esc(x.anio) + '"></label><label class="f"><span>Km</span><input id="cc_km" inputmode="numeric" value="' + esc(x.km) + '"></label></div>' +
     '<div class="two"><label class="f"><span>Precio que piden</span><input id="cc_precio" inputmode="decimal" value="' + esc(x.precio || '') + '"></label><label class="f"><span>Patente <small>opcional</small></span><input id="cc_patente" value="' + esc(x.patente) + '"></label></div>' +
     '<div class="two"><label class="f"><span>Quién lo vende</span><input id="cc_vendedor" value="' + esc(x.vendedor) + '" placeholder="nombre o agencia"></label>' +
-    '<label class="f"><span>Es</span><select id="cc_tipovend"><option value="particular">Particular</option><option value="agencia"' + (x.tipoVendedor === 'agencia' ? ' selected' : '') + '>Agencia / concesionaria</option></select></label></div>' +
+    '<label class="f"><span>Tipo de vendedor</span><select id="cc_tipovend"><option value="particular">Particular</option><option value="agencia"' + (x.tipoVendedor === 'agencia' ? ' selected' : '') + '>Agencia / concesionaria</option></select></label></div>' +
     '<label class="f"><span>Contacto <small>opcional</small></span><input id="cc_contacto" value="' + esc(x.contacto) + '"></label>' +
     '<div class="sec-t">Checklist mecánico</div>' +
     CHECK_COMPRA.map(([k, l]) => '<div class="row between" style="padding:4px 0;gap:8px"><span class="small">' + esc(l) + '</span><select class="cc_ck" data-k="' + k + '" style="width:auto">' + opt('', k) + '—</option>' + opt('ok', k) + 'Bien</option>' + opt('mal', k) + 'Mal</option>' + opt('na', k) + 'No aplica</option></select></div>').join('') +
@@ -92,10 +92,9 @@ export async function comprarCandidato(id) {
 /* ---------- A quién se le compró cada auto ---------- */
 export function camposOrigenCompra(c) {
   return '<div class="two"><label class="f"><span>A quién se lo compraste</span><input id="c_compravend" value="' + esc(c.compraVendedor) + '" list="c_vendedores"><datalist id="c_vendedores">' + vendedores().map(v => '<option value="' + esc(v) + '">').join('') + '</datalist></label>' +
-    '<label class="f"><span>Es</span><select id="c_compratipo"><option value="">Sin especificar</option><option value="particular"' + (c.compraTipoVendedor === 'particular' ? ' selected' : '') + '>Particular</option><option value="agencia"' + (c.compraTipoVendedor === 'agencia' ? ' selected' : '') + '>Agencia / concesionaria</option></select></label></div>' +
-    '<label class="f"><span>Fecha de compra</span><input id="c_fechacompra" type="date" value="' + esc(c.fechaCompra || '') + '"></label>';
+    '<label class="f"><span>Tipo de vendedor</span><select id="c_compratipo"><option value="">Sin especificar</option><option value="particular"' + (c.compraTipoVendedor === 'particular' ? ' selected' : '') + '>Particular</option><option value="agencia"' + (c.compraTipoVendedor === 'agencia' ? ' selected' : '') + '>Agencia / concesionaria</option></select></label></div>';
 }
-export const datosOrigenCompra = () => (document.getElementById('c_compravend') ? { compraVendedor: val('c_compravend'), compraTipoVendedor: val('c_compratipo'), fechaCompra: val('c_fechacompra') } : {});
+export const datosOrigenCompra = () => (document.getElementById('c_compravend') ? { compraVendedor: val('c_compravend'), compraTipoVendedor: val('c_compratipo'), } : {});
 const vendedores = () => [...new Set(S.cars.map(c => (c.compraVendedor || '').trim()).filter(Boolean))].sort();
 // Gasto de taller en los primeros 6 meses: dice si el auto vino bien o con sorpresas.
 function tallerPrimerosMeses(c) {

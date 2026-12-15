@@ -10,9 +10,10 @@ import { isEnTramite, marcarEnTramite, quitarEnTramite } from '../tramite.js';
 import { toast, openModal } from '../modal.js';
 import { render, FAB_OPCIONES } from '../nav.js';
 import { isAdmin } from '../roles.js';
-import { pushSoportado, pushConfigurado, pushEstadoCache, refrescarPushEstado } from '../push.js';
+import { pushSoportado, pushConfigurado, pushEstadoCache, refrescarPushEstado, guardarPreferenciasPush, guardarHorarioPush } from '../push.js';
 import { canVerFinanzas } from '../roles.js';
 import { biometricSoportado, biometricRegistrado } from '../biometric.js';
+import { marcarAjustesCambiados, olvidarCambiosAjustes, camposCambiados, barraAjustes } from '../ajustes-cambios.js';
 import { modoConsultaActivo, modoConsultaHasta, activarModoConsulta, desactivarModoConsulta } from '../consulta.js';
 import { cbuValido, cuitValido, avisarUnaVez } from '../validar.js';
 import { lineaUltimaCopia } from '../forms/prueba-copia.js';
@@ -47,19 +48,19 @@ function pushCard() {
   '<label class="chk"><input type="checkbox" id="pp_venc"' + (cache.prefs.vencimientos !== false ? ' checked' : '') + '><span>Vencimientos urgentes</span></label>' +
   '<label class="chk"><input type="checkbox" id="pp_deuda"' + (cache.prefs.deuda !== false ? ' checked' : '') + '><span>Choferes con deuda</span></label>' +
   '<label class="chk"><input type="checkbox" id="pp_multas"' + (cache.prefs.multas !== false ? ' checked' : '') + '><span>Multas pendientes</span></label>' +
-  '<button class="btn sec block" style="margin-top:6px" onclick="guardarPreferenciasPush()">Guardar preferencias</button></div>' : '') +
-  (isAdmin() ? '<div style="margin-top:10px"><label class="f"><span>Hora del resumen <small>Argentina</small></span><input id="a_pushHora" inputmode="numeric" value="8"></label><button class="btn sec block" onclick="guardarHorarioPush()">Guardar horario</button></div>' : '') +
+  '</div>' : '') +
+  (isAdmin() ? '<div style="margin-top:10px"><label class="f"><span>Hora del resumen <small>Argentina</small></span><input id="a_pushHora" inputmode="numeric" value="8"></label></div>' : '') +
   '</div>';
 }
 
 export function ajustesCard() {
-  return '<h2>Ajustes</h2>' + (isAdmin() ? '<div class="card">' + lineaUltimaCopia() + '<a class="tap small" style="text-decoration:underline" onclick="goMas(\'backup\')">Copia de seguridad</a></div>' : '') + preferenciasCard() + '<div class="card"><div class="small muted" style="margin-bottom:10px">Cuántos días antes querés que un vencimiento se marque como urgente o próximo.</div>' +
+  return '<div id="ajustes" oninput="marcarAjustesCambiados(event)" onchange="marcarAjustesCambiados(event)"><h2>Ajustes</h2>' + (isAdmin() ? '<div class="card">' + lineaUltimaCopia() + '<a class="tap small" style="text-decoration:underline" onclick="goMas(\'backup\')">Copia de seguridad</a></div>' : '') + preferenciasCard() + '<div class="card"><div class="small muted" style="margin-bottom:10px">Cuántos días antes querés que un vencimiento se marque como urgente o próximo.</div>' +
   '<div class="two"><label class="f"><span>Aviso urgente (días)</span><input id="a_warn" inputmode="numeric" value="' + settings.avisoWarn + '"></label>' +
   '<label class="f"><span>Aviso próximo (días)</span><input id="a_soft" inputmode="numeric" value="' + settings.avisoSoft + '"></label></div>' +
-  '<button class="btn sec block" onclick="saveAjustes()">Guardar ajustes</button></div>' +
+  '</div>' +
   '<div class="card"><div class="small muted" style="margin-bottom:10px">Elegí qué indicadores mostrar arriba en el Panel.</div>' +
   PANEL_KPIS.map(x => '<label class="chk"><input type="checkbox" class="a_kpi" value="' + x[0] + '"' + (settings.panelKpis.includes(x[0]) ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') +
-  '<button class="btn sec block" style="margin-top:10px" onclick="saveAjustes()">Guardar ajustes</button></div>' +
+  '</div>' +
   pushCard() +
   biometricCard() +
   (isAdmin() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Umbrales y políticas de la flota.</div>' +
@@ -90,19 +91,19 @@ export function ajustesCard() {
   '<div class="sec-t">Botón flotante de acceso rápido</div>' +
   '<div class="small muted" style="margin-bottom:6px">Elegí las 3 acciones y su orden. La última es el botón grande.</div>' +
   [0, 1, 2].map(i => '<label class="f"><span>Botón ' + (i + 1) + (i === 2 ? ' (principal)' : '') + '</span><select id="a_fab' + i + '">' + FAB_OPCIONES.map(x => '<option value="' + x[0] + '"' + ((settings.fabAcciones || [])[i] === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>').join('') +
-  '<button class="btn sec block" onclick="saveAjustes()">Guardar ajustes</button></div>' : '') +
+  '</div>' : '') +
   (isAdmin() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Nombre, teléfono y logo que aparecen en el login, el panel y los QR de los autos.</div>' +
   '<label class="f"><span>Nombre de la empresa</span><input id="a_companyName" value="' + esc(settings.companyName) + '"></label>' +
   '<label class="f"><span>Teléfono de WhatsApp <small>para QR de reporte</small></span><input id="a_companyPhone" type="tel" placeholder="5491122334455" value="' + esc(settings.companyPhone) + '"></label>' +
   (settings.companyLogo ? '<div class="row" style="margin-bottom:10px;align-items:center"><img src="' + settings.companyLogo + '" alt="" style="height:36px"><button class="btn sec sm" onclick="quitarLogo()">Quitar logo</button></div>' : '') +
   '<label class="btn sec block filebtn" style="margin-bottom:10px">' + (settings.companyLogo ? 'Cambiar logo' : 'Subir logo') + '<input id="logoIn" type="file" accept="image/*" onchange="subirLogo(this)"></label>' +
-  '<button class="btn sec block" onclick="guardarNombreEmpresa()">Guardar</button></div>' : '') +
+  '</div>' : '') +
   (isAdmin() ? dolarCard() + datosPagoCard() : '') +
   (isAdmin() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Protocolo de emergencia: se muestra a todos los usuarios y a los choferes en su portal.</div>' +
   '<label class="f"><span>Teléfono de emergencia</span><input id="a_telEmergencia" type="tel" value="' + esc(settings.telefonoEmergencia) + '"></label>' +
   '<label class="f"><span>Pasos a seguir</span><textarea id="a_protocoloEmergencia" placeholder="ej: 1) Ponerse a salvo. 2) Llamar al teléfono de emergencia. 3) Sacar fotos si es seguro hacerlo...">' + esc(settings.protocoloEmergencia) + '</textarea></label>' +
-  '<button class="btn sec block" onclick="guardarProtocoloEmergencia()">Guardar</button></div>' : '') +
-  (isAdmin() ? modoConsultaCard() : '');
+  '</div>' : '') +
+  (isAdmin() ? modoConsultaCard() : '') + '</div>' + barraAjustes();
 }
 function modoConsultaCard() {
   const activo = modoConsultaActivo();
@@ -127,7 +128,7 @@ export function guardarNotaInterna() {
   ui.editandoNota = false;
   toast('Nota guardada'); render();
 }
-export function saveAjustes() {
+function patchAjustesGenerales() {
   const w = +val('a_warn') || 15, s = +val('a_soft') || 30;
   const patch = { avisoWarn: w, avisoSoft: Math.max(w, s) };
   const kpiEls = document.querySelectorAll('.a_kpi');
@@ -158,22 +159,37 @@ export function saveAjustes() {
   });
   const featEls = document.querySelectorAll('.a_feat');
   if (featEls.length) patch.featuresOcultas = [...featEls].filter(el => !el.checked).map(el => el.value);
+  return patch;
+}
+// Un solo guardado para toda la pantalla de Ajustes. Primero se valida todo; si algo no está bien, no se guarda nada.
+export async function guardarTodoAjustes() {
+  const cambiados = camposCambiados();
+  const cambio = pre => cambiados.some(k => k.startsWith(pre));
+  const patch = patchAjustesGenerales();
+  if (document.getElementById('a_pagoAlias')) { const pago = patchDatosPago(); if (!pago) return; Object.assign(patch, pago); }
+  if (document.getElementById('a_companyName')) Object.assign(patch, { companyName: val('a_companyName') || 'LD Rental', companyPhone: val('a_companyPhone') });
+  if (document.getElementById('a_telEmergencia')) Object.assign(patch, { telefonoEmergencia: val('a_telEmergencia'), protocoloEmergencia: val('a_protocoloEmergencia') });
+  const dolar = document.getElementById('a_tipoDolar') && cambiados.some(k => /^a_(tipoDolar|dolarPrecio|dolarManual)$/.test(k));
+  if (document.getElementById('a_tipoDolar')) Object.assign(patch, { tipoDolar: val('a_tipoDolar'), dolarPrecio: val('a_dolarPrecio'), dolarManual: +val('a_dolarManual') || 0 });
   saveSettings(patch);
+  olvidarCambiosAjustes();
+  if (dolar) await cargarDolar(true);
+  if (cambio('pp_')) await guardarPreferenciasPush();
+  if (cambiados.includes('a_pushHora')) await guardarHorarioPush();
   toast('Ajustes guardados'); render();
 }
+export function descartarCambiosAjustes() { olvidarCambiosAjustes(); render(); toast('Cambios descartados'); }
+// Los nombres de antes siguen andando (los usan otras pantallas y atajos).
+export const saveAjustes = guardarTodoAjustes;
 function dolarCard() {
   const c = cotizacion();
   return '<div class="card"><b>Dólar para los financiados</b><div class="small muted" style="margin:4px 0 10px">Se usa para mostrar en pesos la deuda de las cuotas y para convertir a dólares una cuota que te pagan en pesos.' + (c ? ' Hoy: <b>' + esc(textoCotizacion()) + '</b>.' : ' Todavía no se pudo traer la cotización.') + '</div>' +
   '<div class="two"><label class="f"><span>Cotización</span><select id="a_tipoDolar">' + CASAS_DOLAR.map(x => '<option value="' + x[0] + '"' + ((settings.tipoDolar || 'blue') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Valor</span><select id="a_dolarPrecio"><option value="venta"' + (settings.dolarPrecio !== 'compra' ? ' selected' : '') + '>Venta</option><option value="compra"' + (settings.dolarPrecio === 'compra' ? ' selected' : '') + '>Compra</option></select></label></div>' +
   '<label class="f"><span>Fijar un valor a mano <small>opcional, deja de usar la cotización del día</small></span><input id="a_dolarManual" inputmode="decimal" value="' + (+settings.dolarManual || '') + '"></label>' +
-  '<button class="btn sec block" onclick="guardarDolarAjustes()">Guardar</button></div>';
+  '</div>';
 }
-export async function guardarDolarAjustes() {
-  saveSettings({ tipoDolar: val('a_tipoDolar'), dolarPrecio: val('a_dolarPrecio'), dolarManual: +val('a_dolarManual') || 0 });
-  await cargarDolar(true);
-  toast('Guardado' + (textoCotizacion() ? ': ' + textoCotizacion() : '')); render();
-}
+export const guardarDolarAjustes = guardarTodoAjustes;
 function datosPagoCard() {
   return '<div class="card"><b>Datos para que te paguen</b><div class="small muted" style="margin:4px 0 10px">Los choferes los ven en su portal con un botón para copiarlos, junto con lo que tienen que pagar.</div>' +
   '<div class="two"><label class="f"><span>Alias</span><input id="a_pagoAlias" value="' + esc(settings.pagoAlias) + '"></label>' +
@@ -182,21 +198,18 @@ function datosPagoCard() {
   '<label class="f"><span>CUIT</span><input id="a_pagoCuit" inputmode="numeric" value="' + esc(settings.pagoCuit) + '"></label></div>' +
   '<label class="f"><span>Banco o billetera</span><input id="a_pagoBanco" placeholder="ej: Mercado Pago, Galicia..." value="' + esc(settings.pagoBanco) + '"></label>' +
   '<label class="f"><span>Aclaración <small>opcional</small></span><input id="a_pagoNota" placeholder="ej: poné tu patente en el concepto" value="' + esc(settings.pagoNota) + '"></label>' +
-  '<button class="btn sec block" onclick="guardarDatosPago()">Guardar</button></div>';
+  '</div>';
 }
-export function guardarDatosPago() {
+function patchDatosPago() {
   const cbu = val('a_pagoCbu').replace(/\D/g, '');
-  if (cbu && cbu.length !== 22) { toast('El CBU/CVU tiene que tener 22 números', 'error'); return; }
-  if (cbu && !cbuValido(cbu) && avisarUnaVez('cbu', 'El CBU/CVU no pasa el control de dígitos: revisá que esté bien copiado.', toast)) return;
+  if (cbu && cbu.length !== 22) { toast('El CBU/CVU tiene que tener 22 números', 'error'); return null; }
+  if (cbu && !cbuValido(cbu) && avisarUnaVez('cbu', 'El CBU/CVU no pasa el control de dígitos: revisá que esté bien copiado.', toast)) return null;
   const cuit = val('a_pagoCuit').replace(/\D/g, '');
-  if (cuit && !cuitValido(cuit) && avisarUnaVez('cuit', 'El CUIT no es válido (el último número no coincide).', toast)) return;
-  saveSettings({ pagoAlias: val('a_pagoAlias').trim(), pagoCbu: cbu, pagoTitular: val('a_pagoTitular').trim(), pagoCuit: val('a_pagoCuit').replace(/\D/g, ''), pagoBanco: val('a_pagoBanco').trim(), pagoNota: val('a_pagoNota').trim() });
-  toast('Datos de pago guardados'); render();
+  if (cuit && !cuitValido(cuit) && avisarUnaVez('cuit', 'El CUIT no es válido (el último número no coincide).', toast)) return null;
+  return { pagoAlias: val('a_pagoAlias').trim(), pagoCbu: cbu, pagoTitular: val('a_pagoTitular').trim(), pagoCuit: cuit, pagoBanco: val('a_pagoBanco').trim(), pagoNota: val('a_pagoNota').trim() };
 }
-export function guardarNombreEmpresa() {
-  saveSettings({ companyName: val('a_companyName') || 'LD Rental', companyPhone: val('a_companyPhone') });
-  toast('Guardado'); render();
-}
+export const guardarDatosPago = guardarTodoAjustes;
+export const guardarNombreEmpresa = guardarTodoAjustes;
 export function subirLogo(input) {
   const f = input.files && input.files[0]; if (!f) return;
   const reader = new FileReader();
@@ -204,10 +217,7 @@ export function subirLogo(input) {
   reader.readAsDataURL(f);
 }
 export function quitarLogo() { saveSettings({ companyLogo: '' }); toast('Logo quitado'); render(); }
-export function guardarProtocoloEmergencia() {
-  saveSettings({ telefonoEmergencia: val('a_telEmergencia'), protocoloEmergencia: val('a_protocoloEmergencia') });
-  toast('Protocolo guardado'); render();
-}
+export const guardarProtocoloEmergencia = guardarTodoAjustes;
 export function anunciosForm() {
   const L = (settings.anuncios || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
   const h = '<h3>Tablón de anuncios</h3><div class="small muted" style="margin-bottom:10px">Se muestra a los choferes en su portal.</div>' +

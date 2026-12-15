@@ -191,3 +191,16 @@ html.letra-grande body{zoom:var(--zoom-letra,1);}
 .mas-badges{font-size:12px;color:var(--muted);cursor:help;align-self:center;}
 .btn.exp{white-space:nowrap;flex-shrink:0}
 @media (max-width:480px){.btn.exp .t{display:none}.btn.exp{padding-left:14px;padding-right:14px;font-size:18px}}
+/* Secciones plegables de las fichas */
+details.grupo{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;}
+details.grupo>summary{list-style:none;cursor:pointer;padding:12px 14px;display:flex;flex-direction:column;gap:2px;position:relative;padding-right:36px;}
+details.grupo>summary::-webkit-details-marker{display:none;}
+details.grupo>summary::after{content:'›';position:absolute;right:14px;top:50%;transform:translateY(-50%) rotate(90deg);font-size:20px;color:var(--muted);transition:transform .15s;}
+details.grupo[open]>summary::after{transform:translateY(-50%) rotate(-90deg);}
+details.grupo>.grupo-c{padding:0 14px 12px;}
+details.grupo>.grupo-c>.sec-t:first-child{margin-top:0;}
+details.grupo.peligro{border-color:var(--bad);}
+details.grupo.peligro>summary b{color:var(--bad);}
+/* Barra de cambios sin guardar en Ajustes */
+.ajbar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:15;display:flex;gap:8px;align-items:center;background:var(--card);border:2px solid var(--warn);border-radius:12px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:14px;}
+@media (min-width:1000px){.ajbar{left:236px;right:36px;bottom:20px;max-width:1168px;}}
