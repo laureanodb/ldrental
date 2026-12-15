@@ -204,3 +204,15 @@ details.grupo.peligro>summary b{color:var(--bad);}
 /* Barra de cambios sin guardar en Ajustes */
 .ajbar{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:15;display:flex;gap:8px;align-items:center;background:var(--card);border:2px solid var(--warn);border-radius:12px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:14px;}
 @media (min-width:1000px){.ajbar{left:236px;right:36px;bottom:20px;max-width:1168px;}}
+/* Indicadores del Panel sin huecos */
+.grid.kpis .kpi.ult{grid-column:span var(--span-m,1);}
+@media (min-width:1000px){.grid.kpis{grid-template-columns:repeat(var(--cols-d,4),1fr);}.grid.kpis .kpi.ult{grid-column:span var(--span-d,1);}}
+.btn.wa{background:#1f8f4e;color:#fff;border-color:#1f8f4e;}
+/* Revisión en celular: casillas de su tamaño, textos que se cortan y botones que bajan de renglón en vez de salirse */
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;flex:none;}
+@media (max-width:600px){
+  .card.row{flex-wrap:wrap;}
+  .card.row>.grow{flex:1 1 60%;}
+  .card .right .badge{white-space:normal;text-align:left;}
+  .card.row>.right{margin-left:auto;max-width:100%;}
+}

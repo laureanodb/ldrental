@@ -1,3 +1,4 @@
+import { telWa } from './telefono.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { esc, money, moneyUSD, fdate, today, parse, days } from './utils.js';
 import { brandH1, settings } from './settings.js';
@@ -66,7 +67,7 @@ function contactoGuardado() {
   const tel = (c && c.tel) || settings.companyPhone || '';
   if (!tel) return '';
   return '<div class="small" style="margin-top:10px">Si necesitás algo urgente, escribile a ' + esc((c && c.empresa) || 'la empresa') + ': <b>' + esc(tel) + '</b>' + (c && c.horario ? ' (' + esc(c.horario) + ')' : '') + '</div>' +
-    '<a class="btn sec block" style="margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/' + esc(tel.replace(/\D/g, '')) + '">Escribir por WhatsApp</a>';
+    '<a class="btn sec block" style="margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/' + esc(telWa(tel)) + '">Escribir por WhatsApp</a>';
 }
 function pantallaTerminos(app, j) {
   const box = app.querySelector('.login') || app;
@@ -139,7 +140,7 @@ function renderPortal(app, j) {
   let h = '<p class="sub">Hola ' + esc(j.nombre || '') + '</p>';
   const companyPhone = j.companyPhone || settings.companyPhone;
   if (companyPhone) {
-    h += '<a class="btn block" style="margin-bottom:14px" target="_blank" href="https://wa.me/' + esc(companyPhone.replace(/\D/g, '')) + '?text=' + encodeURIComponent('Hola, soy ' + (j.nombre || '') + '.') + '">Contactar por WhatsApp</a>';
+    h += '<a class="btn block" style="margin-bottom:14px" target="_blank" href="https://wa.me/' + esc(telWa(companyPhone)) + '?text=' + encodeURIComponent('Hola, soy ' + (j.nombre || '') + '.') + '">Contactar por WhatsApp</a>';
   }
   h += bannersPortal(j);
   const mis = j.misAutos || [];

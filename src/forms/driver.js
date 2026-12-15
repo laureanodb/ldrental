@@ -1,3 +1,4 @@
+import { telWa } from '../telefono.js';
 import { $, esc, val, uid, money, moneyUSD, fdate, iso, today } from '../utils.js';
 import { S } from '../state.js';
 import { DOCS, RATINGS, MULTA_ESTADOS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS, CANALES_PROSPECTO, METODOS_PAGO, COMUNICACION_TIPOS } from '../constants.js';
@@ -82,7 +83,7 @@ export function driverForm(id) {
     (portalUrl && linkVencido(d) ? '<div class="small" style="color:var(--warn);margin-bottom:6px">Este link venció: tocá Regenerar y mandale el nuevo.</div>' : '') +
     (portalUrl ? '<input readonly value="' + esc(portalUrl) + '" onclick="this.select()" style="margin-bottom:8px">' +
       '<div class="row"><button class="btn sec sm" onclick="copiarLinkPortal(\'' + esc(portalUrl) + '\')">Copiar</button>' +
-      '<a class="btn sec sm" target="_blank" href="https://wa.me/' + (d.tel ? String(d.tel).replace(/\D/g, '') : '') + '?text=' + encodeURIComponent('Hola ' + (d.nombre || '').split(' ')[0] + ', acá podés ver tu estado de cuenta: ' + portalUrl) + '" onclick="marcarLinkEnviado(\'' + d.id + '\')">WhatsApp</a>' +
+      '<a class="btn sec sm" target="_blank" href="https://wa.me/' + telWa(d.tel) + '?text=' + encodeURIComponent('Hola ' + (d.nombre || '').split(' ')[0] + ', acá podés ver tu estado de cuenta: ' + portalUrl) + '" onclick="marcarLinkEnviado(\'' + d.id + '\')">WhatsApp</a>' +
       '<button class="btn sec sm" onclick="regenerarLinkPortal(\'' + d.id + '\')">Regenerar</button></div>' +
       estadoPortalVisto(d) +
       (!d.portalDesactivado ? '<button class="btn sec sm block" style="margin-top:6px" onclick="togglePortalDesactivado(\'' + d.id + '\')">Desactivar acceso temporalmente</button>' : '')

@@ -1,6 +1,7 @@
 // Seguimiento del chofer día a día: turnos de service agendados por la empresa
 // con recordatorio, reclamos, llamados con motivo, cumpleaños y aniversarios,
 // y la racha de semanas seguidas sin atrasarse.
+import { telWa } from '../telefono.js';
 import { S } from '../state.js';
 import { esc, val, uid, iso, today, parse, days, fdate } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -14,7 +15,7 @@ const carDe = id => de('cars', 'id', id)[0];
 const choferDe = id => de('drivers', 'id', id)[0];
 const primerNombre = d => String((d && d.nombre) || '').split(' ')[0];
 const empresa = () => settings.companyName || 'LD Rental';
-export const waLink = (tel, texto) => 'https://wa.me/' + String(tel || '').replace(/\D/g, '') + '?text=' + encodeURIComponent(texto);
+export const waLink = (tel, texto) => 'https://wa.me/' + telWa(tel) + '?text=' + encodeURIComponent(texto);
 const mañana = () => { const d = today(); d.setDate(d.getDate() + 1); return iso(d); };
 
 /* ---------- Turnos de service agendados por la empresa + recordatorio ---------- */

@@ -4,6 +4,13 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-21', items: [
+    'Panel: los indicadores ya no dejan huecos (el último se estira), se sacó el botón Buscar repetido (queda la lupa de arriba) y los vencimientos muestran la fecha además de "hace N días".',
+    'Cobros: el estado de cada auto y los recordatorios de WhatsApp están en una sola lista; primero los que deben, después los que pagan en breve.',
+    'WhatsApp: todos los links usan el número en formato internacional (+549…), aunque esté guardado como 011 15… Al guardar el teléfono de la empresa, el de emergencia y el de la página para choferes, se pasa a +549.',
+    'Salud de los datos detecta errores de tipeo en marca, modelo y color (ej. "Volskwagen", "1.3 ¡") y los corrige con un botón. Al guardar un auto se corrigen solos, y la marca sugiere las conocidas.',
+    'Celular: casillas de su tamaño y textos largos que se cortan en vez de salirse de la pantalla (Vencimientos y Cobros).',
+  ] },
   { v: '2026-12-20', items: [
     'Ficha del auto: los datos están en secciones que se abren y cierran (Identificación, Compra, Papeles, Llaves, Mantenimiento, Ubicación, Estado de flota, Accesorios). "Fecha de compra" aparece una sola vez y "Es" ahora dice "Tipo de vendedor".',
     'Vender y eliminar un auto están en una "Zona de peligro" al final, lejos de Guardar. Para eliminar hay que escribir la patente.',

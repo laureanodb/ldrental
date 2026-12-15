@@ -33,10 +33,9 @@ export function viewPanel() {
   const morosos = infos.filter(x => x.i.debt > 0 && x.c.tipo !== 'financiado').sort((a, b) => b.i.debt - a.i.debt).slice(0, 5);
   let h = '<h1>Panel</h1><p class="sub">' + saludo(t0, morosos.length, urg.length) + '</p>';
   h += '<button class="btn block" style="margin-bottom:8px" onclick="payForm()">Cobro rápido</button>' +
-  '<div class="grid" style="grid-template-columns:1fr 1fr 1fr;margin-bottom:12px">' +
+  '<div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px">' +
   '<button class="btn sec sm" onclick="payFormACuenta()">A cuenta</button>' +
-  '<button class="btn sec sm" onclick="gastoGeneralForm()">Gasto</button>' +
-  '<button class="btn sec sm" onclick="searchView()">Buscar</button></div>';
+  '<button class="btn sec sm" onclick="gastoGeneralForm()">Gasto</button></div>';
   h += '<div class="card tap row between" style="margin-bottom:12px" onclick="goMas(\'tablero\')"><div><b>Tablero semanal por auto</b><div class="small muted">Cobrado, gasto y ganancia de los últimos 7 días</div></div><span class="muted">›</span></div>';
   h += tarjetaMetas();
   h += notaInternaCard();
@@ -63,7 +62,7 @@ export function viewPanel() {
     gastosFijos: '<div class="kpi"><div class="n">' + money(gastosFijosFlotaMensual()) + '</div><div class="l">Gastos fijos mensuales</div></div>',
   };
   const activos = (settings.panelKpis && settings.panelKpis.length) ? settings.panelKpis : Object.keys(kpis);
-  h += '<div class="grid">' + activos.filter(k => kpis[k]).map(k => kpis[k]).join('') + '</div>';
+  h += grillaKpis(activos.filter(k => kpis[k]).map(k => kpis[k]));
   h += tarjetaMetaSemanal() + tarjetaMisTareas() + '<button class="btn sec block" style="margin-bottom:12px" onclick="agendaView()">Agenda de hoy y mañana</button>';
   if (ui.showDesgloseCobrado) {
     const porMetodo = cobradoDelMesPorMetodo(0);
@@ -143,4 +142,14 @@ function notaInternaCard() {
     return '<div class="card tap" style="margin-bottom:12px" onclick="ui.editandoNota=true;render()"><span class="small muted">+ Agregar nota interna para el equipo</span></div>';
   }
   return '<div class="card tap" style="margin-bottom:12px;background:#fff8c4;border-color:#e8d47a" onclick="ui.editandoNota=true;render()"><div class="small muted" style="margin-bottom:4px">Nota interna</div><div style="white-space:pre-wrap">' + esc(settings.notaInterna) + '</div></div>';
+}
+
+// Indicadores sin huecos: en compu 4 columnas (3 si son 5, 6 o 9) y en el celu 2; si la última
+// fila queda incompleta, el último indicador se estira hasta el final.
+export function columnasKpis(n) { return [5, 6, 9].includes(n) ? 3 : Math.min(4, Math.max(1, n)); }
+export function estiramientoUltimo(n, cols) { const r = n % cols; return r ? cols - r + 1 : 1; }
+function grillaKpis(L) {
+  const n = L.length, cd = columnasKpis(n);
+  const sd = estiramientoUltimo(n, cd), sm = estiramientoUltimo(n, Math.min(2, n));
+  return '<div class="grid kpis" style="--cols-d:' + cd + '">' + L.map((k, i) => i === n - 1 && (sd > 1 || sm > 1) ? k.replace('<div class="kpi', '<div style="--span-d:' + sd + ';--span-m:' + sm + '" class="kpi ult') : k).join('') + '</div>';
 }

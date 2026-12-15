@@ -1,5 +1,6 @@
 // Editor de la página pública de la empresa. Los textos se guardan en los ajustes
 // compartidos (sitioEmpresa) y la página los lee por la función pública "postulacion".
+import { normalizarTelAR } from '../validar.js';
 import { esc } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
@@ -33,7 +34,7 @@ export function guardarSitioEmpresa() {
   const s = {};
   CAMPOS.forEach(([k]) => {
     const v = ((document.getElementById('se_' + k) || {}).value || '').trim();
-    s[k] = k === 'requisitos' || k === 'beneficios' ? v.split('\n').map(x => x.trim()).filter(Boolean) : v;
+    s[k] = k === 'requisitos' || k === 'beneficios' ? v.split('\n').map(x => x.trim()).filter(Boolean) : k === 'whatsapp' ? normalizarTelAR(v) : v;
   });
   saveSettings({ sitioEmpresa: s });
   toast('Página guardada');

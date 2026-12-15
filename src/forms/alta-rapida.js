@@ -1,3 +1,4 @@
+import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { val, uid, iso, today, esc } from '../utils.js';
 import { TIPOS } from '../constants.js';
@@ -16,7 +17,7 @@ export function altaRapidaAutoForm() {
   botonTituloAuto(null, 'nr') +
   '<div class="two"><label class="f"><span>Patente</span><input id="nr_patente" autocapitalize="characters"></label>' +
   '<label class="f"><span>Color</span><input id="nr_color" placeholder="ej: Gris plata"></label></div>' +
-  '<div class="two"><label class="f"><span>Marca</span><input id="nr_marca" placeholder="ej: Chevrolet"></label>' +
+  '<div class="two"><label class="f"><span>Marca</span><input id="nr_marca" list="lista_marcas" placeholder="ej: Chevrolet">' + listaMarcas() + '</label>' +
   '<label class="f"><span>Modelo</span><input id="nr_modelo" placeholder="ej: Onix LT"></label></div>' +
   '<div class="two"><label class="f"><span>Año</span><input id="nr_anio" inputmode="numeric" placeholder="ej: 2021"></label>' +
   '<label class="f"><span>Cilindrada <small>en litros</small></span><input id="nr_cilindrada" inputmode="decimal" placeholder="ej: 1.4"></label></div>' +
@@ -37,7 +38,7 @@ export async function guardarAltaRapidaAuto() {
   if (!patente) { toast('Falta la patente'); return; }
   if (!patenteValida(patente) && avisarUnaVez('patnr', 'La patente no tiene el formato de siempre (AB 123 CD o ABC 123).', toast)) return;
   if (S.cars.some(x => String(x.patente || '').toUpperCase() === patente)) { toast('Ya existe un auto con esa patente'); return; }
-  const marca = val('nr_marca').trim(), modelo = val('nr_modelo').trim(), anioTxt = val('nr_anio').trim(), cilindrada = normalizarCilindrada(val('nr_cilindrada'));
+  const marca = marcaCorregida(val('nr_marca')) || textoLimpio(val('nr_marca')), modelo = textoLimpio(val('nr_modelo')), anioTxt = val('nr_anio').trim(), cilindrada = normalizarCilindrada(val('nr_cilindrada'));
   if (!marca || !modelo) { toast('Completá la marca y el modelo'); return; }
   const anio = +anioTxt;
   if (!anioTxt || !Number.isInteger(anio) || anio < 1950 || anio > new Date().getFullYear() + 1) { toast('Poné el año del auto (ej: 2021)'); return; }

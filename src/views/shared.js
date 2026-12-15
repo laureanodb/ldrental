@@ -1,5 +1,6 @@
 import { preferenciasCard } from '../preferencias.js';
-import { ui } from '../state.js';
+import { S, ui } from '../state.js';
+import { save } from '../data.js';
 import { esc, val, fdate, iso, today } from '../utils.js';
 import { badge, usoDeDatos, saludDeDatos , alerts } from '../calc.js';
 import { settings, saveSettings } from '../settings.js';
@@ -15,9 +16,18 @@ import { canVerFinanzas } from '../roles.js';
 import { biometricSoportado, biometricRegistrado } from '../biometric.js';
 import { marcarAjustesCambiados, olvidarCambiosAjustes, camposCambiados, barraAjustes } from '../ajustes-cambios.js';
 import { modoConsultaActivo, modoConsultaHasta, activarModoConsulta, desactivarModoConsulta } from '../consulta.js';
-import { cbuValido, cuitValido, avisarUnaVez } from '../validar.js';
+import { cbuValido, cuitValido, avisarUnaVez, normalizarTelAR } from '../validar.js';
 import { lineaUltimaCopia } from '../forms/prueba-copia.js';
+import { erroresDeTexto } from '../textos.js';
 
+// Corrige los errores de tipeo que propone Salud de los datos: de un auto y campo, o todos.
+export async function corregirTextosAutos(carId, campo) {
+  const cambios = {};
+  S.cars.filter(c => !carId || c.id === carId).forEach(c => erroresDeTexto(c).filter(e => !campo || e.campo === campo).forEach(e => { (cambios[c.id] = cambios[c.id] || {})[e.campo] = e.despues; }));
+  let n = 0;
+  for (const id of Object.keys(cambios)) { const c = S.cars.find(x => x.id === id); if (c && await save('cars', Object.assign({}, c, cambios[id]))) n += Object.keys(cambios[id]).length; }
+  toast(n ? (n === 1 ? 'Corregido' : n + ' datos corregidos') : 'No había nada para corregir'); render();
+}
 export function saludDatosCard() {
   if (!isAdmin()) return '';
   const items = saludDeDatos();
@@ -25,10 +35,13 @@ export function saludDatosCard() {
   // Solo datos faltantes o inconsistentes (los vencimientos están en Vencimientos). Los autos sin
   // monto de seguro o patente van en una sola línea, con la lista desplegable.
   const fila = x => '<div class="row between small tap" style="padding:4px 0" onclick="' + (x.tipo === 'car' ? "carForm('" + x.id + "')" : x.tipo === 'driver' ? "driverForm('" + x.id + "')" : '') + '"><span>' + esc(x.texto) + '</span><span class="muted">›</span></div>';
-  const gf = items.filter(x => x.grupo === 'gastofijo'), resto = items.filter(x => x.grupo !== 'gastofijo');
+  const gf = items.filter(x => x.grupo === 'gastofijo'), tx = items.filter(x => x.tipo === 'texto'), resto = items.filter(x => x.grupo !== 'gastofijo' && x.tipo !== 'texto');
+  const filaTexto = x => '<div class="row between small" style="padding:4px 0;gap:8px"><span class="tap" onclick="carForm(\'' + x.id + '\')">' + esc(x.texto) + '</span><button class="btn sec sm" onclick="corregirTextosAutos(\'' + x.id + '\',\'' + x.campo + '\')">Corregir</button></div>';
+  const bloqueTx = tx.length ? '<div style="margin-top:6px"><div class="small"><b>' + tx.length + (tx.length === 1 ? ' posible error de tipeo' : ' posibles errores de tipeo') + '</b> <span class="muted">(no se cambia nada hasta que toques Corregir)</span></div>' + tx.map(filaTexto).join('') +
+    (tx.length > 1 ? '<button class="btn sec sm" style="margin-top:4px" onclick="corregirTextosAutos()">Corregir los ' + tx.length + '</button>' : '') + '</div>' : '';
   return '<div class="card"><b>Salud de los datos</b><div class="small muted" style="margin:4px 0 8px">Datos que faltan o no cierran. Tocá cada uno para corregirlo.</div>' +
     (gf.length ? '<details' + (gf.length <= 3 ? ' open' : '') + '><summary class="small" style="cursor:pointer;padding:4px 0"><b>' + gf.length + (gf.length === 1 ? ' auto' : ' autos') + ' sin monto mensual de seguro o patente</b> <span class="muted">(hace falta para calcular la rentabilidad)</span></summary>' + gf.map(fila).join('') + '</details>' : '') +
-    resto.map(fila).join('') + '</div>';
+    resto.map(fila).join('') + bloqueTx + '</div>';
 }
 function biometricCard() {
   if (!biometricSoportado()) return '';
@@ -94,7 +107,7 @@ export function ajustesCard() {
   '</div>' : '') +
   (isAdmin() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Nombre, teléfono y logo que aparecen en el login, el panel y los QR de los autos.</div>' +
   '<label class="f"><span>Nombre de la empresa</span><input id="a_companyName" value="' + esc(settings.companyName) + '"></label>' +
-  '<label class="f"><span>Teléfono de WhatsApp <small>para QR de reporte</small></span><input id="a_companyPhone" type="tel" placeholder="5491122334455" value="' + esc(settings.companyPhone) + '"></label>' +
+  '<label class="f"><span>Teléfono de WhatsApp <small>para QR de reporte</small></span><input id="a_companyPhone" type="tel" placeholder="ej: 11 2233-4455" value="' + esc(settings.companyPhone) + '"></label>' +
   (settings.companyLogo ? '<div class="row" style="margin-bottom:10px;align-items:center"><img src="' + settings.companyLogo + '" alt="" style="height:36px"><button class="btn sec sm" onclick="quitarLogo()">Quitar logo</button></div>' : '') +
   '<label class="btn sec block filebtn" style="margin-bottom:10px">' + (settings.companyLogo ? 'Cambiar logo' : 'Subir logo') + '<input id="logoIn" type="file" accept="image/*" onchange="subirLogo(this)"></label>' +
   '</div>' : '') +
@@ -167,8 +180,8 @@ export async function guardarTodoAjustes() {
   const cambio = pre => cambiados.some(k => k.startsWith(pre));
   const patch = patchAjustesGenerales();
   if (document.getElementById('a_pagoAlias')) { const pago = patchDatosPago(); if (!pago) return; Object.assign(patch, pago); }
-  if (document.getElementById('a_companyName')) Object.assign(patch, { companyName: val('a_companyName') || 'LD Rental', companyPhone: val('a_companyPhone') });
-  if (document.getElementById('a_telEmergencia')) Object.assign(patch, { telefonoEmergencia: val('a_telEmergencia'), protocoloEmergencia: val('a_protocoloEmergencia') });
+  if (document.getElementById('a_companyName')) Object.assign(patch, { companyName: val('a_companyName') || 'LD Rental', companyPhone: normalizarTelAR(val('a_companyPhone')) });
+  if (document.getElementById('a_telEmergencia')) Object.assign(patch, { telefonoEmergencia: normalizarTelAR(val('a_telEmergencia')), protocoloEmergencia: val('a_protocoloEmergencia') });
   const dolar = document.getElementById('a_tipoDolar') && cambiados.some(k => /^a_(tipoDolar|dolarPrecio|dolarManual)$/.test(k));
   if (document.getElementById('a_tipoDolar')) Object.assign(patch, { tipoDolar: val('a_tipoDolar'), dolarPrecio: val('a_dolarPrecio'), dolarManual: +val('a_dolarManual') || 0 });
   saveSettings(patch);
@@ -290,13 +303,19 @@ export function backupCard() {
   (canVerFinanzas() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Exportá todos los datos a un archivo Excel (una hoja por sección) para analizarlos o compartirlos.</div>' +
   '<button class="btn sec block" onclick="exportarExcel()">Exportar todo a Excel</button></div>' : '');
 }
+// La fecha exacta del vencimiento, además del "hace N d" / "vence en N d".
+export function fechaDeAviso(a) {
+  if (typeof a.d !== 'number' || a.dudosa || /\d{2}\/\d{2}\/\d{4}/.test(a.t || '') || !/((hace|en) \d+ d(?![\wáéíóú])|^vence hoy$)/i.test(a.t || '')) return '';
+  const f = new Date(today()); f.setDate(f.getDate() + a.d);
+  return '<div class="small muted" style="margin-top:2px">' + (a.d < 0 ? 'desde el ' : a.d === 0 ? 'hoy, ' : 'el ') + fdate(iso(f)) + '</div>';
+}
 export function alertRow(a, conCasilla) {
   const open = a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'proveedor' ? "proveedoresView('" + a.id + "')" : a.kind === 'recordatorio' ? "recordatoriosView('" + a.id + "')" : a.kind === 'repuesto' ? "repuestoForm('" + a.id + "')" : a.kind === 'sistema' ? "go('cobros')" : "driverForm('" + a.id + "')";
   const enTramite = isEnTramite(a.key);
   const vencCls = a.d < 0 ? ' alert-vencida' : (a.d <= 7 ? ' alert-proxima' : '');
   const detalle = a.grupo && a.grupo.length > 1 ? '<details class="small muted" onclick="event.stopPropagation()" style="margin-top:2px"><summary style="cursor:pointer">' + a.grupo.length + ' avisos juntos</summary>' + a.grupo.map(x => '<div>· ' + esc(x.who !== a.who ? x.who + ': ' : '') + esc(x.sub) + ' — ' + esc(x.t) + '</div>').join('') + '</details>' : '';
   return '<div class="card row' + vencCls + '">' + (conCasilla ? '<input type="checkbox" class="al-sel" data-key="' + esc(a.key) + '" aria-label="Elegir este aviso" style="flex:none;margin-right:8px" onchange="contarAvisosSel()">' : '') + '<div class="grow tap" onclick="' + open + '"><div>' + esc(a.who) + '</div><div class="small muted">' + esc(a.sub) + '</div>' + detalle + '</div>' +
-  '<div class="right">' + badge(a.cls, a.t) + (enTramite ? ' ' + badge('info', 'En trámite') : '') +
+  '<div class="right">' + badge(a.cls, a.t) + (enTramite ? ' ' + badge('info', 'En trámite') : '') + fechaDeAviso(a) +
   '<div style="margin-top:4px;display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">' +
   '<button class="btn sec sm" onclick="toggleEnTramite(\'' + esc(a.key) + '\')">' + (enTramite ? 'Quitar trámite' : 'En trámite') + '</button>' +
   '<button class="btn sec sm" onclick="snoozeAlert(\'' + esc(a.key) + '\')">Posponer</button></div></div></div>';

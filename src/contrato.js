@@ -1,3 +1,4 @@
+import { telWa } from './telefono.js';
 import { S, as, sb } from './state.js';
 import { BUCKET } from './config.js';
 import { carById } from './calc.js';
@@ -244,7 +245,7 @@ export function avisoFirmaRemota(carId) {
   const msg = 'Hola ' + (d.nombre || '').split(' ')[0] + ', te mandé el contrato del auto ' + c.patente + ' para que lo leas y lo firmes desde tu portal: ' + url;
   openModal('<h3>Contrato enviado a firmar</h3>' +
     '<div class="small muted" style="margin-bottom:12px">Quedó esperando la firma de ' + esc(d.nombre) + '. Cuando firme te llega un aviso y lo descargás desde la solapa Contrato del auto.</div>' +
-    (d.tel ? '<a class="btn block" style="margin-bottom:8px" target="_blank" rel="noopener" href="https://wa.me/' + esc(d.tel.replace(/\D/g, '')) + '?text=' + encodeURIComponent(msg) + '">Mandar el link por WhatsApp</a>' : '') +
+    (d.tel ? '<a class="btn block" style="margin-bottom:8px" target="_blank" rel="noopener" href="https://wa.me/' + esc(telWa(d.tel)) + '?text=' + encodeURIComponent(msg) + '">Mandar el link por WhatsApp</a>' : '') +
     '<button class="btn sec block" style="margin-bottom:8px" onclick="copiarLinkFirma(\'' + c.id + '\')">Copiar link del portal</button>' +
     '<button class="btn sec block" onclick="carForm(\'' + c.id + '\');setTabAuto(\'contrato\')">Volver al auto</button>');
 }

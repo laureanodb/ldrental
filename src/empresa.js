@@ -2,6 +2,7 @@
 // requisitos para manejar, beneficios, WhatsApp y el botón para postularse.
 // Los textos se cargan en la app (Más → Página de la empresa) y llegan por la función
 // pública "postulacion" (GET). Si todavía no está actualizada, muestra lo básico.
+import { telWa } from './telefono.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { esc } from './utils.js';
 
@@ -36,7 +37,7 @@ export function pagina(j) {
   const s = j.sitio || {};
   const nombre = j.companyName || 'LD Rental';
   document.title = nombre + (s.titulo ? ' · ' + s.titulo : '');
-  const wa = String(s.whatsapp || '').replace(/\D/g, '');
+  const wa = telWa(s.whatsapp);
   const waUrl = wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Hola, quiero información para manejar con ' + nombre + '.') : '';
   const postular = '/#/postulacion';
   const lista = L => '<ul class="em-lista">' + L.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';

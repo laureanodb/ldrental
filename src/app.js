@@ -71,7 +71,7 @@ import { attach, liveCam, closeCam, shoot, viewFile, closeViewer, addLink, onPas
 import { exportarListaForm, exportarLista } from './exportar.js';
 import { contarMultasSel, elegirTodasMultas, pagarMultasForm, infoRecargoMultas, pagarMultasEnBloque } from './views/multas.js';
 import { backup, pickRestore, probarRestore, doRestore, exportCSV, cancelRestore, archivarCobrosViejosForm, actualizarInfoArchivar, archivarCobrosViejos } from './backup.js';
-import { guardarTodoAjustes, descartarCambiosAjustes, saveAjustes, snoozeAlert, toggleEnTramite, silenciarAlertasAuto, guardarNombreEmpresa, guardarDolarAjustes, guardarDatosPago, subirLogo, quitarLogo, guardarProtocoloEmergencia, protocoloEmergenciaForm, anunciosForm, agregarAnuncio, borrarAnuncio, activarModoConsultaUI, desactivarModoConsultaUI, guardarNotaInterna, desafioMesForm, guardarDesafioMes, borrarDesafioMes } from './views/shared.js';
+import { corregirTextosAutos, guardarTodoAjustes, descartarCambiosAjustes, saveAjustes, snoozeAlert, toggleEnTramite, silenciarAlertasAuto, guardarNombreEmpresa, guardarDolarAjustes, guardarDatosPago, subirLogo, quitarLogo, guardarProtocoloEmergencia, protocoloEmergenciaForm, anunciosForm, agregarAnuncio, borrarAnuncio, activarModoConsultaUI, desactivarModoConsultaUI, guardarNotaInterna, desafioMesForm, guardarDesafioMes, borrarDesafioMes } from './views/shared.js';
 import { posponerSugerencia, resolverSugerencia } from './views/panel.js';
 import { socioForm, guardarSocio, borrarSocio, reporteSocios } from './forms/socios.js';
 import { adelantoForm, guardarAdelanto, borrarAdelanto } from './forms/adelanto.js';
@@ -139,7 +139,7 @@ Object.assign(window, { marcarAjustesCambiados, eliminarAutoForm, recordarGrupo,
   closeModal, confirmDel,
   attach, liveCam, closeCam, shoot, viewFile, closeViewer, addLink, onPaste, delFile,
   backup, pickRestore, probarRestore, doRestore, exportCSV, cancelRestore, archivarCobrosViejosForm, actualizarInfoArchivar, archivarCobrosViejos,
-  guardarTodoAjustes, descartarCambiosAjustes, saveAjustes, snoozeAlert, toggleEnTramite, silenciarAlertasAuto, guardarNombreEmpresa, guardarDolarAjustes, guardarDatosPago, subirLogo, quitarLogo, guardarProtocoloEmergencia, protocoloEmergenciaForm,
+  corregirTextosAutos, guardarTodoAjustes, descartarCambiosAjustes, saveAjustes, snoozeAlert, toggleEnTramite, silenciarAlertasAuto, guardarNombreEmpresa, guardarDolarAjustes, guardarDatosPago, subirLogo, quitarLogo, guardarProtocoloEmergencia, protocoloEmergenciaForm,
   anunciosForm, agregarAnuncio, borrarAnuncio, activarModoConsultaUI, desactivarModoConsultaUI, guardarNotaInterna,
   desafioMesForm, guardarDesafioMes, borrarDesafioMes,
   posponerSugerencia, resolverSugerencia,

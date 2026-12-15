@@ -1,3 +1,4 @@
+import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { TIPOS, VENC, COMBUSTIBLES, GASTO_CATS, MULTA_ESTADOS, MOTIVOS_REEMPLAZO, TIPOS_SINIESTRO, SINIESTRO_ESTADOS, ASEGURADORAS, TRANSMISIONES, COBERTURAS_SEGURO, ELEMENTOS_SEGURIDAD, CUMPLIMIENTO_NORMATIVO_ITEMS, RECLAMO_SEGURO_ESTADOS, STOCK_UNIDADES } from '../constants.js';
@@ -137,7 +138,7 @@ export function carForm(id) {
   datos += botonesGrupos('auto');
   datos += grupo('auto', 'ident', 'Identificación', 'patente, marca, modelo, km y estado', ('<div class="two"><label class="f"><span>Patente</span><input id="c_patente" value="' + esc(c.patente) + '" autocapitalize="characters"></label>' +
   '<label class="f"><span>Color</span><input id="c_color" value="' + esc(c.color) + '"></label></div>' +
-  '<div class="two"><label class="f"><span>Marca</span><input id="c_marca" value="' + esc(c.marca) + '"></label>' +
+  '<div class="two"><label class="f"><span>Marca</span><input id="c_marca" list="lista_marcas" value="' + esc(c.marca) + '">' + listaMarcas() + '</label>' +
   '<label class="f"><span>Modelo</span><input id="c_modelo" value="' + esc(c.modelo) + '"></label></div>' +
   '<div class="two"><label class="f"><span>Año</span><input id="c_anio" inputmode="numeric" value="' + esc(c.anio) + '"></label>' +
   '<label class="f"><span>Cilindrada <small>en litros</small></span><input id="c_cilindrada" inputmode="decimal" placeholder="ej: 1.6" value="' + esc(c.cilindrada || '') + '"></label></div>' +
@@ -567,7 +568,7 @@ export async function saveCar(btn, id) {
   // Se parte del registro guardado para no perder lo que no está en el formulario
   // (historial de contratos, socios, reemplazos, etc.).
   const o = Object.assign({}, ex || {}, {
-    id: id || uid(), patente, marca: val('c_marca'), modelo: val('c_modelo'), anio: val('c_anio'), tipo,
+    id: id || uid(), patente, marca: marcaCorregida(val('c_marca')) || textoLimpio(val('c_marca')), modelo: textoLimpio(val('c_modelo')), anio: val('c_anio'), tipo,
     choferId, monto: con ? (+val('c_monto') || 0) : 0, inicio: con ? val('c_inicio') : '',
     total: tipo === 'financiado' ? (+val('c_total') || 0) : 0, cuotas: tipo === 'financiado' ? (+val('c_cuotas') || 0) : 0,
     anticipo: tipo === 'financiado' ? (+val('c_anticipo') || 0) : 0, notas: val('c_notas'),
@@ -583,7 +584,7 @@ export async function saveCar(btn, id) {
     dondeDuerme: val('c_dondeDuerme'), dondeDuermeMaps: val('c_dondeDuermeMaps'),
     gpsTipo: val('c_gpsTipo'), gpsId: val('c_gpsId'), gpsAlerta: document.getElementById('c_gpsAlerta').checked,
     form08: document.getElementById('c_form08').checked,
-    color: val('c_color'), cilindrada: normalizarCilindrada(val('c_cilindrada')), transmision: val('c_transmision'), vin: val('c_vin'), numeroMotor: val('c_numeroMotor'),
+    color: textoLimpio(val('c_color')), cilindrada: normalizarCilindrada(val('c_cilindrada')), transmision: val('c_transmision'), vin: val('c_vin'), numeroMotor: val('c_numeroMotor'),
     tags: val('c_tags').split(',').map(s => s.trim()).filter(Boolean),
     gncInstaladoEmpresa: document.getElementById('c_gncInstaladoEmpresa').checked,
     gncInstalador: val('c_gncInstalador'), gncFechaInstalacion: val('c_gncFechaInstalacion'),

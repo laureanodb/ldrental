@@ -1,3 +1,4 @@
+import { telWa } from '../telefono.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, money, moneyUSD, num1, fdate } from '../utils.js';
 import { isContract, calc, carById, driverName, metodoPreferidoChofer, montoSugeridoCobro, seguroPendiente } from '../calc.js';
@@ -256,7 +257,7 @@ export async function savePay(btn, otro) {
   const msgOk = excedente > 0 ? 'Cobro registrado y ' + mon2(excedente) + ' quedaron como semana adelantada' : 'Cobro registrado';
   const d = de('drivers', 'id', c.choferId)[0];
   if (d && d.tel) {
-    const wa = 'https://wa.me/' + d.tel.replace(/\D/g, '') + '?text=' + encodeURIComponent('Hola ' + (d.nombre || '').split(' ')[0] + ', te confirmamos que registramos tu pago de ' + mon2(montoPago) + ' del ' + val('p_fecha') + '. ¡Gracias!');
+    const wa = 'https://wa.me/' + telWa(d.tel) + '?text=' + encodeURIComponent('Hola ' + (d.nombre || '').split(' ')[0] + ', te confirmamos que registramos tu pago de ' + mon2(montoPago) + ' del ' + val('p_fecha') + '. ¡Gracias!');
     openModal('<h3>Cobro registrado</h3><div class="small muted" style="margin-bottom:14px">' + esc(msgOk) + '.</div>' +
     '<div class="row"><a class="btn grow" target="_blank" rel="noopener" href="' + wa + '">Avisar por WhatsApp</a><button class="btn sec" onclick="closeModal()">Cerrar</button></div>');
   } else {

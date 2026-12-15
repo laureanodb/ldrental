@@ -1,5 +1,6 @@
 // Acciones sobre un auto fuera del formulario principal: valor semanal, favorito, venta,
 // cronograma de cuotas, accesorios, QR, km, taller y ajuste por inflación.
+import { telWa } from '../telefono.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { driverName, badge, cronogramaCuotas } from '../calc.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -165,7 +166,7 @@ export async function delAccesorio(carId, idx) {
 }
 export function qrAutoForm(id) {
   const c = de('cars', 'id', id)[0]; if (!c) return;
-  const tel = (settings.companyPhone || '').replace(/\D/g, '');
+  const tel = telWa(settings.companyPhone);
   if (!tel) { toast('Cargá el teléfono de la empresa en Ajustes primero'); return; }
   const msg = 'Reporto un problema con el auto ' + (c.patente || '');
   const waUrl = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg);

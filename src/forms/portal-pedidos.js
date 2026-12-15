@@ -1,5 +1,6 @@
 // Lo que llega desde el portal del chofer: turnos de service, auxilios,
 // cambios de datos, luces del tablero y arreglos que siguen fallando.
+import { telWa } from '../telefono.js';
 import { S } from '../state.js';
 import { esc, val, iso, today, fdate } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -50,7 +51,7 @@ export function auxilioView(carId, aid) {
     '<div class="card"><b>' + esc(nombre(a.choferId)) + '</b> · ' + esc(c.patente) + '<div class="small muted">' + fechaHora(a.fecha) + (a.precision ? ' · precisión ~' + a.precision + ' m' : '') + '</div>' +
     (a.mensaje ? '<div style="margin-top:6px">' + esc(a.mensaje) + '</div>' : '') + '</div>' +
     (mapa ? '<a class="btn block" style="margin:8px 0" target="_blank" rel="noopener" href="' + mapa + '">Ver en el mapa</a>' : '<div class="card small" style="color:var(--warn)">No llegó la ubicación: llamalo para saber dónde está.</div>') +
-    (d && d.tel ? '<a class="btn sec block" style="margin-bottom:8px" href="tel:' + esc(d.tel) + '">Llamar a ' + esc(d.tel) + '</a><a class="btn sec block" style="margin-bottom:8px" target="_blank" href="https://wa.me/' + esc(String(d.tel).replace(/\D/g, '')) + '">WhatsApp</a>' : '') +
+    (d && d.tel ? '<a class="btn sec block" style="margin-bottom:8px" href="tel:' + esc(d.tel) + '">Llamar a ' + esc(d.tel) + '</a><a class="btn sec block" style="margin-bottom:8px" target="_blank" href="https://wa.me/' + telWa(d.tel) + '">WhatsApp</a>' : '') +
     (a.atendido ? '<div class="small muted">Atendido el ' + fdate(a.atendido) + '.</div>' : '<button class="btn sec block" onclick="atenderAuxilio(\'' + c.id + '\',\'' + a.id + '\')">Marcar como atendido</button>') +
     '<button class="btn sec block" style="margin-top:8px" onclick="closeModal()">Cerrar</button>');
 }

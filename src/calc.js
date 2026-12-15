@@ -1,3 +1,4 @@
+import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
 import { VENC, TIPOS, MANTENIMIENTO_ITEMS, COLS } from './constants.js';
 import { days, parse, today, iso, esc, fdate, money, moneyUSD, num1 } from './utils.js';
@@ -373,6 +374,8 @@ export function saludDeDatos() {
       items.push({ tipo: 'car', id: c.id, grupo: 'gastofijo', texto: (c.patente || 'Auto') + ': falta el monto mensual de ' + (faltaSeg && !(+c.patenteMensual > 0) ? 'seguro y patente' : faltaSeg ? 'seguro' : 'patente') });
     }
   });
+  // Errores de tipeo en marca, modelo o color (se proponen; se corrigen con un botón).
+  S.cars.forEach(c => erroresDeTexto(c).forEach(e => items.push({ tipo: 'texto', id: c.id, campo: e.campo, despues: e.despues, texto: (c.patente || 'Auto') + ': ' + e.campo + ' "' + e.antes + '" → "' + e.despues + '"' })));
   const huerfanos = S.payments.filter(p => p.carId && !S.cars.some(c => c.id === p.carId)).length;
   if (huerfanos) items.push({ tipo: 'sistema', texto: huerfanos + ' cobro' + (huerfanos === 1 ? '' : 's') + ' con un auto que ya no existe' });
   S.drivers.forEach(d => {
