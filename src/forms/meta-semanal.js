@@ -27,7 +27,7 @@ export function metaSemanal(base) {
   return { filas, esperado: sum('esperado'), cobrado: sum('cobrado'), esperadoUSD: sum('esperadoUSD'), cobradoUSD: sum('cobradoUSD'), deudaHoy: atrasado, desde: dias[0], hasta: dias[6] };
 }
 const pct = (a, b) => (b > 0 ? Math.min(100, Math.round(a / b * 100)) : (a > 0 ? 100 : 0));
-const barra = (p, color) => '<div style="background:var(--soft);border-radius:6px;height:10px;overflow:hidden"><div style="width:' + p + '%;height:100%;background:' + color + '"></div></div>';
+const barra = (p, color) => '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden"><div style="width:' + p + '%;height:100%;background:' + color + '"></div></div>';
 
 // Tarjeta chica para el Panel.
 export function tarjetaMetaSemanal() {

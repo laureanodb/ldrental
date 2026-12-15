@@ -68,7 +68,7 @@ function tarjetaPlan(d) {
   return '<div class="card"><div class="row between"><b>Plan de pagos</b>' +
     (e.cumplido ? badge('ok', 'Cumplido') : e.alDia ? badge('ok', 'Al día') : badge('bad', 'Atrasado')) + '</div>' +
     '<div class="small muted">' + p.cuotas + ' cuotas semanales de ' + m(p.montoCuota) + ' desde el ' + fdate(p.inicio) + ' (además del ' + (p.moneda === 'USD' ? 'pago de la cuota' : 'alquiler') + '). Termina el ' + fdate(e.fin) + '.</div>' +
-    '<div style="background:var(--soft);border-radius:6px;height:8px;overflow:hidden;margin:8px 0"><div style="width:' + pct + '%;height:100%;background:var(--ok)"></div></div>' +
+    '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:8px 0"><div style="width:' + pct + '%;height:100%;background:var(--ok)"></div></div>' +
     '<div class="row between small"><span class="muted">Deuda al empezar</span><span>' + m(p.deudaInicial) + '</span></div>' +
     '<div class="row between small"><span class="muted">Ya devolvió</span><span>' + m(e.pagadoDelPlan) + ' (' + pct + '%)</span></div>' +
     '<div class="row between small"><span class="muted">Hoy debería deber como máximo</span><span>' + m(e.deberiaQuedar) + '</span></div>' +

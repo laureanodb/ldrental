@@ -120,9 +120,9 @@ function seccionPasivosChofer() {
   return '<h2>Depósitos y semana adelantada</h2><div class="small muted" style="margin:0 2px 8px">Plata que la empresa tiene en su poder o ya cobró por adelantado.</div>' +
   '<div class="card">' +
   '<div class="row between small"><span class="muted">Depósitos de garantía (pasivo)</span><b>' + money(deposito) + '</b></div>' +
-  '<div style="height:8px;background:var(--track,#e6e1d6);border-radius:99px;overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:' + Math.round(deposito / max * 100) + '%;background:var(--teal)"></div></div>' +
+  '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:' + Math.round(deposito / max * 100) + '%;background:var(--teal)"></div></div>' +
   '<div class="row between small"><span class="muted">Semana adelantada disponible</span><b>' + money(adelanto) + '</b></div>' +
-  '<div style="height:8px;background:var(--track,#e6e1d6);border-radius:99px;overflow:hidden;margin:4px 0 0"><div style="height:100%;width:' + Math.round(adelanto / max * 100) + '%;background:var(--ok)"></div></div>' +
+  '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 0"><div style="height:100%;width:' + Math.round(adelanto / max * 100) + '%;background:var(--ok)"></div></div>' +
   '</div>';
 }
 function seccionComparacionTipos() {
@@ -196,7 +196,7 @@ function seccionGastosPorCategoria() {
   if (!rows.length) return '';
   const max = Math.max(...rows.map(x => x.total));
   return '<h2>Gastos por categoría</h2>' + rows.map(x => '<div class="card"><div class="row between small" style="margin-bottom:4px"><span>' + esc(x.l) + '</span><b>' + money(x.total) + '</b></div>' +
-  '<div style="background:var(--soft);border-radius:6px;height:8px;overflow:hidden"><div style="width:' + Math.round(x.total / max * 100) + '%;height:100%;background:var(--info)"></div></div></div>').join('');
+  '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden"><div style="width:' + Math.round(x.total / max * 100) + '%;height:100%;background:var(--info)"></div></div></div>').join('');
 }
 
 function seccionGastosPorCategoriaReciente() {
@@ -206,7 +206,7 @@ function seccionGastosPorCategoriaReciente() {
   if (!rows.length) return '';
   const max = Math.max(...rows.map(x => x.total));
   return '<h2>Gastos por categoría (últimos 3 meses)</h2>' + rows.map(x => '<div class="card"><div class="row between small" style="margin-bottom:4px"><span>' + esc(x.l) + '</span><b>' + money(x.total) + '</b></div>' +
-  '<div style="background:var(--soft);border-radius:6px;height:8px;overflow:hidden"><div style="width:' + Math.round(x.total / max * 100) + '%;height:100%;background:var(--info)"></div></div></div>').join('');
+  '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden"><div style="width:' + Math.round(x.total / max * 100) + '%;height:100%;background:var(--info)"></div></div></div>').join('');
 }
 function seccionProspectosPorCanal() {
   const P = S.drivers.filter(d => d.prospecto);

@@ -12,7 +12,7 @@ import { isSnoozed } from '../snooze.js';
 import { fechaIngreso } from './choferes-extra.js';
 import { kmHistorialAjustado } from '../km.js';
 
-const barra = (pct, color) => '<div style="background:var(--soft);border-radius:6px;height:8px;overflow:hidden;margin:4px 0"><div style="width:' + Math.max(0, Math.min(100, pct)) + '%;height:100%;background:' + (color || 'var(--btn)') + '"></div></div>';
+const barra = (pct, color) => '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:4px 0"><div style="width:' + Math.max(0, Math.min(100, pct)) + '%;height:100%;background:' + (color || 'var(--accent)') + '"></div></div>';
 const cerrar = '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>';
 const dias = (a, b) => (a && b ? Math.max(0, days(parse(String(a).slice(0, 10)), parse(String(b).slice(0, 10)))) : null);
 

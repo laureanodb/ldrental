@@ -28,7 +28,7 @@ export function stockFiltrado() {
 function barras(filas, total) {
   const max = Math.max(...filas.map(f => f[1]), 1);
   return filas.map(([l, v]) => '<div style="margin:6px 0"><div class="row between small"><span>' + esc(l) + '</span><span>' + money(v) + (total ? ' <span class="muted">· ' + Math.round(v / total * 100) + '%</span>' : '') + '</span></div>' +
-    '<div style="height:6px;border-radius:3px;background:var(--soft);margin-top:3px"><div style="height:6px;border-radius:3px;background:var(--btn);width:' + Math.max(2, Math.round(v / max * 100)) + '%"></div></div></div>').join('');
+    '<div style="height:6px;border-radius:3px;background:var(--accent-track);margin-top:3px"><div style="height:6px;border-radius:3px;background:var(--accent);width:' + Math.max(2, Math.round(v / max * 100)) + '%"></div></div></div>').join('');
 }
 
 function seccionResumen() {

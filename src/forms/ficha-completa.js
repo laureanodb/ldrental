@@ -43,7 +43,7 @@ export function camposChofer(d) {
 }
 export function porcentaje(L) { return L.length ? Math.round(L.filter(x => x[1]).length / L.length * 100) : 100; }
 const color = p => (p >= 90 ? 'var(--ok)' : p >= 60 ? 'var(--warn)' : 'var(--bad)');
-const barra = p => '<div style="background:var(--soft);border-radius:6px;height:8px;overflow:hidden;flex:1;min-width:60px"><div style="width:' + p + '%;height:100%;background:' + color(p) + '"></div></div>';
+const barra = p => '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;flex:1;min-width:60px"><div style="width:' + p + '%;height:100%;background:' + color(p) + '"></div></div>';
 
 // Para la cabecera de la ficha: solo aparece si falta algo.
 export function fichaCompletaCard(L) {

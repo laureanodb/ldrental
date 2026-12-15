@@ -121,7 +121,7 @@ export function tarjetaMetas() {
   const cumplidas = L.filter(x => x.ok).length;
   return '<div class="card" style="margin-bottom:12px"><div class="row between" style="margin-bottom:6px"><b>Metas de la flota</b><span class="small muted">' + cumplidas + ' de ' + L.length + ' cumplidas · <a class="tap" style="text-decoration:underline" onclick="metasForm()">editar</a></span></div>' +
     L.map(x => '<div style="margin:8px 0"><div class="row between small"><span>' + esc(x.m.label) + '</span><span class="' + (x.ok ? '' : 'muted') + '">' + esc(x.texto) + '</span></div>' +
-      '<div style="height:8px;border-radius:4px;background:var(--soft);margin-top:4px"><div style="height:8px;border-radius:4px;width:' + Math.max(3, x.pct) + '%;background:' + (x.ok ? 'var(--ok)' : x.pct >= 70 ? 'var(--warn)' : 'var(--bad)') + '"></div></div></div>').join('') + '</div>';
+      '<div style="height:6px;border-radius:3px;background:var(--accent-track);margin-top:4px"><div style="height:6px;border-radius:3px;width:' + Math.max(3, x.pct) + '%;background:' + (x.ok ? 'var(--ok)' : x.pct >= 70 ? 'var(--warn)' : 'var(--bad)') + '"></div></div></div>').join('') + '</div>';
 }
 export function metasForm() {
   const actual = settings.metasFlota || [];

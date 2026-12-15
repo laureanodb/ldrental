@@ -108,6 +108,7 @@ export function etiquetasChofer(d) {
   if (ratingLabel) E.push([d.rating === 'malo' ? 'bad' : d.rating === 'regular' ? 'soft' : 'ok', ratingLabel]);
   return E;
 }
+const iniciales = n => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?';
 export function listChoferes() {
   const L = choferesFiltrados();
   if (!L.length) return '<div class="card empty">' + (S.drivers.length ? 'Ningún chofer coincide con la búsqueda o el filtro.' : '<b>Todavía no cargaste choferes</b>Tocá "Agregar" para empezar.') + '</div>';
@@ -119,7 +120,7 @@ export function listChoferes() {
     const E = etiquetasChofer(d);
     const resto = E.slice(1);
     const b = (E[0] ? badge(E[0][0], E[0][1]) : '') + (resto.length ? '<span class="mas-badges" title="' + esc(resto.map(x => x[1]).join(' · ')) + '">+' + resto.length + ' más</span>' : '');
-    const avatar = d.fotoPerfil ? '<img src="' + d.fotoPerfil + '" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;margin-right:8px;vertical-align:-8px">' : '';
+    const avatar = d.fotoPerfil ? '<img class="avatar" src="' + d.fotoPerfil + '" alt="">' : '<span class="avatar" aria-hidden="true">' + esc(iniciales(d.nombre)) + '</span>';
     return '<div class="card tap" onclick="driverForm(\'' + d.id + '\')"><div class="row between"><b><span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoChofer(\'' + d.id + '\')">' + (d.favorito ? '★' : '☆') + '</span>' + avatar + esc(d.nombre) + '</b><div>' + cars.map(c => plate(c.patente)).join(' ') + '</div></div>' +
     '<div class="small muted">' + esc(d.tel || 'Sin teléfono') + '</div>' + (b ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.choferesLimite=(ui.choferesLimite||30)+30;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');

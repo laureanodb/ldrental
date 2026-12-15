@@ -34,6 +34,7 @@ const ICONS = {
   mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 export function renderNav() {
+  document.body.classList.toggle('sin-sesion', !configured() || !S.user);
   if (!configured() || !S.user) { $('#nav').innerHTML = ''; return; }
   const n = urgent().length;
   const nMas = mantenimientoVencidosCount() + multasPendientesCount();
@@ -58,7 +59,7 @@ function offlineBar() {
 }
 function practicaBar() {
   if (!enPractica()) return '';
-  return '<div class="offlinebar row between" style="background:#7a4dbf;color:#fff"><span>Modo práctica: datos de ejemplo, nada se guarda</span><span class="tap" style="text-decoration:underline" onclick="salirPractica()">Salir</span></div>';
+  return '<div class="offlinebar practicabar row between"><span>Modo práctica: datos de ejemplo, nada se guarda</span><span class="tap" style="text-decoration:underline" onclick="salirPractica()">Salir</span></div>';
 }
 function consultaBar() {
   if (!modoConsultaActivo()) return '';

@@ -110,7 +110,7 @@ export function rankingFinanciacionesView() {
     (L.length ? L.map((x, i) => '<div class="card tap" onclick="carForm(\'' + x.c.id + '\')"><div class="row between"><b>' + (x.puesto ? (i + 1) + '. ' : '') + esc(x.c.patente) + ' <span class="small muted">' + esc(driverName(x.c.choferId)) + '</span></b>' +
       (x.anual != null ? badge(x.anual >= 20 ? 'ok' : x.anual >= 0 ? 'soft' : 'bad', num1(x.anual) + '% por año') : badge('mute', 'Falta lo que pusiste')) + '</div>' +
       (x.puesto ? '<div class="small muted">Pusiste ' + moneyUSD(x.puesto) + ' · vas a cobrar ' + moneyUSD(x.total) + ' · cada US$ 1 rinde US$ ' + num1(1 + x.porDolar) + '</div>' +
-        '<div style="background:var(--soft);border-radius:6px;height:8px;overflow:hidden;margin:6px 0"><div style="width:' + Math.min(100, Math.round(x.recuperado)) + '%;height:100%;background:' + (x.recuperado >= 100 ? 'var(--ok)' : 'var(--btn)') + '"></div></div>' +
+        '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:6px 0"><div style="width:' + Math.min(100, Math.round(x.recuperado)) + '%;height:100%;background:' + (x.recuperado >= 100 ? 'var(--ok)' : 'var(--accent)') + '"></div></div>' +
         '<div class="small muted">Recuperado ' + Math.round(x.recuperado) + '% · plan ' + x.transcurrido + '% transcurrido' + (x.deuda > 0 ? ' · debe ' + moneyUSD(x.deuda) : '') + '</div>'
         : '<div class="small muted">Cargá en el contrato del auto cuánto pusiste en dólares.</div>') + '</div>').join('') : '<div class="card empty">No hay autos financiados.</div>') +
     '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>');
