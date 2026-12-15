@@ -63,30 +63,30 @@ export function listAutos() {
   return visibles.map(c => {
     const i = calc(c); const al = [...VENC.map(v => vs(c[v[0]])), null].filter(Boolean).sort((a, b) => a.d - b.d)[0];
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
-    let b = '';
-    if (c.vendido) b += badge('mute', 'Vendido');
-    else if (isContract(c) && i.debt > 0) b += badge('bad', 'Debe ' + mon(i.debt));
-    else if (isContract(c)) b += badge('ok', 'Al día');
-    if (!c.vendido && c.enPreparacion) b += ' ' + badge('warn', 'En preparación');
-    if (!c.vendido && c.reservado) b += ' ' + badge('info', 'Reservado' + (c.reservadoPara ? ': ' + c.reservadoPara : ''));
-    if (!c.vendido && al && al.d <= 30) b += ' ' + badge(al.cls, 'Doc: ' + al.t.replace('Vence ', 'vence '));
+    // Un solo chip de estado (arriba a la derecha). Lo demás: el aviso más importante en una línea
+    // y el resto en "+N más" (al pasar el mouse) o en la ficha.
+    const estado = c.vendido ? badge('mute', 'Vendido') : isContract(c) && i.debt > 0 ? badge('bad', 'Debe ' + mon(i.debt)) : isContract(c) ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    const avisos = []; // [importante, texto]
+    if (!c.vendido && de('siniestros', 'carId', c.id).some(s => s.carId === c.id && s.estado !== 'cerrado')) avisos.push([true, 'Siniestro abierto']);
+    if (!c.vendido && al && al.d <= 30) avisos.push([al.cls === 'bad' || al.cls === 'warn', 'Doc: ' + al.t.replace('Vence ', 'vence ')]);
     const serv = !c.vendido && peorItemMantenimiento(c);
-    if (serv) b += ' ' + badge(serv.cls, serv.t);
-    if (!c.vendido && !c.llaveDuplicada) b += ' ' + badge('warn', 'Sin 2ª llave');
-    if (c.aReemplazar) b += ' ' + badge('warn', 'A reemplazar: ' + (MOTIVOS_REEMPLAZO.find(x => x[0] === c.motivoReemplazo) || [0, 'motivo'])[1]);
-    if (!c.vendido && de('siniestros', 'carId', c.id).some(s => s.carId === c.id && s.estado !== 'cerrado')) b += ' ' + badge('bad', 'Siniestro abierto');
-    if (c.files && c.files.length) b += ' ' + badge('mute', c.files.length + (c.files.length === 1 ? ' archivo' : ' archivos'));
-    if (!c.vendido) {
-      const falta = faltantesCumplimiento(c);
-      if (falta.length) b += ' <span class="badge b-soft" style="cursor:help" title="' + esc('Falta: ' + falta.join(', ')) + '">Cumplimiento ' + (CUMPLIMIENTO_NORMATIVO_ITEMS.length - falta.length) + '/' + CUMPLIMIENTO_NORMATIVO_ITEMS.length + '</span>';
-    }
-    (c.tags || []).forEach(tg => b += ' ' + badge('mute', tg));
+    if (serv) avisos.push([serv.cls === 'bad' || serv.cls === 'warn', serv.t]);
+    if (!c.vendido && c.enPreparacion) avisos.push([true, 'En preparación']);
+    if (!c.vendido && c.reservado) avisos.push([true, 'Reservado' + (c.reservadoPara ? ': ' + c.reservadoPara : '')]);
+    if (c.aReemplazar) avisos.push([true, 'A reemplazar: ' + (MOTIVOS_REEMPLAZO.find(x => x[0] === c.motivoReemplazo) || [0, 'motivo'])[1]]);
+    if (!c.vendido && !c.llaveDuplicada) avisos.push([false, 'Sin 2ª llave']);
+    if (!c.vendido) { const falta = faltantesCumplimiento(c); if (falta.length) avisos.push([false, 'Cumplimiento ' + (CUMPLIMIENTO_NORMATIVO_ITEMS.length - falta.length) + '/' + CUMPLIMIENTO_NORMATIVO_ITEMS.length + ' (falta: ' + falta.join(', ') + ')']); }
+    (c.tags || []).forEach(tg => avisos.push([false, tg]));
+    if (c.files && c.files.length) avisos.push([false, c.files.length + (c.files.length === 1 ? ' archivo' : ' archivos')]);
+    const primero = avisos.find(x => x[0]);
+    const resto = avisos.filter(x => x !== primero);
+    const b = (primero ? '<span class="small" style="color:var(--warn)">' + esc(primero[1]) + '</span>' : '') + (resto.length ? '<span class="mas-badges" title="' + esc(resto.map(x => x[1]).join(' · ')) + '">' + (primero ? '+' + resto.length + ' más' : resto.length === 1 ? esc(resto[0][1]) : resto.length + ' detalles') + '</span>' : '');
     const estGen = !c.vendido ? estadoGeneralAuto(c) : null;
     const dotColor = { ok: 'var(--ok)', soft: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)' }[estGen];
-    return '<div class="card tap" onclick="carForm(\'' + c.id + '\')"><div class="row between"><div>' + (dotColor ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + dotColor + ';margin-right:6px" title="Estado general"></span>' : '') + '<span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoAuto(\'' + c.id + '\')">' + (c.favorito ? '★' : '☆') + '</span>' + plate(c.patente) + '</div>' + tipoBadge(c.tipo) + '</div>' +
-    '<div class="small muted" style="margin-top:6px">' + esc([c.marca, c.modelo, c.cilindrada && !String(c.modelo || '').includes(c.cilindrada) ? c.cilindrada : '', c.anio].filter(Boolean).join(' ')) + '</div>' +
+    return '<div class="card tap" onclick="carForm(\'' + c.id + '\')"><div class="row between"><div>' + (dotColor ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + dotColor + ';margin-right:6px" title="Estado general"></span>' : '') + '<span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoAuto(\'' + c.id + '\')">' + (c.favorito ? '★' : '☆') + '</span>' + plate(c.patente) + '</div>' + estado + '</div>' +
+    '<div class="small muted" style="margin-top:6px">' + esc([c.marca, c.modelo, c.cilindrada && !String(c.modelo || '').includes(c.cilindrada) ? c.cilindrada : '', c.anio].filter(Boolean).join(' ')) + (isContract(c) ? ' · ' + esc(TIPOS[c.tipo] || '') : '') + '</div>' +
     '<div class="row between" style="margin-top:4px"><div>' + (c.choferId ? esc(driverName(c.choferId)) : '<span class="muted">Sin chofer</span>') + '</div><div class="small muted">' + (isContract(c) ? mon(c.monto) + ' por semana' : +c.valorSemanal ? money(c.valorSemanal) + ' por semana' : '') + '</div></div>' +
-    (b ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
+    (b ? '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + b + '</div>' : '') + '</div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.autosLimite=(ui.autosLimite||30)+30;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
 }
 

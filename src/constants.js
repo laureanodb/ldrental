@@ -4,6 +4,12 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-22', items: [
+    'Diseño nuevo ("Precisión"): letra Inter, colores más sobrios y botones, tarjetas y etiquetas más prolijos.',
+    'Panel: 4 tarjetas (cobrado en la semana contra lo esperado, deuda, autos en la calle y vencimientos), "Para hacer hoy", cobranza por auto y la tabla de la flota.',
+    'Compu: menú de la izquierda con buscador, grupo "Control" (Vencimientos y Multas) y abajo Ajustes y tu usuario. Los accesos rápidos pasaron arriba a la derecha y ya no tapan montos.',
+    'Autos: un solo estado por auto; lo demás (segunda llave, cumplimiento, etc.) en "+N más".',
+  ] },
   { v: '2026-12-21', items: [
     'Panel: los indicadores ya no dejan huecos (el último se estira), se sacó el botón Buscar repetido (queda la lupa de arriba) y los vencimientos muestran la fecha además de "hace N días".',
     'Cobros: el estado de cada auto y los recordatorios de WhatsApp están en una sola lista; primero los que deben, después los que pagan en breve.',

@@ -101,8 +101,8 @@ export function ajustesCard() {
   '<div class="sec-t">Funciones nuevas</div>' +
   '<div class="small muted" style="margin-bottom:6px">Desmarcá las que no quieras usar por ahora. Se pueden volver a activar cuando quieras.</div>' +
   FEATURES_TOGGLEABLES.map(x => '<label class="chk"><input type="checkbox" class="a_feat" value="' + x[0] + '"' + (!(settings.featuresOcultas || []).includes(x[0]) ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') +
-  '<div class="sec-t">Botón flotante de acceso rápido</div>' +
-  '<div class="small muted" style="margin-bottom:6px">Elegí las 3 acciones y su orden. La última es el botón grande.</div>' +
+  '<div class="sec-t">Accesos rápidos de arriba</div>' +
+  '<div class="small muted" style="margin-bottom:6px">Elegí las acciones que aparecen arriba a la derecha (en el celular, como íconos al lado de la lupa). Buscar ya está siempre a mano.</div>' +
   [0, 1, 2].map(i => '<label class="f"><span>Botón ' + (i + 1) + (i === 2 ? ' (principal)' : '') + '</span><select id="a_fab' + i + '">' + FAB_OPCIONES.map(x => '<option value="' + x[0] + '"' + ((settings.fabAcciones || [])[i] === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>').join('') +
   '</div>' : '') +
   (isAdmin() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Nombre, teléfono y logo que aparecen en el login, el panel y los QR de los autos.</div>' +

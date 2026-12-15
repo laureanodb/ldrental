@@ -263,3 +263,68 @@ table.tabla tbody tr.tap:hover{background:var(--subtle);}
 svg{stroke-width:1.6;}
 body.sin-sesion nav{display:none;}
 @media (min-width:1000px){body.sin-sesion .app{margin:0 auto;max-width:640px;}}
+
+/* ---- Precisión: estructura (paso 3) ---- */
+.solo-compu-flex,.solo-compu-inline,.solo-compu-block{display:none !important;}
+.solo-celu-flex{display:flex !important;}
+.solo-celu-inline{display:inline !important;}
+.solo-celu-block{display:block !important;}
+.solo-celu-grid{display:grid !important;}
+nav .nav-x{display:none;}
+.app{padding-bottom:96px;}
+.topbar{min-height:40px;}
+.tb-brand{display:flex;align-items:center;gap:2px;}
+.tb-pag{color:var(--ink);font-weight:500;}
+/* Panel */
+.grid.kpis4{grid-template-columns:1fr;gap:12px;}
+.kpi-principal .datos-chicos{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
+.dc-n{font-size:15px;line-height:20px;font-weight:600;letter-spacing:-.01em;}
+.dc-l{font-size:12px;line-height:16px;color:var(--muted);font-weight:500;}
+.kpis-extra{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px;}
+.kpis-extra .kpi{flex:1 1 150px;padding:10px 14px;box-shadow:none;}
+.kpis-extra .kpi .n{font-size:16px;line-height:22px;letter-spacing:-.01em;}
+.kpis-extra .kpi .l{font-size:12px;line-height:16px;margin-top:0;}
+.dos-col{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px;}
+.dos-col>.card{margin:0;}
+.hoy-fila{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--border);flex-wrap:wrap;}
+.hoy-fila:first-of-type{border-top:0;}
+.hoy-fila .badge{margin-left:auto;}
+.cpa{display:flex;align-items:center;gap:10px;padding:7px 0;}
+.cpa .progreso{flex:1;}
+.cpa .num{min-width:150px;text-align:right;white-space:nowrap;}
+
+@media (min-width:1000px){
+  .solo-compu-flex{display:flex !important;}
+  .solo-compu-inline{display:inline !important;}
+  .solo-compu-block{display:block !important;}
+  .solo-celu-flex,.solo-celu-inline,.solo-celu-block,.solo-celu-grid{display:none !important;}
+  /* Barra lateral de 240 */
+  nav{width:240px;background:var(--bg);border-right:1px solid var(--border);padding:16px 12px;gap:1px;overflow-y:auto;}
+  nav .nav-x{display:flex;}
+  nav .nav-marca{align-items:center;gap:10px;padding:4px 8px 14px;font-size:14px;font-weight:600;color:var(--ink);}
+  nav .nav-buscar{align-items:center;gap:8px;margin:0 0 12px;padding:0 10px;height:34px;border:1px solid var(--border);border-radius:var(--radius-btn);background:var(--surface);color:var(--muted);font-size:13px;font-weight:400;cursor:pointer;flex-direction:row;justify-content:flex-start;}
+  nav .nav-buscar svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;}
+  nav button{font-size:13px;font-weight:500;color:var(--nav-muted);padding:0 10px;height:34px;gap:10px;border-radius:var(--radius-btn);}
+  nav button svg{width:16px;height:16px;}
+  nav button.on{background:var(--nav-active-bg);color:var(--ink);font-weight:500;}
+  nav button:hover:not(.on){background:var(--subtle);}
+  nav .nav-grupo{font-size:12px;line-height:16px;font-weight:500;color:var(--muted);padding:16px 10px 6px;}
+  nav .nav-sep{height:10px;}
+  nav .nav-pie{flex-direction:column;gap:1px;margin-top:auto;padding-top:12px;border-top:1px solid var(--border);}
+  nav .nav-usuario{display:flex;align-items:center;gap:0;padding:8px 6px;border-radius:var(--radius-btn);font-size:12px;line-height:16px;min-width:0;}
+  nav .nav-usuario .nu-t{display:flex;flex-direction:column;min-width:0;}
+  nav .nav-usuario .nu-t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  nav .dot{background:none;color:var(--ink-2);font-size:12px;font-weight:500;min-width:0;height:auto;padding:0;gap:6px;}
+  nav .dot::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--debt);}
+  .app{margin:0 0 0 240px;padding:0 36px 60px;max-width:1280px;}
+  /* Encabezado de 56 con migas y acciones */
+  .topbar{position:sticky;top:0;z-index:4;height:56px;margin:0 -36px 20px;padding:0 36px;background:var(--bg);border-bottom:1px solid var(--border);}
+  .tb-brand{font-size:13px;color:var(--muted);}
+  .tb-acc{gap:8px;align-items:center;}
+  .practicabar,.offlinebar{margin-top:12px;}
+  #modal.pagina .sheet{left:240px;padding:28px max(28px,calc((100vw - 240px - 880px)/2));}
+  .ajbar{left:276px;}
+  .grid.kpis4{grid-template-columns:repeat(4,1fr);}
+  .kpi-principal .datos-chicos{display:none !important;}
+  .dos-col{grid-template-columns:1fr 1fr;align-items:start;}
+}

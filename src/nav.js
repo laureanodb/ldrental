@@ -20,7 +20,7 @@ import { modoConsultaActivo, modoConsultaHasta, rolSoloLectura } from './consult
 import { nuevaPasada } from './memo.js';
 import { guardarFiltros } from './preferencias.js';
 import { enPractica } from './practica.js';
-import { puedeVer } from './roles.js';
+import { puedeVer, nombreRol } from './roles.js';
 import { programarRecorrido } from './recorrido.js';
 import { anotarPantalla } from './rutas.js';
 
@@ -43,7 +43,17 @@ export function renderNav() {
   const items = [['panel', 'Panel'], ['autos', 'Autos'], ['choferes', 'Choferes'], ['cobros', 'Cobros'], ['venc', 'Vencimientos'], ['multas', 'Multas'], ['mas', 'Más']]
     .filter(x => (x[0] !== 'cobros' || puedeVer('cobros')) && (x[0] !== 'multas' || puedeVer('multas')));
   const activo = k => (k === 'multas' ? ui.tab === 'mas' && ui.masView === 'multas' : k === 'mas' ? ui.tab === 'mas' && ui.masView !== 'multas' : ui.tab === k);
-  $('#nav').innerHTML = items.map(([k, l]) => '<button class="' + (activo(k) ? 'on' : '') + (k === 'multas' ? ' solo-compu' : '') + '" onclick="' + (k === 'autos' ? "ui.filtroAutoTipo='';" : '') + (k === 'mas' ? "ui.masView='';" : '') + (k === 'multas' ? "ui.masView='multas';go('mas')" : 'go(\'' + k + '\')') + '"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg>' + l + (k === 'venc' && n ? '<span class="dot">' + n + '</span>' : '') + (k === 'multas' && nMultas ? '<span class="dot">' + nMultas + '</span>' : '') + (k === 'mas' && nMas ? '<span class="dot solo-celu">' + nMas + '</span>' : '') + (k === 'mas' && nMas - nMultas > 0 && puedeVer('multas') ? '<span class="dot solo-compu">' + (nMas - nMultas) + '</span>' : '') + (k === 'mas' && nMas && !puedeVer('multas') ? '<span class="dot solo-compu">' + nMas + '</span>' : '') + '</button>').join('');
+  const boton = ([k, l]) => '<button class="' + (activo(k) ? 'on' : '') + (k === 'multas' ? ' solo-compu' : '') + '" onclick="' + (k === 'autos' ? "ui.filtroAutoTipo='';" : '') + (k === 'mas' ? "ui.masView='';" : '') + (k === 'multas' ? "ui.masView='multas';go('mas')" : 'go(\'' + k + '\')') + '"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg><span class="nl">' + l + '</span>' + (k === 'venc' && n ? '<span class="dot">' + n + '</span>' : '') + (k === 'multas' && nMultas ? '<span class="dot">' + nMultas + '</span>' : '') + (k === 'mas' && nMas ? '<span class="dot solo-celu">' + nMas + '</span>' : '') + (k === 'mas' && nMas - nMultas > 0 && puedeVer('multas') ? '<span class="dot solo-compu">' + (nMas - nMultas) + '</span>' : '') + (k === 'mas' && nMas && !puedeVer('multas') ? '<span class="dot solo-compu">' + nMas + '</span>' : '') + '</button>';
+  // En la compu: logo, buscador, el menú con el grupo "Control" (Vencimientos y Multas) y abajo Ajustes y el usuario.
+  // En el celular solo se ve la barra de abajo (lo demás está oculto por CSS).
+  const nombre = esc(settings.companyName || 'LD Rental');
+  const usuario = S.user && S.user.email ? S.user.email : '';
+  const cab = '<div class="nav-x nav-marca">' + (settings.companyLogo ? '<img src="' + settings.companyLogo + '" alt="" style="height:28px;max-width:40px;object-fit:contain">' : '<span class="logo-ld">LD</span>') + '<span>' + nombre + '</span></div>' +
+    '<button class="nav-x nav-buscar" onclick="searchView()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><span>Buscar…</span></button>';
+  const pie = '<div class="nav-x nav-pie"><button class="' + (ui.tab === 'mas' && ui.masView === 'ajustes' ? 'on' : '') + '" onclick="goMas(\'ajustes\')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="nl">Ajustes</span></button>' +
+    (usuario ? '<div class="nav-usuario tap" onclick="goMas(\'\')" title="Más → Cuenta"><span class="avatar chico">' + esc(usuario.slice(0, 2).toUpperCase()) + '</span><span class="nu-t"><span>' + esc(usuario) + '</span><span class="muted">' + esc(nombreRol((S.profile || {}).rol || 'admin')) + '</span></span></div>' : '') + '</div>';
+  const antes = items.filter(x => !['venc', 'multas', 'mas'].includes(x[0])), control = items.filter(x => ['venc', 'multas'].includes(x[0])), resto = items.filter(x => x[0] === 'mas');
+  $('#nav').innerHTML = cab + antes.map(boton).join('') + '<div class="nav-x nav-grupo">Control</div>' + control.map(boton).join('') + '<div class="nav-x nav-sep"></div>' + resto.map(boton).join('') + pie;
 }
 export function go(t) {
   if (!salirDeAjustes()) return;
@@ -74,9 +84,28 @@ function syncDot() {
   const title = !navigator.onLine ? 'Sin conexión' : n ? n + ' cambio' + (n === 1 ? '' : 's') + ' por sincronizar (tocá para reintentar)' : 'Todo sincronizado';
   return '<span class="syncdot ' + cls + '" title="' + esc(title) + '"' + (navigator.onLine && n ? ' onclick="sincronizarAhora()"' : '') + '></span>';
 }
+// Nombre de la pantalla para las migas del encabezado ("LD Rental / Panel").
+const NOMBRES_TAB = { panel: 'Panel', autos: 'Autos', choferes: 'Choferes', cobros: 'Cobros', venc: 'Vencimientos', mas: 'Más' };
+const NOMBRES_MAS = { multas: 'Multas', mantenimiento: 'Mantenimiento', reportes: 'Reportes', siniestros: 'Siniestros', stock: 'Pañol', tablero: 'Tablero semanal', ajustes: 'Ajustes', backup: 'Copia de seguridad', saluddatos: 'Salud de los datos', google: 'Google', cruce: 'Cruce con el banco' };
+function migas() {
+  const t = ui.tab === 'mas' && ui.masView ? (NOMBRES_MAS[ui.masView] ? (ui.masView === 'multas' || ui.masView === 'ajustes' ? '' : 'Más / ') + NOMBRES_MAS[ui.masView] : 'Más') : NOMBRES_TAB[ui.tab] || '';
+  return '<span class="tb-brand"><span class="solo-compu-inline">' + esc(settings.companyName || 'LD Rental') + ' / </span><b class="tb-pag solo-compu-inline">' + esc(t) + '</b><span class="solo-celu-inline">' + esc(settings.companyName || 'LD Rental') + '</span>' + syncDot() + '</span>';
+}
+// Accesos rápidos (antes eran botones flotantes que tapaban montos): ahora van arriba a la derecha.
+// En el Panel: Exportar, A cuenta y "+ Registrar cobro" como botón principal.
+function accionesRapidas() {
+  if (modoConsultaActivo() || featureOculta('fab')) return '';
+  const claves = ((settings.fabAcciones || []).filter(k => FAB_CATALOG[k]).length ? settings.fabAcciones.filter(k => FAB_CATALOG[k]) : ['buscar', 'gasto', 'cobro']).slice(0, 3).filter(k => k !== 'buscar');
+  const enPanel = ui.tab === 'panel';
+  const compu = (enPanel ? '<button class="btn sec" onclick="exportCSV()">Exportar</button><button class="btn sec" onclick="payFormACuenta()">A cuenta</button>' : '') +
+    claves.filter(k => !(k === 'cobro' && (ui.tab === 'cobros' || enPanel))).map(k => '<button class="btn sec" onclick="' + FAB_CATALOG[k][1] + '">' + esc(k === 'cobro' ? 'Registrar cobro' : FAB_CATALOG[k][0]) + '</button>').join('') +
+    (enPanel ? '<button class="btn" onclick="payForm()">+ Registrar cobro</button>' : '');
+  const celu = claves.filter(k => !(k === 'cobro' && (ui.tab === 'cobros' || enPanel))).map(k => '<button class="tb-search" onclick="' + FAB_CATALOG[k][1] + '" title="' + esc(FAB_CATALOG[k][0]) + '" aria-label="' + esc(FAB_CATALOG[k][0]) + '"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + FAB_CATALOG[k][2] + '</svg></button>').join('');
+  return '<span class="tb-acc solo-compu-flex">' + compu + '</span><span class="row solo-celu-flex" style="gap:14px">' + celu + '</span>';
+}
 function topBar() {
-  return '<div class="topbar"><span class="tb-brand">' + esc(settings.companyName || 'LD Rental') + syncDot() + '</span>' +
-  '<span class="row" style="gap:18px"><button class="tb-search" onclick="ayudaPantalla()" aria-label="Ayuda de esta pantalla" style="font:700 17px system-ui">?</button><button class="tb-search" onclick="searchView()" aria-label="Buscar"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button></span></div>';
+  return '<div class="topbar">' + migas() +
+  '<span class="row" style="gap:14px"><button class="tb-search" onclick="ayudaPantalla()" aria-label="Ayuda de esta pantalla" style="font:600 16px var(--fuente,inherit)">?</button><button class="tb-search solo-celu-flex" onclick="searchView()" aria-label="Buscar"><svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>' + accionesRapidas() + '</span></div>';
 }
 const FAB_CATALOG = {
   buscar: ['Buscar', 'searchView()', '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'],
@@ -119,8 +148,7 @@ export function render() {
   if (ui.tab === 'cobros' && !puedeVer('cobros')) ui.tab = 'panel';
   const aj = capturarAjustes();
   const v = { panel: viewPanel, autos: viewAutos, choferes: viewChoferes, cobros: viewCobros, venc: viewVenc, mas: viewMas }[ui.tab]();
-  app.innerHTML = practicaBar() + offlineBar() + consultaBar() + topBar() + v + (modoConsultaActivo() ? '' : fabBar());
-  if (!modoConsultaActivo()) bindFabScroll();
+  app.innerHTML = practicaBar() + offlineBar() + consultaBar() + topBar() + v;
   renderList();
   restaurarAjustes(aj);
   programarRecorrido();

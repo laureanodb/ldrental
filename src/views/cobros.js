@@ -71,7 +71,7 @@ export function viewCobros() {
   filas.sort((a, b) => prioridad(a) - prioridad(b) || b.i.debt - a.i.debt);
   const nAvisar = filas.filter(x => x.r).length;
   h += '<h2>Estado de cada auto</h2>';
-  if (nAvisar) h += '<div class="small muted" style="margin:-4px 0 8px">' + nAvisar + (nAvisar === 1 ? ' chofer para avisarle hoy' : ' choferes para avisarles hoy') + ' por WhatsApp: tienen el botón verde.</div>';
+  if (nAvisar) h += '<div class="small muted" style="margin:-4px 0 8px">' + nAvisar + (nAvisar === 1 ? ' chofer para avisarle hoy' : ' choferes para avisarles hoy') + ' por WhatsApp: tienen el botón de WhatsApp al lado de Cobrar.</div>';
   if (!act.length) h += '<div class="card empty">Cuando tengas autos alquilados o financiados con chofer, van a aparecer acá.</div>';
   filas.forEach(x => {
     const c = x.c, i = x.i, d = x.d, r = x.r;

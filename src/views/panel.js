@@ -9,7 +9,8 @@ import { render } from '../nav.js';
 import { toast } from '../modal.js';
 import { tarjetaMetas } from '../forms/control.js';
 import { tarjetaMisTareas } from '../forms/recordatorio.js';
-import { tarjetaMetaSemanal } from '../forms/meta-semanal.js';
+import { tarjetaMetaSemanal, metaSemanal, diasDeLaSemana } from '../forms/meta-semanal.js';
+import { cobroEnFecha } from '../forms/agenda.js';
 
 export function viewPanel() {
   const flota = activeCars();
@@ -32,25 +33,25 @@ export function viewPanel() {
   }
   const morosos = infos.filter(x => x.i.debt > 0 && x.c.tipo !== 'financiado').sort((a, b) => b.i.debt - a.i.debt).slice(0, 5);
   let h = '<h1>Panel</h1><p class="sub">' + saludo(t0, morosos.length, urg.length) + '</p>';
-  h += '<button class="btn block" style="margin-bottom:8px" onclick="payForm()">Cobro rápido</button>' +
-  '<div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px">' +
-  '<button class="btn sec sm" onclick="payFormACuenta()">A cuenta</button>' +
-  '<button class="btn sec sm" onclick="gastoGeneralForm()">Gasto</button></div>';
-  h += '<div class="card tap row between" style="margin-bottom:12px" onclick="goMas(\'tablero\')"><div><b>Tablero semanal por auto</b><div class="small muted">Cobrado, gasto y ganancia de los últimos 7 días</div></div><span class="muted">›</span></div>';
-  h += tarjetaMetas();
-  h += notaInternaCard();
-  h += seccionSemanaAdelantada(act);
-  h += seccionSugerenciasHoy(morosos, urg);
-  const ef = resumenEstadoFlota();
-  if (ef.total) {
-    h += '<div class="card" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:6px">Flota de un vistazo · ' + ef.total + ' auto' + (ef.total === 1 ? '' : 's') + '</div>' +
-    '<div class="row" style="flex-wrap:wrap;gap:6px 12px">' + Object.keys(TIPOS).filter(k => ef.porTipo[k]).map(k => '<span class="small">' + ef.porTipo[k] + ' ' + esc(TIPOS[k].toLowerCase()) + '</span>').join('') + '</div>' +
-    '<div class="row" style="flex-wrap:wrap;gap:6px 12px;margin-top:6px">' +
-    (ef.porEstado.ok + ef.porEstado.soft ? '<span class="small" style="color:var(--ok)">● ' + (ef.porEstado.ok + ef.porEstado.soft) + ' al día</span>' : '') +
-    (ef.porEstado.warn ? '<span class="small" style="color:var(--warn)">● ' + ef.porEstado.warn + ' con pendientes</span>' : '') +
-    (ef.porEstado.bad ? '<span class="small" style="color:var(--bad)">● ' + ef.porEstado.bad + ' vencidos</span>' : '') +
+  // ---- Estilo "Precisión": 4 tarjetas, "Para hacer hoy", cobranza por auto y tabla de flota ----
+  const ms = metaSemanal();
+  const pctSem = ms.esperado > 0 ? Math.min(100, Math.round(ms.cobrado / ms.esperado * 100)) : (ms.cobrado > 0 ? 100 : 0);
+  const nDeudores = new Set(morosos.length ? infos.filter(x => x.i.debt > 0 && x.c.tipo !== 'financiado').map(x => x.c.choferId) : []).size;
+  const cardCobrado = '<div class="kpi kpi-principal"><div class="l" style="margin:0 0 6px">Cobrado esta semana</div><div class="n">' + money(ms.cobrado) + '</div>' +
+    '<div class="progreso" style="margin:10px 0 6px"><i style="width:' + pctSem + '%"></i></div><div class="small muted">' + pctSem + '% de ' + money(ms.esperado) + ' esperado' + (ms.esperadoUSD ? ' · cuotas ' + moneyUSD(ms.cobradoUSD) + ' de ' + moneyUSD(ms.esperadoUSD) : '') + '</div>' +
+    '<div class="datos-chicos solo-celu-grid">' +
+      '<div class="tap" onclick="go(\'cobros\')"><div class="dc-n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="dc-l">Deuda</div></div>' +
+      '<div class="tap" onclick="go(\'autos\')"><div class="dc-n">' + act.length + '/' + flota.length + '</div><div class="dc-l">En la calle</div></div>' +
+      '<div class="tap" onclick="go(\'venc\')"><div class="dc-n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="dc-l">Vencimientos</div></div>' +
     '</div></div>';
-  }
+  h += '<div class="grid kpis4">' + cardCobrado +
+    '<div class="kpi tap solo-compu-block" onclick="go(\'cobros\')"><div class="l" style="margin:0 0 6px">Deuda de choferes</div><div class="n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="small muted" style="margin-top:6px">' + (nDeudores ? nDeudores + (nDeudores === 1 ? ' chofer debe' : ' choferes deben') : 'Nadie debe') + '</div></div>' +
+    '<div class="kpi tap solo-compu-block" onclick="go(\'autos\')"><div class="l" style="margin:0 0 6px">Autos en la calle</div><div class="n">' + act.length + ' <span class="muted" style="font-size:15px;letter-spacing:0">de ' + flota.length + '</span></div><div class="small muted" style="margin-top:6px">' + disponibles + (disponibles === 1 ? ' disponible' : ' disponibles') + '</div></div>' +
+    '<div class="kpi tap solo-compu-block" onclick="go(\'venc\')"><div class="l" style="margin:0 0 6px">Vencimientos</div><div class="n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="small muted" style="margin-top:6px">' + (urg.length ? 'urgentes para atender' : 'nada urgente') + '</div></div>' +
+  '</div>';
+  // En el celular, el cobro va como botón a lo ancho (en la compu está arriba a la derecha).
+  h += '<div class="solo-celu-block" style="margin:10px 0 14px"><button class="btn block" onclick="payForm()">+ Registrar cobro</button>' +
+    '<div class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px"><button class="btn sec sm" onclick="payFormACuenta()">A cuenta</button><button class="btn sec sm" onclick="gastoGeneralForm()">Gasto</button></div></div>';
   const kpis = {
     cobrado: '<div class="kpi tap" onclick="ui.showDesgloseCobrado=!ui.showDesgloseCobrado;render()"><div class="n">' + money(cobMes) + (cobMesUSD ? '<div class="small">+ ' + moneyUSD(cobMesUSD) + '</div>' : '') + '</div><div class="l">Cobrado este mes' + (deltaMes != null ? ' <span style="color:' + (deltaMes >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (deltaMes >= 0 ? '▲' : '▼') + Math.abs(deltaMes) + '%</span>' : '') + '</div></div>',
     esperado: '<div class="kpi"><div class="n">' + money(esperado) + (esperadoUSD ? '<div class="small">+ ' + moneyUSD(esperadoUSD) + '</div>' : '') + '</div><div class="l">Esperado por semana</div></div>',
@@ -61,24 +62,35 @@ export function viewPanel() {
     autosDisponibles: '<div class="kpi tap" onclick="ui.filtroAutoTipo=\'disponible\';go(\'autos\')"><div class="n">' + disponibles + '</div><div class="l">Autos disponibles</div></div>',
     gastosFijos: '<div class="kpi"><div class="n">' + money(gastosFijosFlotaMensual()) + '</div><div class="l">Gastos fijos mensuales</div></div>',
   };
-  const activos = (settings.panelKpis && settings.panelKpis.length) ? settings.panelKpis : Object.keys(kpis);
-  h += grillaKpis(activos.filter(k => kpis[k]).map(k => kpis[k]));
-  h += tarjetaMetaSemanal() + tarjetaMisTareas() + '<button class="btn sec block" style="margin-bottom:12px" onclick="agendaView()">Agenda de hoy y mañana</button>';
+  // Los demás indicadores elegidos en Ajustes van en una línea aparte, más chica.
+  const principales = ['deuda', 'autosCalle', 'vencUrgentes', 'autosDisponibles'];
+  const extras = ((settings.panelKpis && settings.panelKpis.length) ? settings.panelKpis : Object.keys(kpis)).filter(k => kpis[k] && !principales.includes(k));
+  const filaExtras = cls => extras.length ? '<div class="kpis-extra ' + cls + '">' + extras.map(k => kpis[k]).join('') + '</div>' : '';
+  h += filaExtras('solo-compu-flex');
   if (ui.showDesgloseCobrado) {
     const porMetodo = cobradoDelMesPorMetodo(0);
     const metodoLabel = m => m === 'sin_especificar' ? 'Sin especificar' : ((METODOS_PAGO.find(x => x[0] === m) || [0, m])[1]);
     h += '<div class="card" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:6px">Cobrado este mes por método de pago</div>' +
     (Object.keys(porMetodo).length ? Object.entries(porMetodo).sort((a, b) => b[1] - a[1]).map(([m, monto]) => '<div class="row between small" style="padding:2px 0"><span>' + esc(metodoLabel(m)) + '</span><b>' + money(monto) + '</b></div>').join('') : '<div class="small muted">Sin cobros este mes.</div>') + '</div>';
   }
-  h += '<h2>Choferes con deuda</h2>';
-  if (!morosos.length) h += '<div class="card muted">Nadie debe nada. Todo al día.</div>';
-  morosos.forEach(x => {
-    h += '<div class="card tap row" onclick="payForm(\'' + x.c.id + '\')"><div class="grow"><div>' + esc(driverName(x.c.choferId) || 'Sin chofer') + '</div><div class="small muted">' + plate(x.c.patente) + '</div></div><div class="right"><div style="font-weight:600;color:var(--bad)">' + money(x.i.debt) + '</div><div class="small muted">' + num1(x.i.late) + ' sem. de atraso</div></div></div>';
-  });
-  h += '<h2>Vencimientos urgentes</h2>';
-  if (!urg.length) h += '<div class="card muted">Nada vence en los próximos ' + settings.avisoWarn + ' días.</div>';
-  urg.slice(0, 6).forEach(a => { h += alertRow(a); });
-  if (urg.length > 6) h += '<button class="btn sec block" onclick="go(\'venc\')">Ver los ' + urg.length + '</button>';
+  h += '<div class="dos-col">' + paraHacerHoy(morosos, urg) + cobranzaPorAuto(act) + '</div>';
+  h += filaExtras('solo-celu-flex');
+  h += tablaFlota(flota);
+  h += '<div class="card tap row between" style="margin:12px 0" onclick="goMas(\'tablero\')"><div><b>Tablero semanal por auto</b><div class="small muted">Cobrado, gasto y ganancia de los últimos 7 días</div></div><span class="muted">›</span></div>';
+  h += tarjetaMetas();
+  h += notaInternaCard();
+  h += seccionSemanaAdelantada(act);
+  const ef = resumenEstadoFlota();
+  if (ef.total) {
+    h += '<div class="card" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:6px">Flota de un vistazo · ' + ef.total + ' auto' + (ef.total === 1 ? '' : 's') + '</div>' +
+    '<div class="row" style="flex-wrap:wrap;gap:6px 12px">' + Object.keys(TIPOS).filter(k => ef.porTipo[k]).map(k => '<span class="small">' + ef.porTipo[k] + ' ' + esc(TIPOS[k].toLowerCase()) + '</span>').join('') + '</div>' +
+    '<div class="row" style="flex-wrap:wrap;gap:6px 12px;margin-top:6px">' +
+    (ef.porEstado.ok + ef.porEstado.soft ? '<span class="small" style="color:var(--ok)">● ' + (ef.porEstado.ok + ef.porEstado.soft) + ' al día</span>' : '') +
+    (ef.porEstado.warn ? '<span class="small" style="color:var(--warn)">● ' + ef.porEstado.warn + ' con pendientes</span>' : '') +
+    (ef.porEstado.bad ? '<span class="small" style="color:var(--bad)">● ' + ef.porEstado.bad + ' vencidos</span>' : '') +
+    '</div></div>';
+  }
+  h += tarjetaMetaSemanal() + tarjetaMisTareas() + '<button class="btn sec block" style="margin-bottom:12px" onclick="agendaView()">Agenda de hoy y mañana</button>';
   const finProx = financiacionesProximas(4);
   if (finProx.length) {
     h += '<h2>Financiaciones por terminar</h2>' + finProx.map(x => '<div class="card tap row between" onclick="carForm(\'' + x.c.id + '\')"><div><div>' + plate(x.c.patente) + '</div><div class="small muted">' + esc(driverName(x.c.choferId)) + '</div></div><div class="right"><b>' + x.restantes + '</b><div class="small muted">' + (x.restantes === 1 ? 'cuota' : 'cuotas') + '</div></div></div>').join('');
@@ -152,4 +164,48 @@ function grillaKpis(L) {
   const n = L.length, cd = columnasKpis(n);
   const sd = estiramientoUltimo(n, cd), sm = estiramientoUltimo(n, Math.min(2, n));
   return '<div class="grid kpis" style="--cols-d:' + cd + '">' + L.map((k, i) => i === n - 1 && (sd > 1 || sm > 1) ? k.replace('<div class="kpi', '<div style="--span-d:' + sd + ';--span-m:' + sm + '" class="kpi ult') : k).join('') + '</div>';
+}
+
+// "Para hacer hoy": quién debe (con Cobrar), vencimientos urgentes y multas por pagar (con Ver).
+function paraHacerHoy(morosos, urg) {
+  const filas = [];
+  morosos.forEach(x => filas.push('<div class="hoy-fila"><div class="grow"><div>' + esc(driverName(x.c.choferId) || 'Sin chofer') + ' <span class="plate">' + esc(x.c.patente) + '</span></div><div class="small muted">' + num1(x.i.late) + ' sem. de atraso</div></div>' +
+    '<span class="badge b-bad">Debe ' + money(x.i.debt) + '</span><button class="btn sm" onclick="payForm(\'' + x.c.id + '\')">Cobrar</button></div>'));
+  const abrir = a => a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'driver' ? "driverForm('" + a.id + "')" : "go('venc')";
+  urg.filter(a => a.kind !== 'driver' || !morosos.some(m => m.c.choferId === a.id)).slice(0, 6).forEach(a => filas.push('<div class="hoy-fila"><div class="grow"><div>' + esc(a.who) + '</div><div class="small muted">' + esc(a.sub || '') + '</div></div>' +
+    '<span class="badge b-' + (a.cls === 'bad' ? 'bad' : 'warn') + '">' + esc(a.t) + '</span><button class="btn sec sm" onclick="' + abrir(a) + '">Ver</button></div>'));
+  return '<div class="card"><div class="row between" style="margin-bottom:6px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
+    (filas.length ? filas.join('') : '<div class="small muted" style="padding:8px 0">Nada pendiente: todos al día y sin vencimientos urgentes.</div>') + '</div>';
+}
+// Cobranza por auto: lo cobrado esta semana contra lo que vence en la semana, con barras.
+function cobranzaPorAuto(act) {
+  const dias = diasDeLaSemana();
+  const F = act.map(c => {
+    let esperado = 0; dias.forEach(f => { if (cobroEnFecha(c, f)) esperado += +c.monto || 0; });
+    const tipo = c.tipo === 'financiado' ? 'cuota' : 'alquiler';
+    const cobrado = S.payments.filter(p => p.carId === c.id && p.tipo === tipo && p.fecha >= dias[0] && p.fecha <= dias[6]).reduce((s, p) => s + (+p.monto || 0), 0);
+    return { c, esperado, cobrado };
+  }).sort((a, b) => (b.esperado - b.cobrado) - (a.esperado - a.cobrado));
+  if (!F.length) return '<div class="card solo-compu-block"><b>Cobranza por auto</b><div class="small muted" style="margin-top:8px">Cuando tengas autos alquilados o financiados, vas a ver acá lo cobrado en la semana.</div></div>';
+  return '<div class="card solo-compu-block"><div class="row between" style="margin-bottom:6px"><b>Cobranza por auto</b><span class="small muted">esta semana</span></div>' + F.map(x => {
+    const mon = x.c.tipo === 'financiado' ? moneyUSD : money;
+    const p = x.esperado > 0 ? Math.min(100, Math.round(x.cobrado / x.esperado * 100)) : (x.cobrado > 0 ? 100 : 0);
+    return '<div class="cpa tap" onclick="carForm(\'' + x.c.id + '\')"><span class="plate">' + esc(x.c.patente) + '</span><div class="progreso grow"><i style="width:' + p + '%"></i></div><span class="small num">' + mon(x.cobrado) + '<span class="muted"> / ' + (x.esperado ? mon(x.esperado) : 'no vence') + '</span></span></div>';
+  }).join('') + '</div>';
+}
+// Tabla de la flota (en la compu): patente, modelo, chofer, un solo estado, valor semanal y deuda.
+function tablaFlota(flota) {
+  if (!flota.length) return '';
+  const filas = flota.slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente))).map(c => {
+    const i = isContract(c) ? calc(c) : null;
+    const mon = c.tipo === 'financiado' ? moneyUSD : money;
+    const estado = i && i.debt > 0 ? badge('bad', 'Debe ' + mon(i.debt)) : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    const sem = isContract(c) ? +c.monto || 0 : +c.valorSemanal || 0;
+    const ch = c.choferId ? driverName(c.choferId) : '';
+    return '<tr class="tap" onclick="carForm(\'' + c.id + '\')"><td><span class="plate">' + esc(c.patente) + '</span></td><td>' + esc([c.marca, c.modelo].filter(Boolean).join(' ')) + '</td>' +
+      '<td>' + (ch ? '<span class="avatar chico">' + esc(ch.split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase()) + '</span>' + esc(ch) : '<span class="muted">Sin chofer</span>') + '</td>' +
+      '<td>' + estado + '</td><td class="num">' + (sem ? mon(sem) : '<span class="muted">—</span>') + '</td><td class="num"' + (i && i.debt > 0 ? ' style="color:var(--debt)"' : '') + '>' + (i ? mon(i.debt) : '<span class="muted">—</span>') + '</td></tr>';
+  }).join('');
+  return '<div class="card solo-compu-block" style="margin-top:12px"><div class="row between" style="margin-bottom:10px"><b>Flota</b><a class="tap small" onclick="go(\'autos\')">Ver autos</a></div>' +
+    '<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Patente</th><th>Modelo</th><th>Chofer</th><th>Estado</th><th class="num">Semanal</th><th class="num">Deuda</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
 }
