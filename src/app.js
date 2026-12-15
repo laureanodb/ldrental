@@ -155,6 +155,8 @@ Object.assign(window, { toggleDesliza, marcarAjustesCambiados, eliminarAutoForm,
 
 // Pantallas que se usan menos: se bajan recién la primera vez que se abren, así la app arranca más rápido.
 Object.assign(window,
+  perezoso(() => import('./forms/asignar-multas.js'), ['asignarMultasView', 'aplicarAsignacionMultas', 'deshacerAsignacionMultas']),
+  perezoso(() => import('./forms/autos-parados.js'), ['autosParadosView']),
   perezoso(() => import('./forms/deudas-cero.js'), ['deudasCeroView', 'aplicarDeudasCero', 'deshacerDeudasCero']),
   perezoso(() => import('./forms/inicio-contratos.js'), ['inicioContratosView', 'guardarInicioContratos']),
   perezoso(() => import('./forms/importar-multas.js'), ['importarMultasForm', 'bajarModeloMultasCSV', 'leerArchivoMultas', 'confirmarImportacionMultas', 'bajarErroresMultas']),

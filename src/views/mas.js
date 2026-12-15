@@ -108,10 +108,12 @@ export function viewMas() {
     ['Mantenimiento preventivo en lote', 'mantenimientoLoteForm()', 'mantenimiento'],
     // En la compu, Multas ya está en el menú de la izquierda.
     ['Multas', "goMas('multas')", 'multas', 'solo-celu'],
+    ...(isAdmin() ? [['Asignar multas a los choferes (según quién tenía el auto)', 'asignarMultasView()', 'multas']] : []),
     ['Deuda de patente (AGIP, ARBA, municipio)', 'consultaPatenteView()', 'multas'],
     ['Siniestros', "goMas('siniestros')", 'siniestros'],
     ['Pañol (repuestos, insumos y herramientas)', "goMas('stock')", 'stock'],
     ['Proveedores y talleres', 'proveedoresView()', 'gastos'],
+    ['Autos parados (días sin chofer y lo que se deja de cobrar)', 'autosParadosView()'],
     ['Mapa de flota', 'mapaFlotaView()'],
     ['GPS de la flota (zonas, batería, velocidad)', 'gpsView()'],
     ['Valores de mercado', 'valoresMercadoView()', 'compras'],

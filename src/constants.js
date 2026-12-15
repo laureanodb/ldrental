@@ -4,6 +4,16 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-23', items: [
+    'La pastilla "Debe" cambia de color según el atraso: amarillo hasta 2 semanas, naranja hasta 4 y rojo después.',
+    'Para hacer hoy: arriba dice cuántos choferes deben y el total. En el celular deslizás una fila para Llamar, WhatsApp o Plan de pagos (o tocás "⋯").',
+    'Recordatorio por WhatsApp con lo que debe, las semanas de atraso y el link a su portal. Lo mandás vos: la app no envía nada sola.',
+    'Después de registrar un cobro, botón "Compartir recibo" (PDF) para mandarlo por WhatsApp.',
+    'Plan de pagos a mano en Para hacer hoy y en Cobros para los que deben más de 4 semanas.',
+    'Multas → Asignar: pone a cada multa sin chofer el que tenía el auto ese día. Hace una copia de seguridad antes y se puede deshacer.',
+    'Autos parados (Más → Flota o "ver parados" en el Panel): días sin chofer y lo que se deja de cobrar.',
+    'Cuenta corriente: una multa ya sumada a la deuda o cobrada del depósito no se cuenta dos veces.',
+  ] },
   { v: '2026-12-22', items: [
     'Diseño nuevo ("Precisión"): letra Inter, colores más sobrios y botones, tarjetas y etiquetas más prolijos.',
     'Panel: 4 tarjetas (cobrado en la semana contra lo esperado, deuda, autos en la calle y vencimientos), "Para hacer hoy", cobranza por auto y la tabla de la flota.',

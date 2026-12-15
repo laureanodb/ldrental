@@ -10,7 +10,7 @@ import { modoConsultaActivo } from '../consulta.js';
 import { registrarExportable } from '../exportar.js';
 import { pendientes, activas } from '../forms/consulta-multas.js';
 import { settings } from '../settings.js';
-import { canDelete } from '../roles.js';
+import { canDelete, isAdmin } from '../roles.js';
 
 // Multas cuyo auto ya no existe (se borró el auto antes de que se borraran sus multas solas).
 export function multasHuerfanas() {
@@ -83,6 +83,8 @@ export function viewMultas() {
   let h = '<h1>Multas</h1><p class="sub">Todas las infracciones de la flota</p>' +
     botonesArriba(activas().length && pendientes().length ? ' (' + pendientes().length + ')' : '');
   h += avisoHuerfanas();
+  const sinChofer = S.multas.filter(m => !m.choferId && m.carId).length;
+  if (sinChofer && isAdmin()) h += '<div class="card row between" style="margin-bottom:12px;align-items:center"><span><b>' + sinChofer + (sinChofer === 1 ? ' multa sin chofer' : ' multas sin chofer') + '</b> <span class="small muted">la app puede asignarlas según quién tenía el auto ese día</span></span><button class="btn sec sm" onclick="asignarMultasView()">Asignar</button></div>';
   const nViejas = S.multas.filter(esMultaVieja).length;
   if (nViejas || ui.muVieja) {
     h += '<div class="card vieja row between" style="margin-bottom:12px;align-items:center"><span><b>' + nViejas + (nViejas === 1 ? ' multa sigue pendiente' : ' multas siguen pendientes') + '</b> <span class="small muted">con más de un año desde la infracción</span></span>' +

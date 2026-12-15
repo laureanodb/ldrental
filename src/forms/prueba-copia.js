@@ -90,21 +90,29 @@ export function lineaUltimaCopia() {
   }, 0);
   return '<div class="small muted" id="' + id + '" style="margin:6px 0">Buscando la última copia automática…</div>';
 }
-// "Hacer una copia ahora" (administrador): llama a la función, que acepta forzar si sos admin.
-export async function hacerCopiaAhora(btn) {
-  if (btn) { btn.disabled = true; btn.textContent = 'Haciendo la copia…'; }
+// Copia de seguridad en el momento (la función acepta forzar si la pide un administrador).
+// Devuelve { ok, registros } o { ok: false, error }. En modo práctica no hace falta.
+export async function copiaDeSeguridadAhora() {
+  if (enPractica()) return { ok: true, practica: true };
   try {
     const g = await sb.auth.getSession(); const token = g.data && g.data.session && g.data.session.access_token;
     const r = await fetch(SUPABASE_URL + '/functions/v1/backup-semanal', { method: 'POST', headers: { Authorization: 'Bearer ' + token, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: '{}' });
     const j = await r.json().catch(() => null);
-    if (!j || !j.ok) toast(r.status === 404 ? 'Falta publicar la función backup-semanal en Supabase' : 'No se pudo hacer la copia: ' + ((j && j.error) || 'error'), 'error');
-    else toast('Copia hecha: ' + (j.registros || 0) + ' registros');
-  } catch (e) { toast('No se pudo hacer la copia (sin conexión)', 'error'); }
+    if (!j || !j.ok) return { ok: false, error: r.status === 404 ? 'falta publicar la función backup-semanal' : (j && j.error) || 'error' };
+    return { ok: true, registros: j.registros || 0 };
+  } catch (e) { return { ok: false, error: 'sin conexión' }; }
+}
+// "Hacer una copia ahora" (administrador).
+export async function hacerCopiaAhora(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Haciendo la copia…'; }
+  const r = await copiaDeSeguridadAhora();
+  if (!r.ok) toast('No se pudo hacer la copia: ' + r.error, 'error');
+  else toast('Copia hecha: ' + (r.registros || 0) + ' registros');
   if (btn) { btn.disabled = false; btn.textContent = 'Hacer una copia ahora'; }
+  estado = null;
   window.render();
 }
 
-// Baja una copia y revisa que se pueda leer y que traiga todo. Solo lee: no escribe nada en la base.
 export async function probarCopia(nombre) {
   const r = { fecha: iso(today()), archivo: nombre, ok: false, copiaFecha: '', problemas: [], conteos: {} };
   const d = await sb.storage.from(BUCKET_COPIAS).download('backups/' + nombre).catch(e => ({ error: e }));
