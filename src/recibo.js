@@ -8,6 +8,7 @@ import { de } from './memo.js';
 import { save } from './data.js';
 import { membrete, pies, proximoNumero } from './membrete.js';
 
+const conceptoCobro = t => ({ alquiler: 'Alquiler semanal', cuota: 'Cuota de financiación', seguro: 'Seguro del auto', multa: 'Multas', adelanto: 'Devolución de adelanto', cargo: 'Otras deudas' })[t] || 'Otro';
 const metodoLabel = m => ((METODOS_PAGO.find(x => x[0] === m) || [])[1]) || '';
 
 async function construirRecibo(paymentId) {
@@ -23,13 +24,19 @@ async function construirRecibo(paymentId) {
   linea('Fecha:', fdate(p.fecha));
   linea('Auto:', c ? c.patente : '—');
   linea('Chofer:', chofer || '—');
-  linea('Concepto:', p.tipo === 'alquiler' ? 'Alquiler semanal' : p.tipo === 'cuota' ? 'Cuota de financiación' : p.tipo === 'seguro' ? 'Seguro del auto' : 'Otro');
+  // Un cobro repartido (multas, adelanto, otras deudas…) sale en un solo recibo con el desglose.
+  const grupo = p.grupoCobro ? S.payments.filter(x => x.grupoCobro === p.grupoCobro) : [p];
+  if (grupo.length > 1) {
+    linea('Concepto:', 'Cobro aplicado a:');
+    grupo.forEach(x => linea('   ' + conceptoCobro(x.tipo) + (x.multaIds && x.multaIds.length ? ' (' + x.multaIds.length + ')' : ''), money(x.monto)));
+  } else linea('Concepto:', conceptoCobro(p.tipo));
   if (metodoLabel(p.metodo)) linea('Método de pago:', metodoLabel(p.metodo));
   if (p.parcial) linea('Tipo:', 'Pago parcial');
   if (p.nota) linea('Nota:', p.nota);
   if (p.pesos) linea('Pagado en pesos:', money(p.pesos) + (p.cotizacion ? ' (dólar a ' + money(p.cotizacion) + ')' : ''));
   y += 4;
-  doc.setFontSize(13); doc.text('Monto: ' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(p.monto)), 12, y);
+  const totalGrupo = grupo.reduce((a, x) => a + (+x.monto || 0), 0);
+  doc.setFontSize(13); doc.text('Monto: ' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(grupo.length > 1 ? totalGrupo : p.monto)), 12, y);
   y += 14;
   pies(doc, numero);
   const filename = 'recibo-' + numero + '-' + (c ? c.patente : 'auto').replace(/\s/g, '') + '.pdf';

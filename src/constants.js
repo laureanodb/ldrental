@@ -4,6 +4,13 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-24', items: [
+    'Deuda por tipo: la deuda de cada chofer es alquiler + multas + adelantos + seguro + otras deudas, cada cosa una sola vez. El Panel muestra el total con el desglose.',
+    'Las multas asignadas a un chofer suman a su deuda (sin contarse dos veces si ya se sumaron al alquiler o se cobraron del depósito).',
+    '"Cargar deuda" (en la ficha del chofer, la cuenta corriente y Más): adelantos u otras deudas como daños o franquicia.',
+    'Al cobrar podés elegir a qué se aplica: multas, devolución de adelanto, otras deudas o "Automático" (primero lo más viejo). Las multas pagadas así quedan como pagadas y el recibo muestra el desglose. Si borrás el cobro, se deshace.',
+    'Portal del chofer: muestra el desglose de lo que debe y respeta "Poner las deudas en cero".',
+  ] },
   { v: '2026-12-23', items: [
     'La pastilla "Debe" cambia de color según el atraso: amarillo hasta 2 semanas, naranja hasta 4 y rojo después.',
     'Para hacer hoy: arriba dice cuántos choferes deben y el total. En el celular deslizás una fila para Llamar, WhatsApp o Plan de pagos (o tocás "⋯").',

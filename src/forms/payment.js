@@ -1,7 +1,9 @@
 import { telWa } from '../telefono.js';
+import { TIPOS_APLICAR, planAplicacion, textoPlan, registrarCobroAplicado, deshacerAplicacion } from '../cobro-aplicar.js';
+const APLICA = ['auto', 'multa', 'adelanto', 'cargo']; // los mismos de TIPOS_APLICAR (cobro-aplicar.js)
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, money, moneyUSD, num1, fdate } from '../utils.js';
-import { isContract, calc, carById, driverName, metodoPreferidoChofer, montoSugeridoCobro, seguroPendiente } from '../calc.js';
+import { isContract, calc, carById, driverName, metodoPreferidoChofer, montoSugeridoCobro, seguroPendiente, deudaPorTipo, textoDesglose } from '../calc.js';
 import { METODOS_PAGO } from '../constants.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
@@ -30,6 +32,13 @@ export function avisoMontoCobro() {
   const el = document.getElementById('p_montoAviso'); if (!el) return;
   const c = carById(val('p_car')); const monto = +val('p_monto');
   const tipo = val('p_tipo');
+  if (c && monto && APLICA.includes(tipo)) {
+    const pl = planAplicacion(c, monto, tipo);
+    el.style.display = '';
+    el.innerHTML = pl.partes.length ? 'Se aplica a: <b>' + esc(textoPlan(pl)) + '</b>' + (pl.sobra > 0 ? '<div style="color:var(--bad)">Sobran ' + money(pl.sobra) + ': no hay más deuda de este tipo' + (tipo === 'multa' ? ' (las multas se pagan enteras)' : '') + '. Cambiá el monto o elegí Automático.</div>' : '')
+      : '<span style="color:var(--bad)">' + (c.choferId ? 'No hay deuda de este tipo para aplicar.' : 'El auto no tiene chofer.') + '</span>';
+    return;
+  }
   if (!c || !monto || (tipo !== 'alquiler' && tipo !== 'cuota')) { el.style.display = 'none'; return; }
   const semanal = esMensual(c) ? montoMensual(c) : +c.monto || 0, deuda = calc(c).debt;
   const mon = c.tipo === 'financiado' ? moneyUSD : money;
@@ -63,7 +72,7 @@ export function payForm(carId, comprobante) {
   '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><span>Pagó en</span><button type="button" class="btn sm" id="p_enUsd" onclick="monedaCobro(\'USD\')">Dólares</button><button type="button" class="btn sec sm" id="p_enArs" onclick="monedaCobro(\'ARS\')">Pesos</button></div>' +
   '<div id="p_pesosCampos" style="display:none"><div class="two"><label class="f"><span>Pesos que te dio</span><input id="p_pesos" inputmode="decimal" oninput="onPayPesos()"></label>' +
   '<label class="f"><span>Dólar a</span><input id="p_cot" inputmode="decimal" oninput="onPayPesos()"></label></div></div><div class="small muted" id="p_cotInfo"></div></div>' +
-  '<div class="two"><label class="f"><span>Tipo</span><select id="p_tipo" onchange="onPayTipo()"><option value="alquiler">Alquiler</option><option value="cuota">Cuota de financiación</option><option value="seguro">Seguro (en pesos)</option><option value="otro">Otro (anticipo, seña, etc.)</option></select></label>' +
+  '<div class="two"><label class="f"><span>Tipo</span><select id="p_tipo" onchange="onPayTipo()"><option value="alquiler">Alquiler</option><option value="cuota">Cuota de financiación</option><option value="seguro">Seguro (en pesos)</option>' + TIPOS_APLICAR.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '<option value="otro">Otro (anticipo, seña, etc.)</option></select></label>' +
   '<label class="f"><span>Método de pago</span><select id="p_metodo">' + METODOS_PAGO.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label></div>' +
   '<label class="chk"><input type="checkbox" id="p_parcial" onchange="avisoMontoCobro()"><span>Es un pago parcial</span></label>' +
   '<label class="chk"><input type="checkbox" id="p_acuenta" onchange="avisoMontoCobro()"><span>El monto no coincide con el semanal (a cuenta, adelanto de varias semanas, etc.)</span></label>' +
@@ -179,6 +188,8 @@ export function onPayTipo() {
   actualizarPesosBox();
   $('#p_lblmonto').textContent = t === 'cuota' ? 'Monto (en dólares)' : t === 'seguro' ? 'Monto del seguro (en pesos)' : 'Monto';
   if (t === 'seguro') $('#p_info').textContent = 'Seguro pendiente de ' + (driverName(c.choferId) || 'el chofer') + ': ' + money(c.choferId ? seguroPendiente(c.choferId) : 0) + '.';
+  if (APLICA.includes(t)) $('#p_info').textContent = c.choferId ? 'Debe: ' + textoDesglose(deudaPorTipo(c.choferId)) + '.' : 'El auto no tiene chofer.';
+  avisoMontoCobro();
 }
 export function payFormACuenta(carId) {
   payForm(carId);
@@ -205,6 +216,22 @@ export async function savePay(btn, otro) {
   if (!c) { toast('Elegí un auto'); return; }
   if (!monto || monto <= 0) { toast('Poné el monto cobrado'); return; }
   if (!val('p_fecha')) { toast('Poné la fecha'); return; }
+  // Cobro de multas, adelanto, otras deudas o automático: se reparte y se guarda un cobro por concepto.
+  if (APLICA.includes(val('p_tipo'))) {
+    if (!c.choferId) { toast('El auto no tiene chofer', 'error'); return; }
+    const pl = planAplicacion(c, monto, val('p_tipo'));
+    if (!pl.partes.length) { toast('No hay deuda de este tipo para aplicar', 'error'); return; }
+    if (pl.sobra > 0) { toast('Sobran ' + money(pl.sobra) + ': cambiá el monto o elegí Automático', 'error'); return; }
+    const comp = comprobantePortal;
+    const files = comp ? [{ id: comp.id, name: (comp.driverId ? 'comprobante-portal-' : 'comprobante-') + comp.fecha + '.' + (String(comp.type || '').split('/')[1] || 'jpg').replace('jpeg', 'jpg'), cat: 'comprobante', type: comp.type }] : null;
+    const hechos = await registrarCobroAplicado(c, monto, val('p_tipo'), { fecha: val('p_fecha'), metodo: val('p_metodo'), nota: val('p_nota'), files });
+    if (!hechos.length) return;
+    comprobantePortal = null; comprobanteRef = '';
+    resetCobrosSeguidos();
+    openModal('<h3>Cobro registrado</h3><div class="small muted" style="margin-bottom:14px">' + money(monto) + ' aplicados a: ' + esc(textoPlan(pl)) + '.</div>' +
+      '<div class="row"><button class="btn grow" onclick="reciboCompartir(\'' + hechos[0].id + '\')">Compartir recibo</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>');
+    return;
+  }
   const parcial = document.getElementById('p_parcial').checked;
   const aCuenta = document.getElementById('p_acuenta').checked;
   const esperado = esMensual(c) ? montoMensual(c) : +c.monto || 0;
@@ -274,7 +301,10 @@ export function cobrarComprobantePortal(driverId, compId) {
   const carId = comp.carId || (S.cars.find(c => c.choferId === driverId && isContract(c)) || {}).id;
   payForm(carId, Object.assign({ driverId }, comp));
 }
-export async function delPay(id) { if (await remove('payments', id)) toast('Cobro borrado'); }
+export async function delPay(id) {
+  const p = de('payments', 'id', id)[0];
+  if (await remove('payments', id)) { await deshacerAplicacion(p); toast('Cobro borrado'); }
+}
 export async function toggleDepositado(id) {
   const p = de('payments', 'id', id)[0]; if (!p) return;
   await save('payments', Object.assign({}, p, { depositado: !p.depositado }));
