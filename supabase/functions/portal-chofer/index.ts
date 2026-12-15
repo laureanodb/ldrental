@@ -512,7 +512,7 @@ Deno.serve(async (req) => {
       // Las que ya se sumaron a la deuda del alquiler (descontada) o se cobraron del depósito no se cuentan de nuevo.
       .filter((m: any) => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito)
       .sort((a: any, b: any) => String(a.fecha).localeCompare(String(b.fecha)))
-      .map((m: any) => ({ fecha: m.fecha, monto: +m.monto || 0, estado: m.estado, numeroActa: m.numeroActa || '', fechaLimitePago: m.fechaLimitePago || '' }));
+      .map((m: any) => ({ fecha: m.fecha, monto: +m.monto || 0, estado: m.estado, numeroActa: m.numeroActa || '', fechaLimitePago: m.fechaLimitePago || '', desde: m.asignadaPorFecha || m.fechaLimitePago || m.fecha || '' }));
     const cfg = (settingsRow && settingsRow.data) || {};
     // Seguro que paga la empresa y le cobra al chofer: cargos a su nombre menos lo que pagó.
     const seguroCargado = (gastosRaw || []).map((r: any) => r.data || {}).filter((g: any) => g.categoria === 'seguro' && g.recuperaDe === driverId)
@@ -583,6 +583,18 @@ Deno.serve(async (req) => {
     const otras = Math.max(0, (d.cargosOtros || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0) - payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0));
     const alquilerARS = autos.filter((a: any) => a.moneda === 'ARS').reduce((s: number, a: any) => s + a.debt, 0);
     const deudaARS = Math.max(0, alquilerARS + seguroPend + multasTotal + adelantos + otras);
+    // Atraso (semanas enteras) de lo más viejo sin pagar de cada tipo, con las mismas reglas que la app:
+    // multas desde que se asignaron (o su vencimiento), adelantos y otras desde la fecha para devolver
+    // (lo pagado cubre primero lo más viejo), seguro desde el cargo más viejo sin pagar.
+    const semanas = (f: string) => (f ? Math.floor(Math.max(0, diasEntre(f, hoy)) / 7) : 0);
+    const desdeImpago = (items: any[], pagado: number) => { let r = pagado; for (const x of items.slice().sort((a: any, b: any) => String(a.desde).localeCompare(String(b.desde)))) { r -= x.monto; if (r < -0.5) return x.desde; } return ''; };
+    const atraso = {
+      alquiler: Math.max(0, ...autos.filter((a: any) => a.moneda === 'ARS' && a.debt > 0 && a.monto).map((a: any) => a.debt / a.monto)),
+      multas: multasTotal > 0 ? semanas(multas.map((m: any) => m.desde).filter(Boolean).sort()[0] || '') : 0,
+      adelantos: adelantos > 0 ? semanas(desdeImpago((d.adelantos || []).filter((x: any) => +x.monto > 0).map((x: any) => ({ desde: x.vence || x.fecha, monto: +x.monto })), -(d.adelantos || []).filter((x: any) => +x.monto < 0).reduce((a: number, x: any) => a + (+x.monto || 0), 0))) : 0,
+      seguro: seguroPend > 0 ? semanas(desdeImpago((gastosRaw || []).map((r: any) => r.data || {}).filter((g: any) => g.categoria === 'seguro' && g.recuperaDe === driverId).map((g: any) => ({ desde: g.fecha, monto: +g.costo || 0 })), seguroPagado)) : 0,
+      otras: otras > 0 ? semanas(desdeImpago((d.cargosOtros || []).map((x: any) => ({ desde: x.vence || x.fecha, monto: +x.monto || 0 })), payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0))) : 0,
+    };
     const deudaUSD = autos.filter((a: any) => a.moneda === 'USD').reduce((s: number, a: any) => s + a.debt, 0);
     let plan: any = null;
     if (d.planPagos && d.planPagos.activo) {
@@ -621,7 +633,7 @@ Deno.serve(async (req) => {
       devolucion: d.devolucion ? { fechaDevolucion: d.devolucion.fechaDevolucion, estado: d.devolucion.estado } : null,
       reclamos: (d.reclamos || []).slice(-5).reverse().map((x: any) => ({ fecha: x.fecha, detalle: x.detalle, estado: x.estado, resolucion: x.resolucion || '' })),
       cambiosPendientes: d.cambiosPendientes || null,
-      cuenta: { deudaARS, deudaUSD, adelantos, desglose: { alquiler: alquilerARS, multas: multasTotal, adelantos: Math.max(0, adelantos), seguro: seguroPend, otras } }, plan, contratosPendientes,
+      cuenta: { deudaARS, deudaUSD, adelantos, desglose: { alquiler: alquilerARS, multas: multasTotal, adelantos: Math.max(0, adelantos), seguro: seguroPend, otras }, atraso }, plan, contratosPendientes,
       documentos: Object.entries(DOCS_CHOFER).map(([tipo, x]) => {
         const vence = d[x.campo] || '';
         const enRevision = (d.docsPortal || []).some((p: any) => p.tipo === tipo && !p.revisado && !p.rechazado);

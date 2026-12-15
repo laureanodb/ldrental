@@ -121,7 +121,7 @@ export function carForm(id) {
     const asigActual = c.choferId ? (c.historialChoferes || []).slice().reverse().find(hh => hh.choferId === c.choferId && !hh.hasta) : null;
     const tiempoConChofer = asigActual ? days(parse(asigActual.desde), today()) : null;
     h += '<div class="card" style="margin-bottom:10px">' + (c.choferId ?
-      '<div class="row between"><div><div class="small muted">Chofer asignado' + (tiempoConChofer != null ? ' · hace ' + (tiempoConChofer < 30 ? tiempoConChofer + ' días' : Math.round(tiempoConChofer / 30) + ' meses') : '') + '</div><b>' + esc(driverName(c.choferId)) + '</b></div>' +
+      '<div class="row between"><div><div class="small muted">Chofer asignado' + (tiempoConChofer != null ? ' · hace ' + (tiempoConChofer < 30 ? tiempoConChofer + ' días' : Math.round(tiempoConChofer / 30) + ' meses') : '') + '</div><a class="tap" style="font-weight:600;color:var(--ink);text-decoration:underline" onclick="driverForm(\'' + c.choferId + '\')">' + esc(driverName(c.choferId)) + '</a></div>' +
       '<div class="row"><button class="btn sec sm" onclick="asignarChoferForm(\'' + c.id + '\')">Cambiar</button>' +
       (c.tipo === 'alquiler' ? '<button class="btn danger sm" onclick="confirmDel(this,()=>quitarChofer(\'' + c.id + '\'))">Quitar</button>' : '') + '</div></div>'
       : '<div class="row between"><span class="muted">Sin chofer asignado</span><button class="btn sm" onclick="asignarChoferForm(\'' + c.id + '\')">Asignar chofer</button></div>') +

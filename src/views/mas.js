@@ -101,6 +101,8 @@ export function viewMas() {
     '<div id="mas_vacio" class="small muted" style="display:none;margin:10px 0">No hay nada con esa palabra.</div>';
   // [texto, acción, sección para los permisos por rol (opcional), clase (opcional)]
   h += grupo('Flota', [
+    // En la compu, Choferes ya está en el menú de la izquierda; en el celular se llega desde acá.
+    ['Choferes', "go('choferes')", null, 'solo-celu'],
     ['Datos que faltan cargar (ficha completa)', 'datosFaltantesView()'],
     ['Ficha técnica por modelo', 'fichasModeloView()'],
     ['Mantenimiento', "goMas('mantenimiento')", 'mantenimiento'],

@@ -28,11 +28,14 @@ Deno.serve(async () => {
     const hoyIso = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
     const hoy = new Date(hoyIso + 'T00:00:00');
 
-    const [{ data: carsRaw }, { data: paymentsRaw }, { data: multasRaw }] = await Promise.all([
+    const [{ data: carsRaw }, { data: paymentsRaw }, { data: multasRaw }, { data: driversRaw }] = await Promise.all([
       sb.from('cars').select('id,data'),
       sb.from('payments').select('id,data'),
       sb.from('multas').select('id,data'),
+      sb.from('drivers').select('id,data'),
     ]);
+    const nombreChofer: Record<string, string> = {};
+    (driversRaw || []).forEach((r: any) => { nombreChofer[r.id] = String((r.data && r.data.nombre) || '').split(' ')[0] || 'chofer'; });
     const cars = (carsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
     const payments = (paymentsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
     const multas = (multasRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
@@ -54,20 +57,34 @@ Deno.serve(async () => {
       let weeks = Math.floor(dias / 7) + 1;
       if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
       const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
-      const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio)
+      // Corte de deuda ("poner en cero" en la app): mismas cuentas que calc() de la app.
+      const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
+      const desde = corte ? String(corte.fecha) : c.inicio;
+      const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio && p.fecha >= desde)
         .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-      const ajustes = (c.ajustesDeuda || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-      const debt = Math.max(0, weeks * c.monto - paid - ajustes);
+      const ajustes = (c.ajustesDeuda || []).filter((x: any) => !corte || String(x.fecha || '') >= desde).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+      const due = Math.max(0, weeks * c.monto - (corte ? (+corte.esperado || 0) : 0));
+      const debt = Math.max(0, due - paid - ajustes);
       if (debt > 0) choferesConDeuda++;
     }
 
     const multasPendientes = multas.filter((m: any) => m.estado === 'pendiente' || m.estado === 'vencida').length;
+    // Multas asignadas a un chofer que vencen ante el organismo en los próximos 7 días: cobrárselas antes del recargo.
+    const en7 = new Date(hoy); en7.setDate(en7.getDate() + 7);
+    const hasta7 = en7.toISOString().slice(0, 10);
+    const porVencer = multas.filter((m: any) => m.choferId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito && m.fechaLimitePago && m.fechaLimitePago >= hoyIso && m.fechaLimitePago <= hasta7)
+      .sort((a: any, b: any) => String(a.fechaLimitePago).localeCompare(String(b.fechaLimitePago)));
+    const pesos = (n: number) => '$ ' + Math.round(n).toLocaleString('es-AR');
+    const ddmm = (f: string) => f.slice(8, 10) + '/' + f.slice(5, 7);
+    const porVencerTexto = porVencer.length === 1
+      ? 'Cobrale la multa a ' + (nombreChofer[porVencer[0].choferId] || 'el chofer') + ' (' + pesos(+porVencer[0].monto || 0) + ', vence ' + ddmm(porVencer[0].fechaLimitePago) + ')'
+      : porVencer.length + ' multas para cobrar antes del recargo: ' + porVencer.slice(0, 2).map((m: any) => (nombreChofer[m.choferId] || 'chofer') + ' ' + pesos(+m.monto || 0)).join(', ') + (porVencer.length > 2 ? '…' : '');
 
     const vencTexto = vencUrgentes + ' vencimiento' + (vencUrgentes === 1 ? '' : 's') + ' urgente' + (vencUrgentes === 1 ? '' : 's');
     const deudaTexto = choferesConDeuda + ' chofer' + (choferesConDeuda === 1 ? '' : 'es') + ' con deuda';
     const multasTexto = multasPendientes + ' multa' + (multasPendientes === 1 ? '' : 's') + ' pendiente' + (multasPendientes === 1 ? '' : 's');
 
-    if (!vencUrgentes && !choferesConDeuda && !multasPendientes) {
+    if (!vencUrgentes && !choferesConDeuda && !multasPendientes && !porVencer.length) {
       return new Response(JSON.stringify({ ok: true, enviado: false, motivo: 'nada urgente' }), { headers: { 'Content-Type': 'application/json' } });
     }
 
@@ -79,7 +96,8 @@ Deno.serve(async () => {
       const partes: string[] = [];
       if (vencUrgentes && prefs.vencimientos !== false) partes.push(vencTexto);
       if (choferesConDeuda && prefs.deuda !== false) partes.push(deudaTexto);
-      if (multasPendientes && prefs.multas !== false) partes.push(multasTexto);
+      if (porVencer.length && prefs.multas !== false) partes.push(porVencerTexto);
+      else if (multasPendientes && prefs.multas !== false) partes.push(multasTexto);
       if (!partes.length) continue;
       const body = partes.join(' · ');
       try {

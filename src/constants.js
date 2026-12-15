@@ -4,6 +4,11 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-26', items: [
+    'Aviso diario: si hay multas asignadas que vencen en los próximos 7 días, te dice a quién cobrársela y cuánto.',
+    'Portal del chofer: cada tipo de deuda muestra cuántas semanas de atraso lleva.',
+    'Celular: la barra de abajo queda con 5 (Panel, Autos, Cobros, Vencimientos, Más). Choferes está en Más; también se llega tocando el nombre del chofer en la ficha del auto.',
+  ] },
   { v: '2026-12-25', items: [
     'Atraso de cada deuda: multas, adelantos, seguro y otras deudas también cuentan semanas de atraso, no solo el alquiler. La pastilla "Debe" toma el color de lo más viejo sin pagar.',
     'Tocando el "Debe" en Para hacer hoy ves cada tipo con su monto y su atraso, y podés cobrar, mandar WhatsApp o abrir la cuenta corriente.',
