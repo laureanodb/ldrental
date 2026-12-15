@@ -169,11 +169,15 @@ function grillaKpis(L) {
 // "Para hacer hoy": quién debe (con Cobrar), vencimientos urgentes y multas por pagar (con Ver).
 function paraHacerHoy(morosos, urg) {
   const filas = [];
-  morosos.forEach(x => filas.push('<div class="hoy-fila"><div class="grow"><div>' + esc(driverName(x.c.choferId) || 'Sin chofer') + ' <span class="plate">' + esc(x.c.patente) + '</span></div><div class="small muted">' + num1(x.i.late) + ' sem. de atraso</div></div>' +
-    '<span class="badge b-bad">Debe ' + money(x.i.debt) + '</span><button class="btn sm" onclick="payForm(\'' + x.c.id + '\')">Cobrar</button></div>'));
+  // Cada fila: arriba el nombre en un solo renglón (con "…" si no entra), abajo patente y estado; a la derecha solo el botón.
+  morosos.forEach(x => filas.push('<div class="hoy-fila"><div class="hoy-t"><div class="hoy-n">' + esc(driverName(x.c.choferId) || 'Sin chofer') + '</div>' +
+    '<div class="hoy-d"><span class="plate">' + esc(x.c.patente) + '</span><span class="badge b-bad">Debe ' + money(x.i.debt) + '</span><span class="small muted">' + num1(x.i.late) + ' sem.</span></div></div>' +
+    '<button class="btn sm" onclick="payForm(\'' + x.c.id + '\')">Cobrar</button></div>'));
   const abrir = a => a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'driver' ? "driverForm('" + a.id + "')" : "go('venc')";
-  urg.filter(a => a.kind !== 'driver' || !morosos.some(m => m.c.choferId === a.id)).slice(0, 6).forEach(a => filas.push('<div class="hoy-fila"><div class="grow"><div>' + esc(a.who) + '</div><div class="small muted">' + esc(a.sub || '') + '</div></div>' +
-    '<span class="badge b-' + (a.cls === 'bad' ? 'bad' : 'warn') + '">' + esc(a.t) + '</span><button class="btn sec sm" onclick="' + abrir(a) + '">Ver</button></div>'));
+  urg.filter(a => a.kind !== 'driver' || !morosos.some(m => m.c.choferId === a.id)).slice(0, 6).forEach(a => filas.push('<div class="hoy-fila"><div class="hoy-t"><div class="hoy-n">' + esc(a.who) + '</div>' +
+    (a.sub ? '<div class="hoy-s small muted" title="' + esc(a.sub) + '">' + esc(a.sub) + '</div>' : '') +
+    '<div class="hoy-d"><span class="badge b-' + (a.cls === 'bad' ? 'bad' : 'warn') + '">' + esc(a.t) + '</span></div></div>' +
+    '<button class="btn sec sm" onclick="' + abrir(a) + '">Ver</button></div>'));
   return '<div class="card"><div class="row between" style="margin-bottom:6px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
     (filas.length ? filas.join('') : '<div class="small muted" style="padding:8px 0">Nada pendiente: todos al día y sin vencimientos urgentes.</div>') + '</div>';
 }

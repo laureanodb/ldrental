@@ -284,11 +284,16 @@ nav .nav-x{display:none;}
 .kpis-extra .kpi{flex:1 1 150px;padding:10px 14px;box-shadow:none;}
 .kpis-extra .kpi .n{font-size:16px;line-height:22px;letter-spacing:-.01em;}
 .kpis-extra .kpi .l{font-size:12px;line-height:16px;margin-top:0;}
-.dos-col{display:grid;grid-template-columns:1fr;gap:12px;margin-top:14px;}
-.dos-col>.card{margin:0;}
-.hoy-fila{display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--border);flex-wrap:wrap;}
+.dos-col{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px;}
+.dos-col>.card{margin:0;min-width:0;}
+.hoy-fila{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border);flex-wrap:nowrap !important;}
 .hoy-fila:first-of-type{border-top:0;}
-.hoy-fila .badge{margin-left:auto;}
+.hoy-t{flex:1;min-width:0;}
+.hoy-n,.hoy-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.hoy-n{font-weight:500;}
+.hoy-d{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;}
+.hoy-d .badge{white-space:nowrap !important;}
+.hoy-fila>.btn{flex:none;}
 .cpa{display:flex;align-items:center;gap:10px;padding:7px 0;}
 .cpa .progreso{flex:1;}
 .cpa .num{min-width:150px;text-align:right;white-space:nowrap;}
@@ -326,5 +331,5 @@ nav .nav-x{display:none;}
   .ajbar{left:276px;}
   .grid.kpis4{grid-template-columns:repeat(4,1fr);}
   .kpi-principal .datos-chicos{display:none !important;}
-  .dos-col{grid-template-columns:1fr 1fr;align-items:start;}
+  .dos-col{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;}
 }
