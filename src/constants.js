@@ -4,6 +4,13 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-25', items: [
+    'Atraso de cada deuda: multas, adelantos, seguro y otras deudas también cuentan semanas de atraso, no solo el alquiler. La pastilla "Debe" toma el color de lo más viejo sin pagar.',
+    'Tocando el "Debe" en Para hacer hoy ves cada tipo con su monto y su atraso, y podés cobrar, mandar WhatsApp o abrir la cuenta corriente.',
+    'Cargar deuda: fecha opcional para devolver o cobrar; el atraso cuenta desde ahí.',
+    'Multas por vencer: en Para hacer hoy aparecen las multas asignadas que vencen en los próximos 7 días, con un botón para cobrárselas al chofer antes del recargo.',
+    'El recordatorio de WhatsApp dice cuánto debe de cada cosa y cuánto atraso lleva. La tabla Flota muestra la deuda total del chofer.',
+  ] },
   { v: '2026-12-24', items: [
     'Deuda por tipo: la deuda de cada chofer es alquiler + multas + adelantos + seguro + otras deudas, cada cosa una sola vez. El Panel muestra el total con el desglose.',
     'Las multas asignadas a un chofer suman a su deuda (sin contarse dos veces si ya se sumaron al alquiler o se cobraron del depósito).',

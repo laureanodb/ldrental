@@ -540,7 +540,9 @@ function _alerts() {
     const s = vs(m.fechaLimitePago); if (!s) return;
     const key = 'multa:' + m.id; if (isSnoozed(key)) return;
     const auto = carById(m.carId);
-    out.push(Object.assign({ who: (auto && auto.patente) || 'Auto', sub: 'Multa pendiente de pago' + (m.numeroActa ? ' · acta ' + m.numeroActa : '') + (s.dudosa ? ' · vencimiento cargado: ' + fdate(m.fechaLimitePago) : ''), kind: 'multa', id: m.id, carId: m.carId, key }, s));
+    // Asignada a un chofer y todavía no vencida: el aviso dice a quién cobrársela antes del recargo.
+    const aCobrar = m.choferId && !m.descontada && !m.descontadaDeposito && !s.dudosa && s.d >= 0 ? ' · cobrásela a ' + driverName(m.choferId) + ' antes del recargo' : '';
+    out.push(Object.assign({ who: (auto && auto.patente) || 'Auto', sub: 'Multa pendiente de pago' + (m.numeroActa ? ' · acta ' + m.numeroActa : '') + aCobrar + (s.dudosa ? ' · vencimiento cargado: ' + fdate(m.fechaLimitePago) : ''), kind: 'multa', id: m.id, carId: m.carId, key }, s));
   });
   activeDrivers().forEach(d => {
     const objetivo = +d.depositoObjetivo || 0; if (!objetivo) return;
@@ -764,19 +766,48 @@ export function otrasPendiente(driverId) {
   const pagado = de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').reduce((a, p) => a + (+p.monto || 0), 0);
   return Math.max(0, cargado - pagado);
 }
-// La deuda separada por tipo. Alquiler en pesos y cuotas de financiados en dólares van aparte;
-// "late" son las semanas de atraso del alquiler (para el color de la pastilla "Debe").
-export function deudaPorTipo(driverId) {
-  const autos = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c));
-  let alquiler = 0, cuotas = 0, late = 0;
-  autos.forEach(c => { const i = calc(c); if (c.tipo === 'financiado') cuotas += i.debt; else alquiler += i.debt; late = Math.max(late, i.late || 0); });
-  const multas = multasPendientesChofer(driverId), adelantos = Math.max(0, saldoAdelantos(driverId)), seguro = seguroPendiente(driverId), otras = otrasPendiente(driverId);
-  return { alquiler, cuotas, multas, adelantos, seguro, otras, late, ars: alquiler + multas + adelantos + seguro + otras };
+// Desde cuándo se debe cada multa a efectos del atraso: desde que se le asignó con la herramienta,
+// si no desde su fecha límite de pago, y si no tiene, desde la infracción.
+export const desdeMulta = m => m.asignadaPorFecha || m.fechaLimitePago || m.fecha || '';
+const semanasDesde = f => (f ? Math.floor(Math.max(0, days(parse(f), today())) / 7) : 0);
+// Lo pagado cubre primero lo más viejo: devuelve desde cuándo se debe lo que queda sin pagar.
+function desdeImpago(items, pagado) {
+  let resto = pagado;
+  for (const x of items.slice().sort((a, b) => String(a.desde).localeCompare(String(b.desde)))) { resto -= x.monto; if (resto < -0.5) return x.desde; }
+  return '';
 }
+// La deuda separada por tipo, con el atraso (en semanas) de lo más viejo sin pagar de cada tipo.
+// Alquiler en pesos y cuotas de financiados en dólares van aparte. "late" es el atraso más grande
+// entre los tipos que tienen deuda (para el color de la pastilla "Debe").
+export function deudaPorTipo(driverId) {
+  const d = de('drivers', 'id', driverId)[0];
+  const autos = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c));
+  let alquiler = 0, cuotas = 0, lateAlq = 0, lateCuotas = 0;
+  autos.forEach(c => { const i = calc(c); if (c.tipo === 'financiado') { cuotas += i.debt; lateCuotas = Math.max(lateCuotas, i.late || 0); } else { alquiler += i.debt; lateAlq = Math.max(lateAlq, i.late || 0); } });
+  const multas = multasPendientesChofer(driverId), adelantos = Math.max(0, saldoAdelantos(driverId)), seguro = seguroPendiente(driverId), otras = otrasPendiente(driverId);
+  const mp = de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito);
+  const adelSi = ((d && d.adelantos) || []).filter(x => +x.monto > 0).map(x => ({ desde: x.vence || x.fecha, monto: +x.monto }));
+  const adelPagado = -((d && d.adelantos) || []).filter(x => +x.monto < 0).reduce((a, x) => a + (+x.monto || 0), 0);
+  const otrasItems = ((d && d.cargosOtros) || []).map(x => ({ desde: x.vence || x.fecha, monto: +x.monto || 0 }));
+  const otrasPagado = de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').reduce((a, p) => a + (+p.monto || 0), 0);
+  const atraso = {
+    alquiler: alquiler > 0 ? lateAlq : 0, cuotas: cuotas > 0 ? lateCuotas : 0,
+    multas: multas > 0 ? semanasDesde(mp.map(desdeMulta).filter(Boolean).sort()[0]) : 0,
+    adelantos: adelantos > 0 ? semanasDesde(desdeImpago(adelSi, adelPagado)) : 0,
+    seguro: seguro > 0 ? semanasDesde(seguroPendienteDesde(driverId)) : 0,
+    otras: otras > 0 ? semanasDesde(desdeImpago(otrasItems, otrasPagado)) : 0,
+  };
+  const late = Math.max(0, ...Object.values(atraso));
+  return { alquiler, cuotas, multas, adelantos, seguro, otras, atraso, late, ars: alquiler + multas + adelantos + seguro + otras };
+}
+export const TIPOS_DEUDA = [['alquiler', 'Alquiler'], ['multas', 'Multas'], ['adelantos', 'Adelantos'], ['seguro', 'Seguro'], ['otras', 'Otras']];
+const semTxt = w => (w >= 1 ? ' (' + num1(w) + ' sem.)' : '');
 // "Alquiler $X · Multas $Y · Adelantos $Z" (solo lo que no es cero).
-export function textoDesglose(t) {
-  return [['Alquiler', t.alquiler], ['Multas', t.multas], ['Adelantos', t.adelantos], ['Seguro', t.seguro], ['Otras', t.otras]].filter(x => x[1] > 0).map(x => x[0] + ' ' + money(x[1]))
-    .concat(t.cuotas > 0 ? ['Cuotas ' + moneyUSD(t.cuotas)] : []).join(' · ');
+// Con conAtraso, cada tipo dice además cuánto lleva atrasado: "Multas $ 180.000 (5 sem.)".
+export function textoDesglose(t, conAtraso) {
+  const at = k => (conAtraso && t.atraso ? semTxt(t.atraso[k] || 0) : '');
+  return TIPOS_DEUDA.filter(([k]) => t[k] > 0).map(([k, l]) => l + ' ' + money(t[k]) + at(k))
+    .concat(t.cuotas > 0 ? ['Cuotas ' + moneyUSD(t.cuotas) + at('cuotas')] : []).join(' · ');
 }
 export function choferEnFecha(c, fecha) {
   const h = (c.historialChoferes || []).find(x => x.desde <= fecha && (!x.hasta || fecha <= x.hasta));

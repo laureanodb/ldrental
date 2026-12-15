@@ -21,19 +21,21 @@ export function cargarDeudaForm(driverId) {
     '<label class="f"><span>Tipo</span><select id="cd_tipo" onchange="document.getElementById(\'cd_conceptoBox\').style.display=this.value===\'otra\'?\'\':\'none\'"><option value="otra">Otra deuda (daños, franquicia, gastos…)</option><option value="adelanto">Adelanto (plata que le diste)</option></select></label>' +
     '<div id="cd_conceptoBox"><label class="f"><span>Concepto</span><select id="cd_concepto">' + CONCEPTOS.map(c => '<option>' + c + '</option>').join('') + '</select></label></div>' +
     '<div class="two"><label class="f"><span>Monto</span><input id="cd_monto" inputmode="decimal"></label><label class="f"><span>Fecha</span><input id="cd_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
+    '<label class="f"><span>Fecha para devolver / cobrar <small>opcional: el atraso cuenta desde ahí (si no, desde la fecha de carga)</small></span><input id="cd_vence" type="date"></label>' +
     '<label class="f"><span>Nota <small>opcional</small></span><input id="cd_nota" placeholder="ej: paragolpes trasero, siniestro del 10/12"></label>' +
     '<div class="row"><button class="btn grow" onclick="guardarDeudaCargada()">Guardar</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +
-    (otros.length ? '<div class="sec-t">Otras deudas cargadas <span class="small muted">(pendiente ' + money(otrasPendiente(d.id)) + ')</span></div>' + otros.map(x => '<div class="row between small" style="padding:6px 0;border-top:1px solid var(--line)"><span>' + fdate(x.fecha) + ' · ' + esc(x.concepto || 'Otra') + (x.nota ? ' · ' + esc(x.nota) : '') + '</span><span class="row" style="gap:8px"><b>' + money(x.monto) + '</b>' +
+    (otros.length ? '<div class="sec-t">Otras deudas cargadas <span class="small muted">(pendiente ' + money(otrasPendiente(d.id)) + ')</span></div>' + otros.map(x => '<div class="row between small" style="padding:6px 0;border-top:1px solid var(--line)"><span>' + fdate(x.fecha) + ' · ' + esc(x.concepto || 'Otra') + (x.nota ? ' · ' + esc(x.nota) : '') + (x.vence ? ' · a cobrar el ' + fdate(x.vence) : '') + '</span><span class="row" style="gap:8px"><b>' + money(x.monto) + '</b>' +
       (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarDeudaCargada(\'' + esc(d.id) + '\',\'' + esc(x.id) + '\'))">Borrar</button>' : '') + '</span></div>').join('') : ''));
 }
 export async function guardarDeudaCargada() {
   const d = de('drivers', 'id', val('cd_chofer'))[0]; if (!d) { toast('Elegí el chofer', 'error'); return; }
   const monto = +String(val('cd_monto')).replace(/\./g, '').replace(',', '.');
   if (!monto || monto <= 0) { toast('Poné el monto', 'error'); return; }
-  const fecha = val('cd_fecha') || iso(today()), nota = val('cd_nota').trim();
+  const fecha = val('cd_fecha') || iso(today()), nota = val('cd_nota').trim(), vence = val('cd_vence');
+  if (vence && vence < fecha) { toast('La fecha para devolver no puede ser anterior a la de carga', 'error'); return; }
   const cambio = val('cd_tipo') === 'adelanto'
-    ? { adelantos: (d.adelantos || []).concat([{ id: uid(), fecha, monto, motivo: nota || 'Adelanto' }]) }
-    : { cargosOtros: (d.cargosOtros || []).concat([{ id: uid(), fecha, monto, concepto: val('cd_concepto'), nota }]) };
+    ? { adelantos: (d.adelantos || []).concat([Object.assign({ id: uid(), fecha, monto, motivo: nota || 'Adelanto' }, vence ? { vence } : {})]) }
+    : { cargosOtros: (d.cargosOtros || []).concat([Object.assign({ id: uid(), fecha, monto, concepto: val('cd_concepto'), nota }, vence ? { vence } : {})]) };
   if (await save('drivers', Object.assign({}, d, cambio))) { closeModal(); toast('Deuda cargada: ' + money(monto)); window.render(); }
 }
 export async function borrarDeudaCargada(driverId, id) {

@@ -191,6 +191,13 @@ export function onPayTipo() {
   if (APLICA.includes(t)) $('#p_info').textContent = c.choferId ? 'Debe: ' + textoDesglose(deudaPorTipo(c.choferId)) + '.' : 'El auto no tiene chofer.';
   avisoMontoCobro();
 }
+// Cobrarle una multa al chofer: abre el cobro con el tipo "Multas" y el monto puesto.
+export function cobrarMulta(carId, monto) {
+  payForm(carId || undefined);
+  const t = document.getElementById('p_tipo'); if (!t) return;
+  t.value = 'multa'; onPayTipo();
+  const m = document.getElementById('p_monto'); if (m && monto) { m.value = monto; avisoMontoCobro(); }
+}
 export function payFormACuenta(carId) {
   payForm(carId);
   const el = document.getElementById('p_acuenta');

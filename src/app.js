@@ -65,7 +65,7 @@ import { marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, driverFor
 import { goMas, filtrarMas, PAGINAS_MAS, ejecutarAccionMas } from './views/mas.js';
 import { anotarPaginaMas } from './rutas.js';
 import { depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger } from './forms/deposito.js';
-import { payForm, payFormACuenta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro , monedaCobro } from './forms/payment.js';
+import { payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro , monedaCobro } from './forms/payment.js';
 import { cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cruceIgnorar, cruceConfirmar } from './forms/cruce.js';
 import { closeModal, confirmDel, toast } from './modal.js';
 import { attach, liveCam, closeCam, shoot, viewFile, closeViewer, addLink, onPaste, delFile } from './files.js';
@@ -134,7 +134,7 @@ Object.assign(window, { toggleDesliza, marcarAjustesCambiados, eliminarAutoForm,
   driverForm, saveDriver, delDriver, addTelRow, toggleInactivo, aprobarProspecto, onFotoPerfil, regenerarLinkPortal, copiarLinkPortal, togglePortalDesactivado, setTabChofer, liquidacionForm, addConceptoRow, confirmarLiquidacion, toggleFavoritoChofer, agregarComunicacion, borrarComunicacion,
   adelantoForm, guardarAdelanto, borrarAdelanto,
   depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger,
-  payForm, payFormACuenta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
+  payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
   mandarContratoAFirmar, avisoFirmaRemota, cancelarFirmaRemota, descargarContratoFirmado, copiarLinkFirma,
   cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cruceIgnorar, cruceConfirmar, ayudaSeguroPaga, corregirSeguroForm, guardarCorreccionSeguro,
   closeModal, confirmDel,
@@ -155,6 +155,7 @@ Object.assign(window, { toggleDesliza, marcarAjustesCambiados, eliminarAutoForm,
 
 // Pantallas que se usan menos: se bajan recién la primera vez que se abren, así la app arranca más rápido.
 Object.assign(window,
+  perezoso(() => import('./forms/desglose-deuda.js'), ['desgloseDeudaView']),
   perezoso(() => import('./forms/cargar-deuda.js'), ['cargarDeudaForm', 'guardarDeudaCargada', 'borrarDeudaCargada']),
   perezoso(() => import('./forms/asignar-multas.js'), ['asignarMultasView', 'aplicarAsignacionMultas', 'deshacerAsignacionMultas']),
   perezoso(() => import('./forms/autos-parados.js'), ['autosParadosView']),

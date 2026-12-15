@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
-import { money, moneyUSD, today, esc, num1 } from '../utils.js';
-import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose } from '../calc.js';
+import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
+import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta } from '../calc.js';
 import { METODOS_PAGO, TIPOS } from '../constants.js';
 import { settings } from '../settings.js';
 import { alertRow } from './shared.js';
@@ -184,13 +184,18 @@ function paraHacerHoy(deudores, urg) {
     const wa = linkRecordatorio(d, c);
     const acc = (d.tel ? '<a class="btn sec sm" href="tel:' + esc(d.tel) + '">Llamar</a>' : '') + (wa ? '<a class="btn sec sm" target="_blank" rel="noopener" href="' + wa + '">WhatsApp</a>' : '') +
       (t.late > 4 && canVerFinanzas() ? '<button class="btn sec sm" onclick="' + (estadoPlan(d) ? 'cuentaCorrienteView' : 'planPagosForm') + '(\'' + d.id + '\')">' + (estadoPlan(d) ? 'Ver plan' : 'Plan de pagos') + '</button>' : '');
-    const desglose = textoDesglose(t);
-    const soloAlquiler = /^Alquiler [^·]*$/.test(desglose);
+    const desglose = textoDesglose(t, true);
+    const soloAlquiler = TIPOS_DEUDA.every(([k]) => k === 'alquiler' || !(t[k] > 0)) && !(t.cuotas > 0);
     filas.push('<div class="desliza">' + (acc ? '<div class="desliza-acc">' + acc + '</div>' : '') + '<div class="hoy-fila desliza-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre || 'Sin nombre') + '</div>' +
-      '<div class="hoy-d">' + (c ? '<span class="plate">' + esc(c.patente) + '</span>' : '') + '<span class="tap" title="' + esc(desglose) + '" onclick="cuentaCorrienteView(\'' + d.id + '\')">' + badgeDeuda('Debe ' + money(t.ars), t.late) + '</span>' + (t.late >= 1 ? '<span class="small muted">' + num1(t.late) + ' sem.</span>' : '') + '</div>' +
+      '<div class="hoy-d">' + (c ? '<span class="plate">' + esc(c.patente) + '</span>' : '') + '<span class="tap" title="' + esc(desglose) + '" onclick="desgloseDeudaView(\'' + d.id + '\')">' + badgeDeuda('Debe ' + money(t.ars), t.late) + '</span>' + (t.late >= 1 ? '<span class="small muted">' + num1(t.late) + ' sem.</span>' : '') + '</div>' +
       (desglose && !soloAlquiler ? '<div class="hoy-s small muted" title="' + esc(desglose) + '">' + esc(desglose) + '</div>' : '') + '</div>' +
       '<button class="btn sm" onclick="payForm(' + (c ? '\'' + c.id + '\'' : '') + ')">Cobrar</button>' + (acc ? '<button class="btn sec sm desliza-mas" aria-label="Más acciones" aria-expanded="false" onclick="toggleDesliza(this)">⋯</button>' : '') + '</div></div>');
   });
+  // Multas asignadas que vencen ante el organismo en los próximos 7 días: cobrárselas al chofer antes del recargo.
+  multasPorVencer().forEach(({ m, d, c, dias }) => filas.push('<div class="hoy-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre) + '</div>' +
+    '<div class="hoy-s small muted">Multa' + (m.numeroActa ? ' acta ' + esc(m.numeroActa) : '') + ' vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fdate(m.fechaLimitePago)) + ': cobrásela antes del recargo</div>' +
+    '<div class="hoy-d"><span class="badge b-warn">' + money(m.monto) + '</span></div></div>' +
+    '<button class="btn sm" onclick="cobrarMulta(' + (c ? '\'' + c.id + '\'' : 'null') + ',' + (+m.monto || 0) + ')">Cobrar</button></div>'));
   const abrir = a => a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'driver' ? "driverForm('" + a.id + "')" : "go('venc')";
   urg.filter(a => a.kind !== 'driver' || !deudores.some(m => m.d.id === a.id)).slice(0, 6).forEach(a => filas.push('<div class="hoy-fila"><div class="hoy-t"><div class="hoy-n">' + esc(a.who) + '</div>' +
     (a.sub ? '<div class="hoy-s small muted" title="' + esc(a.sub) + '">' + esc(a.sub) + '</div>' : '') +
@@ -223,13 +228,25 @@ function tablaFlota(flota) {
   const filas = flota.slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente))).map(c => {
     const i = isContract(c) ? calc(c) : null;
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
-    const estado = i && i.debt > 0 ? badgeDeuda('Debe ' + mon(i.debt), i.late) : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    // Deuda total del chofer (alquiler + multas + adelantos + seguro + otras), color por lo más viejo.
+    const t = c.choferId ? deudaPorTipo(c.choferId) : null;
+    const total = t ? t.ars : 0;
+    const estado = total > 0 ? badgeDeuda('Debe ' + money(total), t.late) : t && t.cuotas > 0 ? badgeDeuda('Debe ' + moneyUSD(t.cuotas), t.atraso.cuotas) : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
     const sem = isContract(c) ? +c.monto || 0 : +c.valorSemanal || 0;
     const ch = c.choferId ? driverName(c.choferId) : '';
     return '<tr class="tap" onclick="carForm(\'' + c.id + '\')"><td><span class="plate">' + esc(c.patente) + '</span></td><td>' + esc([c.marca, c.modelo].filter(Boolean).join(' ')) + '</td>' +
       '<td>' + (ch ? avatarChofer(de('drivers', 'id', c.choferId)[0], true) + esc(ch) : '<span class="muted">Sin chofer</span>') + '</td>' +
-      '<td>' + estado + '</td><td class="num">' + (sem ? mon(sem) : '<span class="muted">—</span>') + '</td><td class="num"' + (i && i.debt > 0 ? ' style="color:var(--debt)"' : '') + '>' + (i ? mon(i.debt) : '<span class="muted">—</span>') + '</td></tr>';
+      '<td>' + estado + '</td><td class="num">' + (sem ? mon(sem) : '<span class="muted">—</span>') + '</td><td class="num"' + (total > 0 ? ' style="color:var(--debt)"' : '') + (t ? ' title="' + esc(textoDesglose(t, true)) + '"' : '') + '>' + (t ? money(total) + (t.cuotas > 0 ? '<div class="small muted">+ ' + moneyUSD(t.cuotas) + '</div>' : '') : '<span class="muted">—</span>') + '</td></tr>';
   }).join('');
   return '<div class="card solo-compu-block" style="margin-top:12px"><div class="row between" style="margin-bottom:10px"><b>Flota</b><a class="tap small" onclick="go(\'autos\')">Ver autos</a></div>' +
-    '<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Patente</th><th>Modelo</th><th>Chofer</th><th>Estado</th><th class="num">Semanal</th><th class="num">Deuda</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
+    '<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Patente</th><th>Modelo</th><th>Chofer</th><th>Estado</th><th class="num">Semanal</th><th class="num">Deuda del chofer</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
+}
+
+// Multas asignadas a un chofer, sin pagar, que vencen ante el organismo entre hoy y 7 días.
+export function multasPorVencer() {
+  const hoy = iso(today()), lim = new Date(today()); lim.setDate(lim.getDate() + 7);
+  const hasta = iso(lim);
+  return S.multas.filter(m => m.choferId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito && m.fechaLimitePago && m.fechaLimitePago >= hoy && m.fechaLimitePago <= hasta)
+    .map(m => ({ m, d: de('drivers', 'id', m.choferId)[0], c: de('cars', 'choferId', m.choferId).find(x => x.choferId === m.choferId && isContract(x)) || null, dias: Math.round((new Date(m.fechaLimitePago + 'T12:00:00') - new Date(hoy + 'T12:00:00')) / 864e5) }))
+    .filter(x => x.d).sort((a, b) => a.m.fechaLimitePago.localeCompare(b.m.fechaLimitePago));
 }
