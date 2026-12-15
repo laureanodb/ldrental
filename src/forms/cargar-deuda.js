@@ -1,0 +1,42 @@
+// Cargar deuda que no es alquiler: un adelanto (plata que se le prestó) u "otra" (daños, franquicia,
+// gastos a cargo del chofer…). Los adelantos van a la lista de adelantos de siempre; las otras a
+// cargosOtros del chofer. Las multas se cargan desde Multas.
+import { S } from '../state.js';
+import { val, uid, iso, today, esc, money, fdate } from '../utils.js';
+import { openModal, closeModal, toast } from '../modal.js';
+import { save } from '../data.js';
+import { canDelete, canVerFinanzas } from '../roles.js';
+import { de } from '../memo.js';
+import { otrasPendiente } from '../calc.js';
+
+const CONCEPTOS = ['Daños al auto', 'Franquicia del seguro', 'Gastos a cargo del chofer', 'Otra'];
+export function cargarDeudaForm(driverId) {
+  if (!canVerFinanzas()) { toast('Tu usuario no puede cargar deudas', 'error'); return; }
+  const d = driverId ? de('drivers', 'id', driverId)[0] : null;
+  const choferes = S.drivers.filter(x => !x.prospecto).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+  const otros = d ? (d.cargosOtros || []).slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))) : [];
+  openModal('<h3>Cargar deuda' + (d ? ' — ' + esc(d.nombre) : '') + '</h3>' +
+    '<div class="small muted" style="margin-bottom:10px">Para lo que el chofer debe y no es alquiler. Suma a su deuda total y a su cuenta corriente. Las multas se cargan desde Multas.</div>' +
+    (d ? '<input type="hidden" id="cd_chofer" value="' + esc(d.id) + '">' : '<label class="f"><span>Chofer</span><select id="cd_chofer">' + choferes.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>').join('') + '</select></label>') +
+    '<label class="f"><span>Tipo</span><select id="cd_tipo" onchange="document.getElementById(\'cd_conceptoBox\').style.display=this.value===\'otra\'?\'\':\'none\'"><option value="otra">Otra deuda (daños, franquicia, gastos…)</option><option value="adelanto">Adelanto (plata que le diste)</option></select></label>' +
+    '<div id="cd_conceptoBox"><label class="f"><span>Concepto</span><select id="cd_concepto">' + CONCEPTOS.map(c => '<option>' + c + '</option>').join('') + '</select></label></div>' +
+    '<div class="two"><label class="f"><span>Monto</span><input id="cd_monto" inputmode="decimal"></label><label class="f"><span>Fecha</span><input id="cd_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
+    '<label class="f"><span>Nota <small>opcional</small></span><input id="cd_nota" placeholder="ej: paragolpes trasero, siniestro del 10/12"></label>' +
+    '<div class="row"><button class="btn grow" onclick="guardarDeudaCargada()">Guardar</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +
+    (otros.length ? '<div class="sec-t">Otras deudas cargadas <span class="small muted">(pendiente ' + money(otrasPendiente(d.id)) + ')</span></div>' + otros.map(x => '<div class="row between small" style="padding:6px 0;border-top:1px solid var(--line)"><span>' + fdate(x.fecha) + ' · ' + esc(x.concepto || 'Otra') + (x.nota ? ' · ' + esc(x.nota) : '') + '</span><span class="row" style="gap:8px"><b>' + money(x.monto) + '</b>' +
+      (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarDeudaCargada(\'' + esc(d.id) + '\',\'' + esc(x.id) + '\'))">Borrar</button>' : '') + '</span></div>').join('') : ''));
+}
+export async function guardarDeudaCargada() {
+  const d = de('drivers', 'id', val('cd_chofer'))[0]; if (!d) { toast('Elegí el chofer', 'error'); return; }
+  const monto = +String(val('cd_monto')).replace(/\./g, '').replace(',', '.');
+  if (!monto || monto <= 0) { toast('Poné el monto', 'error'); return; }
+  const fecha = val('cd_fecha') || iso(today()), nota = val('cd_nota').trim();
+  const cambio = val('cd_tipo') === 'adelanto'
+    ? { adelantos: (d.adelantos || []).concat([{ id: uid(), fecha, monto, motivo: nota || 'Adelanto' }]) }
+    : { cargosOtros: (d.cargosOtros || []).concat([{ id: uid(), fecha, monto, concepto: val('cd_concepto'), nota }]) };
+  if (await save('drivers', Object.assign({}, d, cambio))) { closeModal(); toast('Deuda cargada: ' + money(monto)); window.render(); }
+}
+export async function borrarDeudaCargada(driverId, id) {
+  const d = de('drivers', 'id', driverId)[0]; if (!d) return;
+  if (await save('drivers', Object.assign({}, d, { cargosOtros: (d.cargosOtros || []).filter(x => x.id !== id) }))) { toast('Borrada'); cargarDeudaForm(driverId); }
+}

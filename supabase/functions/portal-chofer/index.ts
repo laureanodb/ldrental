@@ -509,7 +509,8 @@ Deno.serve(async (req) => {
     const saldoDeposito = depositos.filter(esGarantia).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
     const saldoSemanaAdelantadaTotal = depositos.filter((x: any) => x.tipo === 'semana_adelantada').reduce((a: number, x: any) => a + (+x.monto || 0), 0);
     const multas = (multasRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data))
-      .filter((m: any) => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida'))
+      // Las que ya se sumaron a la deuda del alquiler (descontada) o se cobraron del depósito no se cuentan de nuevo.
+      .filter((m: any) => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito)
       .sort((a: any, b: any) => String(a.fecha).localeCompare(String(b.fecha)))
       .map((m: any) => ({ fecha: m.fecha, monto: +m.monto || 0, estado: m.estado, numeroActa: m.numeroActa || '', fechaLimitePago: m.fechaLimitePago || '' }));
     const cfg = (settingsRow && settingsRow.data) || {};
@@ -532,13 +533,19 @@ Deno.serve(async (req) => {
           cuotaActual = weeks;
           if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
           const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
-          const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio)
-            .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-          const ajustes = (c.ajustesDeuda || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+          // Corte de deuda ("poner en cero" en la app): lo esperado hasta esa fecha no se cuenta y desde ahí
+          // solo cuentan los cobros y ajustes posteriores. Mismas cuentas que calc() de la app.
+          const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
+          const desdeCorte = corte ? String(corte.fecha) : c.inicio;
+          const pagosAuto = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio);
+          const paidTodo = pagosAuto.reduce((a: number, p: any) => a + (+p.monto || 0), 0);
+          const paid = corte ? pagosAuto.filter((p: any) => p.fecha >= desdeCorte).reduce((a: number, p: any) => a + (+p.monto || 0), 0) : paidTodo;
+          const ajustes = (c.ajustesDeuda || []).filter((x: any) => !corte || String(x.fecha || '') >= desdeCorte).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
           const mensual = esMensual(c);
           const meses = mensual ? mesesVencidos(c.inicio, hoy) : 0;
           const inicial = Math.max(0, +c.deudaInicial || 0);
-          const due = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
+          const dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
+          const due = corte ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
           const debtSinAdelanto = Math.max(0, due - paid - ajustes);
           adelantoAplicado = Math.min(adelantoRestante, debtSinAdelanto);
           adelantoRestante -= adelantoAplicado;
@@ -548,8 +555,8 @@ Deno.serve(async (req) => {
           if (mensual) cuotaActual = meses;
           if (c.tipo === 'financiado') {
             const total = totalPlan(c) + totalCargos(c) + inicial;
-            saldo = Math.max(0, total - paid);
-            totalFin = total; pagadoFin = Math.min(total, paid + ajustes);
+            saldo = Math.max(0, total - paidTodo);
+            totalFin = total; pagadoFin = Math.min(total, paidTodo + (c.ajustesDeuda || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0));
             if (c.cuotas && mensual) { cuotaActual = Math.min(cuotaActual, cuotasMensuales(c)); finFin = isoLocal(fechaMes(c.inicio, cuotasMensuales(c))); }
             else if (c.cuotas) { cuotaActual = Math.min(cuotaActual, +c.cuotas); const f = new Date(c.inicio + 'T00:00:00'); f.setDate(f.getDate() + (+c.cuotas - 1) * 7); finFin = f.toISOString().slice(0, 10); }
           }
@@ -572,7 +579,10 @@ Deno.serve(async (req) => {
     const seguroPend = Math.max(0, seguroCargado - seguroPagado);
     const multasTotal = multas.reduce((a: number, m: any) => a + m.monto, 0);
     const adelantos = (d.adelantos || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-    const deudaARS = Math.max(0, autos.filter((a: any) => a.moneda === 'ARS').reduce((s: number, a: any) => s + a.debt, 0) + seguroPend + multasTotal + adelantos);
+    // Otras deudas cargadas a mano (daños, franquicia…) menos lo cobrado como "Otras deudas" (tipo cargo).
+    const otras = Math.max(0, (d.cargosOtros || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0) - payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0));
+    const alquilerARS = autos.filter((a: any) => a.moneda === 'ARS').reduce((s: number, a: any) => s + a.debt, 0);
+    const deudaARS = Math.max(0, alquilerARS + seguroPend + multasTotal + adelantos + otras);
     const deudaUSD = autos.filter((a: any) => a.moneda === 'USD').reduce((s: number, a: any) => s + a.debt, 0);
     let plan: any = null;
     if (d.planPagos && d.planPagos.activo) {
@@ -611,7 +621,7 @@ Deno.serve(async (req) => {
       devolucion: d.devolucion ? { fechaDevolucion: d.devolucion.fechaDevolucion, estado: d.devolucion.estado } : null,
       reclamos: (d.reclamos || []).slice(-5).reverse().map((x: any) => ({ fecha: x.fecha, detalle: x.detalle, estado: x.estado, resolucion: x.resolucion || '' })),
       cambiosPendientes: d.cambiosPendientes || null,
-      cuenta: { deudaARS, deudaUSD, adelantos }, plan, contratosPendientes,
+      cuenta: { deudaARS, deudaUSD, adelantos, desglose: { alquiler: alquilerARS, multas: multasTotal, adelantos: Math.max(0, adelantos), seguro: seguroPend, otras } }, plan, contratosPendientes,
       documentos: Object.entries(DOCS_CHOFER).map(([tipo, x]) => {
         const vence = d[x.campo] || '';
         const enRevision = (d.docsPortal || []).some((p: any) => p.tipo === tipo && !p.revisado && !p.rechazado);

@@ -126,6 +126,7 @@ export function viewMas() {
     ['Inicio de los contratos (desde cuándo se cuenta la deuda)', 'inicioContratosView()', 'cobros'],
     ['Corregir montos cargados sin los ceros', 'corregirMontosView()', 'cobros'],
     ['Exportación para el contador (mensual)', 'contadorForm()', 'cobros'],
+    ['Cargar deuda a un chofer (adelanto, daños, franquicia…)', 'cargarDeudaForm()', 'cobros'],
   ].concat(isAdmin() ? [['Poner las deudas en cero (empezar a cargar desde una fecha)', 'deudasCeroView()', 'cobros'], ['Facturación electrónica (ARCA)', 'arcaForm()', 'cobros'], ['Cierre de mes', 'cierreMesView()', 'cobros']] : []));
   h += grupo('Finanzas', [
     ['Gastos generales', 'gastosGeneralesView()', 'gastos'],

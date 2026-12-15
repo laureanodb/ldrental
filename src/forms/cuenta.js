@@ -51,6 +51,9 @@ export function movimientosCuenta(driverId) {
     M.push({ fecha: m.fecha, concepto: 'Multa', detalle: [m.numeroActa ? 'Acta ' + m.numeroActa : '', c ? c.patente : ''].filter(Boolean).join(' · '), cargo: +m.monto || 0, abono: 0, moneda: 'ARS' });
   });
   const d = de('drivers', 'id', driverId)[0];
+  // Otras deudas cargadas a mano y lo cobrado como "Otras deudas".
+  ((d && d.cargosOtros) || []).forEach(x => M.push({ fecha: x.fecha, concepto: x.concepto || 'Otra deuda', detalle: x.nota || '', cargo: +x.monto || 0, abono: 0, moneda: 'ARS' }));
+  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').forEach(p => M.push({ fecha: p.fecha, concepto: 'Pago de otras deudas', detalle: metodoLabel(p.metodo), cargo: 0, abono: +p.monto || 0, moneda: 'ARS' }));
   ((d && d.adelantos) || []).forEach(a => {
     const m = +a.monto || 0; if (!m) return;
     M.push({ fecha: a.fecha, concepto: m > 0 ? 'Adelanto' : 'Devolución de adelanto', detalle: a.motivo || '', cargo: m > 0 ? m : 0, abono: m < 0 ? -m : 0, moneda: 'ARS' });
@@ -88,12 +91,13 @@ export function cuentaCorrienteView(driverId, todo) {
   const linea = (l, n, m, color) => n ? '<div class="row between small"><span class="muted">' + l + '</span><span' + (color ? ' style="color:' + color + '"' : '') + '>' + mon(m || 'ARS', n) + '</span></div>' : '';
   let h = '<h3>Cuenta corriente · ' + esc(d.nombre) + '</h3>' +
     '<div class="card"><div class="row between"><span class="muted">Debe en pesos</span><b style="font-size:18px;color:' + (s.ars > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(s.ars) + '</b></div>' +
-    linea('Alquiler', s.alquiler) + linea('Seguro', s.seguro) + linea('Multas', s.multas) + linea(s.adelantos >= 0 ? 'Adelantos' : 'Adelantos (a favor)', Math.abs(s.adelantos)) +
+    linea('Alquiler', s.alquiler) + linea('Seguro', s.seguro) + linea('Multas', s.multas) + linea(s.adelantos >= 0 ? 'Adelantos' : 'Adelantos (a favor)', Math.abs(s.adelantos)) + linea('Otras deudas', s.otras) +
     (s.usd || de('cars', 'choferId', driverId).some(c => c.choferId === driverId && c.tipo === 'financiado') ? '<div class="row between" style="margin-top:6px"><span class="muted">Debe en dólares (cuotas)</span><b style="font-size:18px;color:' + (s.usd > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + moneyUSD(s.usd) + '</b></div>' +
       (s.usd > 0 && cotizacion() ? '<div class="row between small muted"><span>En pesos hoy (' + esc(textoCotizacion()) + ')</span><span>' + money(enPesos(s.usd)) + '</span></div>' : '') : '') +
     (s.deposito || s.semanaAdelantada ? '<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:6px">' + linea('Depósito de garantía (a favor)', s.deposito, 'ARS', 'var(--ok)') + linea('Semana adelantada sin usar (a favor)', s.semanaAdelantada, 'ARS', 'var(--ok)') + '</div>' : '') +
     '</div>';
   h += tarjetaPlan(d);
+  if (canVerFinanzas()) h += '<button class="btn sec block" style="margin-bottom:10px" onclick="cargarDeudaForm(\'' + d.id + '\')">+ Cargar deuda (adelanto u otra)</button>';
   if (canVerFinanzas() && !estadoPlan(d) && (s.ars > 0 || s.usd > 0)) h += '<button class="btn sec block" style="margin-bottom:10px" onclick="planPagosForm(\'' + d.id + '\')">+ Armar un plan de pagos</button>';
   h += '<div class="row" style="margin-bottom:10px">' + (canVerFinanzas() ? '<button class="btn sec sm grow" onclick="cuentaCorrientePDF(\'' + d.id + '\')">Descargar PDF</button>' : '') +
     '<button class="btn sec sm grow" onclick="driverForm(\'' + d.id + '\');setTabChofer(\'financiacion\')">‹ Volver a la ficha</button></div>';

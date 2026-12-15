@@ -199,7 +199,9 @@ function renderPortal(app, j) {
   }
   if (j.cuenta && (j.cuenta.deudaARS > 0 || j.cuenta.deudaUSD > 0)) {
     h += '<div class="sec-t">Tu deuda total</div><div class="card" style="margin-bottom:14px">' +
-      (j.cuenta.deudaARS > 0 ? '<div class="row between"><span class="muted">En pesos</span><b style="color:var(--bad)">' + money(j.cuenta.deudaARS) + '</b></div><div class="small muted">Suma alquiler, seguro, multas y adelantos pendientes.</div>' : '') +
+      (j.cuenta.deudaARS > 0 ? '<div class="row between"><span class="muted">En pesos</span><b style="color:var(--bad)">' + money(j.cuenta.deudaARS) + '</b></div>' +
+        (j.cuenta.desglose ? [['Alquiler', 'alquiler'], ['Multas', 'multas'], ['Adelantos', 'adelantos'], ['Seguro', 'seguro'], ['Otras deudas', 'otras']].filter(([, k]) => +j.cuenta.desglose[k] > 0).map(([l, k]) => '<div class="row between small" style="padding-left:10px"><span class="muted">' + l + '</span><span>' + money(j.cuenta.desglose[k]) + '</span></div>').join('')
+          : '<div class="small muted">Suma alquiler, seguro, multas y adelantos pendientes.</div>') : '') +
       (j.cuenta.deudaUSD > 0 ? '<div class="row between"' + (j.cuenta.deudaARS > 0 ? ' style="margin-top:6px"' : '') + '><span class="muted">Cuotas en dólares</span><b style="color:var(--bad)">' + moneyUSD(j.cuenta.deudaUSD) + '</b></div>' : '') +
       '</div>';
   }
