@@ -46,7 +46,7 @@ export function movimientosCuenta(driverId) {
   de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'seguro').forEach(p => {
     M.push({ fecha: p.fecha, concepto: 'Pago de seguro', detalle: metodoLabel(p.metodo), cargo: 0, abono: +p.monto || 0, moneda: 'ARS' });
   });
-  de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida')).forEach(m => {
+  de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito).forEach(m => {
     const c = de('cars', 'id', m.carId)[0];
     M.push({ fecha: m.fecha, concepto: 'Multa', detalle: [m.numeroActa ? 'Acta ' + m.numeroActa : '', c ? c.patente : ''].filter(Boolean).join(' · '), cargo: +m.monto || 0, abono: 0, moneda: 'ARS' });
   });

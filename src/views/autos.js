@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD } from '../utils.js';
-import { isContract, calc, vs, driverName, plate, tipoBadge, badge, peorItemMantenimiento, estadoGeneralAuto } from '../calc.js';
+import { isContract, calc, vs, driverName, plate, tipoBadge, badge, badgeDeuda, peorItemMantenimiento, estadoGeneralAuto } from '../calc.js';
 import { VENC, MOTIVOS_REEMPLAZO, TIPOS, CUMPLIMIENTO_NORMATIVO_ITEMS } from '../constants.js';
 import { de } from '../memo.js';
 import { registrarExportable } from '../exportar.js';
@@ -65,7 +65,7 @@ export function listAutos() {
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
     // Un solo chip de estado (arriba a la derecha). Lo demás: el aviso más importante en una línea
     // y el resto en "+N más" (al pasar el mouse) o en la ficha.
-    const estado = c.vendido ? badge('mute', 'Vendido') : isContract(c) && i.debt > 0 ? badge('bad', 'Debe ' + mon(i.debt)) : isContract(c) ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    const estado = c.vendido ? badge('mute', 'Vendido') : isContract(c) && i.debt > 0 ? badgeDeuda('Debe ' + mon(i.debt), i.late) : isContract(c) ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
     const avisos = []; // [importante, texto]
     if (!c.vendido && de('siniestros', 'carId', c.id).some(s => s.carId === c.id && s.estado !== 'cerrado')) avisos.push([true, 'Siniestro abierto']);
     if (!c.vendido && al && al.d <= 30) avisos.push([al.cls === 'bad' || al.cls === 'warn', 'Doc: ' + al.t.replace('Vence ', 'vence ')]);

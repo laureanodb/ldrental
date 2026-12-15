@@ -404,7 +404,8 @@ export function comprobantesPortalPendientes(d) {
   return ((d && d.comprobantesPortal) || []).filter(x => !x.revisado);
 }
 export function multasPendientesChofer(driverId) {
-  return de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida')).reduce((a, m) => a + (+m.monto || 0), 0);
+  // Las que ya se sumaron a la deuda del alquiler (descontada) o se cobraron del depósito no se cuentan de nuevo.
+  return de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito).reduce((a, m) => a + (+m.monto || 0), 0);
 }
 export function puntosLicencia(driverId) {
   const desde = new Date(); desde.setMonth(desde.getMonth() - (settings.puntosVigenciaMeses || 24));
@@ -1314,6 +1315,9 @@ export function usoDeDatos() {
   return { registros, bytes, porColeccion: porColeccion.sort((a, b) => b.bytes - a.bytes) };
 }
 export const plate = p => '<span class="plate">' + esc(p || 'Sin patente') + '</span>';
+// Color de la pastilla "Debe" según el atraso: amarillo hasta 2 semanas, naranja hasta 4 y rojo después.
+export const claseAtraso = semanas => (+semanas || 0) > 4 ? 'bad' : (+semanas || 0) > 2 ? 'naranja' : 'amarillo';
+export const badgeDeuda = (texto, semanas) => badge(claseAtraso(semanas), texto);
 export const badge = (cls, t) => '<span class="badge b-' + cls + '">' + esc(t) + '</span>';
 export const tipoBadge = t => badge(t === 'alquiler' ? 'info' : t === 'financiado' ? 'ok' : 'mute', TIPOS[t] || t);
 export const estadoMultaCls = e => e === 'pagada' ? 'ok' : e === 'vencida' ? 'bad' : e === 'apelada' ? 'info' : 'warn';

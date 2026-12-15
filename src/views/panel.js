@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { money, moneyUSD, today, esc, num1 } from '../utils.js';
-import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible } from '../calc.js';
+import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan } from '../calc.js';
 import { METODOS_PAGO, TIPOS } from '../constants.js';
 import { settings } from '../settings.js';
 import { alertRow } from './shared.js';
@@ -11,6 +11,10 @@ import { tarjetaMetas } from '../forms/control.js';
 import { tarjetaMisTareas } from '../forms/recordatorio.js';
 import { tarjetaMetaSemanal, metaSemanal, diasDeLaSemana } from '../forms/meta-semanal.js';
 import { cobroEnFecha } from '../forms/agenda.js';
+import { avatarChofer } from '../avatar.js';
+import { linkRecordatorio } from '../recordatorio-wa.js';
+import { de } from '../memo.js';
+import { canVerFinanzas } from '../roles.js';
 
 export function viewPanel() {
   const flota = activeCars();
@@ -169,16 +173,25 @@ function grillaKpis(L) {
 // "Para hacer hoy": quién debe (con Cobrar), vencimientos urgentes y multas por pagar (con Ver).
 function paraHacerHoy(morosos, urg) {
   const filas = [];
-  // Cada fila: arriba el nombre en un solo renglón (con "…" si no entra), abajo patente y estado; a la derecha solo el botón.
-  morosos.forEach(x => filas.push('<div class="hoy-fila"><div class="hoy-t"><div class="hoy-n">' + esc(driverName(x.c.choferId) || 'Sin chofer') + '</div>' +
-    '<div class="hoy-d"><span class="plate">' + esc(x.c.patente) + '</span><span class="badge b-bad">Debe ' + money(x.i.debt) + '</span><span class="small muted">' + num1(x.i.late) + ' sem.</span></div></div>' +
-    '<button class="btn sm" onclick="payForm(\'' + x.c.id + '\')">Cobrar</button></div>'));
+  // Cada fila: arriba el nombre en un solo renglón (con "…" si no entra), abajo patente y estado; a la derecha Cobrar.
+  // En el celular se desliza para Llamar, WhatsApp o Plan de pagos; el botón "⋯" hace lo mismo.
+  morosos.forEach(x => {
+    const d = de('drivers', 'id', x.c.choferId)[0];
+    const wa = linkRecordatorio(d, x.c);
+    const acc = (d && d.tel ? '<a class="btn sec sm" href="tel:' + esc(d.tel) + '">Llamar</a>' : '') + (wa ? '<a class="btn sec sm" target="_blank" rel="noopener" href="' + wa + '">WhatsApp</a>' : '') +
+      (d && x.i.late > 4 && canVerFinanzas() ? '<button class="btn sec sm" onclick="' + (estadoPlan(d) ? 'cuentaCorrienteView' : 'planPagosForm') + '(\'' + d.id + '\')">' + (estadoPlan(d) ? 'Ver plan' : 'Plan de pagos') + '</button>' : '');
+    filas.push('<div class="desliza">' + (acc ? '<div class="desliza-acc">' + acc + '</div>' : '') + '<div class="hoy-fila desliza-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(driverName(x.c.choferId) || 'Sin chofer') + '</div>' +
+      '<div class="hoy-d"><span class="plate">' + esc(x.c.patente) + '</span>' + badgeDeuda('Debe ' + money(x.i.debt), x.i.late) + '<span class="small muted">' + num1(x.i.late) + ' sem.</span></div></div>' +
+      '<button class="btn sm" onclick="payForm(\'' + x.c.id + '\')">Cobrar</button>' + (acc ? '<button class="btn sec sm desliza-mas" aria-label="Más acciones" aria-expanded="false" onclick="toggleDesliza(this)">⋯</button>' : '') + '</div></div>');
+  });
   const abrir = a => a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'driver' ? "driverForm('" + a.id + "')" : "go('venc')";
   urg.filter(a => a.kind !== 'driver' || !morosos.some(m => m.c.choferId === a.id)).slice(0, 6).forEach(a => filas.push('<div class="hoy-fila"><div class="hoy-t"><div class="hoy-n">' + esc(a.who) + '</div>' +
     (a.sub ? '<div class="hoy-s small muted" title="' + esc(a.sub) + '">' + esc(a.sub) + '</div>' : '') +
     '<div class="hoy-d"><span class="badge b-' + (a.cls === 'bad' ? 'bad' : 'warn') + '">' + esc(a.t) + '</span></div></div>' +
     '<button class="btn sec sm" onclick="' + abrir(a) + '">Ver</button></div>'));
-  return '<div class="card"><div class="row between" style="margin-bottom:6px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
+  const nDeben = new Set(morosos.map(x => x.c.choferId)).size, totalDeben = morosos.reduce((a, x) => a + x.i.debt, 0);
+  return '<div class="card"><div class="row between" style="margin-bottom:2px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
+    (nDeben ? '<div class="small muted" style="margin-bottom:6px">' + nDeben + (nDeben === 1 ? ' chofer debe ' : ' choferes deben ') + '<b style="color:var(--debt)">' + money(totalDeben) + '</b></div>' : '<div style="height:6px"></div>') +
     (filas.length ? filas.join('') : '<div class="small muted" style="padding:8px 0">Nada pendiente: todos al día y sin vencimientos urgentes.</div>') + '</div>';
 }
 // Cobranza por auto: lo cobrado esta semana contra lo que vence en la semana, con barras.
@@ -203,11 +216,11 @@ function tablaFlota(flota) {
   const filas = flota.slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente))).map(c => {
     const i = isContract(c) ? calc(c) : null;
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
-    const estado = i && i.debt > 0 ? badge('bad', 'Debe ' + mon(i.debt)) : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    const estado = i && i.debt > 0 ? badgeDeuda('Debe ' + mon(i.debt), i.late) : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
     const sem = isContract(c) ? +c.monto || 0 : +c.valorSemanal || 0;
     const ch = c.choferId ? driverName(c.choferId) : '';
     return '<tr class="tap" onclick="carForm(\'' + c.id + '\')"><td><span class="plate">' + esc(c.patente) + '</span></td><td>' + esc([c.marca, c.modelo].filter(Boolean).join(' ')) + '</td>' +
-      '<td>' + (ch ? '<span class="avatar chico">' + esc(ch.split(/\s+/).slice(0, 2).map(x => x[0] || '').join('').toUpperCase()) + '</span>' + esc(ch) : '<span class="muted">Sin chofer</span>') + '</td>' +
+      '<td>' + (ch ? avatarChofer(de('drivers', 'id', c.choferId)[0], true) + esc(ch) : '<span class="muted">Sin chofer</span>') + '</td>' +
       '<td>' + estado + '</td><td class="num">' + (sem ? mon(sem) : '<span class="muted">—</span>') + '</td><td class="num"' + (i && i.debt > 0 ? ' style="color:var(--debt)"' : '') + '>' + (i ? mon(i.debt) : '<span class="muted">—</span>') + '</td></tr>';
   }).join('');
   return '<div class="card solo-compu-block" style="margin-top:12px"><div class="row between" style="margin-bottom:10px"><b>Flota</b><a class="tap small" onclick="go(\'autos\')">Ver autos</a></div>' +

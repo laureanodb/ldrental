@@ -1,7 +1,9 @@
 import { telWa } from '../telefono.js';
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD, fdate, num1, parse, today, days } from '../utils.js';
-import { isContract, calc, carById, badge, plate, driverName, proyeccionFlujoCaja } from '../calc.js';
+import { isContract, calc, carById, badge, plate, driverName, proyeccionFlujoCaja, badgeDeuda, estadoPlan } from '../calc.js';
+import { avatarChofer } from '../avatar.js';
+import { linkRecordatorio } from '../recordatorio-wa.js';
 import { METODOS_PAGO } from '../constants.js';
 import { canDelete, canVerFinanzas, puedeEditarCobro } from '../roles.js';
 import { de } from '../memo.js';
@@ -27,8 +29,8 @@ function calendarioCobros(act) {
 function recordatorioWa(c, i, d) {
   const mon = c.tipo === 'financiado' ? moneyUSD : money;
   if (i.debt > 0 && d && d.tel) {
-    const msg = 'Hola ' + d.nombre.split(' ')[0] + ', te escribo por el pago de ' + (c.tipo === 'alquiler' ? 'alquiler' : 'cuota') + ' del auto ' + c.patente + '. Tenés pendiente ' + mon(i.debt) + '. ¿Cuándo podés pasar a abonarlo?';
-    return { tipo: 'atrasado', link: '<a class="btn sec sm" target="_blank" rel="noopener" href="https://wa.me/' + telWa(d.tel) + '?text=' + encodeURIComponent(msg) + '">WhatsApp</a>' };
+    const link = linkRecordatorio(d, c);
+    return link ? { tipo: 'atrasado', link: '<a class="btn sec sm" target="_blank" rel="noopener" href="' + link + '">WhatsApp</a>' } : null;
   }
   if (i.debt === 0 && d && d.tel && c.inicio) {
     const prox = parse(c.inicio); prox.setDate(prox.getDate() + i.weeks * 7);
@@ -76,10 +78,11 @@ export function viewCobros() {
   filas.forEach(x => {
     const c = x.c, i = x.i, d = x.d, r = x.r;
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
-    const estado = i.debt > 0 ? badge('bad', 'Debe ' + mon(i.debt)) : r ? badge('warn', 'Paga en breve') : badge('ok', 'Al día');
-    h += '<div class="card"><div class="row between"><div>' + plate(c.patente) + ' <span class="small muted">' + esc(d ? d.nombre : '') + '</span></div>' + estado + '</div>' +
+    const estado = i.debt > 0 ? badgeDeuda('Debe ' + mon(i.debt), i.late) : r ? badge('warn', 'Paga en breve') : badge('ok', 'Al día');
+    const plan = d && i.late > 4 && canVerFinanzas() ? '<button class="btn sec sm" onclick="' + (estadoPlan(d) ? 'cuentaCorrienteView' : 'planPagosForm') + '(\'' + d.id + '\')">' + (estadoPlan(d) ? 'Ver plan de pagos' : 'Plan de pagos') + '</button>' : '';
+    h += '<div class="card"><div class="row between"><div class="row" style="gap:0;min-width:0">' + avatarChofer(d) + '<div style="min-width:0"><div class="hoy-n">' + esc(d ? d.nombre : '') + '</div>' + plate(c.patente) + '</div></div>' + estado + '</div>' +
     '<div class="row between small muted" style="margin-top:6px"><div>' + (c.tipo === 'alquiler' ? 'Alquiler' : 'Cuota') + ' ' + mon(c.monto) + ' por semana' + (i.debt > 0 ? ' · ' + num1(i.late) + ' sem. de atraso' : '') + '</div></div>' +
-    '<div class="row" style="margin-top:8px"><button class="btn sm" onclick="payForm(\'' + c.id + '\')">Cobrar</button>' + (r ? r.link.replace('class="btn sec sm"', 'class="btn sm wa"') : '') + '</div></div>';
+    '<div class="row" style="margin-top:8px"><button class="btn sm" onclick="payForm(\'' + c.id + '\')">Cobrar</button>' + (r ? r.link.replace('class="btn sec sm"', 'class="btn sm wa"') : '') + plan + '</div></div>';
   });
   h += '<h2>Historial</h2><div class="bar"><select onchange="ui.filterCar=this.value;render()"><option value="">Todos los autos</option>' + S.cars.map(c => '<option value="' + c.id + '"' + (ui.filterCar === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select>' +
   '<select onchange="ui.filtroCobrosMetodo=this.value;render()"><option value="">Todos los métodos</option>' + METODOS_PAGO.map(m => '<option value="' + m[0] + '"' + (ui.filtroCobrosMetodo === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select></div>';

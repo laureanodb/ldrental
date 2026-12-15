@@ -1,7 +1,8 @@
 import { rachaSinAtraso } from '../forms/choferes-extra.js';
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD } from '../utils.js';
-import { vs, driverDebt, plate, badge, isContract, driverScore, driverEnRiesgo, driverCalificaBono } from '../calc.js';
+import { vs, driverDebt, plate, badge, isContract, driverScore, driverEnRiesgo, driverCalificaBono, claseAtraso, driverWeeksInfo } from '../calc.js';
+import { avatarChofer } from '../avatar.js';
 import { DOCS, RATINGS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS } from '../constants.js';
 import { copiarLinkPortal } from '../forms/driver.js';
 import { de } from '../memo.js';
@@ -87,7 +88,7 @@ export function etiquetasChofer(d) {
   const activo = !d.prospecto && !d.inactivo;
   const lic = vs(d.licVenc);
   if (activo && driverEnRiesgo(d.id)) E.push(['bad', 'En riesgo' + (debt > 0 ? ' · debe ' + mon(debt) : '')]);
-  else if (debt > 0) E.push(['bad', 'Debe ' + mon(debt)]);
+  else if (debt > 0) E.push([claseAtraso(driverWeeksInfo(d.id).lateWeeks), 'Debe ' + mon(debt)]);
   if (lic && lic.cls === 'bad') E.push(['bad', 'Licencia: ' + lic.t.replace('Vence ', 'vence ')]);
   else if (lic && lic.d <= 30) E.push([lic.cls, 'Licencia: ' + lic.t.replace('Vence ', 'vence ')]);
   // Después de los problemas, lo bueno (al día, bono) y recién después lo que falta cargar (papeles, onboarding).
@@ -108,7 +109,6 @@ export function etiquetasChofer(d) {
   if (ratingLabel) E.push([d.rating === 'malo' ? 'bad' : d.rating === 'regular' ? 'soft' : 'ok', ratingLabel]);
   return E;
 }
-const iniciales = n => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?';
 export function listChoferes() {
   const L = choferesFiltrados();
   if (!L.length) return '<div class="card empty">' + (S.drivers.length ? 'Ningún chofer coincide con la búsqueda o el filtro.' : '<b>Todavía no cargaste choferes</b>Tocá "Agregar" para empezar.') + '</div>';
@@ -120,7 +120,7 @@ export function listChoferes() {
     const E = etiquetasChofer(d);
     const resto = E.slice(1);
     const b = (E[0] ? badge(E[0][0], E[0][1]) : '') + (resto.length ? '<span class="mas-badges" title="' + esc(resto.map(x => x[1]).join(' · ')) + '">+' + resto.length + ' más</span>' : '');
-    const avatar = d.fotoPerfil ? '<img class="avatar" src="' + d.fotoPerfil + '" alt="">' : '<span class="avatar" aria-hidden="true">' + esc(iniciales(d.nombre)) + '</span>';
+    const avatar = avatarChofer(d);
     return '<div class="card tap" onclick="driverForm(\'' + d.id + '\')"><div class="row between"><b><span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoChofer(\'' + d.id + '\')">' + (d.favorito ? '★' : '☆') + '</span>' + avatar + esc(d.nombre) + '</b><div>' + cars.map(c => plate(c.patente)).join(' ') + '</div></div>' +
     '<div class="small muted">' + esc(d.tel || 'Sin teléfono') + '</div>' + (b ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.choferesLimite=(ui.choferesLimite||30)+30;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
