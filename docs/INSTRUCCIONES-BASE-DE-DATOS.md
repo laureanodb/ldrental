@@ -431,7 +431,9 @@ select cron.schedule(
   select net.http_post(
     url := 'https://hnwibidwnqzmxixaivkw.supabase.co/functions/v1/backup-semanal',
     headers := jsonb_build_object('Content-Type', 'application/json'),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    -- La copia tarda más de 5 segundos (el valor por defecto): con 60 queda registrada la respuesta en net._http_response.
+    timeout_milliseconds := 60000
   );
   $$
 );
