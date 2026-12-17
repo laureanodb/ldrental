@@ -3,3 +3,6 @@ dist
 .env
 .env.local
 *.log
+
+# capturas de prueba sueltas en la raíz
+/*.png
