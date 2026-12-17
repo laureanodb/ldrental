@@ -28,6 +28,7 @@ import { seccionActas } from './acta.js';
 import { botonTituloAuto, adjuntarTituloPendiente, descartarTituloPendiente, normalizarCilindrada } from './titulo-auto.js';
 import { tarjetaFirmaRemota } from '../contrato.js';
 import { grupo, botonesGrupos } from './grupos.js';
+import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
 import { SEGURO_PAGA, ayudaSeguroPaga, pasarSeguroDelMesAlChofer, renovacionSeguroHtml, seguroDocsHtml, tarjetaSeguroRecupera } from './car-seguro.js';
@@ -293,7 +294,7 @@ export function carForm(id) {
       '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:var(--bad)">' + money(mp.peor[1]) + '</b></div></div>';
     }
   }
-  contrato += '<div id="contrato"><label class="f"><span>Chofer</span><select id="c_chofer"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '" onchange="if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'"' : '') + '><option value="">Elegir chofer</option>' + S.drivers.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
+  contrato += '<div id="contrato"><label class="f"><span>Chofer</span><select id="c_chofer" data-prev="' + esc(c.choferId || '') + '"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '"' : '') + ' onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;' + (c.choferId ? 'if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'' : '') + '"><option value="">Elegir chofer</option>' + OPCION_NUEVO_CHOFER + S.drivers.filter(d => (!d.inactivo && !d.prospecto) || d.id === c.choferId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
   '<div id="finbox" class="two"><label class="f"><span id="lbltotal">Total a pagar en cuotas</span><input id="c_total" inputmode="decimal" value="' + esc(c.total || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Cantidad de cuotas</span><input id="c_cuotas" inputmode="numeric" value="' + esc(c.cuotas || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Anticipo pagado <small>opcional</small></span><input id="c_anticipo" inputmode="decimal" value="' + esc(c.anticipo || '') + '"></label></div>' +

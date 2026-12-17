@@ -349,3 +349,8 @@ nav .nav-x{display:none;}
 @media (prefers-reduced-motion:reduce){.desliza .desliza-fila{transition:none;}}
 /* Celular: Choferes vive en Más; mientras se ve Choferes, "Más" queda marcado */
 @media (max-width:999px){nav button.on-celu{color:var(--ink);font-weight:500;}nav button.on-celu::before{content:"";position:absolute;top:-7px;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--ink);}}
+/* Errores de validación debajo de cada campo */
+.err-campo{color:var(--debt);font-size:12px;line-height:16px;margin:-8px 0 10px;}
+.err-campo:empty{display:none;}
+input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1px var(--debt);}
+.oblig{color:var(--debt);}

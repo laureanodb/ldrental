@@ -7,7 +7,8 @@ import { ui } from './state.js';
 export function openModal(html) {
   renderFiles._tried = 0;
   // Abierto desde el menú Más (hace menos de 3 segundos): se muestra como página, con "‹ Más" arriba.
-  const pagina = $('#modal').classList.contains('pagina') || (ui.desdeMas && Date.now() - ui.desdeMas < 3000);
+  // Boolean: con un valor sin definir, classList.toggle('pagina', undefined) alternaba la clase y la primera ventana salía como página.
+  const pagina = Boolean($('#modal').classList.contains('pagina') || (ui.desdeMas && Date.now() - ui.desdeMas < 3000));
   ui.desdeMas = 0;
   $('#modal').innerHTML = '<div class="scrim" onclick="closeModal()"></div><div class="sheet" role="dialog" aria-modal="true">' + (pagina ? '<button class="btn sec sm volver-mas" onclick="closeModal()">‹ Más</button>' : '') + html + '</div>';
   $('#modal').classList.add('open'); $('#modal').classList.toggle('pagina', pagina); document.body.style.overflow = pagina ? '' : 'hidden';

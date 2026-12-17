@@ -1,3 +1,4 @@
+import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { S } from '../state.js';
 import { val, iso, today, esc, money } from '../utils.js';
 import { save } from '../data.js';
@@ -39,7 +40,7 @@ export function asignarChoferForm(carId) {
   const drivers = S.drivers.filter(d => !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const tipo = c.tipo === 'financiado' ? 'financiado' : 'alquiler';
   const h = '<h3>Asignar chofer — ' + esc(c.patente) + '</h3>' +
-  '<label class="f"><span>Chofer</span><select id="ac_chofer" data-orig="' + esc(c.choferId || '') + '" onchange="if(this.value!==this.dataset.orig)document.getElementById(\'ac_inicio\').value=\'' + iso(today()) + '\'"><option value="">Elegir chofer</option>' + drivers.map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
+  '<label class="f"><span>Chofer</span><select id="ac_chofer" data-orig="' + esc(c.choferId || '') + '" data-prev="' + esc(c.choferId || '') + '" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;if(this.value!==this.dataset.orig)document.getElementById(\'ac_inicio\').value=\'' + iso(today()) + '\'"><option value="">Elegir chofer</option>' + OPCION_NUEVO_CHOFER + drivers.map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
   campos('ac', tipo, c) +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarAsignacionChofer(\'' + c.id + '\')">Asignar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
   openModal(h);
