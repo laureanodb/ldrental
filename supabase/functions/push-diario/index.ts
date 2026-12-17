@@ -7,7 +7,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
 const AVISO_DIAS = 15;
-const VENC_KEYS = ['vtv', 'seguro', 'impuesto', 'cedula', 'gnc', 'habilitacion'];
+// Los mismos vencimientos que la app (VENC en src/constants.js): el GNC son dos campos, oblea y prueba hidráulica.
+const VENC_KEYS = ['vtv', 'seguro', 'impuesto', 'cedula', 'gncOblea', 'gncHidraulica', 'habilitacion'];
 
 function diasHasta(fechaIso: string, hoy: Date): number {
   const d = new Date(fechaIso + 'T00:00:00');
@@ -42,12 +43,18 @@ Deno.serve(async () => {
 
     let vencUrgentes = 0;
     for (const c of cars) {
-      if (c.vendido) continue;
+      if (c.vendido || c.tipo === 'baja') continue;
       for (const k of VENC_KEYS) {
         const f = c[k]; if (!f) continue;
         if (diasHasta(f, hoy) <= AVISO_DIAS) vencUrgentes++;
       }
     }
+
+    // Seguros vencidos o por vencer, con la patente (es lo más grave tener un auto en la calle sin seguro).
+    const segVencidos = cars.filter((c: any) => !c.vendido && c.tipo !== 'baja' && c.seguro && diasHasta(c.seguro, hoy) < 0).map((c: any) => c.patente || 'auto');
+    const segPorVencer = cars.filter((c: any) => !c.vendido && c.tipo !== 'baja' && c.seguro && diasHasta(c.seguro, hoy) >= 0 && diasHasta(c.seguro, hoy) <= 7).map((c: any) => c.patente || 'auto');
+    const lista = (L: string[]) => L.slice(0, 3).join(', ') + (L.length > 3 ? ' y ' + (L.length - 3) + ' más' : '');
+    const seguroTexto = [segVencidos.length ? 'Seguro vencido: ' + lista(segVencidos) : '', segPorVencer.length ? 'Seguro vence esta semana: ' + lista(segPorVencer) : ''].filter(Boolean).join(' · ');
 
     let choferesConDeuda = 0;
     for (const c of cars) {
@@ -84,7 +91,7 @@ Deno.serve(async () => {
     const deudaTexto = choferesConDeuda + ' chofer' + (choferesConDeuda === 1 ? '' : 'es') + ' con deuda';
     const multasTexto = multasPendientes + ' multa' + (multasPendientes === 1 ? '' : 's') + ' pendiente' + (multasPendientes === 1 ? '' : 's');
 
-    if (!vencUrgentes && !choferesConDeuda && !multasPendientes && !porVencer.length) {
+    if (!vencUrgentes && !choferesConDeuda && !multasPendientes && !porVencer.length && !seguroTexto) {
       return new Response(JSON.stringify({ ok: true, enviado: false, motivo: 'nada urgente' }), { headers: { 'Content-Type': 'application/json' } });
     }
 
@@ -94,6 +101,8 @@ Deno.serve(async () => {
       if (s.ultimo_envio === hoyIso) { agrupados++; continue; }
       const prefs = s.prefs || {};
       const partes: string[] = [];
+      // El seguro vencido va siempre primero y con la patente.
+      if (seguroTexto && prefs.vencimientos !== false) partes.push(seguroTexto);
       if (vencUrgentes && prefs.vencimientos !== false) partes.push(vencTexto);
       if (choferesConDeuda && prefs.deuda !== false) partes.push(deudaTexto);
       if (porVencer.length && prefs.multas !== false) partes.push(porVencerTexto);

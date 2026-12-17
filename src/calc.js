@@ -3,7 +3,7 @@ import { S } from './state.js';
 import { VENC, TIPOS, MANTENIMIENTO_ITEMS, COLS } from './constants.js';
 import { days, parse, today, iso, esc, fdate, money, moneyUSD, num1 } from './utils.js';
 import { settings } from './settings.js';
-import { isSnoozed } from './snooze.js';
+import { snoozedHasta, isSnoozed } from './snooze.js';
 import { isEnTramite } from './tramite.js';
 import { de, enPasada } from './memo.js';
 import { stockBajoPanol, tipoDe } from './panol.js';
@@ -375,6 +375,7 @@ export function saludDeDatos() {
       items.push({ tipo: 'car', id: c.id, grupo: 'gastofijo', texto: (c.patente || 'Auto') + ': falta el monto mensual de ' + (faltaSeg && !(+c.patenteMensual > 0) ? 'seguro y patente' : faltaSeg ? 'seguro' : 'patente') });
     }
   });
+  activeCars().filter(c => !c.seguro).forEach(c => items.push({ tipo: 'car', id: c.id, grupo: 'sinseguro', texto: (c.patente || 'Auto') + ': falta la fecha de vencimiento del seguro' }));
   // Vendidos que siguen con chofer o contrato, y autos asignados a choferes inactivos.
   S.cars.filter(c => c.vendido && (c.choferId || isContract(c))).forEach(c => items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: (c.patente || 'Auto') + ': está vendido pero sigue ' + (c.choferId ? 'con chofer (' + driverName(c.choferId) + ')' : 'como ' + TIPOS[c.tipo]) }));
   S.cars.filter(c => !c.vendido && c.choferId).forEach(c => { const d = de('drivers', 'id', c.choferId)[0]; if (d && d.inactivo) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: (c.patente || 'Auto') + ': asignado a ' + (d.nombre || 'un chofer') + ', que está inactivo' }); });
@@ -508,11 +509,19 @@ function agruparAlertas(L) {
   return out.map(a => Object.assign(a, { gravedad: gravedadDe(a) }))
     .sort((a, b) => ORDEN_GRAV[a.gravedad] - ORDEN_GRAV[b.gravedad] || a.d - b.d);
 }
+// Seguro vencido pospuesto: solo vale si es por 2 días como máximo (los "Resuelto 30 días" de antes no lo esconden).
+function seguroPospuestoCorto(key) {
+  const h = snoozedHasta(key); if (!h) return false;
+  const lim = today(); lim.setDate(lim.getDate() + 2);
+  return h <= iso(lim);
+}
 function _alerts() {
   const out = [];
   activeCars().forEach(c => VENC.forEach(([k, l]) => {
     const s = vs(c[k]); if (!s) return;
-    const key = 'car:' + c.id + ':' + k; if (isSnoozed(key)) return;
+    const key = 'car:' + c.id + ':' + k;
+    // Un seguro vencido no se puede esconder más de 2 días: hay que actualizar la póliza.
+    if (k === 'seguro' && s.d < 0 && !s.dudosa) { if (seguroPospuestoCorto(key)) return; } else if (isSnoozed(key)) return;
     // Seguro por vencer que paga la empresa: recordar pedir y comparar cotizaciones.
     if (k === 'seguro' && s.d <= 30 && seguroPaga(c) !== 'chofer') {
       const n = (c.cotizacionesSeguro || []).length;
@@ -714,9 +723,14 @@ function _alerts() {
     const t = faltaSeguro && faltaPatente ? 'Falta el monto mensual de seguro y de patente' : faltaSeguro ? 'Falta el monto mensual de seguro' : 'Falta el monto mensual de patente';
     out.push({ who: c.patente || 'Auto sin patente', sub: 'Dato faltante para la rentabilidad', kind: 'car', id: c.id, key, d: 25, cls: 'soft', t });
   });
+  // Autos sin fecha de vencimiento del seguro: un solo aviso con la lista (no se puede controlar lo que no está cargado).
+  const sinSeguro = activeCars().filter(c => !c.seguro);
+  if (sinSeguro.length && !isSnoozed('flota:sinseguro')) out.push({ who: sinSeguro.length === 1 ? (sinSeguro[0].patente || 'Auto') : sinSeguro.length + ' autos', sub: 'Seguro: sin fecha de vencimiento cargada', kind: 'sistema', id: '', key: 'flota:sinseguro', d: 0, cls: 'warn', t: sinSeguro.length === 1 ? 'Cargá la fecha de vencimiento de la póliza' : sinSeguro.slice(0, 6).map(c => c.patente).join(', ') + (sinSeguro.length > 6 ? '…' : ''), accion: 'segurosView()' });
   out.push(...alertasAuto(), ...alertasControl(), ...alertasPortal(), ...alertasExtra());
   return out.filter(a => {
     const carId = a.kind === 'car' ? a.id : a.kind === 'multa' ? a.carId : null;
+    // "Silenciar alertas del auto" no esconde un seguro vencido.
+    if (a.key && /:seguro$/.test(a.key) && a.d < 0) return true;
     return !(carId && isSnoozed('car:' + carId + ':all'));
   }).map(a => Object.assign(a, { enTramite: isEnTramite(a.key) })).sort((a, b) => a.d - b.d);
 }

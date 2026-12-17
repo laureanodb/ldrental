@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { alerts, sugerenciasAnticipacionVenc, carById } from '../calc.js';
-import { alertRow, snoozeAlert, toggleEnTramite } from './shared.js';
+import { alertRow, snoozeAlert, toggleEnTramite, esSeguroVencido } from './shared.js';
 import { today, esc } from '../utils.js';
 import { VENC } from '../constants.js';
 import { toast } from '../modal.js';
@@ -101,6 +101,7 @@ export function avisosEnBloque(accion) {
   const K = elegidos();
   if (!K.length) { toast('Elegí al menos un aviso', 'error'); return; }
   if (accion === 'tramite') K.forEach(k => { if (!isEnTramite(k)) toggleEnTramite(k); });
-  else K.forEach(k => snoozeAlert(k, accion === 'resuelto' ? 30 : 7));
-  toast(K.length + (K.length === 1 ? ' aviso ' : ' avisos ') + (accion === 'resuelto' ? 'marcados como resueltos (se ocultan 30 días)' : accion === 'posponer' ? 'pospuestos 7 días' : 'marcados en trámite'));
+  const seguros = accion === 'tramite' ? 0 : K.filter(esSeguroVencido).length;
+  if (accion !== 'tramite') K.forEach(k => snoozeAlert(k, accion === 'resuelto' ? 30 : 7, true));
+  toast(K.length + (K.length === 1 ? ' aviso ' : ' avisos ') + (accion === 'resuelto' ? 'marcados como resueltos (se ocultan 30 días)' : accion === 'posponer' ? 'pospuestos 7 días' : 'marcados en trámite') + (seguros ? '. ' + (seguros === 1 ? 'El seguro vencido se pospuso' : 'Los ' + seguros + ' seguros vencidos se pospusieron') + ' solo 1 día: actualizá la póliza.' : ''), seguros ? 'error' : 'ok');
 }

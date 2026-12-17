@@ -15,3 +15,5 @@ export function snooze(key, days) {
   map[key] = d.toISOString().slice(0, 10);
   persist();
 }
+// Hasta qué día está pospuesto (o '' si no lo está).
+export function snoozedHasta(key) { const u = map[key]; return u && u >= new Date().toISOString().slice(0, 10) ? u : ''; }

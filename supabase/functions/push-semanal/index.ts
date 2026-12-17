@@ -9,7 +9,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
 const AVISO_DIAS = 15;
-const VENC_KEYS = ['vtv', 'seguro', 'impuesto', 'cedula', 'gnc', 'habilitacion'];
+// Los mismos vencimientos que la app (VENC en src/constants.js): el GNC son dos campos, oblea y prueba hidráulica.
+const VENC_KEYS = ['vtv', 'seguro', 'impuesto', 'cedula', 'gncOblea', 'gncHidraulica', 'habilitacion'];
 
 function diasHasta(fechaIso: string, hoy: Date): number {
   const d = new Date(fechaIso + 'T00:00:00');
@@ -54,16 +55,19 @@ Deno.serve(async () => {
       let weeks = Math.floor(dias / 7) + 1;
       if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
       const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
-      const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio)
+      // Corte de deuda ("poner en cero" en la app): mismas cuentas que calc() de la app.
+      const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
+      const desde = corte ? String(corte.fecha) : c.inicio;
+      const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio && p.fecha >= desde)
         .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-      const ajustes = (c.ajustesDeuda || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-      const debt = Math.max(0, weeks * c.monto - paid - ajustes);
+      const ajustes = (c.ajustesDeuda || []).filter((x: any) => !corte || String(x.fecha || '') >= desde).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+      const debt = Math.max(0, Math.max(0, weeks * c.monto - (corte ? (+corte.esperado || 0) : 0)) - paid - ajustes);
       if (c.tipo === 'financiado') deudaTotalUSD += debt; else deudaTotal += debt;
     }
 
     let vencProximos = 0;
     for (const c of cars) {
-      if (c.vendido) continue;
+      if (c.vendido || c.tipo === 'baja') continue;
       for (const k of VENC_KEYS) {
         const f = c[k]; if (!f) continue;
         if (diasHasta(f, hoy) <= AVISO_DIAS) vencProximos++;
@@ -73,6 +77,8 @@ Deno.serve(async () => {
     const partes: string[] = [];
     partes.push('Cobrado: $' + fmt(cobradoSemana) + (cobradoSemanaUSD ? ' + US$' + fmt(cobradoSemanaUSD) : ''));
     partes.push('Deuda: $' + fmt(deudaTotal) + (deudaTotalUSD ? ' + US$' + fmt(deudaTotalUSD) : ''));
+    const segVencidos = cars.filter((c: any) => !c.vendido && c.tipo !== 'baja' && c.seguro && diasHasta(c.seguro, hoy) < 0).map((c: any) => c.patente || 'auto');
+    if (segVencidos.length) partes.push('Seguro vencido: ' + segVencidos.slice(0, 3).join(', ') + (segVencidos.length > 3 ? ' y ' + (segVencidos.length - 3) + ' más' : ''));
     if (vencProximos) partes.push(vencProximos + ' vencimiento' + (vencProximos === 1 ? '' : 's') + ' próximo' + (vencProximos === 1 ? '' : 's'));
     const body = partes.join(' · ');
 

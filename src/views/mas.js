@@ -115,6 +115,7 @@ export function viewMas() {
     ['Siniestros', "goMas('siniestros')", 'siniestros'],
     ['Pañol (repuestos, insumos y herramientas)', "goMas('stock')", 'stock'],
     ['Proveedores y talleres', 'proveedoresView()', 'gastos'],
+    ['Seguros de la flota (vencimientos, pólizas, cobertura para apps)', 'segurosView()'],
     ['Autos parados (días sin chofer y lo que se deja de cobrar)', 'autosParadosView()'],
     ['Mapa de flota', 'mapaFlotaView()'],
     ['GPS de la flota (zonas, batería, velocidad)', 'gpsView()'],

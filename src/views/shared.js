@@ -35,12 +35,17 @@ export function saludDatosCard() {
   // Solo datos faltantes o inconsistentes (los vencimientos están en Vencimientos). Los autos sin
   // monto de seguro o patente van en una sola línea, con la lista desplegable.
   const fila = x => '<div class="row between small tap" style="padding:4px 0" onclick="' + (x.tipo === 'car' ? "carForm('" + x.id + "')" : x.tipo === 'driver' ? "driverForm('" + x.id + "')" : '') + '"><span>' + esc(x.texto) + '</span><span class="muted">›</span></div>';
-  const gf = items.filter(x => x.grupo === 'gastofijo'), tx = items.filter(x => x.tipo === 'texto'), resto = items.filter(x => x.grupo !== 'gastofijo' && x.tipo !== 'texto');
+  const GRUPOS = [['estado', n => n + (n === 1 ? ' auto con estado y chofer que no cierran' : ' autos con estado y chofer que no cierran'), '(afecta la disponibilidad y los cobros)'],
+    ['sinseguro', n => n + (n === 1 ? ' auto sin fecha de vencimiento del seguro' : ' autos sin fecha de vencimiento del seguro'), '(sin la fecha no hay aviso cuando vence)'],
+    ['gastofijo', n => n + (n === 1 ? ' auto' : ' autos') + ' sin monto mensual de seguro o patente', '(hace falta para calcular la rentabilidad)']];
+  const enGrupo = x => GRUPOS.some(g => g[0] === x.grupo);
+  const tx = items.filter(x => x.tipo === 'texto'), resto = items.filter(x => !enGrupo(x) && x.tipo !== 'texto');
+  const bloqueGrupos = GRUPOS.map(([k, titulo, nota]) => { const L = items.filter(x => x.grupo === k); return L.length ? '<details' + (L.length <= 3 ? ' open' : '') + '><summary class="small" style="cursor:pointer;padding:4px 0"><b>' + titulo(L.length) + '</b> <span class="muted">' + nota + '</span></summary>' + L.map(fila).join('') + '</details>' : ''; }).join('');
   const filaTexto = x => '<div class="row between small" style="padding:4px 0;gap:8px"><span class="tap" onclick="carForm(\'' + x.id + '\')">' + esc(x.texto) + '</span><button class="btn sec sm" onclick="corregirTextosAutos(\'' + x.id + '\',\'' + x.campo + '\')">Corregir</button></div>';
   const bloqueTx = tx.length ? '<div style="margin-top:6px"><div class="small"><b>' + tx.length + (tx.length === 1 ? ' posible error de tipeo' : ' posibles errores de tipeo') + '</b> <span class="muted">(no se cambia nada hasta que toques Corregir)</span></div>' + tx.map(filaTexto).join('') +
     (tx.length > 1 ? '<button class="btn sec sm" style="margin-top:4px" onclick="corregirTextosAutos()">Corregir los ' + tx.length + '</button>' : '') + '</div>' : '';
   return '<div class="card"><b>Salud de los datos</b><div class="small muted" style="margin:4px 0 8px">Datos que faltan o no cierran. Tocá cada uno para corregirlo.</div>' +
-    (gf.length ? '<details' + (gf.length <= 3 ? ' open' : '') + '><summary class="small" style="cursor:pointer;padding:4px 0"><b>' + gf.length + (gf.length === 1 ? ' auto' : ' autos') + ' sin monto mensual de seguro o patente</b> <span class="muted">(hace falta para calcular la rentabilidad)</span></summary>' + gf.map(fila).join('') + '</details>' : '') +
+    bloqueGrupos +
     resto.map(fila).join('') + bloqueTx + '</div>';
 }
 function biometricCard() {
@@ -322,6 +327,13 @@ export function alertRow(a, conCasilla) {
 }
 // Un aviso agrupado (varias multas, varios motivos de un chofer) se pospone entero.
 export const clavesDeAviso = key => { const a = alerts().find(x => x.key === key); return a && a.grupo ? a.grupo.map(x => x.key) : [key]; };
-export function snoozeAlert(key, dias) { const n = +dias || 7; clavesDeAviso(key).forEach(k => snooze(k, n)); toast(n === 7 ? 'Pospuesto 7 días' : 'Oculto por ' + n + ' días'); render(); }
+// Un seguro vencido se puede posponer 1 día como máximo (ni "Resuelto 30 días" ni 7 días): hay que actualizar la póliza.
+export const esSeguroVencido = key => { if (!/:seguro$/.test(String(key))) return false; const a = alerts().find(x => x.key === key); return Boolean(a && a.d < 0); };
+export function snoozeAlert(key, dias, silencioso) {
+  let n = +dias || 7;
+  if (esSeguroVencido(key)) { n = 1; if (!silencioso) toast('Un seguro vencido solo se puede posponer 1 día: actualizá la fecha de la póliza o marcalo En trámite', 'error'); }
+  else if (!silencioso) toast(n === 7 ? 'Pospuesto 7 días' : 'Oculto por ' + n + ' días');
+  clavesDeAviso(key).forEach(k => snooze(k, n)); render();
+}
 export function toggleEnTramite(key) { const ks = clavesDeAviso(key); const on = !isEnTramite(key); ks.concat([key]).forEach(k => (on ? marcarEnTramite(k) : quitarEnTramite(k))); render(); }
 export function silenciarAlertasAuto(id) { snooze('car:' + id + ':all', 30); toast('Alertas de este auto silenciadas por 30 días'); render(); }
