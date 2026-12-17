@@ -17,7 +17,7 @@ import { biometricSoportado, biometricRegistrado } from '../biometric.js';
 import { marcarAjustesCambiados, olvidarCambiosAjustes, camposCambiados, barraAjustes } from '../ajustes-cambios.js';
 import { modoConsultaActivo, modoConsultaHasta, activarModoConsulta, desactivarModoConsulta } from '../consulta.js';
 import { cbuValido, cuitValido, avisarUnaVez, normalizarTelAR } from '../validar.js';
-import { lineaUltimaCopia } from '../forms/prueba-copia.js';
+import { lineaUltimaCopia, lineaUltimaPrueba } from '../forms/prueba-copia.js';
 import { erroresDeTexto } from '../textos.js';
 
 // Corrige los errores de tipeo que propone Salud de los datos: de un auto y campo, o todos.
@@ -302,7 +302,7 @@ export function backupCard() {
   '<div class="card"><div class="row between"><span class="muted">Uso de datos</span><b>' + u.registros + ' registros · ' + fmtBytes(u.bytes) + '</b></div>' +
   u.porColeccion.slice(0, 6).map(x => '<div class="row between small" style="padding:2px 0"><span class="muted">' + esc(x.col) + '</span><span>' + x.n + ' · ' + fmtBytes(x.bytes) + '</span></div>').join('') +
   (isAdmin() ? lineaUltimaCopia() + '<button class="btn sec block" style="margin-top:8px" onclick="hacerCopiaAhora(this)">Hacer una copia ahora</button>' : '') +
-  (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="probarCopiaAhora()">Probar la última copia automática</button>' + (settings.pruebaCopia ? '<div class="small muted" style="margin-top:4px">Última prueba: ' + fdate(settings.pruebaCopia.fecha) + ' · ' + (settings.pruebaCopia.ok ? '✓ completa' : '✗ con problemas') + '</div>' : '') : '') +
+  (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="probarCopiaAhora()">Probar la última copia automática</button>' + lineaUltimaPrueba() : '') +
   (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="buscarArchivosHuerfanos()">Buscar archivos huérfanos</button>' : '') +
   (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="archivarCobrosViejosForm()">Archivar cobros viejos</button>' : '') + '</div>' +
   (canVerFinanzas() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Exportá todos los datos a un archivo Excel (una hoja por sección) para analizarlos o compartirlos.</div>' +

@@ -31,7 +31,7 @@ export function seccionPapeles(c) {
   const L = papelesAuto(c);
   const malos = L.filter(x => x.estado === 'bad').length, flojos = L.filter(x => x.estado === 'warn').length;
   return '<details class="card" style="margin-bottom:10px"' + (malos ? ' open' : '') + '><summary class="row between"><b>Papeles</b>' +
-    badge(malos ? 'bad' : flojos ? 'warn' : 'ok', malos ? malos + ' con problema' : flojos ? flojos + ' por completar' : 'Todo en orden') + '</summary>' +
+    badge(malos ? 'bad' : flojos ? 'warn' : 'ok', [malos ? malos + (malos === 1 ? ' con problema' : ' con problemas') : '', flojos ? flojos + ' por completar' : ''].filter(Boolean).join(' · ') || 'Todo en orden') + '</summary>' +
     L.map(x => '<div class="row between small" style="padding:4px 0;gap:8px"><span><span class="badge b-' + x.estado + '" style="min-width:22px;text-align:center">' + ICONO[x.estado] + '</span> ' + esc(x.label) + '</span><span class="muted" style="text-align:right">' + esc(x.detalle) + '</span></div>').join('') +
     '<div class="small muted" style="margin-top:6px">Las copias se suben abajo en Archivos (Título, Cédula, Póliza…).</div></details>';
 }

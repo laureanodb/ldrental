@@ -467,7 +467,7 @@ const ORDEN_CLS = { bad: 0, warn: 1, soft: 2, info: 3, ok: 4 };
 // Motivos de atraso de un chofer, del más grave al más leve: se muestra uno solo por chofer.
 const MOTIVOS_CHOFER = ['Chofer en riesgo por atrasos', 'Posible chofer inactivo', 'Sin cobro cargado esta semana', 'Empezó a atrasarse'];
 function agruparAlertas(L) {
-  const out = [], porChofer = new Map(), porMultas = new Map(), faltantes = [];
+  const out = [], porChofer = new Map(), porMultas = new Map(), porMant = new Map(), faltantes = [];
   const agregar = (M, k, a) => { if (!M.has(k)) M.set(k, []); M.get(k).push(a); };
   for (const a of L) {
     if (a.sub === 'Dato faltante para la rentabilidad') { faltantes.push(a); continue; }
@@ -475,6 +475,8 @@ function agruparAlertas(L) {
       const choferId = a.kind === 'driver' ? a.id : ((carById(a.id) || {}).choferId || '');
       if (choferId) { agregar(porChofer, choferId, a); continue; }
     }
+    // Mantenimiento: todos los ítems vencidos o por vencer de un auto van en una sola tarjeta.
+    if (/^car:[^:]+:mant:/.test(a.key || '')) { agregar(porMant, a.id, a); continue; }
     if (a.kind === 'multa') {
       const m = de('multas', 'id', a.id)[0];
       agregar(porMultas, a.carId + '|' + ((m && m.fechaLimitePago) || (m && m.fecha) || ''), a); continue;
@@ -500,6 +502,17 @@ function agruparAlertas(L) {
       sub: G.length + ' multas pendientes de pago · total ' + money(total), key: 'grupo:multas:' + k, grupo: G,
       accion: "ui.muAuto='" + carId + "';goMas('multas')",
       cls: G.map(x => x.cls).sort((x, y) => ORDEN_CLS[x] - ORDEN_CLS[y])[0], d: Math.min(...G.map(x => x.d)),
+    }));
+  });
+  porMant.forEach((G, carId) => {
+    if (G.length === 1) { out.push(G[0]); return; }
+    G.sort((x, y) => ORDEN_CLS[x.cls] - ORDEN_CLS[y.cls] || x.d - y.d);
+    const vencidos = G.filter(x => x.cls === 'bad').length;
+    out.push(Object.assign({}, G[0], {
+      sub: 'Mantenimiento: ' + G.length + ' ítems' + (vencidos ? ' (' + vencidos + (vencidos === 1 ? ' vencido)' : ' vencidos)') : ''),
+      t: G.map(x => x.sub).join(', '), key: 'grupo:mant:' + carId, grupo: G,
+      accion: "carForm('" + carId + "');setTimeout(()=>setTabAuto('mant'),0)",
+      cls: G[0].cls, d: Math.min(...G.map(x => x.d)),
     }));
   });
   if (faltantes.length) {

@@ -33,6 +33,9 @@ export function viewPanel() {
   const deuda = deudores.reduce((a, x) => a + x.t.ars, 0);
   const saldoFin = flota.filter(c => c.tipo === 'financiado').reduce((a, c) => a + (calc(c).saldo || 0), 0);
   const disponibles = flota.filter(c => c.tipo === 'disponible').length;
+  // En la calle: alquilados con chofer y todos los financiados activos (el auto lo tiene quien lo compra en cuotas).
+  const enCalle = flota.filter(c => (c.tipo === 'alquiler' && c.choferId) || c.tipo === 'financiado');
+  const nAlq = enCalle.filter(c => c.tipo === 'alquiler').length, nFin = enCalle.length - nAlq;
   const urg = urgent();
   if (!S.cars.length && !S.drivers.length) {
     return '<h1>Panel</h1><p class="sub">Autos, choferes, cobros y vencimientos en un solo lugar.</p>' +
@@ -48,12 +51,12 @@ export function viewPanel() {
     '<div class="progreso" style="margin:10px 0 6px"><i style="width:' + pctSem + '%"></i></div><div class="small muted">' + pctSem + '% de ' + money(ms.esperado) + ' esperado' + (ms.esperadoUSD ? ' · cuotas ' + moneyUSD(ms.cobradoUSD) + ' de ' + moneyUSD(ms.esperadoUSD) : '') + '</div>' +
     '<div class="datos-chicos solo-celu-grid">' +
       '<div class="tap" onclick="go(\'cobros\')"><div class="dc-n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="dc-l">Deuda</div></div>' +
-      '<div class="tap" onclick="go(\'autos\')"><div class="dc-n">' + act.length + '/' + flota.length + '</div><div class="dc-l">En la calle</div></div>' +
+      '<div class="tap" onclick="go(\'autos\')"><div class="dc-n">' + enCalle.length + '/' + flota.length + '</div><div class="dc-l">En la calle</div></div>' +
       '<div class="tap" onclick="go(\'venc\')"><div class="dc-n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="dc-l">Vencimientos</div></div>' +
     '</div></div>';
   h += '<div class="grid kpis4">' + cardCobrado +
     '<div class="kpi tap solo-compu-block" onclick="go(\'cobros\')"><div class="l" style="margin:0 0 6px">Deuda de choferes</div><div class="n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="small muted" style="margin-top:6px">' + (nDeudores ? nDeudores + (nDeudores === 1 ? ' chofer debe' : ' choferes deben') : 'Nadie debe') + '</div>' + (deuda > 0 ? '<div class="small muted" style="margin-top:2px">' + esc(textoDesglose(totDeuda)) + '</div>' : '') + '</div>' +
-    '<div class="kpi tap solo-compu-block" onclick="go(\'autos\')"><div class="l" style="margin:0 0 6px">Autos en la calle</div><div class="n">' + act.length + ' <span class="muted" style="font-size:15px;letter-spacing:0">de ' + flota.length + '</span></div><div class="small muted" style="margin-top:6px">' + disponibles + (disponibles === 1 ? ' disponible' : ' disponibles') + (flota.length - act.length ? ' · <a class="tap" onclick="event.stopPropagation();autosParadosView()">ver parados</a>' : '') + '</div></div>' +
+    '<div class="kpi tap solo-compu-block" onclick="go(\'autos\')"><div class="l" style="margin:0 0 6px">Autos en la calle</div><div class="n">' + enCalle.length + ' <span class="muted" style="font-size:15px;letter-spacing:0">de ' + flota.length + '</span></div><div class="small muted" style="margin-top:6px">' + nAlq + (nAlq === 1 ? ' alquilado' : ' alquilados') + ' · ' + nFin + (nFin === 1 ? ' financiado' : ' financiados') + ' · ' + disponibles + (disponibles === 1 ? ' disponible' : ' disponibles') + (flota.length - enCalle.length ? ' · <a class="tap" onclick="event.stopPropagation();autosParadosView()">ver parados</a>' : '') + '</div></div>' +
     '<div class="kpi tap solo-compu-block" onclick="go(\'venc\')"><div class="l" style="margin:0 0 6px">Vencimientos</div><div class="n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="small muted" style="margin-top:6px">' + (urg.length ? 'urgentes para atender' : 'nada urgente') + '</div></div>' +
   '</div>';
   // En el celular, el cobro va como botón a lo ancho (en la compu está arriba a la derecha).
@@ -64,7 +67,7 @@ export function viewPanel() {
     esperado: '<div class="kpi"><div class="n">' + money(esperado) + (esperadoUSD ? '<div class="small">+ ' + moneyUSD(esperadoUSD) + '</div>' : '') + '</div><div class="l">Esperado por semana</div></div>',
     deuda: '<div class="kpi ' + (deuda > 0 ? 'bad' : '') + '"><div class="n">' + money(deuda) + '</div><div class="l">Deuda de choferes</div></div>',
     saldoFin: '<div class="kpi"><div class="n">' + moneyUSD(saldoFin) + '</div><div class="l">Falta cobrar de financiados</div></div>',
-    autosCalle: '<div class="kpi"><div class="n">' + act.length + ' de ' + flota.length + '</div><div class="l">Autos en la calle</div></div>',
+    autosCalle: '<div class="kpi"><div class="n">' + enCalle.length + ' de ' + flota.length + '</div><div class="l">Autos en la calle</div></div>',
     vencUrgentes: '<div class="kpi ' + (urg.length ? 'warn' : '') + ' tap" onclick="go(\'venc\')"><div class="n">' + urg.length + '</div><div class="l">Vencimientos urgentes</div></div>',
     autosDisponibles: '<div class="kpi tap" onclick="ui.filtroAutoTipo=\'disponible\';go(\'autos\')"><div class="n">' + disponibles + '</div><div class="l">Autos disponibles</div></div>',
     gastosFijos: '<div class="kpi"><div class="n">' + money(gastosFijosFlotaMensual()) + '</div><div class="l">Gastos fijos mensuales</div></div>',

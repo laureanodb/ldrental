@@ -1,3 +1,4 @@
+import { tablaFalta, marcarTabla, esTablaFaltante } from './tablas.js';
 import { S, sb } from './state.js';
 import { toast } from './modal.js';
 import { render } from './nav.js';
@@ -159,11 +160,14 @@ export async function fetchAll(col) {
 }
 let avisoSinConexion = 0;
 export async function load(col) {
+  if (tablaFalta(col)) { asignarColeccion(col, []); return true; }
   try {
     let rows = await fetchAll(col);
     if (col === 'cars') rows = rows.map(normCar);
     asignarColeccion(col, rows); cacheCollection(col, rows); return true;
   } catch (e) {
+    // Tabla que no existe en Supabase (ej. encuestas): se anota y no se vuelve a pedir por unas horas.
+    if (esTablaFaltante(e)) { marcarTabla(col, true); asignarColeccion(col, []); return true; }
     // Si ya hay datos en pantalla se mantienen (pueden ser más nuevos que la copia guardada).
     const cached = todasDe(col).length ? null : await readCachedCollection(col);
     if (cached || todasDe(col).length) {

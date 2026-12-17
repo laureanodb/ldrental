@@ -5,6 +5,13 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-27', items: [
+    'Alta de autos: los obligatorios tienen *, cada error sale en rojo debajo del campo, "No la sé" para la cilindrada, y Alquilado/Financiado piden chofer, monto e inicio. Arreglado que la ventana se abriera a pantalla completa.',
+    '"+ Crear chofer nuevo…" en los desplegables de chofer (alta de auto, ficha y asignar), sin perder lo cargado.',
+    'Estado de los autos: pasar a Disponible un auto con chofer pide confirmación; vender o dar de baja un chofer libera el auto; nuevo estado "De baja"; Salud de los datos avisa estados que no cierran.',
+    'Seguros: aviso por autos sin fecha de vencimiento, un seguro vencido no se puede ocultar más de 1 día, vista "Seguros de la flota" y las patentes en el aviso diario.',
+    'Vencimientos: el mantenimiento de un auto va en una sola tarjeta. Panel: "Autos en la calle" cuenta los financiados. Copia de seguridad muestra la prueba real.',
+  ] },
   { v: '2026-12-26', items: [
     'Aviso diario: si hay multas asignadas que vencen en los próximos 7 días, te dice a quién cobrársela y cuánto.',
     'Portal del chofer: cada tipo de deuda muestra cuántas semanas de atraso lleva.',

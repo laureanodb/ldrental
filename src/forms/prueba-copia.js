@@ -80,8 +80,11 @@ export function lineaUltimaCopia() {
   setTimeout(async () => {
     const el = document.getElementById(id); if (!el) return;
     if (enPractica()) { el.textContent = 'Modo práctica: sin copias automáticas.'; return; }
-    const e = estado || await revisarCopias();
-    if (!document.getElementById(id) || !e) return;
+    let e = estado;
+    try { if (!e) e = await revisarCopias(); } catch (err) { e = null; }
+    if (!document.getElementById(id)) return;
+    // Nunca queda "Buscando…": si no se pudo revisar, lo dice.
+    if (!e) { el.innerHTML = '<span style="color:var(--warn)">No se pudieron revisar las copias automáticas (sin conexión o sin permiso).</span>'; return; }
     const u = e.ultima, horas = u ? horasDesde(u.fecha) : null;
     el.innerHTML = e.error ? '<span style="color:var(--warn)">No se pueden ver las copias automáticas: falta correr sql/fase_backup_diario.sql.</span>'
       : !u ? '<span style="color:var(--warn)">Todavía no hay copias automáticas.</span>'
@@ -101,6 +104,20 @@ export async function copiaDeSeguridadAhora() {
     if (!j || !j.ok) return { ok: false, error: r.status === 404 ? 'falta publicar la función backup-semanal' : (j && j.error) || 'error' };
     return { ok: true, registros: j.registros || 0 };
   } catch (e) { return { ok: false, error: 'sin conexión' }; }
+}
+// "Última prueba: …" para Copia de seguridad, del mismo estado que Ajustes y Vencimientos (no del ajuste viejo).
+export function lineaUltimaPrueba() {
+  if (!isAdmin()) return '';
+  const id = 'up_' + (++nLinea);
+  setTimeout(async () => {
+    const el = document.getElementById(id); if (!el) return;
+    if (enPractica()) { el.textContent = ''; return; }
+    let e = estado;
+    try { if (!e) e = await revisarCopias(); } catch (err) { e = null; }
+    if (!document.getElementById(id)) return;
+    el.textContent = e ? 'Última prueba de restauración: ' + textoPrueba(e.prueba) : '';
+  }, 0);
+  return '<div class="small muted" id="' + id + '" style="margin-top:4px"></div>';
 }
 // "Hacer una copia ahora" (administrador).
 export async function hacerCopiaAhora(btn) {
