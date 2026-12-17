@@ -11,9 +11,14 @@ export function camposCambiados(base, nuevo) {
   return [...ks].filter(k => !igual((base || {})[k], (nuevo || {})[k]));
 }
 // Junta lo del servidor con lo mío (solo los campos que cambié yo).
+// Estado, chofer y contrato van juntos: si yo cambié cualquiera de ellos, se guardan todos los míos,
+// así no queda mezclado (por ej. un auto liberado por mí con el chofer nuevo que puso otro).
+const CONTRATO = ['tipo', 'choferId', 'inicio', 'monto', 'historialChoferes', 'valorSemanal', 'disponibleDesde'];
 export function combinar(servidor, mio, base) {
   const out = Object.assign({}, servidor);
-  camposCambiados(base, mio).forEach(k => { if (mio[k] === undefined) delete out[k]; else out[k] = mio[k]; });
+  const cambiados = camposCambiados(base, mio);
+  if (cambiados.some(k => CONTRATO.includes(k))) CONTRATO.forEach(k => { if (!cambiados.includes(k)) cambiados.push(k); });
+  cambiados.forEach(k => { if (mio[k] === undefined) delete out[k]; else out[k] = mio[k]; });
   out.id = mio.id;
   return out;
 }

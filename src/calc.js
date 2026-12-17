@@ -15,7 +15,8 @@ import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, mont
 import { kmHistorialAjustado } from './km.js';
 
 export const isContract = c => c.tipo === 'alquiler' || c.tipo === 'financiado';
-export const activeCars = () => S.cars.filter(c => !c.vendido);
+// Flota activa: sin los vendidos ni los dados de baja.
+export const activeCars = () => S.cars.filter(c => !c.vendido && c.tipo !== 'baja');
 export const activeDrivers = () => S.drivers.filter(d => !d.inactivo);
 
 export function finFinanciado(c) {
@@ -372,6 +373,22 @@ export function saludDeDatos() {
     const faltaSeg = seguroPaga(c) !== 'chofer' && !(+c.seguroMensual > 0);
     if (faltaSeg || !(+c.patenteMensual > 0)) {
       items.push({ tipo: 'car', id: c.id, grupo: 'gastofijo', texto: (c.patente || 'Auto') + ': falta el monto mensual de ' + (faltaSeg && !(+c.patenteMensual > 0) ? 'seguro y patente' : faltaSeg ? 'seguro' : 'patente') });
+    }
+  });
+  // Vendidos que siguen con chofer o contrato, y autos asignados a choferes inactivos.
+  S.cars.filter(c => c.vendido && (c.choferId || isContract(c))).forEach(c => items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: (c.patente || 'Auto') + ': está vendido pero sigue ' + (c.choferId ? 'con chofer (' + driverName(c.choferId) + ')' : 'como ' + TIPOS[c.tipo]) }));
+  S.cars.filter(c => !c.vendido && c.choferId).forEach(c => { const d = de('drivers', 'id', c.choferId)[0]; if (d && d.inactivo) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: (c.patente || 'Auto') + ': asignado a ' + (d.nombre || 'un chofer') + ', que está inactivo' }); });
+  // Estado y chofer que no cierran (la disponibilidad y los cobros dependen de esto).
+  const haceDias = n => { const f = today(); f.setDate(f.getDate() - n); return iso(f); };
+  const desde60 = haceDias(60);
+  S.cars.filter(c => !c.vendido).forEach(c => {
+    const pat = c.patente || 'Auto';
+    if (!isContract(c) && c.choferId) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + (TIPOS[c.tipo] || c.tipo) + ' pero tiene chofer asignado (' + driverName(c.choferId) + ')' });
+    if (isContract(c) && !c.choferId) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + TIPOS[c.tipo] + ' pero no tiene chofer' });
+    if (isContract(c) && c.choferId && (!(+c.monto > 0) || !c.inicio)) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': contrato sin ' + [!(+c.monto > 0) ? 'monto' : '', !c.inicio ? 'fecha de inicio' : ''].filter(Boolean).join(' ni ') });
+    if (!isContract(c) || !c.choferId) {
+      const rec = de('multas', 'carId', c.id).filter(m => m.carId === c.id && m.fecha >= desde60).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+      if (rec.length) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + (TIPOS[c.tipo] || c.tipo) + ' sin chofer pero tiene ' + (rec.length === 1 ? 'una multa' : rec.length + ' multas') + ' reciente' + (rec.length === 1 ? '' : 's') + ' (' + fdate(rec[0].fecha) + '): ¿está alquilado?' });
     }
   });
   // Errores de tipeo en marca, modelo o color (se proponen; se corrigen con un botón).

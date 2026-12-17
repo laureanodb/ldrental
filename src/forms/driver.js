@@ -9,7 +9,7 @@ import { renderFiles, purgeFiles } from '../files.js';
 import { hydrateThumbs } from '../storage.js';
 import { canDelete, canVerFinanzas } from '../roles.js';
 import { seccionAdelantos } from './adelanto.js';
-import { valorSemanalRow } from './car.js';
+import { valorSemanalRow, actualizarHistorialChoferes } from './car.js';
 import { gruposDuplicadosLedger } from './deposito.js';
 import { settings, featureOculta } from '../settings.js';
 import { de } from '../memo.js';
@@ -386,9 +386,22 @@ export async function toggleFavoritoChofer(id) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;
   await save('drivers', Object.assign({}, d, { favorito: !d.favorito }));
 }
-export async function toggleInactivo(id) {
+export async function toggleInactivo(id, liberar) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;
-  if (await save('drivers', Object.assign({}, d, { inactivo: !d.inactivo }))) { closeModal(); toast(d.inactivo ? 'Chofer reactivado' : 'Chofer marcado como inactivo'); }
+  const autos = de('cars', 'choferId', id).filter(c => c.choferId === id && !c.vendido);
+  // Al marcarlo inactivo con autos asignados, se pregunta si se liberan (igual que en la liquidación).
+  if (!d.inactivo && autos.length && liberar === undefined) {
+    openModal('<h3>Marcar inactivo a ' + esc(d.nombre) + '</h3><div class="small muted" style="margin-bottom:12px">Tiene asignado' + (autos.length === 1 ? ' el auto ' : 's los autos ') + esc(autos.map(c => c.patente).join(', ')) + '. Si lo liberás, el auto queda Disponible y su contrato se cierra (queda en el historial). Las deudas no se borran.</div>' +
+      '<button class="btn block" style="margin-bottom:8px" onclick="toggleInactivo(\'' + d.id + '\', true)">Marcar inactivo y liberar ' + (autos.length === 1 ? 'el auto' : 'los autos') + '</button>' +
+      '<button class="btn sec block" style="margin-bottom:8px" onclick="toggleInactivo(\'' + d.id + '\', false)">Solo marcarlo inactivo</button>' +
+      '<button class="btn sec block" onclick="driverForm(\'' + d.id + '\')">Cancelar</button>');
+    return;
+  }
+  if (!(await save('drivers', Object.assign({}, d, { inactivo: !d.inactivo })))) return;
+  if (!d.inactivo && liberar) {
+    for (const c of autos) await save('cars', Object.assign({}, c, { choferId: '', tipo: 'disponible', disponibleDesde: iso(today()), historialChoferes: actualizarHistorialChoferes(c, '') }));
+  }
+  closeModal(); toast(d.inactivo ? 'Chofer reactivado' : 'Chofer marcado como inactivo' + (liberar && autos.length ? ' y ' + (autos.length === 1 ? 'auto liberado' : 'autos liberados') : ''), 'ok');
 }
 export async function aprobarProspecto(id) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;

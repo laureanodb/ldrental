@@ -54,7 +54,7 @@ export function avisoMontoCobro() {
 export function payForm(carId, comprobante) {
   if (!cobrosSeguidos.continuar) resetCobrosSeguidos();
   cobrosSeguidos.continuar = false;
-  const cars = S.cars.filter(c => isContract(c) && c.choferId);
+  const cars = S.cars.filter(c => isContract(c) && c.choferId && !c.vendido && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo);
   if (!cars.length) { toast('Primero cargá un auto alquilado o financiado con chofer'); return; }
   comprobantePortal = comprobante || null;
   comprobanteRef = '';

@@ -60,7 +60,8 @@ function seccionSinDepositar() {
   return '<div class="card row between" style="margin-bottom:12px"><div><div class="muted small">Sin depositar</div><div>' + (ars ? money(ars) : '') + (ars && usd ? ' · ' : '') + (usd ? moneyUSD(usd) : '') + '</div></div><div class="small muted">' + P.length + ' cobro' + (P.length === 1 ? '' : 's') + '</div></div>';
 }
 export function viewCobros() {
-  const act = S.cars.filter(c => isContract(c) && c.choferId).map(c => ({ c, i: calc(c) })).sort((a, b) => b.i.debt - a.i.debt);
+  // Sin autos vendidos ni de choferes inactivos.
+  const act = S.cars.filter(c => isContract(c) && c.choferId && !c.vendido && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo).map(c => ({ c, i: calc(c) })).sort((a, b) => b.i.debt - a.i.debt);
   let h = '<h1>Cobros</h1><p class="sub">Cobro semanal por auto</p><div class="bar"><button class="btn grow" onclick="payForm()">Registrar cobro</button>' + '<button class="btn sec" onclick="exportCSV()">Exportar</button>' + '</div>' +
     (canVerFinanzas() ? '<div class="small" style="margin:-4px 0 10px"><a class="tap" style="text-decoration:underline" onclick="goMas(\'cruce\');go(\'mas\')">Cruzar con el resumen de Mercado Pago o del banco</a></div>' : '');
   h += seccionSinDepositar();

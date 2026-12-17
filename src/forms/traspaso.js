@@ -3,12 +3,15 @@ import { val, uid, iso, today, esc } from '../utils.js';
 import { INSPECCION_ITEMS } from '../constants.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
-import { carById, driverName } from '../calc.js';
+import { carById, driverName, isContract } from '../calc.js';
+import { asignarChoferForm } from './asignacion.js';
 import { carForm, actualizarKm, actualizarHistorialChoferes } from './car.js';
 
 export function traspasoForm(carId) {
   const c = carById(carId);
   if (!c) { toast('Auto no encontrado'); return; }
+  // Sin contrato (Disponible o En taller) no es un traspaso: es asignar chofer, que pide estado, monto e inicio.
+  if (!isContract(c)) { toast('Este auto no tiene contrato: asignale el chofer con el estado, el monto y el inicio', 'error'); asignarChoferForm(c.id); return; }
   const salienteNombre = c.choferId ? driverName(c.choferId) : 'Sin chofer';
   const h = '<h3>Traspaso — ' + esc(c.patente) + '</h3>' +
   '<div class="small muted" style="margin-bottom:10px">Un solo checklist para la recepción del chofer saliente y la entrega al entrante.</div>' +
@@ -27,7 +30,8 @@ export async function saveTraspaso(carId) {
   const c = carById(carId);
   if (!c) return;
   const entranteId = val('tr_entrante');
-  if (!entranteId) { toast('Elegí el chofer entrante'); return; }
+  if (!entranteId) { toast('Elegí el chofer entrante', 'error'); return; }
+  if (!isContract(c)) { asignarChoferForm(c.id); return; }
   const items = {};
   INSPECCION_ITEMS.forEach(x => { items[x[0]] = document.getElementById('tr_' + x[0]).checked; });
   const fecha = val('tr_fecha') || iso(today());

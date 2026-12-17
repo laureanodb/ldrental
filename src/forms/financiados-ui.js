@@ -81,7 +81,7 @@ export async function borrarCargoFinanciado(carId, xid) {
 
 /* ---------- Ranking: cuánto rinde cada dólar ---------- */
 export function rankingFinanciaciones() {
-  return S.cars.filter(c => c.tipo === 'financiado' && c.inicio && +c.monto > 0).map(c => {
+  return S.cars.filter(c => c.tipo === 'financiado' && c.inicio && +c.monto > 0 && !c.vendido && c.choferId && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo).map(c => {
     const i = calc(c);
     const puesto = +c.costoCompraUSD || 0;
     const anticipo = +c.anticipo || 0;

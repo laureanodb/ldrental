@@ -10,7 +10,7 @@ import { inflacionAcumulada } from '../inflacion.js';
 import { settings } from '../settings.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { de } from '../memo.js';
-import { actualizarHistorialMonto, actualizarHistorialTaller, carForm } from './car.js';
+import { actualizarHistorialMonto, actualizarHistorialTaller, carForm, actualizarHistorialChoferes } from './car.js';
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 
 export function valorSemanalRow(c, volver) {
@@ -73,7 +73,8 @@ export async function toggleFavoritoAuto(id) {
 }
 export async function toggleVendido(id) {
   const c = de('cars', 'id', id)[0]; if (!c) return;
-  if (await save('cars', Object.assign({}, c, { vendido: !c.vendido }))) { closeModal(); toast(c.vendido ? 'Auto restaurado' : 'Auto marcado como vendido'); }
+  const cierre = !c.vendido && c.choferId ? { choferId: '', historialChoferes: actualizarHistorialChoferes(c, '') } : {};
+  if (await save('cars', Object.assign({}, c, { vendido: !c.vendido }, cierre))) { closeModal(); toast(c.vendido ? 'Auto restaurado' : 'Auto marcado como vendido'); }
 }
 export function venderAutoForm(id) {
   const c = de('cars', 'id', id)[0]; if (!c) return;
@@ -90,7 +91,9 @@ export async function confirmarVenta(id) {
   const fechaVenta = val('cv_fecha') || iso(today());
   const kmVenta = +val('cv_km') || 0;
   const kmHistorial = kmVenta && kmVenta !== (+c.km || 0) ? (c.kmHistorial || []).concat([{ fecha: fechaVenta, km: kmVenta }]) : c.kmHistorial;
-  if (await save('cars', Object.assign({}, c, { vendido: true, precioVenta, fechaVenta, km: kmVenta || c.km, kmHistorial }))) {
+  // Al venderlo se cierra el contrato: sin chofer (queda en el historial) y fuera de cobros.
+  const cierre = c.choferId ? { choferId: '', historialChoferes: actualizarHistorialChoferes(c, '') } : {};
+  if (await save('cars', Object.assign({}, c, { vendido: true, precioVenta, fechaVenta, km: kmVenta || c.km, kmHistorial }, cierre))) {
     await save('recordatorios', { id: uid(), texto: 'Dar de baja el seguro y la patente de ' + (c.patente || 'auto vendido'), fecha: iso(today()), hecho: false });
     closeModal(); toast('Auto marcado como vendido');
   }

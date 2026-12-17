@@ -536,6 +536,8 @@ export async function saveCar(btn, id) {
     pasoADisponible = true; tipo = 'disponible'; con = false;
   }
   const ex = de('cars', 'id', id)[0];
+  // Pasar a Disponible o En taller un auto con chofer libera al chofer y cierra su contrato: se confirma una vez.
+  if (ex && ex.choferId && !con && !pasoADisponible && avisarUnaVez('liberar' + id, 'Al pasar el auto a ' + (TIPOS[tipo] || tipo) + ' se libera a ' + driverName(ex.choferId) + ' y se cierra su contrato (queda en el historial).', toast)) return;
   const hoy = iso(today());
   const avisos = [];
   if (con && val('c_inicio') && val('c_inicio') > hoy) avisos.push('el inicio del contrato es una fecha futura');
