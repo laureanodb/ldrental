@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { esc, money, fdate, iso, today } from '../utils.js';
-import { carById, driverName, estadoMultaCls, badge, responsableMulta } from '../calc.js';
+import { carById, driverName, estadoMultaCls, badge, responsableMulta, multasSinChoferAsignado, esMultaPendiente } from '../calc.js';
 import { MULTA_ESTADOS, TIPOS_INFRACCION } from '../constants.js';
 import { de } from '../memo.js';
 import { save } from '../data.js';
@@ -81,10 +81,11 @@ export function viewMultas() {
   const L = multasFiltradas();
   const cars = S.cars.filter(c => !c.vendido).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   let h = '<h1>Multas</h1><p class="sub">Todas las infracciones de la flota</p>' +
-    botonesArriba(activas().length && pendientes().length ? ' (' + pendientes().length + ')' : '');
+    botonesArriba(activas().length && pendientes().length ? ' (' + pendientes().length + (pendientes().length === 1 ? ' consulta' : ' consultas') + ')' : '');
   h += avisoHuerfanas();
-  const sinChofer = S.multas.filter(m => !m.choferId && m.carId).length;
-  if (sinChofer && isAdmin()) h += '<div class="card row between" style="margin-bottom:12px;align-items:center"><span><b>' + sinChofer + (sinChofer === 1 ? ' multa sin chofer' : ' multas sin chofer') + '</b> <span class="small muted">la app puede asignarlas según quién tenía el auto ese día</span></span><button class="btn sec sm" onclick="asignarMultasView()">Asignar</button></div>';
+  const sinChofer = multasSinChoferAsignado();
+  const sinPend = sinChofer.filter(esMultaPendiente).length;
+  if (sinChofer.length && isAdmin()) h += '<div class="card row between" style="margin-bottom:12px;align-items:center"><span><b>' + sinPend + (sinPend === 1 ? ' pendiente sin chofer asignado' : ' pendientes sin chofer asignado') + '</b> <span class="small muted">de ' + sinChofer.length + (sinChofer.length === 1 ? ' multa' : ' multas') + ' sin chofer (incluye pagadas y otros estados). La app puede asignar las pendientes según quién tenía el auto ese día. El número del menú cuenta todas las pendientes de pago.</span></span><button class="btn sec sm" onclick="asignarMultasView()">Asignar</button></div>';
   const nViejas = S.multas.filter(esMultaVieja).length;
   if (nViejas || ui.muVieja) {
     h += '<div class="card vieja row between" style="margin-bottom:12px;align-items:center"><span><b>' + nViejas + (nViejas === 1 ? ' multa sigue pendiente' : ' multas siguen pendientes') + '</b> <span class="small muted">con más de un año desde la infracción</span></span>' +

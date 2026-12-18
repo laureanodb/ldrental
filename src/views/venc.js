@@ -78,7 +78,7 @@ export function viewVenc() {
   h += calendarioVenc(A);
   // Acciones en bloque
   h += '<div class="card row" style="gap:6px;flex-wrap:wrap;align-items:center;position:sticky;top:env(safe-area-inset-top,0px);z-index:2"><label class="chk" style="margin:0"><input type="checkbox" id="al_todos" onchange="elegirTodosAvisos(this.checked)"><span>Elegir todos</span></label><span id="al_n" class="small muted grow">Ninguno elegido</span>' +
-    '<button class="btn sec sm" onclick="avisosEnBloque(\'resuelto\')">Resuelto (ocultar 30 días)</button><button class="btn sec sm" onclick="avisosEnBloque(\'posponer\')">Posponer 7 días</button><button class="btn sec sm" onclick="avisosEnBloque(\'tramite\')">En trámite</button></div>';
+    '<button class="btn sec sm" id="al_resuelto" onclick="avisosEnBloque(\'resuelto\')">Resuelto (ocultar 30 días)</button><button class="btn sec sm" id="al_posponer" onclick="avisosEnBloque(\'posponer\')">Posponer 7 días</button><button class="btn sec sm" onclick="avisosEnBloque(\'tramite\')">En trámite</button></div>';
   if (!A.length) return h + '<div class="card empty">No hay avisos con estos filtros.</div>';
   GRAVEDADES.forEach(([k, l]) => {
     const L = A.filter(a => a.gravedad === k); if (!L.length) return;
@@ -93,15 +93,32 @@ export function viewVenc() {
 // ---------- Acciones en bloque ----------
 const elegidos = () => [...document.querySelectorAll('.al-sel:checked')].map(x => x.dataset.key);
 export function contarAvisosSel() {
-  const n = elegidos().length, el = document.getElementById('al_n');
-  if (el) el.textContent = n ? n + (n === 1 ? ' elegido' : ' elegidos') : 'Ninguno elegido';
+  const K = elegidos(), n = K.length, el = document.getElementById('al_n');
+  const seg = K.filter(esSeguroVencido);
+  const soloSeguro = n > 0 && seg.length === n;
+  if (el) el.textContent = (n ? n + (n === 1 ? ' elegido' : ' elegidos') : 'Ninguno elegido') + (seg.length ? ' · el seguro vencido no se marca resuelto' : '');
+  const bRes = document.getElementById('al_resuelto'), bPos = document.getElementById('al_posponer');
+  // Con un seguro vencido elegido, las mismas dos acciones que el aviso suelto: En trámite o posponer 1 día.
+  if (bRes) bRes.style.display = seg.length ? 'none' : '';
+  if (bPos) bPos.textContent = soloSeguro ? 'Posponer 1 día' : (seg.length ? 'Posponer' : 'Posponer 7 días');
 }
 export function elegirTodosAvisos(on) { document.querySelectorAll('.al-sel').forEach(x => { x.checked = on; }); contarAvisosSel(); }
 export function avisosEnBloque(accion) {
   const K = elegidos();
   if (!K.length) { toast('Elegí al menos un aviso', 'error'); return; }
-  if (accion === 'tramite') K.forEach(k => { if (!isEnTramite(k)) toggleEnTramite(k); });
-  const seguros = accion === 'tramite' ? 0 : K.filter(esSeguroVencido).length;
-  if (accion !== 'tramite') K.forEach(k => snoozeAlert(k, accion === 'resuelto' ? 30 : 7, true));
-  toast(K.length + (K.length === 1 ? ' aviso ' : ' avisos ') + (accion === 'resuelto' ? 'marcados como resueltos (se ocultan 30 días)' : accion === 'posponer' ? 'pospuestos 7 días' : 'marcados en trámite') + (seguros ? '. ' + (seguros === 1 ? 'El seguro vencido se pospuso' : 'Los ' + seguros + ' seguros vencidos se pospusieron') + ' solo 1 día: actualizá la póliza.' : ''), seguros ? 'error' : 'ok');
+  if (accion === 'tramite') {
+    K.forEach(k => { if (!isEnTramite(k)) toggleEnTramite(k); });
+    toast(K.length + (K.length === 1 ? ' aviso marcado en trámite' : ' avisos marcados en trámite'));
+    return;
+  }
+  const seguros = K.filter(esSeguroVencido);
+  const resto = K.filter(k => !esSeguroVencido(k));
+  if (accion === 'resuelto' && !resto.length) {
+    toast('Un seguro vencido no se puede marcar resuelto. Posponelo 1 día o marcalo En trámite', 'error');
+    return;
+  }
+  resto.forEach(k => snoozeAlert(k, accion === 'resuelto' ? 30 : 7, true));
+  if (accion === 'posponer') seguros.forEach(k => snoozeAlert(k, 1, true));
+  if (!resto.length) toast((seguros.length === 1 ? 'Seguro vencido pospuesto 1 día' : seguros.length + ' seguros vencidos pospuestos 1 día') + '. Actualizá la póliza.', 'error');
+  else toast(resto.length + (resto.length === 1 ? ' aviso ' : ' avisos ') + (accion === 'resuelto' ? (resto.length === 1 ? 'marcado como resuelto (se oculta 30 días)' : 'marcados como resueltos (se ocultan 30 días)') : (resto.length === 1 ? 'pospuesto 7 días' : 'pospuestos 7 días')) + (seguros.length ? '. ' + (seguros.length === 1 ? 'El seguro vencido se pospuso' : 'Los ' + seguros.length + ' seguros vencidos se pospusieron') + ' solo 1 día.' : ''));
 }

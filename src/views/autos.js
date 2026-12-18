@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD } from '../utils.js';
-import { isContract, calc, vs, driverName, plate, tipoBadge, badge, badgeDeuda, peorItemMantenimiento, estadoGeneralAuto } from '../calc.js';
+import { isContract, calc, vs, driverName, plate, tipoBadge, badge, badgeDeuda, peorItemMantenimiento, estadoGeneralAuto, sinContratoRevisar } from '../calc.js';
 import { VENC, MOTIVOS_REEMPLAZO, TIPOS, CUMPLIMIENTO_NORMATIVO_ITEMS } from '../constants.js';
 import { de } from '../memo.js';
 import { registrarExportable } from '../exportar.js';
@@ -65,7 +65,7 @@ export function listAutos() {
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
     // Un solo chip de estado (arriba a la derecha). Lo demás: el aviso más importante en una línea
     // y el resto en "+N más" (al pasar el mouse) o en la ficha.
-    const estado = c.vendido ? badge('mute', 'Vendido') : isContract(c) && i.debt > 0 ? badgeDeuda('Debe ' + mon(i.debt), i.late) : isContract(c) ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    const estado = c.vendido ? badge('mute', 'Vendido') : sinContratoRevisar(c) ? badge('warn', 'Sin contrato / revisar') : isContract(c) && i.debt > 0 ? badgeDeuda('Debe ' + mon(i.debt), i.late) : isContract(c) ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
     const avisos = []; // [importante, texto]
     if (!c.vendido && de('siniestros', 'carId', c.id).some(s => s.carId === c.id && s.estado !== 'cerrado')) avisos.push([true, 'Siniestro abierto']);
     if (!c.vendido && al && al.d <= 30) avisos.push([al.cls === 'bad' || al.cls === 'warn', 'Doc: ' + al.t.replace('Vence ', 'vence ')]);
@@ -75,18 +75,20 @@ export function listAutos() {
     if (!c.vendido && c.reservado) avisos.push([true, 'Reservado' + (c.reservadoPara ? ': ' + c.reservadoPara : '')]);
     if (c.aReemplazar) avisos.push([true, 'A reemplazar: ' + (MOTIVOS_REEMPLAZO.find(x => x[0] === c.motivoReemplazo) || [0, 'motivo'])[1]]);
     if (!c.vendido && !c.llaveDuplicada) avisos.push([false, 'Sin 2ª llave']);
-    if (!c.vendido) { const falta = faltantesCumplimiento(c); if (falta.length) avisos.push([false, 'Cumplimiento ' + (CUMPLIMIENTO_NORMATIVO_ITEMS.length - falta.length) + '/' + CUMPLIMIENTO_NORMATIVO_ITEMS.length + ' (falta: ' + falta.join(', ') + ')']); }
+    if (!c.vendido) { const falta = faltantesCumplimiento(c); if (falta.length) avisos.push([false, 'Cumplimiento ' + (CUMPLIMIENTO_NORMATIVO_ITEMS.length - falta.length) + '/' + CUMPLIMIENTO_NORMATIVO_ITEMS.length, 'Falta: ' + falta.join(', ')]); }
     (c.tags || []).forEach(tg => avisos.push([false, tg]));
     if (c.files && c.files.length) avisos.push([false, c.files.length + (c.files.length === 1 ? ' archivo' : ' archivos')]);
     const primero = avisos.find(x => x[0]);
     const resto = avisos.filter(x => x !== primero);
-    const b = (primero ? '<span class="small" style="color:var(--warn)">' + esc(primero[1]) + '</span>' : '') + (resto.length ? '<span class="mas-badges" title="' + esc(resto.map(x => x[1]).join(' · ')) + '">' + (primero ? '+' + resto.length + ' más' : resto.length === 1 ? esc(resto[0][1]) : resto.length + ' detalles') + '</span>' : '');
+    const pieTxt = (primero ? primero[1] : '') + (resto.length ? (primero ? ' · +' + resto.length : (resto.length === 1 ? resto[0][1] : resto.length + ' detalles')) : '');
+    const pieTitle = avisos.map(x => x[2] ? x[1] + ' (' + x[2] + ')' : x[1]).join(' · ');
+    const b = '<div class="auto-pie" title="' + esc(pieTitle) + '">' + esc(pieTxt) + '</div>';
     const estGen = !c.vendido ? estadoGeneralAuto(c) : null;
     const dotColor = { ok: 'var(--ok)', soft: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)' }[estGen];
     return '<div class="card tap" onclick="carForm(\'' + c.id + '\')"><div class="row between"><div>' + (dotColor ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + dotColor + ';margin-right:6px" title="Estado general"></span>' : '') + '<span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoAuto(\'' + c.id + '\')">' + (c.favorito ? '★' : '☆') + '</span>' + plate(c.patente) + '</div>' + estado + '</div>' +
     '<div class="small muted" style="margin-top:6px">' + esc([c.marca, c.modelo, c.cilindrada && !String(c.modelo || '').includes(c.cilindrada) ? c.cilindrada : '', c.anio].filter(Boolean).join(' ')) + (isContract(c) ? ' · ' + esc(TIPOS[c.tipo] || '') : '') + '</div>' +
-    '<div class="row between" style="margin-top:4px"><div>' + (c.choferId ? esc(driverName(c.choferId)) : '<span class="muted">Sin chofer</span>') + '</div><div class="small muted">' + (isContract(c) ? mon(c.monto) + ' por semana' : +c.valorSemanal ? money(c.valorSemanal) + ' por semana' : '') + '</div></div>' +
-    (b ? '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">' + b + '</div>' : '') + '</div>';
+    '<div class="row between" style="margin-top:4px"><div>' + (c.choferId ? esc(driverName(c.choferId)) : '<span class="muted">Sin chofer</span>') + '</div><div class="small muted">' + (sinContratoRevisar(c) ? '' : isContract(c) && +c.monto ? mon(c.monto) + ' por semana' : +c.valorSemanal ? money(c.valorSemanal) + ' por semana' : '') + '</div></div>' +
+    b + '</div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.autosLimite=(ui.autosLimite||30)+30;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
 }
 

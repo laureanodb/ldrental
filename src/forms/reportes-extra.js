@@ -6,7 +6,7 @@ import { esc, val, iso, today, fdate, num1, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { de } from '../memo.js';
 import { settings, saveSettings } from '../settings.js';
-import { calc, isContract, alerts, rentabilidadAuto, driverDebt } from '../calc.js';
+import { calc, isContract, alerts, rentabilidadAuto, driverDebt, estadoPlanItem } from '../calc.js';
 import { leerDocumento } from '../ia.js';
 import { isSnoozed } from '../snooze.js';
 import { fechaIngreso } from './choferes-extra.js';
@@ -154,10 +154,9 @@ export function servicesATiempoView() {
   const L = servicesATiempo(6);
   const tot = L.reduce((a, r) => ({ h: a.h + r.hechos, t: a.t + r.aTiempo }), { h: 0, t: 0 });
   const vencidosHoy = S.cars.filter(c => !c.vendido).filter(c => (c.mantenimientoPlan || []).some(p => {
-    const kmAct = +c.km || 0;
-    if (p.intervaloKm && (+p.ultimoKm || 0) + +p.intervaloKm < kmAct) return true;
-    if (p.intervaloMeses && p.ultimaFecha) { const v = parse(p.ultimaFecha); v.setMonth(v.getMonth() + +p.intervaloMeses); return days(today(), v) < 0; }
-    return false;
+    if (!p.intervaloKm && !p.intervaloMeses) return false;
+    const e = estadoPlanItem(c, p);
+    return !e.sinDatos && e.cls === 'bad';
   }));
   const nombreMes = k => new Date(k + '-02').toLocaleDateString('es-AR', { month: 'long' });
   openModal('<h3>Services hechos a tiempo</h3>' +
