@@ -3,7 +3,7 @@ import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { TIPOS, VENC, COMBUSTIBLES, GASTO_CATS, MULTA_ESTADOS, MOTIVOS_REEMPLAZO, TIPOS_SINIESTRO, SINIESTRO_ESTADOS, ASEGURADORAS, TRANSMISIONES, COBERTURAS_SEGURO, ELEMENTOS_SEGURIDAD, CUMPLIMIENTO_NORMATIVO_ITEMS, RECLAMO_SEGURO_ESTADOS, STOCK_UNIDADES } from '../constants.js';
-import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, resultadoVenta, fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, desgloseCobradoPorChofer, movimientosSalidaPorAuto, gastosRepuestosPorAuto } from '../calc.js';
+import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, resultadoVenta, fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, desgloseCobradoPorChofer, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles } from '../calc.js';
 import { seccionOrdenes } from './ordenes.js';
 import { seccionTurnos } from './portal-pedidos.js';
 import { campoGpsId } from './gps.js';
@@ -54,6 +54,9 @@ export function actualizarHistorialMonto(ex, monto) {
   const historial = (ex && ex.montoHistorial) || [];
   const prevMonto = ex ? (+ex.monto || 0) : null;
   if (!monto || monto === prevMonto) return historial;
+  // Si el último registro ya es ese monto, el guardado no cambió nada: no se duplica.
+  const ultimo = historial.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).pop();
+  if (ultimo && +ultimo.monto === +monto) return historial;
   return historial.concat([{ fecha: iso(today()), monto }]);
 }
 
@@ -74,7 +77,10 @@ function actualizarHistorialVenc(ex, nuevos) {
   VENC.forEach(v => {
     const prev = ex ? (ex[v[0]] || '') : '';
     const next = nuevos[v[0]] || '';
-    if (next && next !== prev) historial = historial.concat([{ tipo: v[0], fechaAnterior: prev, fechaNueva: next, cambiado: hoy }]);
+    if (next && next !== prev) {
+      const ult = historial.filter(h => h.tipo === v[0]).slice(-1)[0];
+      if (!(ult && ult.fechaNueva === next && (ult.fechaAnterior || '') === prev)) historial = historial.concat([{ tipo: v[0], fechaAnterior: prev, fechaNueva: next, cambiado: hoy }]);
+    }
   });
   return historial;
 }
@@ -378,10 +384,10 @@ export function carForm(id) {
     gastos += '<div class="sec-t row between">Gastos<span class="small muted">' + money(totalGastos) + ' en total</span></div>';
     if (G.length) gastos += G.map(g => '<div class="card row"><div class="grow tap" onclick="' + (g.reclamoSeguro ? "reclamoSeguroForm('" + g.id + "')" : '') + '"><div>' + money(g.costo) + ' <span class="small muted">' + esc(gastoCatLabel(g.categoria)) + (g.sinFactura ? ' · sin factura' : '') + '</span></div><div class="small muted">' + fdate(g.fecha) + (g.proveedor ? ' · ' + esc(g.proveedor) : '') + (g.descripcion ? ' · ' + esc(g.descripcion) : '') + (g.files || []).filter(f => f.cat === 'factura').map(f => ' · <a class="tap" style="text-decoration:underline" onclick="event.stopPropagation();viewFile(\'' + esc(f.id) + '\',\'' + esc(f.name || 'factura') + '\')">ver factura</a>').join('') + '</div>' + (g.reclamoSeguro ? badge(g.reclamoEstado === 'aprobado' ? 'ok' : g.reclamoEstado === 'rechazado' ? 'bad' : 'warn', 'Seguro: ' + (RECLAMO_SEGURO_ESTADOS.find(x => x[0] === g.reclamoEstado) || [0, g.reclamoEstado])[1]) : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="event.stopPropagation();confirmDel(this,()=>delGasto(\'' + g.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     gastos += '<button class="btn sec block" style="margin:8px 0 20px" onclick="gastoForm(\'' + c.id + '\')">+ Agregar gasto</button>';
-    const MU = de('multas', 'carId', c.id).filter(m => m.carId === c.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const MU = multasDelAuto(c);
     const estLabel = e => (MULTA_ESTADOS.find(x => x[0] === e) || [0, e])[1];
     gastos += '<div class="sec-t">Multas</div>' + seccionConsultaAuto(c);
-    if (MU.length) gastos += MU.map(m => '<div class="card row tap" onclick="multaForm(\'' + c.id + '\',\'' + m.id + '\')"><div class="grow"><div>' + money(m.monto) + ' <span class="small muted">' + fdate(m.fecha) + '</span></div><div class="small muted">' + esc(m.choferId ? driverName(m.choferId) : 'Sin asignar') + '</div></div>' + badge(estadoMultaCls(m.estado), estLabel(m.estado)) + (canDelete() ? '<button class="btn danger sm" onclick="event.stopPropagation();confirmDel(this,()=>delMulta(\'' + m.id + '\'))">Borrar</button>' : '') + '</div>').join('');
+    if (MU.length) gastos += MU.map(m => '<div class="card row tap" onclick="multaForm(\'' + (m.carId || c.id) + '\',\'' + m.id + '\')"><div class="grow"><div>' + money(m.monto) + ' <span class="small muted">' + fdate(m.fecha) + (m.numeroActa ? ' · acta ' + esc(m.numeroActa) : '') + '</span></div><div class="small muted">' + esc(m.choferId ? driverName(m.choferId) : 'Sin asignar') + '</div></div>' + badge(estadoMultaCls(m.estado), estLabel(m.estado)) + (canDelete() ? '<button class="btn danger sm" onclick="event.stopPropagation();confirmDel(this,()=>delMulta(\'' + m.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     else gastos += '<div class="small muted" style="margin-bottom:8px">Sin multas registradas.</div>';
     gastos += '<button class="btn sec block" style="margin:8px 0 20px" onclick="multaForm(\'' + c.id + '\')">+ Registrar multa</button>';
     const SI = de('siniestros', 'carId', c.id).filter(x => x.carId === c.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -433,14 +439,14 @@ export function carForm(id) {
         }
       }
     }
-    const HM = (c.montoHistorial || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const HM = montosHistorialVisibles(c.montoHistorial).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
     if (HM.length) {
       hist += '<div class="sec-t">Historial de monto semanal</div>' + HM.map(x => '<div class="row between small" style="padding:4px 0"><span>' + (c.tipo === 'financiado' ? moneyUSD(x.monto) : money(x.monto)) + '</span><span class="muted">' + fdate(x.fecha) + '</span></div>').join('');
     }
     const HV = (c.vencHistorial || []).slice().sort((a, b) => b.cambiado.localeCompare(a.cambiado));
     if (HV.length) {
       const vencLabel = t => (VENC.find(v => v[0] === t) || [0, t])[1];
-      hist += '<div class="sec-t">Historial de vencimientos resueltos</div>' + HV.map(x => '<div class="row between small" style="padding:4px 0"><span>' + esc(vencLabel(x.tipo)) + (x.fechaAnterior ? ': ' + fdate(x.fechaAnterior) + ' → ' + fdate(x.fechaNueva) : ': cargado ' + fdate(x.fechaNueva)) + '</span><span class="muted">' + fdate(x.cambiado) + '</span></div>').join('');
+      hist += '<div class="sec-t">Historial de fechas de vencimiento</div>' + HV.map(x => '<div class="row between small" style="padding:4px 0"><span>' + esc(vencLabel(x.tipo)) + (x.fechaAnterior ? ': ' + fdate(x.fechaAnterior) + ' → ' + fdate(x.fechaNueva) : ': fecha cargada ' + fdate(x.fechaNueva)) + '</span><span class="muted">' + fdate(x.cambiado) + '</span></div>').join('');
     }
     if (isAdmin()) hist += '<button class="btn sec block" style="margin-top:12px" onclick="historialAutoView(\'' + c.id + '\',\'' + esc(c.patente) + '\')">Ver historial completo de cambios</button>';
   }

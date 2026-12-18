@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD, today, fdate, iso } from '../utils.js';
-import { plate, rentabilidadAuto, driverTotalPagado, driverName, activeCars, isContract, calc, cobradoDelMes, cobradoDelMesUSD, diasEnTaller, gastoMantenimientoAuto, costoTotalAuto, gastosPorCategoria, rankingMultasChoferes, resumenAnual, siniestrosDeAuto, rankingSiniestrosChoferes, comparativaChoferes, comparativaAutos, puntoEquilibrio, rankingMensualChoferes, rankingRoiAutos, porcentajePerdidaGanancia, saludChoferes, alertasTendencia, proyeccionRentabilidadTendencia, rentabilidadPorChofer, mapaCalorGastos, planRenovacionFlota, badge, tendenciaNps, flujoCajaSemanal, flujoCajaSemanalUSD, utilizacionFlota, mejorPeorMesAuto, indiceSaludFlota, segmentoMasRentable, gastosFijosMensuales, gastosFijosFlotaMensual, totalDepositosFlota, totalSemanaAdelantadaFlota, flujoCajaReal, rankingGastoRepuestosPorAuto, responsableMulta } from '../calc.js';
+import { plate, rentabilidadAuto, driverTotalPagado, driverName, activeCars, isContract, calc, cobradoDelMes, cobradoDelMesUSD, diasEnTaller, gastoMantenimientoAuto, costoTotalAuto, gastosPorCategoria, rankingMultasChoferes, resumenAnual, siniestrosDeAuto, rankingSiniestrosChoferes, comparativaChoferes, comparativaAutos, puntoEquilibrio, rankingMensualChoferes, rankingRoiAutos, porcentajePerdidaGanancia, saludChoferes, alertasTendencia, proyeccionRentabilidadTendencia, rentabilidadPorChofer, mapaCalorGastos, planRenovacionFlota, badge, tendenciaNps, flujoCajaSemanal, flujoCajaSemanalUSD, utilizacionFlota, mejorPeorMesAuto, indiceSaludFlota, segmentoMasRentable, gastosFijosMensuales, gastosFijosFlotaMensual, totalDepositosFlota, totalSemanaAdelantadaFlota, flujoCajaReal, rankingGastoRepuestosPorAuto, multasSinAtribuir, autosEnLaCalle } from '../calc.js';
 import { canVerFinanzas } from '../roles.js';
 import { GASTO_CATS, CANALES_PROSPECTO, MOTIVOS_REEMPLAZO } from '../constants.js';
 import { saldoAutoseguro } from '../autoseguro.js';
@@ -291,12 +291,11 @@ function seccionRankingMensual() {
 
 function seccionComparacionMensual() {
   const [ant, act] = cobrosPorMes(2);
-  const delta = ant.total > 0 ? Math.round((act.total - ant.total) / ant.total * 100) : (act.total > 0 ? 100 : 0);
-  const arrow = delta > 0 ? '▲' : delta < 0 ? '▼' : '—';
-  const color = delta > 0 ? 'var(--ok)' : delta < 0 ? 'var(--bad)' : 'var(--muted)';
+  const delta = ant.total > 0 ? Math.round((act.total - ant.total) / ant.total * 100) : null;
+  const medio = delta == null ? '<div class="small muted" style="text-align:center">sin datos para comparar</div>' : '<div style="color:' + (delta > 0 ? 'var(--ok)' : delta < 0 ? 'var(--bad)' : 'var(--muted)') + ';font-weight:600;text-align:center">' + (delta > 0 ? '▲' : delta < 0 ? '▼' : '—') + ' ' + Math.abs(delta) + '%</div>';
   return '<h2>Este mes vs. el anterior</h2><div class="card row between">' +
     '<div><div class="small muted">Mes anterior</div><b>' + money(ant.total) + '</b></div>' +
-    '<div style="color:' + color + ';font-weight:600;text-align:center">' + arrow + ' ' + Math.abs(delta) + '%</div>' +
+    medio +
     '<div style="text-align:right"><div class="small muted">Este mes</div><b>' + money(act.total) + '</b></div></div>';
 }
 
@@ -313,18 +312,21 @@ function proyeccionIngresos(semanasVentana) {
 }
 function seccionProyeccion() {
   const p = proyeccionIngresos(13);
-  return '<h2>Proyección próximos 3 meses</h2><div class="card"><div class="small muted" style="margin-bottom:4px">Según los contratos activos y las cuotas que les quedan.</div><b style="font-size:20px">' + money(p.total) + '</b>' +
+  return '<h2>Proyección próximos 3 meses</h2><div class="card"><div class="small muted" style="margin-bottom:4px">Lo que se espera cobrar según los contratos activos y las cuotas que les quedan. No es plata ya cobrada' + (p.total ? '' : ' (este número da 0 si no hay contratos con monto)') + '.</div><b style="font-size:20px">' + money(p.total) + '</b>' +
   (p.totalUSD ? '<div class="small muted" style="margin-top:4px">+ ' + moneyUSD(p.totalUSD) + ' de financiados</div>' : '') + '</div>';
 }
 
 function seccionUtilizacion() {
+  const flota = activeCars();
+  if (!flota.length) return '';
+  const calle = autosEnLaCalle(flota);
+  const pct = Math.round(calle.length / flota.length * 100);
   const U = utilizacionFlota(90);
-  if (!U.length) return '';
-  const prom = Math.round(U.reduce((a, x) => a + x.pct, 0) / U.length);
   const peores = U.filter(x => x.pct < 80).slice(0, 5);
-  return '<h2>Utilización de la flota (últimos 90 días)</h2><div class="card">' +
-  '<div class="row between"><span class="muted">Promedio con chofer asignado</span><b style="color:' + (prom >= 80 ? 'var(--ok)' : prom >= 50 ? 'var(--warn)' : 'var(--bad)') + '">' + prom + '%</b></div></div>' +
-  (peores.length ? '<div class="small muted" style="margin:8px 2px">Con más días libres, ordenados de peor a mejor:</div>' +
+  return '<h2>Utilización de la flota</h2><div class="card">' +
+  '<div class="row between"><span class="muted">En la calle</span><b style="color:' + (pct >= 80 ? 'var(--ok)' : pct >= 50 ? 'var(--warn)' : 'var(--bad)') + '">' + calle.length + ' de ' + flota.length + ' (' + pct + '%)</b></div>' +
+  '<div class="small muted" style="margin-top:4px">La misma cuenta que el Panel: alquilados con chofer y financiados.</div></div>' +
+  (peores.length ? '<div class="small muted" style="margin:8px 2px">Días con chofer en los últimos 90 días, los que estuvieron más libres:</div>' +
   peores.map(x => '<div class="card row between tap" onclick="carForm(\'' + x.c.id + '\')"><span>' + plate(x.c.patente) + '</span><b style="color:' + (x.pct < 50 ? 'var(--bad)' : 'var(--warn)') + '">' + x.pct + '%</b></div>').join('') : '');
 }
 function seccionVentaOptima() {
@@ -424,12 +426,12 @@ function seccionComparacionAnual() {
   const anio = today().getFullYear();
   const act = resumenAnual(anio), ant = resumenAnual(anio - 1);
   if (!act.cobrado && !ant.cobrado) return '';
-  const delta = ant.neta !== 0 ? Math.round((act.neta - ant.neta) / Math.abs(ant.neta) * 100) : (act.neta > 0 ? 100 : 0);
+  const delta = ant.cobrado || ant.gastos ? (ant.neta !== 0 ? Math.round((act.neta - ant.neta) / Math.abs(ant.neta) * 100) : (act.neta > 0 ? 100 : 0)) : null;
   const arrow = delta > 0 ? '▲' : delta < 0 ? '▼' : '—';
   const color = delta > 0 ? 'var(--ok)' : delta < 0 ? 'var(--bad)' : 'var(--muted)';
   return '<h2>Este año vs. el anterior</h2><div class="card row between">' +
     '<div><div class="small muted">' + (anio - 1) + '</div><b>' + money(ant.neta) + '</b></div>' +
-    '<div style="color:' + color + ';font-weight:600;text-align:center">' + arrow + ' ' + Math.abs(delta) + '%</div>' +
+    (delta == null ? '<div class="small muted" style="text-align:center">sin datos para comparar</div>' : '<div style="color:' + color + ';font-weight:600;text-align:center">' + arrow + ' ' + Math.abs(delta) + '%</div>') +
     '<div style="text-align:right"><div class="small muted">' + anio + '</div><b>' + money(act.neta) + '</b></div></div>';
 }
 function seccionProyeccionRentabilidad() {
@@ -458,8 +460,8 @@ function seccionPerdidaGanancia() {
 }
 function seccionSaludChoferes() {
   const rows = saludChoferes().filter(x => x.deuda > 0 || x.multas || x.siniestros || x.score != null);
-  const sinResp = S.multas.filter(m => (m.estado === 'pendiente' || m.estado === 'vencida') && !responsableMulta(m)).length;
-  const nota = sinResp ? '<div class="card small muted">' + sinResp + ' multa' + (sinResp === 1 ? '' : 's') + ' pendiente' + (sinResp === 1 ? '' : 's') + ' no se puede' + (sinResp === 1 ? '' : 'n') + ' atribuir a ningún chofer (sin chofer asignado y el auto no tenía chofer en esa fecha). Asignalas desde Multas.</div>' : '';
+  const sinResp = multasSinAtribuir().length;
+  const nota = sinResp ? '<div class="card small muted"><b>' + sinResp + (sinResp === 1 ? ' multa pendiente' : ' multas pendientes') + ' sin atribuir.</b> No tienen chofer asignado y el auto no tenía chofer en esa fecha, así que no entran en el ranking. El número del menú Multas cuenta todas las pendientes de pago. Asignalas desde Multas.</div>' : '';
   if (!rows.length) return nota ? '<h2>Salud de choferes</h2>' + nota : '';
   return '<h2>Salud de choferes</h2>' + nota + rows.map(x => '<div class="card"><div class="row between"><b>' + esc(x.nombre) + '</b>' + (x.deuda > 0 ? badge('bad', 'Debe ' + money(x.deuda)) : badge('ok', 'Al día')) + '</div>' +
   '<div class="row between small muted" style="margin-top:4px"><span>' + (x.score != null ? x.score + '% puntual' : 'sin datos') + '</span><span>' + x.multas + (x.multas === 1 ? ' multa' : ' multas') + (x.multasPorFecha ? ' (' + x.multasPorFecha + ' sin asignar, por fecha)' : '') + '</span><span>' + x.siniestros + (x.siniestros === 1 ? ' siniestro' : ' siniestros') + '</span></div></div>').join('');

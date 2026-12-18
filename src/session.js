@@ -22,6 +22,7 @@ import { cargarSensibles } from './sensibles.js';
 import { cargarCajaChica } from './forms/caja-chica.js';
 import { enPractica, crearSbPractica, USUARIO_PRACTICA } from './practica.js';
 import { aplicarRutaInicial, instalarRutas } from './rutas.js';
+import { tablaFalta } from './tablas.js';
 
 export function viewSetup() {
   return '<div class="login">' + brandH1() + '<div class="card"><b>Falta configurar la conexión</b><p class="small muted">Completá VITE_SUPABASE_URL y VITE_SUPABASE_KEY en el archivo .env, con los datos de tu proyecto de Supabase.</p></div></div>';
@@ -88,29 +89,33 @@ export async function start() {
   }
   cargarDolar().then(() => render());
   const resto = COLS.filter(c => !PRIORITY_COLS.includes(c));
-  Promise.all(resto.map(load)).then(() => { render(); generarGastosRecurrentes(); });
-  if (!S.chan) {
-    S.chan = sb.channel('flota');
-    // Los cambios en vivo se juntan unos milisegundos y se aplican directo,
-    // sin volver a descargar la tabla entera (salvo que el aviso venga incompleto).
-    const cola = {}; let timer = null;
-    const procesar = async () => {
-      timer = null;
-      const lotes = Object.assign({}, cola); Object.keys(cola).forEach(k => delete cola[k]);
-      let redibujar = false;
-      for (const c of Object.keys(lotes)) {
-        const r = aplicarCambios(c, lotes[c]);
-        if (r === 'recargar') { await load(c); redibujar = true; } else if (r) redibujar = true;
-      }
-      if (redibujar && S.chan) render();
-    };
-    COLS.forEach(c => S.chan.on('postgres_changes', { event: '*', schema: 'public', table: c }, payload => {
-      (cola[c] = cola[c] || []).push(payload);
-      if (!timer) timer = setTimeout(procesar, 250);
-    }));
-    S.chan.subscribe();
-  }
+  Promise.all(resto.map(load)).then(() => { render(); generarGastosRecurrentes(); suscribirEnVivo(); });
   vigilarVuelta();
+}
+function suscribirEnVivo() {
+  if (S.chan || !sb) return;
+  // Una tabla que no existe (por ejemplo depositos, si falta el script) no se escucha: si no, el canal entero falla.
+  const cols = COLS.filter(c => !tablaFalta(c));
+  if (!cols.length) return;
+  S.chan = sb.channel('flota');
+  // Los cambios en vivo se juntan unos milisegundos y se aplican directo,
+  // sin volver a descargar la tabla entera (salvo que el aviso venga incompleto).
+  const cola = {}; let timer = null;
+  const procesar = async () => {
+    timer = null;
+    const lotes = Object.assign({}, cola); Object.keys(cola).forEach(k => delete cola[k]);
+    let redibujar = false;
+    for (const c of Object.keys(lotes)) {
+      const r = aplicarCambios(c, lotes[c]);
+      if (r === 'recargar') { await load(c); redibujar = true; } else if (r) redibujar = true;
+    }
+    if (redibujar && S.chan) render();
+  };
+  cols.forEach(c => S.chan.on('postgres_changes', { event: '*', schema: 'public', table: c }, payload => {
+    (cola[c] = cola[c] || []).push(payload);
+    if (!timer) timer = setTimeout(procesar, 250);
+  }));
+  S.chan.subscribe();
 }
 /* Con el celular bloqueado se pueden perder avisos en vivo: si la app estuvo
    más de 2 minutos en segundo plano, al volver se actualiza todo por detrás. */
@@ -144,18 +149,29 @@ export async function init() {
   // Si se entra con el link de "olvidé mi contraseña", hay que pedir la nueva.
   // Se mira antes de crear el cliente, que limpia la dirección al leer el link.
   let recuperando = /type=recovery/.test(location.hash + location.search);
-  setSb(createClient(SUPABASE_URL, SUPABASE_KEY));
+  setSb(createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }));
   setAs(makeStorage());
+  // Access token por vencer: no cargar datos hasta que el refresh termine.
+  // Si el refresh responde 400 (token viejo), Supabase cierra la sesión y se muestra el login, sin pegarle a las tablas.
+  const porVencer = s => { const exp = s && s.expires_at; return Boolean(exp && exp * 1000 < Date.now() + 20000); };
+  let arranco = false;
+  const arrancar = session => {
+    const u = session && session.user;
+    if (!u) { if (arranco) { arranco = false; stop(); } S.user = null; render(); return; }
+    const mismo = arranco && S.user && S.user.id === u.id;
+    S.user = u;
+    if (!mismo) { arranco = true; setTimeout(() => start(), 0); }
+  };
   const g = await sb.auth.getSession();
-  S.user = (g.data && g.data.session) ? g.data.session.user : null;
+  const inicial = g.data && g.data.session;
+  if (inicial && !porVencer(inicial)) arrancar(inicial);
+  else if (!inicial) render();
   sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') recuperando = true;
-    const u = session ? session.user : null;
-    const changed = (u && u.id) !== (S.user && S.user.id);
-    S.user = u;
-    if (changed) setTimeout(() => { if (u) start(); else { stop(); render(); } }, 0);
-    if (recuperando && u) { recuperando = false; setTimeout(nuevaContrasenaForm, 600); }
+    if (ev === 'SIGNED_OUT') { arrancar(null); return; }
+    if (ev === 'INITIAL_SESSION' && porVencer(session)) return;
+    if (ev === 'INITIAL_SESSION' || ev === 'SIGNED_IN' || ev === 'TOKEN_REFRESHED' || ev === 'USER_UPDATED') arrancar(session);
+    if (recuperando && session && session.user) { recuperando = false; setTimeout(nuevaContrasenaForm, 600); }
   });
-  if (S.user) start(); else render();
   if (recuperando && S.user) { recuperando = false; setTimeout(nuevaContrasenaForm, 600); }
 }

@@ -24,6 +24,8 @@ import { featureOculta } from '../settings.js';
 import { viewCruce } from '../forms/cruce.js';
 import { TAMANOS_LETRA, tamanoLetra } from '../preferencias.js';
 import { anotarPantalla } from '../rutas.js';
+import { multasPendientesCount } from '../calc.js';
+import { htmlSegurosFlota } from '../forms/seguros.js';
 
 const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', cruce: 'cobros' };
 export function goMas(v) {
@@ -95,6 +97,7 @@ export function viewMas() {
   if (v === 'saluddatos') return backBar('Salud de los datos') + saludDatosCard();
   if (v === 'google') return backBar('Google') + googleCard();
   if (v === 'cruce' && canVerFinanzas()) return backBar('Cruce con Mercado Pago / banco') + viewCruce();
+  if (v === 'segurosflota') return backBar('Seguros de la flota') + htmlSegurosFlota();
 
   let h = '<h1>Más</h1>';
   h += '<label class="f" style="margin-bottom:6px"><span class="sr-only">Buscar en el menú</span><input id="mas_q" type="search" placeholder="Buscar en el menú (ej: patente, contador, usuarios)" oninput="filtrarMas(this.value)" autocomplete="off"></label>' +
@@ -109,13 +112,13 @@ export function viewMas() {
     ['Órdenes de trabajo del taller', 'ordenesView()', 'mantenimiento'],
     ['Mantenimiento preventivo en lote', 'mantenimientoLoteForm()', 'mantenimiento'],
     // En la compu, Multas ya está en el menú de la izquierda.
-    ['Multas', "goMas('multas')", 'multas', 'solo-celu'],
+    ['Multas' + ((() => { const n = multasPendientesCount(); return n ? ' (' + n + ' pendientes de pago)' : ''; })()), "goMas('multas')", 'multas', 'solo-celu'],
     ...(isAdmin() ? [['Asignar multas a los choferes (según quién tenía el auto)', 'asignarMultasView()', 'multas']] : []),
     ['Deuda de patente (AGIP, ARBA, municipio)', 'consultaPatenteView()', 'multas'],
     ['Siniestros', "goMas('siniestros')", 'siniestros'],
     ['Pañol (repuestos, insumos y herramientas)', "goMas('stock')", 'stock'],
     ['Proveedores y talleres', 'proveedoresView()', 'gastos'],
-    ['Seguros de la flota (vencimientos, pólizas, cobertura para apps)', 'segurosView()'],
+    ['Seguros de la flota (vencimientos, pólizas, cobertura para apps)', "goMas('segurosflota')"],
     ['Autos parados (días sin chofer y lo que se deja de cobrar)', 'autosParadosView()'],
     ['Mapa de flota', 'mapaFlotaView()'],
     ['GPS de la flota (zonas, batería, velocidad)', 'gpsView()'],

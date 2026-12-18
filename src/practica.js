@@ -35,11 +35,15 @@ function datosEjemplo() {
   }, extra || {});
   const cars = [
     auto('pc1', 'AE 123 BC', 'Fiat', 'Cronos', 2022, 'Blanco', 'alquiler', 'pd1', 300000, 63, 84500),
-    auto('pc2', 'AD 456 FG', 'Chevrolet', 'Onix', 2021, 'Gris', 'alquiler', 'pd2', 280000, 35, 102300, { vtv: enDias(6) }),
+    auto('pc2', 'AD 456 FG', 'Chevrolet', 'Onix', 2021, 'Gris', 'alquiler', 'pd2', 280000, 35, 102300, { vtv: enDias(6), seguro: haceDias(19) }),
     auto('pc3', 'AF 789 HJ', 'Toyota', 'Etios', 2020, 'Negro', 'alquiler', 'pd3', 260000, 120, 141000),
     auto('pc4', 'AC 321 KL', 'Volkswagen', 'Voyage', 2019, 'Rojo', 'financiado', 'pd4', 250, 50, 120000, { cuotas: 104 }),
     auto('pc5', 'AB 654 MN', 'Renault', 'Logan', 2018, 'Plata', 'taller', '', 0, 0, 160500),
-    auto('pc6', 'AG 987 PQ', 'Peugeot', '208', 2023, 'Azul', 'disponible', '', 0, 0, 31000, { valorSemanal: 320000 }),
+    auto('pc6', 'AG 987 PQ', 'Peugeot', '208', 2023, 'Azul', 'disponible', '', 0, 0, 31000, { valorSemanal: 320000, mantenimientoPlan: [
+      { item: 'aceite', label: 'Aceite y filtro de aceite', intervaloKm: 10000, intervaloMeses: 6, ultimoKm: 0, ultimaFecha: '2024-01-01' },
+      { item: 'bateria', label: 'Batería', intervaloKm: null, intervaloMeses: 24, ultimoKm: 0, ultimaFecha: '2024-01-01' },
+    ] }),
+    auto('pc7', 'AC 929 UW', 'Volkswagen', 'Gol', 2017, 'Blanco', 'financiado', '', 0, 0, 90000),
   ];
   const payments = [];
   let n = 0;

@@ -15,6 +15,13 @@ import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, mont
 import { kmHistorialAjustado } from './km.js';
 
 export const isContract = c => c.tipo === 'alquiler' || c.tipo === 'financiado';
+// Financiado o alquilado sin chofer: no hay contrato para cobrar. No es "al día".
+export const sinContratoRevisar = c => Boolean(c && !c.vendido && isContract(c) && !c.choferId);
+// Misma cuenta que el Panel ("Autos en la calle"): alquilados con chofer y financiados activos.
+export function autosEnLaCalle(lista) {
+  const flota = lista || activeCars();
+  return flota.filter(c => (c.tipo === 'alquiler' && c.choferId) || c.tipo === 'financiado');
+}
 // Flota activa: sin los vendidos ni los dados de baja.
 export const activeCars = () => S.cars.filter(c => !c.vendido && c.tipo !== 'baja');
 export const activeDrivers = () => S.drivers.filter(d => !d.inactivo);
@@ -221,7 +228,14 @@ function clasificarVencimiento(restanteKm, restanteDias) {
   if ((restanteKm != null && restanteKm <= 3000) || (restanteDias != null && restanteDias <= settings.avisoSoft)) return 'soft';
   return 'ok';
 }
+// Hay un service cargado de ese ítem. El plan que se arma al crear el auto pone fecha y km
+// de hoy, pero eso no es un service: sin un registro, el ítem está "Sin cargar".
+export function serviceDeItemCargado(c, item) {
+  if (!c || !item) return false;
+  return de('mantenimientos', 'carId', c.id).some(m => m.carId === c.id && m.item === item);
+}
 export function estadoPlanItem(c, p) {
+  if (!serviceDeItemCargado(c, p.item)) return { cls: 'mute', sinDatos: true, restanteKm: null, restanteDias: null };
   const kmActual = +c.km || 0;
   let restanteKm = null, restanteDias = null;
   if (p.intervaloKm) restanteKm = (+p.ultimoKm || 0) + (+p.intervaloKm) - kmActual;
@@ -238,13 +252,16 @@ export function estadoGeneralAuto(c) {
   VENC.forEach(v => { const s = vs(c[v[0]]); if (s) marcar(s.cls); });
   (c.mantenimientoPlan || []).forEach(p => {
     if (!p.intervaloKm && !p.intervaloMeses) return;
-    marcar(estadoPlanItem(c, p).cls);
+    const e = estadoPlanItem(c, p);
+    if (e.sinDatos) return;
+    marcar(e.cls);
   });
   if (de('siniestros', 'carId', c.id).some(s => s.carId === c.id && s.estado !== 'cerrado')) marcar('bad');
   if (de('multas', 'carId', c.id).some(m => m.carId === c.id && (m.estado === 'pendiente' || m.estado === 'vencida'))) marcar('warn');
   return peor;
 }
 export function textoRestante(e) {
+  if (e.sinDatos) return 'Sin cargar';
   if (e.cls === 'ok') return 'Al día';
   if (e.cls === 'bad') return 'Vencido';
   const partes = [];
@@ -253,6 +270,7 @@ export function textoRestante(e) {
   return 'En ' + (partes.join(' / ') || 'breve');
 }
 export function textoEstadoItem(label, e) {
+  if (e.sinDatos) return 'Sin cargar';
   if (e.cls === 'bad') return label + ' vencido';
   const partes = [];
   if (e.restanteKm != null && e.restanteKm > 0) partes.push(e.restanteKm.toLocaleString('es-AR') + ' km');
@@ -265,7 +283,7 @@ export function peorItemMantenimiento(c) {
   (c.mantenimientoPlan || []).forEach(p => {
     if (!p.intervaloKm && !p.intervaloMeses) return;
     const e = estadoPlanItem(c, p);
-    if (e.cls === 'ok') return;
+    if (e.sinDatos || e.cls === 'ok') return;
     if (!peor || CLS_ORDEN[e.cls] < CLS_ORDEN[peor.e.cls]) peor = { p, e };
   });
   if (!peor) return null;
@@ -277,7 +295,7 @@ export function agendaMantenimiento() {
     (c.mantenimientoPlan || []).forEach(p => {
       if (!p.intervaloKm && !p.intervaloMeses) return;
       const e = estadoPlanItem(c, p);
-      if (e.cls === 'ok' || e.cls === 'soft') return;
+      if (e.sinDatos || e.cls === 'ok' || e.cls === 'soft') return;
       out.push({ c, p, e, t: textoEstadoItem(p.label || p.item, e) });
     });
   });
@@ -298,7 +316,8 @@ export function mantenimientoVencidosCount() {
   let n = 0;
   activeCars().forEach(c => (c.mantenimientoPlan || []).forEach(p => {
     if (!p.intervaloKm && !p.intervaloMeses) return;
-    if (estadoPlanItem(c, p).cls === 'bad') n++;
+    const e = estadoPlanItem(c, p);
+    if (!e.sinDatos && e.cls === 'bad') n++;
   }));
   return n;
 }
@@ -509,8 +528,8 @@ function agruparAlertas(L) {
     G.sort((x, y) => ORDEN_CLS[x.cls] - ORDEN_CLS[y.cls] || x.d - y.d);
     const vencidos = G.filter(x => x.cls === 'bad').length;
     out.push(Object.assign({}, G[0], {
-      sub: 'Mantenimiento: ' + G.length + ' ítems' + (vencidos ? ' (' + vencidos + (vencidos === 1 ? ' vencido)' : ' vencidos)') : ''),
-      t: G.map(x => x.sub).join(', '), key: 'grupo:mant:' + carId, grupo: G,
+      sub: 'Mantenimiento: ' + G.length + (G.length === 1 ? ' ítem' : ' ítems') + (vencidos ? ' (' + vencidos + (vencidos === 1 ? ' vencido)' : ' vencidos)') : ''),
+      t: vencidos ? vencidos + (vencidos === 1 ? ' vencido' : ' vencidos') : G.length + ' por vencer', key: 'grupo:mant:' + carId, grupo: G,
       accion: "carForm('" + carId + "');setTimeout(()=>setTabAuto('mant'),0)",
       cls: G[0].cls, d: Math.min(...G.map(x => x.d)),
     }));
@@ -559,7 +578,7 @@ function _alerts() {
   activeCars().forEach(c => {
     (c.mantenimientoPlan || []).forEach(p => {
       if (!p.intervaloKm && !p.intervaloMeses) return;
-      const e = estadoPlanItem(c, p); if (e.cls === 'ok') return;
+      const e = estadoPlanItem(c, p); if (e.sinDatos || e.cls === 'ok') return;
       const key = 'car:' + c.id + ':mant:' + p.item; if (isSnoozed(key)) return;
       const d = e.cls === 'bad' ? -1 : (e.restanteDias != null ? e.restanteDias : (e.cls === 'warn' ? 7 : 20));
       out.push({ who: c.patente || 'Auto sin patente', sub: p.label || p.item, kind: 'car', id: c.id, key, d, cls: e.cls, t: textoEstadoItem(p.label || p.item, e) });
@@ -674,7 +693,8 @@ function _alerts() {
     const diasSinPago = days(parse(desde), today());
     if (diasSinPago < 14) return;
     const key = 'driver:' + d.id + ':inactivo'; if (isSnoozed(key)) return;
-    out.push({ who: d.nombre, sub: 'Posible chofer inactivo', kind: 'driver', id: d.id, key, d: 0, cls: 'bad', t: 'Sin cobros hace ' + diasSinPago + ' días' });
+    const nuncaCobro = !ultimoPago;
+    out.push({ who: d.nombre, sub: 'Posible chofer inactivo', kind: 'driver', id: d.id, key, d: 0, cls: 'bad', t: nuncaCobro ? 'Sin cobros desde el inicio del contrato (' + fdate(inicioMasViejo) + ')' : 'Sin cobros hace ' + diasSinPago + ' días' });
   });
   S.proveedores.filter(p => !p.inactivo && p.deudaPendiente).forEach(p => {
     const key = 'proveedor:' + p.id + ':deuda'; if (isSnoozed(key)) return;
@@ -727,7 +747,8 @@ function _alerts() {
     const diasSinCobro = days(parse(desde), today());
     if (diasSinCobro < 8) return;
     const key = 'car:' + c.id + ':sincobrosemana'; if (isSnoozed(key)) return;
-    out.push({ who: c.patente || 'Auto sin patente', sub: 'Sin cobro cargado esta semana', kind: 'car', id: c.id, key, d: 0, cls: diasSinCobro >= 14 ? 'bad' : 'warn', t: 'Hace ' + diasSinCobro + ' días que no se carga un cobro' });
+    const nuncaCobro = !ultimoPago;
+    out.push({ who: c.patente || 'Auto sin patente', sub: 'Sin cobro cargado esta semana', kind: 'car', id: c.id, key, d: 0, cls: diasSinCobro >= 14 ? 'bad' : 'warn', t: nuncaCobro ? 'Sin cobros desde el inicio del contrato (' + fdate(c.inicio) + ')' : 'Hace ' + diasSinCobro + ' días que no se carga un cobro' });
   });
   activeCars().forEach(c => {
     const faltaSeguro = seguroPaga(c) !== 'chofer' && !(+c.seguroMensual > 0), faltaPatente = !(+c.patenteMensual > 0);
@@ -740,7 +761,10 @@ function _alerts() {
   const sinSeguro = activeCars().filter(c => !c.seguro);
   if (sinSeguro.length && !isSnoozed('flota:sinseguro')) out.push({ who: sinSeguro.length === 1 ? (sinSeguro[0].patente || 'Auto') : sinSeguro.length + ' autos', sub: 'Seguro: sin fecha de vencimiento cargada', kind: 'sistema', id: '', key: 'flota:sinseguro', d: 0, cls: 'warn', t: sinSeguro.length === 1 ? 'Cargá la fecha de vencimiento de la póliza' : sinSeguro.slice(0, 6).map(c => c.patente).join(', ') + (sinSeguro.length > 6 ? '…' : ''), accion: 'segurosView()' });
   out.push(...alertasAuto(), ...alertasControl(), ...alertasPortal(), ...alertasExtra());
-  return out.filter(a => {
+  // "Km imposible" y "Sobrekilometraje" del mismo auto cuentan el mismo salto: queda el más concreto.
+  const conKmImposible = new Set(out.filter(a => a.sub === 'Km imposible').map(a => a.kind === 'car' ? a.id : ''));
+  const avisos = out.filter(a => !(a.sub === 'Sobrekilometraje' && conKmImposible.has(a.id)));
+  return avisos.filter(a => {
     const carId = a.kind === 'car' ? a.id : a.kind === 'multa' ? a.carId : null;
     // "Silenciar alertas del auto" no esconde un seguro vencido.
     if (a.key && /:seguro$/.test(a.key) && a.d < 0) return true;
@@ -1087,11 +1111,14 @@ export function lineaDeTiempoAuto(c) {
     out.push({ fecha: x.desde, texto: 'Asignado a ' + (de('drivers', 'id', x.choferId)[0] || {}).nombre || 'chofer eliminado' });
     if (x.hasta) out.push({ fecha: x.hasta, texto: 'Desasignado de ' + ((de('drivers', 'id', x.choferId)[0] || {}).nombre || 'chofer eliminado') });
   });
-  (c.montoHistorial || []).forEach(x => out.push({ fecha: x.fecha, texto: 'Monto actualizado a ' + money(x.monto) }));
-  (c.vencHistorial || []).forEach(x => out.push({ fecha: x.cambiado, texto: (VENC.find(v => v[0] === x.tipo) || [0, x.tipo])[1] + ' actualizado' }));
+  montosHistorialVisibles(c.montoHistorial).forEach(x => out.push({ fecha: x.fecha, texto: 'Monto actualizado a ' + (c.tipo === 'financiado' ? moneyUSD(x.monto) : money(x.monto)) }));
+  (c.vencHistorial || []).forEach(x => {
+    const label = (VENC.find(v => v[0] === x.tipo) || [0, x.tipo])[1];
+    out.push({ fecha: x.cambiado, texto: x.fechaAnterior ? label + ' actualizado' : label + ': fecha cargada' });
+  });
   de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).forEach(m => out.push({ fecha: m.fecha, texto: 'Mantenimiento: ' + (m.label || m.item) + ' — ' + money(m.costo) }));
   de('gastos', 'carId', c.id).filter(g => g.carId === c.id).forEach(g => out.push({ fecha: g.fecha, texto: 'Gasto: ' + money(g.costo) }));
-  de('multas', 'carId', c.id).filter(m => m.carId === c.id).forEach(m => out.push({ fecha: m.fecha, texto: 'Multa registrada — ' + money(m.monto) }));
+  multasDelAuto(c).forEach(m => out.push({ fecha: m.fecha, texto: 'Multa' + (m.numeroActa ? ' ' + m.numeroActa : '') + ' — ' + money(m.monto) }));
   de('siniestros', 'carId', c.id).filter(s => s.carId === c.id).forEach(s => out.push({ fecha: s.fecha, texto: 'Siniestro registrado' }));
   de('inspecciones', 'carId', c.id).filter(x => x.carId === c.id).forEach(x => out.push({ fecha: x.fecha, texto: (x.tipo === 'entrega' ? 'Inspección de entrega' : 'Inspección de recepción') }));
   if (c.vendido && c.fechaVenta) out.push({ fecha: c.fechaVenta, texto: 'Auto vendido' });
@@ -1267,15 +1294,17 @@ export function alertasTendencia() {
   const d90 = new Date(hoy); d90.setDate(d90.getDate() - 90);
   const d180 = new Date(hoy); d180.setDate(d180.getDate() - 180);
   const hoyIso = iso(hoy), ini1 = iso(d90), ini2 = iso(d180);
-  const sumaGastos = (desde, hasta) => S.gastos.filter(g => g.fecha >= desde && g.fecha < hasta).reduce((a, g) => a + (+g.costo || 0), 0) +
-    S.mantenimientos.filter(m => m.fecha >= desde && m.fecha < hasta).reduce((a, m) => a + (+m.costo || 0), 0);
-  const actual = sumaGastos(ini1, hoyIso);
-  const anterior = sumaGastos(ini2, ini1);
+  const enRango = (desde, hasta) => S.gastos.filter(g => g.fecha >= desde && g.fecha < hasta).concat(S.mantenimientos.filter(m => m.fecha >= desde && m.fecha < hasta));
+  const suma = L => L.reduce((a, g) => a + (+g.costo || 0), 0);
+  const prev = enRango(ini2, ini1), act = enRango(ini1, hoyIso);
+  const anterior = suma(prev), actual = suma(act);
   const out = [];
-  if (anterior > 0) {
-    const delta = Math.round((actual - anterior) / anterior * 100);
-    if (Math.abs(delta) >= 20) out.push({ t: 'Gastos de mantenimiento y gastos generales ' + (delta > 0 ? 'subieron' : 'bajaron') + ' ' + Math.abs(delta) + '% este trimestre respecto al anterior', cls: delta > 0 ? 'bad' : 'ok' });
-  }
+  const delta = anterior > 0 ? Math.round((actual - anterior) / anterior * 100) : null;
+  // Un trimestre casi vacío no es una base: un 1000% no dice nada.
+  const sinBase = !prev.length || !(anterior > 0) || (delta != null && Math.abs(delta) >= 500 && prev.length < 3);
+  if (sinBase) {
+    if (actual > 0) out.push({ t: 'Gastos de mantenimiento y gastos generales: sin datos para comparar con el trimestre anterior', cls: 'soft' });
+  } else if (Math.abs(delta) >= 20) out.push({ t: 'Gastos de mantenimiento y gastos generales ' + (delta > 0 ? 'subieron' : 'bajaron') + ' ' + Math.abs(delta) + '% este trimestre respecto al anterior', cls: delta > 0 ? 'bad' : 'ok' });
   return out;
 }
 export function proyeccionRentabilidadTendencia() {
@@ -1402,13 +1431,15 @@ export function proyeccionFlujoCaja(semanas) {
   });
   return out;
 }
+const NOMBRE_COLECCION = { cars: 'Autos', drivers: 'Choferes', payments: 'Cobros', gastos: 'Gastos', proveedores: 'Proveedores', sanciones: 'Sanciones', prospectos: 'Prospectos', inspecciones: 'Inspecciones', mantenimientos: 'Mantenimiento', multas: 'Multas', depositos: 'Depósitos', siniestros: 'Siniestros', gastosrecurrentes: 'Gastos recurrentes', recordatorios: 'Recordatorios', encuestas: 'Encuestas', repuestos: 'Pañol' };
+export const nombreColeccion = c => NOMBRE_COLECCION[c] || c;
 export function usoDeDatos() {
   let registros = 0, bytes = 0;
   const porColeccion = COLS.map(c => {
     const arr = S[c] || [];
     const b = new Blob ? new Blob([JSON.stringify(arr)]).size : JSON.stringify(arr).length;
     registros += arr.length; bytes += b;
-    return { col: c, n: arr.length, bytes: b };
+    return { col: c, nombre: nombreColeccion(c), n: arr.length, bytes: b };
   }).filter(x => x.n);
   return { registros, bytes, porColeccion: porColeccion.sort((a, b) => b.bytes - a.bytes) };
 }
@@ -1448,8 +1479,42 @@ export function tendenciaNps(meses) {
   const claves = Object.keys(porMes).sort().slice(-meses);
   return claves.map(k => ({ mes: k, promedio: porMes[k].total / porMes[k].n, n: porMes[k].n }));
 }
+export const esMultaPendiente = m => m.estado === 'pendiente' || m.estado === 'vencida';
+const normPatente = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// Multas del auto: por id y, si hay otro registro con la misma patente, también las de ese id.
+export function multasDelAuto(c) {
+  if (!c) return [];
+  const pat = normPatente(c.patente);
+  const ids = new Set();
+  if (c.id) ids.add(c.id);
+  if (pat) (S.cars || []).forEach(x => { if (x.id && normPatente(x.patente) === pat) ids.add(x.id); });
+  return (S.multas || []).filter(m => (m.carId && ids.has(m.carId)) || (pat && normPatente(m.patente || m.dominio) === pat))
+    .slice().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+}
+// Entradas de monto que no cambian el valor anterior no se muestran (ni se vuelven a guardar).
+export function montosHistorialVisibles(lista) {
+  const out = [];
+  let prev = null;
+  (lista || []).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).forEach(x => {
+    if (prev != null && +x.monto === prev) return;
+    out.push(x);
+    prev = +x.monto;
+  });
+  return out;
+}
+export function multasPendientesLista() {
+  return (S.multas || []).filter(esMultaPendiente);
+}
 export function multasPendientesCount() {
-  return S.multas.filter(m => m.estado === 'pendiente' || m.estado === 'vencida').length;
+  return multasPendientesLista().length;
+}
+// Sin chofer cargado en la multa (cualquier estado).
+export function multasSinChoferAsignado() {
+  return (S.multas || []).filter(m => !m.choferId && m.carId);
+}
+// Pendientes que tampoco se pueden atribuir por la fecha (el auto no tenía chofer ese día).
+export function multasSinAtribuir() {
+  return multasPendientesLista().filter(m => !responsableMulta(m));
 }
 export function rankingMultasChoferes() {
   const porChofer = {};

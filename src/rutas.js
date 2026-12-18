@@ -10,10 +10,10 @@ import { S, ui } from './state.js';
 
 const TAB_A_RUTA = { panel: '', autos: 'autos', choferes: 'choferes', cobros: 'cobros', venc: 'vencimientos', mas: 'mas' };
 const RUTA_A_TAB = Object.fromEntries(Object.entries(TAB_A_RUTA).map(([k, v]) => [v, k]));
-const MAS_A_RUTA = { stock: 'panol', saluddatos: 'salud-de-los-datos', backup: 'copia-de-seguridad' };
+const MAS_A_RUTA = { stock: 'panol', saluddatos: 'salud-de-los-datos', backup: 'copia-de-seguridad', segurosflota: 'seguros-de-la-flota' };
 const RUTA_A_MAS = Object.fromEntries(Object.entries(MAS_A_RUTA).map(([k, v]) => [v, k]));
 // Secciones que se muestran dentro de Más (no son ventanas).
-const VISTAS_MAS = ['mantenimiento', 'reportes', 'multas', 'siniestros', 'stock', 'tablero', 'ajustes', 'backup', 'saluddatos', 'google', 'cruce'];
+const VISTAS_MAS = ['mantenimiento', 'reportes', 'multas', 'siniestros', 'stock', 'tablero', 'ajustes', 'backup', 'saluddatos', 'google', 'cruce', 'segurosflota'];
 const slugPatente = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 let aplicando = false;      // mientras se aplica una dirección (Atrás/Adelante o al abrir), no se escribe otra
@@ -63,7 +63,13 @@ export function cerrarFicha(sinHistoria) {
 
 // Lee la dirección y muestra lo que corresponde (al abrir la app y con Atrás/Adelante).
 export function aplicarRuta() {
-  const partes = location.pathname.replace(/^\/+|\/+$/g, '').split('/').map(decodeURIComponent);
+  let path = location.pathname.replace(/^\/+|\/+$/g, '');
+  // /reportes y /ajustes eran el Panel: ahora van a su pantalla de Más.
+  if (path === 'reportes' || path === 'ajustes') {
+    path = 'mas/' + path;
+    try { history.replaceState(history.state, '', '/' + path + location.search); } catch (e) {}
+  }
+  const partes = path.split('/').map(decodeURIComponent);
   const [a, b] = partes;
   aplicando = true;
   try {

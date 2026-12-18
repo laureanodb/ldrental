@@ -40,7 +40,22 @@ export function saludDatosCard() {
     ['gastofijo', n => n + (n === 1 ? ' auto' : ' autos') + ' sin monto mensual de seguro o patente', '(hace falta para calcular la rentabilidad)']];
   const enGrupo = x => GRUPOS.some(g => g[0] === x.grupo);
   const tx = items.filter(x => x.tipo === 'texto'), resto = items.filter(x => !enGrupo(x) && x.tipo !== 'texto');
-  const bloqueGrupos = GRUPOS.map(([k, titulo, nota]) => { const L = items.filter(x => x.grupo === k); return L.length ? '<details' + (L.length <= 3 ? ' open' : '') + '><summary class="small" style="cursor:pointer;padding:4px 0"><b>' + titulo(L.length) + '</b> <span class="muted">' + nota + '</span></summary>' + L.map(fila).join('') + '</details>' : ''; }).join('');
+  // Varios avisos del mismo auto (estado + multas, por ejemplo) son una sola línea y cuentan como un auto.
+  const porEntidad = L => {
+    const map = new Map();
+    L.forEach(x => {
+      const k = (x.tipo || '') + '\0' + (x.id || x.texto);
+      let g = map.get(k);
+      if (!g) { g = Object.assign({}, x, { partes: [] }); map.set(k, g); }
+      if (x.texto && g.partes.indexOf(x.texto) < 0) g.partes.push(x.texto);
+    });
+    return [...map.values()].map(g => {
+      const razones = g.partes.map(t => { const i = t.indexOf(':'); return (i >= 0 ? t.slice(i + 1) : t).trim(); });
+      const pat = (g.partes[0] || g.texto || '').split(':')[0];
+      return Object.assign({}, g, { texto: pat + (razones.length ? ': ' + razones.join('; ') : '') });
+    });
+  };
+  const bloqueGrupos = GRUPOS.map(([k, titulo, nota]) => { const L = porEntidad(items.filter(x => x.grupo === k)); return L.length ? '<details' + (L.length <= 3 ? ' open' : '') + '><summary class="small" style="cursor:pointer;padding:4px 0"><b>' + titulo(L.length) + '</b> <span class="muted">' + nota + '</span></summary>' + L.map(fila).join('') + '</details>' : ''; }).join('');
   const filaTexto = x => '<div class="row between small" style="padding:4px 0;gap:8px"><span class="tap" onclick="carForm(\'' + x.id + '\')">' + esc(x.texto) + '</span><button class="btn sec sm" onclick="corregirTextosAutos(\'' + x.id + '\',\'' + x.campo + '\')">Corregir</button></div>';
   const bloqueTx = tx.length ? '<div style="margin-top:6px"><div class="small"><b>' + tx.length + (tx.length === 1 ? ' posible error de tipeo' : ' posibles errores de tipeo') + '</b> <span class="muted">(no se cambia nada hasta que toques Corregir)</span></div>' + tx.map(filaTexto).join('') +
     (tx.length > 1 ? '<button class="btn sec sm" style="margin-top:4px" onclick="corregirTextosAutos()">Corregir los ' + tx.length + '</button>' : '') + '</div>' : '';
@@ -300,7 +315,7 @@ export function backupCard() {
   return '<h2>Copia de seguridad</h2><div class="card"><div class="small muted" style="margin-bottom:10px">Descargá un archivo con todos tus autos, choferes y cobros y guardalo en tu celular, Drive o mail. Sirve para recuperar todo si algo se pierde. Las fotos y PDF adjuntos no van dentro del archivo.</div>' +
   '<div class="row">' + '<button class="btn grow" onclick="backup()">Descargar copia</button>' + '<label class="btn sec grow filebtn">Restaurar copia<input id="restoreIn" type="file" onchange="pickRestore(this)"></label></div></div>' +
   '<div class="card"><div class="row between"><span class="muted">Uso de datos</span><b>' + u.registros + ' registros · ' + fmtBytes(u.bytes) + '</b></div>' +
-  u.porColeccion.slice(0, 6).map(x => '<div class="row between small" style="padding:2px 0"><span class="muted">' + esc(x.col) + '</span><span>' + x.n + ' · ' + fmtBytes(x.bytes) + '</span></div>').join('') +
+  u.porColeccion.slice(0, 6).map(x => '<div class="row between small" style="padding:2px 0"><span class="muted">' + esc(x.nombre || x.col) + '</span><span>' + x.n + ' · ' + fmtBytes(x.bytes) + '</span></div>').join('') +
   (isAdmin() ? lineaUltimaCopia() + '<button class="btn sec block" style="margin-top:8px" onclick="hacerCopiaAhora(this)">Hacer una copia ahora</button>' : '') +
   (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="probarCopiaAhora()">Probar la última copia automática</button>' + lineaUltimaPrueba() : '') +
   (isAdmin() ? '<button class="btn sec block" style="margin-top:8px" onclick="buscarArchivosHuerfanos()">Buscar archivos huérfanos</button>' : '') +
@@ -314,11 +329,21 @@ export function fechaDeAviso(a) {
   const f = new Date(today()); f.setDate(f.getDate() + a.d);
   return '<div class="small muted" style="margin-top:2px">' + (a.d < 0 ? 'desde el ' : a.d === 0 ? 'hoy, ' : 'el ') + fdate(iso(f)) + '</div>';
 }
+function detalleGrupo(a) {
+  const n = a.grupo.length;
+  const mant = String(a.key || '').indexOf('grupo:mant:') === 0;
+  const etiqueta = mant ? (n === 1 ? 'ítem' : 'ítems') : (n === 1 ? 'aviso' : 'avisos');
+  const lineas = a.grupo.map(x => {
+    const quien = x.who && x.who !== a.who ? esc(x.who) + ': ' : '';
+    return '<div>· ' + quien + esc(x.sub) + (mant ? '' : (x.t ? ' — ' + esc(x.t) : '')) + '</div>';
+  }).join('');
+  return '<details class="small muted" onclick="event.stopPropagation()" style="margin-top:2px"><summary style="cursor:pointer">Ver ' + n + ' ' + etiqueta + '</summary>' + lineas + '</details>';
+}
 export function alertRow(a, conCasilla) {
   const open = a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'proveedor' ? "proveedoresView('" + a.id + "')" : a.kind === 'recordatorio' ? "recordatoriosView('" + a.id + "')" : a.kind === 'repuesto' ? "repuestoForm('" + a.id + "')" : a.kind === 'sistema' ? "go('cobros')" : "driverForm('" + a.id + "')";
   const enTramite = isEnTramite(a.key);
   const vencCls = a.d < 0 ? ' alert-vencida' : (a.d <= 7 ? ' alert-proxima' : '');
-  const detalle = a.grupo && a.grupo.length > 1 ? '<details class="small muted" onclick="event.stopPropagation()" style="margin-top:2px"><summary style="cursor:pointer">' + a.grupo.length + ' avisos juntos</summary>' + a.grupo.map(x => '<div>· ' + esc(x.who !== a.who ? x.who + ': ' : '') + esc(x.sub) + ' — ' + esc(x.t) + '</div>').join('') + '</details>' : '';
+  const detalle = a.grupo && a.grupo.length > 1 ? detalleGrupo(a) : '';
   return '<div class="card row' + vencCls + '">' + (conCasilla ? '<input type="checkbox" class="al-sel" data-key="' + esc(a.key) + '" aria-label="Elegir este aviso" style="flex:none;margin-right:8px" onchange="contarAvisosSel()">' : '') + '<div class="grow tap" onclick="' + open + '"><div>' + esc(a.who) + '</div><div class="small muted">' + esc(a.sub) + '</div>' + detalle + '</div>' +
   '<div class="right">' + badge(a.cls, a.t) + (enTramite ? ' ' + badge('info', 'En trámite') : '') + fechaDeAviso(a) +
   '<div style="margin-top:4px;display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">' +

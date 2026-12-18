@@ -17,13 +17,13 @@ function calendarioCobros(act) {
   const hoy = today().getDay();
   const porDia = Array.from({ length: 7 }, () => []);
   act.forEach(x => { if (!x.c.inicio) return; porDia[parse(x.c.inicio).getDay()].push(x); });
-  return '<h2>Calendario de la semana</h2><div class="scroll-x"><div class="row" style="gap:6px;padding-bottom:4px">' + ORDEN_SEMANA.map(wd => {
+  return '<h2>Calendario de la semana</h2><div class="semana7">' + ORDEN_SEMANA.map(wd => {
     const items = porDia[wd], esHoy = wd === hoy;
-    return '<div class="card" style="min-width:78px;flex:none' + (esHoy ? ';border-color:var(--info)' : '') + '">' +
+    return '<div class="card" style="' + (esHoy ? 'border-color:var(--info)' : '') + '">' +
       '<div class="small" style="text-align:center;font-weight:' + (esHoy ? '700' : '400') + (esHoy ? ';color:var(--info)' : ';color:var(--muted)') + '">' + DIAS[wd] + '</div>' +
-      (items.length ? items.map(x => '<div class="small tap" style="margin-top:4px;text-align:center;' + (x.i.debt > 0 ? 'color:var(--bad)' : '') + '" onclick="payForm(\'' + x.c.id + '\')">' + esc(x.c.patente) + '</div>').join('') : '<div class="small muted" style="text-align:center;margin-top:4px">–</div>') +
+      (items.length ? items.map(x => '<div class="small tap pat" style="margin-top:4px;text-align:center;' + (x.i.debt > 0 ? 'color:var(--bad)' : '') + '" onclick="payForm(\'' + x.c.id + '\')" title="' + esc(x.c.patente) + '">' + esc(String(x.c.patente || '').replace(/\s+/g, '')) + '</div>').join('') : '<div class="small muted" style="text-align:center;margin-top:4px">–</div>') +
       '</div>';
-  }).join('') + '</div></div>';
+  }).join('') + '</div>';
 }
 
 function recordatorioWa(c, i, d) {
@@ -45,12 +45,12 @@ function recordatorioWa(c, i, d) {
 function seccionProyeccion() {
   const P = proyeccionFlujoCaja(6);
   if (!P.some(x => x.ars || x.usd)) return '';
-  return '<h2>Proyección de cobros (próximas 6 semanas)</h2><div class="scroll-x"><div class="row" style="gap:6px;padding-bottom:4px">' +
-    P.map(x => '<div class="card" style="min-width:100px;flex:none">' +
+  return '<h2>Proyección de cobros (próximas 6 semanas)</h2><div class="small muted" style="margin:-4px 0 8px">Lo que se espera cobrar según los contratos. No es plata ya cobrada.</div><div class="proy6">' +
+    P.map(x => '<div class="card">' +
     '<div class="small muted" style="text-align:center">' + fdate(x.fecha) + '</div>' +
     (x.ars ? '<div class="small" style="text-align:center;font-weight:600">' + money(x.ars) + '</div>' : '') +
     (x.usd ? '<div class="small" style="text-align:center;color:var(--muted)">' + moneyUSD(x.usd) + '</div>' : '') +
-    '</div>').join('') + '</div></div>';
+    '</div>').join('') + '</div>';
 }
 function seccionSinDepositar() {
   const P = S.payments.filter(p => !p.depositado);

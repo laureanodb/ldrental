@@ -134,6 +134,17 @@ nav .dot{position:absolute;top:2px;left:calc(50% + 8px);background:var(--bad);co
 .syncdot.bad{background:var(--bad);}
 .loading{padding:60px 0;text-align:center;color:var(--muted);}
 .scroll-x{overflow-x:auto;}
+/* Cobros: la semana y la proyección entran en el ancho del celular, sin scroll horizontal. */
+.semana7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:8px;}
+.semana7>.card{margin:0;padding:6px 1px;min-width:0;overflow:hidden;}
+.semana7 .small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:1.2;}
+.semana7 .pat{font-size:10px;letter-spacing:-0.02em;}
+.proy6{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;}
+.proy6>.card{margin:0;min-width:0;padding:10px 8px;}
+@media (min-width:640px){.proy6{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media (min-width:1000px){.proy6{grid-template-columns:repeat(6,minmax(0,1fr));}}
+.auto-pie{margin-top:8px;min-height:18px;font-size:13px;line-height:18px;color:var(--warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+table.tabla th.poliza,table.tabla td.poliza{min-width:96px;}
 .paste{border:1px dashed var(--line);border-radius:10px;padding:12px;min-height:52px;background:var(--card);margin-bottom:10px;}
 .paste:empty:before{content:attr(data-ph);color:var(--muted);font-size:14px;}
 .login{max-width:400px;margin:10vh auto 0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:28px 24px;}
