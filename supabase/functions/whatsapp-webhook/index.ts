@@ -258,15 +258,32 @@ function calc(D: any, c: any, hoy: string): any {
   let weeks = Math.floor(d / 7) + 1;
   const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
   if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
-  const paid = D.payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-  const ajustes = (c.ajustesDeuda || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-  const due = weeks * c.monto;
+  const paidTodo = D.payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
+  if (c.tipo === 'financiado' && !c.registrarPagosEnApp) {
+    r.weeks = weeks; r.paid = paidTodo; r.total = +c.total || c.monto * (+c.cuotas || 0); r.saldo = null; r.sinSeguimientoPagos = true;
+    return r;
+  }
+  const desdeTrack = c.tipo === 'financiado' && c.registrarPagosDesde && c.registrarPagosDesde > c.inicio ? String(c.registrarPagosDesde) : '';
+  const paid = desdeTrack
+    ? D.payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= desdeTrack).reduce((a: number, p: any) => a + (+p.monto || 0), 0)
+    : paidTodo;
+  const ajustes = (c.ajustesDeuda || []).filter((x: any) => !desdeTrack || String(x.fecha || '') >= desdeTrack).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+  let due = weeks * c.monto;
+  if (desdeTrack) {
+    let n = 0; const totalC = +c.cuotas || 0;
+    for (let i = 1; i <= (totalC || weeks); i++) {
+      if (totalC && i > totalC) break;
+      const f = new Date(c.inicio + 'T00:00:00'); f.setDate(f.getDate() + (i - 1) * 7);
+      const fi = f.toISOString().slice(0, 10); if (fi > hoy) break; if (fi >= desdeTrack) n++;
+    }
+    due = n * c.monto;
+  }
   const adelanto = c.choferId ? saldoDeposito(D, c.choferId, 'semana_adelantada') : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);
   r.weeks = weeks; r.paid = paid; r.due = due; r.ajustes = ajustes;
   r.adelantoAplicado = Math.min(adelanto, debtSinAdelanto);
-  r.debt = Math.max(0, debtSinAdelanto - adelanto); r.late = r.debt / c.monto;
-  if (c.tipo === 'financiado') { r.total = +c.total || c.monto * (+c.cuotas || 0); r.saldo = Math.max(0, r.total - paid); }
+  r.debt = Math.max(0, debtSinAdelanto - adelanto); r.late = c.monto ? r.debt / c.monto : 0;
+  if (c.tipo === 'financiado') { r.total = +c.total || c.monto * (+c.cuotas || 0); r.saldo = Math.max(0, r.total - paidTodo); }
   return r;
 }
 // Seguro que paga la empresa y le cobra al chofer (auto con seguroPaga = 'recupera').
@@ -774,6 +791,7 @@ function topDeudores(D: any, hoy: string): string {
 function deudaDeAuto(D: any, c: any, hoy: string): string {
   if (!esContrato(c) || !c.choferId) return c.patente + ' no tiene un contrato activo, así que no genera deuda.';
   const i = calc(D, c, hoy), mon = monedaDe(c);
+  if (c.tipo === 'financiado' && !c.registrarPagosEnApp) return c.patente + ' está financiado: los pagos se siguen en otra app, así que acá no se calcula deuda.';
   if (i.debt <= 0) return '✅ ' + c.patente + ' (' + nombreChofer(D, c.choferId) + ') está al día.';
   return [
     '🔴 *' + c.patente + '* — ' + nombreChofer(D, c.choferId),
@@ -822,8 +840,8 @@ function financiados(D: any, hoy: string): string {
   let saldoTotal = 0;
   const lineas = L.map((c: any) => {
     const i = calc(D, c, hoy); saldoTotal += i.saldo || 0;
-    return '• ' + c.patente + ' ' + nombreChofer(D, c.choferId) + ': cuota ' + Math.min(i.weeks, +c.cuotas || i.weeks) + (c.cuotas ? ' de ' + c.cuotas : '') +
-      ' · saldo ' + dolares(i.saldo || 0) + (i.debt > 0 ? ' · debe ' + dolares(i.debt) : ' · al día');
+    const pagos = c.registrarPagosEnApp ? (' · saldo ' + dolares(i.saldo || 0) + (i.debt > 0 ? ' · debe ' + dolares(i.debt) : ' · al día')) : ' · pagos en otra app';
+    return '• ' + c.patente + ' ' + nombreChofer(D, c.choferId) + ': cuota ' + Math.min(i.weeks, +c.cuotas || i.weeks) + (c.cuotas ? ' de ' + c.cuotas : '') + pagos;
   });
   return ['🤝 *Financiados* (' + L.length + ')', '', ...lineas, '', 'Saldo total a cobrar: ' + dolares(saldoTotal)].join('\n');
 }
@@ -1028,8 +1046,8 @@ function fichaAuto(D: any, c: any, hoy: string): Salida[] {
     'Estado: ' + (TIPOS[c.tipo] || c.tipo || '-') + (esContrato(c) && c.monto ? ' · ' + mon(c.monto) + ' por semana' : (+c.valorSemanal ? ' · valor ' + pesos(+c.valorSemanal) + ' por semana' : '')),
     c.tipo === 'disponible' && c.disponibleDesde ? 'Parado hace ' + plural(dias(c.disponibleDesde, hoy), 'día') : '',
     'Chofer: ' + (d ? d.nombre + (d.tel ? ' (' + d.tel + ')' : '') : 'sin chofer'),
-    esContrato(c) && c.choferId ? 'Deuda: ' + (i.debt > 0 ? mon(i.debt) + ' (' + semanas(i.late) + ')' : 'al día ✅') : '',
-    c.tipo === 'financiado' && c.cuotas ? 'Cuota ' + Math.min(i.weeks, +c.cuotas) + ' de ' + c.cuotas + ' · saldo ' + dolares(i.saldo || 0) : '',
+    c.tipo === 'financiado' && !c.registrarPagosEnApp ? 'Pagos: se siguen en otra app (acá no se calcula deuda)' : (esContrato(c) && c.choferId ? 'Deuda: ' + (i.debt > 0 ? mon(i.debt) + ' (' + semanas(i.late) + ')' : 'al día ✅') : ''),
+    c.tipo === 'financiado' && c.cuotas ? 'Cuota ' + Math.min(i.weeks, +c.cuotas) + ' de ' + c.cuotas + (c.registrarPagosEnApp ? ' · saldo ' + dolares(i.saldo || 0) : '') : '',
     pagos.length ? 'Último pago: ' + (pagos[0].tipo === 'cuota' ? dolares(+pagos[0].monto) : pesos(+pagos[0].monto)) + ' el ' + fecha(pagos[0].fecha) : 'Sin pagos registrados',
     c.km ? 'Kilometraje: ' + num(+c.km) + ' km' : '',
     c.seguro || c.aseguradora ? 'Seguro: ' + (c.aseguradora || 'aseguradora sin cargar') + (c.seguro ? ', vence ' + fecha(c.seguro) + ' (' + textoDias(seguro.d) + ')' : '') : '',

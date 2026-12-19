@@ -1,7 +1,7 @@
 import { rachaSinAtraso } from '../forms/choferes-extra.js';
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD } from '../utils.js';
-import { vs, driverDebt, plate, badge, isContract, driverScore, driverEnRiesgo, driverCalificaBono, claseAtraso, driverWeeksInfo } from '../calc.js';
+import { vs, driverDebt, plate, badge, isContract, driverScore, driverEnRiesgo, driverCalificaBono, claseAtraso, driverWeeksInfo, registraPagosEnApp, siguePagosEnApp } from '../calc.js';
 import { avatarChofer } from '../avatar.js';
 import { DOCS, RATINGS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS } from '../constants.js';
 import { copiarLinkPortal } from '../forms/driver.js';
@@ -78,7 +78,7 @@ export function choferesFiltrados() {
 export function etiquetasChofer(d) {
   const cars = autosDe(d);
   const debt = driverDebt(d.id);
-  const mon = cars.some(c => isContract(c) && c.tipo === 'financiado') ? moneyUSD : money;
+  const mon = cars.some(c => registraPagosEnApp(c)) ? moneyUSD : money;
   const E = [];
   if (d.prospecto) {
     const etapaLabel = (ETAPAS_PROSPECTO.find(x => x[0] === d.etapaProspecto) || [0, 'Contacto inicial'])[1];
@@ -95,7 +95,7 @@ export function etiquetasChofer(d) {
   if (activo) {
     if (driverCalificaBono(d.id)) E.push(['ok', 'Bono puntualidad']);
     const rc = rachaSinAtraso(d.id); if (rc >= 4) E.push(['ok', '🔥 ' + rc + ' sem. al día']);
-    if (debt <= 0 && cars.some(isContract)) E.push(['ok', 'Al día']);
+    if (debt <= 0 && cars.some(c => isContract(c) && siguePagosEnApp(c))) E.push(['ok', 'Al día']);
   }
   const got = DOCS.filter(x => d.docs && d.docs[x[0]]).length;
   if (got < DOCS.length) E.push(['soft', 'Papeles ' + got + '/' + DOCS.length]);
@@ -134,7 +134,7 @@ registrarExportable('choferes', () => ({
     const estado = d.prospecto ? 'Prospecto' : d.inactivo ? 'Inactivo' : 'Activo';
     const score = driverScore(d.id);
     return [d.nombre || '', d.dni || '', d.tel || '', estado, cars.map(c => c.patente).join(', '), Math.round(driverDebt(d.id)),
-      cars.some(c => isContract(c) && c.tipo === 'financiado') ? 'USD' : 'ARS', score == null ? '' : score, d.licVenc || '',
+      cars.some(c => registraPagosEnApp(c)) ? 'USD' : 'ARS', score == null ? '' : score, d.licVenc || '',
       DOCS.filter(x => d.docs && d.docs[x[0]]).length + '/' + DOCS.length, ONBOARDING_ITEMS.filter(x => d.onboarding && d.onboarding[x[0]]).length + '/' + ONBOARDING_ITEMS.length,
       etiquetasChofer(d).map(x => x[1]).join(' · ')];
   }),

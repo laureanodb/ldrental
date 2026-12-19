@@ -98,7 +98,7 @@ export const METAS = [
 export function valorMeta(tipo) {
   const flota = activeCars();
   const conChofer = flota.filter(c => isContract(c) && c.choferId);
-  if (tipo === 'alDia') return conChofer.length ? Math.round(conChofer.filter(c => calc(c).debt <= 0).length / conChofer.length * 100) : 100;
+  if (tipo === 'alDia') { const siguen = conChofer.filter(c => c.tipo !== 'financiado' || c.registrarPagosEnApp); return siguen.length ? Math.round(siguen.filter(c => calc(c).debt <= 0).length / siguen.length * 100) : 100; }
   if (tipo === 'ocupacion') return flota.length ? Math.round(flota.filter(c => isContract(c)).length / flota.length * 100) : 0;
   if (tipo === 'parados') return flota.filter(c => c.tipo === 'disponible' || c.tipo === 'taller').length;
   if (tipo === 'cobradoMes') return cobradoDelMes(0);

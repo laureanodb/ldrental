@@ -526,6 +526,7 @@ Deno.serve(async (req) => {
     const autos = cars.map((c: any) => {
       const moneda = c.tipo === 'financiado' ? 'USD' : 'ARS';
       let debt = 0, proximo: string | null = null, cuotaActual = 0, saldo: number | null = null, adelantoAplicado = 0, totalFin = 0, pagadoFin = 0, finFin = '';
+      const seguimientoPagos = c.tipo !== 'financiado' || Boolean(c.registrarPagosEnApp);
       if (c.inicio && c.monto) {
         const dias = diasEntre(c.inicio, hoy);
         if (dias >= 0) {
@@ -536,16 +537,33 @@ Deno.serve(async (req) => {
           // Corte de deuda ("poner en cero" en la app): lo esperado hasta esa fecha no se cuenta y desde ahí
           // solo cuentan los cobros y ajustes posteriores. Mismas cuentas que calc() de la app.
           const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
-          const desdeCorte = corte ? String(corte.fecha) : c.inicio;
+          const desdeTrack = seguimientoPagos && c.tipo === 'financiado' && c.registrarPagosDesde && c.registrarPagosDesde > c.inicio ? String(c.registrarPagosDesde) : '';
+          const usarDesdeTrack = Boolean(desdeTrack && (!corte || desdeTrack > String(corte.fecha)));
+          const desdeCorte = usarDesdeTrack ? desdeTrack : (corte ? String(corte.fecha) : c.inicio);
           const pagosAuto = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio);
           const paidTodo = pagosAuto.reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-          const paid = corte ? pagosAuto.filter((p: any) => p.fecha >= desdeCorte).reduce((a: number, p: any) => a + (+p.monto || 0), 0) : paidTodo;
-          const ajustes = (c.ajustesDeuda || []).filter((x: any) => !corte || String(x.fecha || '') >= desdeCorte).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+          const paid = (corte || usarDesdeTrack) ? pagosAuto.filter((p: any) => p.fecha >= desdeCorte).reduce((a: number, p: any) => a + (+p.monto || 0), 0) : paidTodo;
+          const ajustes = (c.ajustesDeuda || []).filter((x: any) => !(corte || usarDesdeTrack) || String(x.fecha || '') >= desdeCorte).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
           const mensual = esMensual(c);
           const meses = mensual ? mesesVencidos(c.inicio, hoy) : 0;
           const inicial = Math.max(0, +c.deudaInicial || 0);
-          const dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
-          const due = corte ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
+          let dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
+          if (usarDesdeTrack) {
+            let n = 0;
+            if (mensual) {
+              for (let i = 1; i <= cuotasMensuales(c); i++) { const fi = isoLocal(fechaMes(c.inicio, i)); if (fi > isoLocal(hoy)) break; if (fi >= desdeTrack) n++; }
+              dueTotal = Math.min(n * montoMensual(c), totalPlan(c));
+            } else {
+              const totalC = +c.cuotas || 0;
+              for (let i = 1; i <= (totalC || 600); i++) {
+                if (totalC && i > totalC) break;
+                const f = new Date(c.inicio + 'T00:00:00'); f.setDate(f.getDate() + (i - 1) * 7);
+                const fi = isoLocal(f); if (fi > isoLocal(hoy)) break; if (fi >= desdeTrack) n++;
+              }
+              dueTotal = n * c.monto;
+            }
+          }
+          const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
           const debtSinAdelanto = Math.max(0, due - paid - ajustes);
           adelantoAplicado = Math.min(adelantoRestante, debtSinAdelanto);
           adelantoRestante -= adelantoAplicado;
@@ -560,9 +578,15 @@ Deno.serve(async (req) => {
             if (c.cuotas && mensual) { cuotaActual = Math.min(cuotaActual, cuotasMensuales(c)); finFin = isoLocal(fechaMes(c.inicio, cuotasMensuales(c))); }
             else if (c.cuotas) { cuotaActual = Math.min(cuotaActual, +c.cuotas); const f = new Date(c.inicio + 'T00:00:00'); f.setDate(f.getDate() + (+c.cuotas - 1) * 7); finFin = f.toISOString().slice(0, 10); }
           }
+          if (!seguimientoPagos) { debt = 0; adelantoAplicado = 0; saldo = null; pagadoFin = 0; }
+        } else if (c.tipo === 'financiado') {
+          const inicial = Math.max(0, +c.deudaInicial || 0);
+          totalFin = totalPlan(c) + totalCargos(c) + inicial;
+          if (c.cuotas && esMensual(c)) finFin = isoLocal(fechaMes(c.inicio, cuotasMensuales(c)));
+          else if (c.cuotas) { const f = new Date(c.inicio + 'T00:00:00'); f.setDate(f.getDate() + (+c.cuotas - 1) * 7); finFin = f.toISOString().slice(0, 10); }
         }
       }
-      return { id: c.id, patente: c.patente || '', marca: c.marca || '', modelo: c.modelo || '', vtv: c.vtv || '', seguro: c.seguro || '', aseguradora: c.aseguradora || '', polizaNumero: c.polizaNumero || '', tipo: c.tipo, monto: esMensual(c) ? montoMensual(c) : +c.monto || 0, frecuencia: esMensual(c) ? 'mensual' : 'semanal', moneda, debt, proximo, cuotas: esMensual(c) ? cuotasMensuales(c) : +c.cuotas || 0, cuotaActual, saldo, adelantoAplicado, total: totalFin, pagado: pagadoFin, fin: finFin };
+      return { id: c.id, patente: c.patente || '', marca: c.marca || '', modelo: c.modelo || '', vtv: c.vtv || '', seguro: c.seguro || '', aseguradora: c.aseguradora || '', polizaNumero: c.polizaNumero || '', tipo: c.tipo, monto: esMensual(c) ? montoMensual(c) : +c.monto || 0, frecuencia: esMensual(c) ? 'mensual' : 'semanal', moneda, debt, proximo, cuotas: esMensual(c) ? cuotasMensuales(c) : +c.cuotas || 0, cuotaActual, saldo, adelantoAplicado, total: totalFin, pagado: pagadoFin, fin: finFin, seguimientoPagos };
     });
     const contratosPendientes = cars.filter((c: any) => c.firmaRemota && c.firmaRemota.estado === 'pendiente' && c.firmaRemota.choferId === driverId)
       .map((c: any) => ({ carId: c.id, id: c.firmaRemota.id, patente: c.patente || '', titulo: c.firmaRemota.titulo || 'Contrato', parrafos: c.firmaRemota.parrafos || [] }));

@@ -106,7 +106,8 @@ function tarjetaComoPagar(j) {
   autos.forEach(a => {
     const usd = a.moneda === 'USD';
     const m = n => (usd ? moneyUSD(n) : money(n));
-    if (a.debt > 0) lineas.push('<div class="row between" style="gap:8px"><span>' + esc(a.patente) + ': lo que debés</span><b style="color:var(--bad);white-space:nowrap;text-align:right">' + m(a.debt) + (usd ? enPesos(a.debt) : '') + '</b></div>');
+    if (a.tipo === 'financiado' && a.seguimientoPagos === false) lineas.push('<div class="row between" style="gap:8px"><span>' + esc(a.patente) + ': cuota</span><b style="white-space:nowrap;text-align:right">' + m(a.monto) + (usd ? enPesos(a.monto) : '') + '</b></div>');
+    else if (a.debt > 0) lineas.push('<div class="row between" style="gap:8px"><span>' + esc(a.patente) + ': lo que debés</span><b style="color:var(--bad);white-space:nowrap;text-align:right">' + m(a.debt) + (usd ? enPesos(a.debt) : '') + '</b></div>');
     else if (a.proximo) lineas.push('<div class="row between" style="gap:8px"><span>' + esc(a.patente) + ': ' + (usd ? 'cuota' : 'alquiler') + ' del ' + fdate(a.proximo) + '</span><b style="white-space:nowrap;text-align:right">' + m(a.monto) + (usd ? enPesos(a.monto) : '') + '</b></div>');
   });
   if (j.seguroPendiente > 0) lineas.push('<div class="row between"><span>Seguro</span><b style="color:var(--bad)">' + money(j.seguroPendiente) + '</b></div>');
@@ -236,10 +237,17 @@ function renderPortal(app, j) {
       const diasProx = a.proximo ? days(today(), parse(a.proximo)) : null;
       const proxTexto = diasProx == null ? '' : diasProx < 0 ? 'Vencido hace ' + (-diasProx) + ' d' : diasProx === 0 ? 'Hoy' : 'En ' + diasProx + ' d';
       const proxColor = diasProx == null ? '' : diasProx <= 0 ? 'var(--bad)' : diasProx <= 3 ? 'var(--warn)' : 'var(--ok)';
-      const semaforo = a.debt > 0 ? { t: 'Atrasado', c: 'var(--bad)' } : a.adelantoAplicado > 0 ? { t: 'Adelantado', c: 'var(--ok)' } : { t: 'Al día', c: 'var(--ok)' };
+      const sinPagos = a.tipo === 'financiado' && a.seguimientoPagos === false;
+      const semaforo = sinPagos ? { t: 'Financiado', c: 'var(--muted)' } : a.debt > 0 ? { t: 'Atrasado', c: 'var(--bad)' } : a.adelantoAplicado > 0 ? { t: 'Adelantado', c: 'var(--ok)' } : { t: 'Al día', c: 'var(--ok)' };
       h += '<div class="sec-t row between">' + esc(a.patente || 'Auto') + (a.marca || a.modelo ? ' <span class="small muted">' + esc([a.marca, a.modelo].filter(Boolean).join(' ')) + '</span>' : '') + '<span class="small" style="color:' + semaforo.c + ';font-weight:600">● ' + semaforo.t + '</span></div>' +
       '<div class="card">' +
-      '<div class="row between"><span class="muted">Deuda actual</span><b style="color:' + (a.debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + mon(a.debt) + '</b></div>' +
+      (sinPagos
+        ? '<div class="row between"><span class="muted">Cuota</span><b>' + mon(a.monto) + '</b></div>' +
+          (a.cuotas ? '<div class="row between small"><span class="muted">Cantidad de cuotas</span><span>' + a.cuotas + '</span></div>' : '') +
+          (a.total ? '<div class="row between small"><span class="muted">Total</span><span>' + moneyUSD(a.total) + '</span></div>' : '') +
+          (a.fin ? '<div class="row between small"><span class="muted">Fin estimado</span><span>' + fdate(a.fin) + '</span></div>' : '') +
+          '<div class="small muted" style="margin-top:6px">Los pagos de este auto se registran en otra app.</div>'
+        : '<div class="row between"><span class="muted">Deuda actual</span><b style="color:' + (a.debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + mon(a.debt) + '</b></div>' +
       (a.proximo ? '<div class="row between"><span class="muted">Próximo pago</span><span><b>' + fdate(a.proximo) + '</b><span class="small" style="color:' + proxColor + ';margin-left:6px">' + proxTexto + '</span></span></div>' : '') +
       (a.tipo === 'financiado' && a.cuotas ? '<div class="row between small"><span class="muted">Cuota actual</span><span>' + a.cuotaActual + ' de ' + a.cuotas + '</span></div>' : '') +
       (a.tipo === 'financiado' && a.total ? (() => {
@@ -249,7 +257,7 @@ function renderPortal(app, j) {
           '<div style="background:var(--soft);border-radius:6px;height:12px;overflow:hidden;margin:6px 0"><div style="width:' + pct + '%;height:100%;background:var(--ok)"></div></div>' +
           '<div class="small">' + (a.saldo > 0 ? 'Te faltan <b>' + moneyUSD(a.saldo) + '</b>' + (faltanCuotas ? ' (unas ' + faltanCuotas + ' cuotas)' : '') + (a.fin ? '. Si seguís al día, terminás el ' + fdate(a.fin) + '.' : '.') : '<b style="color:var(--ok)">¡Terminaste de pagar tu auto! 🎉</b>') + '</div></div>';
       })() : (a.tipo === 'financiado' && a.cuotas ? '<div style="background:var(--soft);border-radius:6px;height:8px;overflow:hidden;margin:6px 0"><div style="width:' + Math.min(100, Math.round(a.cuotaActual / a.cuotas * 100)) + '%;height:100%;background:var(--ok)"></div></div>' : '') +
-      (a.tipo === 'financiado' && a.saldo != null ? '<div class="row between small"><span class="muted">Saldo total</span><span>' + moneyUSD(a.saldo) + '</span></div>' : '')) +
+      (a.tipo === 'financiado' && a.saldo != null ? '<div class="row between small"><span class="muted">Saldo total</span><span>' + moneyUSD(a.saldo) + '</span></div>' : ''))) +
       (a.vtv ? '<div class="row between small"><span class="muted">VTV</span><span>' + fdate(a.vtv) + '</span></div>' : '') +
       (a.seguro ? '<div class="row between small"><span class="muted">Seguro</span><span>' + fdate(a.seguro) + '</span></div>' : '') +
       (a.docsSeguro && a.docsSeguro.length ? '<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px"><div class="small muted">Papeles del seguro' + (a.aseguradora ? ' · ' + esc(a.aseguradora) : '') + (a.polizaNumero ? ' · Póliza ' + esc(a.polizaNumero) : '') + '</div>' +

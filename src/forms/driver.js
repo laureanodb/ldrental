@@ -140,7 +140,7 @@ export function driverForm(id) {
   if (ex) financiacion += seccionComprobantesPortal(d);
   if (ex) {
     const cars = de('cars', 'choferId', d.id).filter(c => c.choferId === d.id); const debt = driverDebt(d.id); const score = driverScore(d.id);
-    const mon = cars.some(c => c.tipo === 'financiado') ? moneyUSD : money;
+    const mon = cars.some(c => c.registrarPagosEnApp && c.tipo === 'financiado') ? moneyUSD : money;
     financiacion += '<div class="card"><div class="row between"><span class="muted">Autos</span><span>' + (cars.length ? cars.map(c => plate(c.patente)).join(' ') : 'Ninguno') + '</span></div>' +
     '<div class="row between"><span class="muted">Deuda</span><b style="color:' + (debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + mon(debt) + '</b></div>' +
     (debt > 0 ? '<div class="small muted" style="text-align:right;margin:-2px 0 4px">' + esc(textoDesglose(deudaPorTipo(d.id))) + '</div>' : '') +

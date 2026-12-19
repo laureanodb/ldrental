@@ -11,10 +11,11 @@ import { alertasAuto, textoTurnoVtv } from './calc-auto.js';
 import { alertasControl } from './forms/control.js';
 import { alertasPortal } from './forms/portal-pedidos.js';
 import { alertasExtra } from './alertas-extra.js';
-import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, montoMensual, cuotasMensuales, fechaMes } from './financiados.js';
+import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, montoMensual, cuotasMensuales, fechaMes, registraPagosEnApp, siguePagosEnApp, pagosDesdeFinanciado, vencidoDesde, cargosVencidosDesde } from './financiados.js';
 import { kmHistorialAjustado } from './km.js';
 
 export const isContract = c => c.tipo === 'alquiler' || c.tipo === 'financiado';
+export { registraPagosEnApp, siguePagosEnApp };
 // Financiado o alquilado sin chofer: no hay contrato para cobrar. No es "al día".
 export const sinContratoRevisar = c => Boolean(c && !c.vendido && isContract(c) && !c.choferId);
 // Misma cuenta que el Panel ("Autos en la calle"): alquilados con chofer y financiados activos.
@@ -42,24 +43,37 @@ export function calc(c) {
   let weeks = Math.floor(d / 7) + 1;
   const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
   if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
+  const pagos = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio);
+  const paidTodo = pagos.reduce((a, p) => a + (+p.monto || 0), 0);
+  const inicial = Math.max(0, +c.deudaInicial || 0);
+  // Financiado sin seguimiento en esta app: se ven los datos del contrato, no la deuda.
+  // Los cobros ya cargados no se tocan; simplemente no se usan para calcular atraso.
+  if (c.tipo === 'financiado' && !registraPagosEnApp(c)) {
+    r.weeks = weeks; r.paid = paidTodo; r.due = 0; r.debt = 0; r.late = 0;
+    r.ajustes = 0; r.adelantoAplicado = 0;
+    r.total = totalPlan(c) + totalCargos(c) + inicial;
+    r.saldo = null; r.sinSeguimientoPagos = true;
+    return r;
+  }
   // Corte de deuda ("poner en cero"): lo esperado hasta esa fecha no se cuenta, y desde ahí
   // solo cuentan los cobros y ajustes posteriores. Vale mientras el contrato sea el mismo (mismo inicio).
   const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
-  const desde = corte ? corte.fecha : c.inicio;
-  const pagos = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio);
-  const paidTodo = pagos.reduce((a, p) => a + (+p.monto || 0), 0);
-  const paid = corte ? pagos.filter(p => p.fecha >= desde).reduce((a, p) => a + (+p.monto || 0), 0) : paidTodo;
-  const ajustes = (c.ajustesDeuda || []).filter(x => !corte || String(x.fecha || '') >= desde).reduce((a, x) => a + (+x.monto || 0), 0);
+  const desdeTrack = c.tipo === 'financiado' ? pagosDesdeFinanciado(c) : '';
+  const usarDesdeTrack = Boolean(desdeTrack && desdeTrack > c.inicio && (!corte || desdeTrack > corte.fecha));
+  const desde = usarDesdeTrack ? desdeTrack : (corte ? corte.fecha : c.inicio);
+  const paid = (corte || usarDesdeTrack) ? pagos.filter(p => p.fecha >= desde).reduce((a, p) => a + (+p.monto || 0), 0) : paidTodo;
+  const ajustes = (c.ajustesDeuda || []).filter(x => !(corte || usarDesdeTrack) || String(x.fecha || '') >= desde).reduce((a, x) => a + (+x.monto || 0), 0);
   // Plan mensual: se cuentan los meses empezados; los arreglos financiados suman sus cuotas.
   // La deuda inicial (lo que ya debía al arrancar) se suma desde el primer día.
-  const inicial = Math.max(0, +c.deudaInicial || 0);
-  const dueTotal = (esMensual(c) ? vencidoMensual(c) : weeks * c.monto) + cargosVencidos(c) + inicial;
-  const due = corte ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
+  const dueTotal = usarDesdeTrack
+    ? vencidoDesde(c, desdeTrack) + cargosVencidosDesde(c, desdeTrack)
+    : (esMensual(c) ? vencidoMensual(c) : weeks * c.monto) + cargosVencidos(c) + inicial;
+  const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
   const adelantoDisponible = c.choferId ? saldoSemanaAdelantada(c.choferId) : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);
   r.weeks = weeks; r.paid = paid; r.due = due; r.ajustes = ajustes;
   r.adelantoAplicado = Math.min(adelantoDisponible, debtSinAdelanto);
-  r.debt = Math.max(0, debtSinAdelanto - adelantoDisponible); r.late = r.debt / c.monto;
+  r.debt = Math.max(0, debtSinAdelanto - adelantoDisponible); r.late = c.monto ? r.debt / c.monto : 0;
   r.corte = corte;
   if (c.tipo === 'financiado') { r.total = totalPlan(c) + totalCargos(c) + inicial; r.saldo = Math.max(0, r.total - paidTodo); }
   return r;
@@ -98,7 +112,7 @@ export function indiceSaludFlota() {
 function _indiceSaludFlota() {
   const flota = activeCars();
   if (!flota.length) return null;
-  const conChofer = flota.filter(c => isContract(c) && c.choferId);
+  const conChofer = flota.filter(c => isContract(c) && c.choferId && siguePagosEnApp(c));
   const pctAlDia = conChofer.length ? conChofer.filter(c => calc(c).debt <= 0).length / conChofer.length * 100 : 100;
   const urg = urgent().length;
   const pctSinUrgentes = Math.max(0, 100 - Math.min(100, urg * 5));
@@ -128,7 +142,7 @@ export function segmentoMasRentable() {
 export function cumpleCriterioDesafio(driverId, criterio) {
   const mesActual = iso(today()).slice(0, 7);
   if (criterio === 'puntual') {
-    const cars = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c));
+    const cars = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c) && siguePagosEnApp(c));
     if (!cars.length) return false;
     const alDia = cars.every(c => calc(c).debt <= 0);
     const pagoEsteMes = de('payments', 'choferId', driverId).some(p => p.choferId === driverId && String(p.fecha).slice(0, 7) === mesActual);
@@ -682,7 +696,7 @@ function _alerts() {
   });
   activeDrivers().forEach(d => {
     if (d.prospecto) return;
-    const cars = de('cars', 'choferId', d.id).filter(c => c.choferId === d.id && isContract(c) && c.inicio);
+    const cars = de('cars', 'choferId', d.id).filter(c => c.choferId === d.id && isContract(c) && c.inicio && siguePagosEnApp(c));
     if (!cars.length) return;
     const ultimoPago = de('payments', 'choferId', d.id).filter(p => p.choferId === d.id).reduce((max, p) => (!max || p.fecha > max ? p.fecha : max), null);
     const inicioMasViejo = cars.reduce((min, c) => (!min || c.inicio < min ? c.inicio : min), null);
@@ -740,7 +754,7 @@ function _alerts() {
     }
   }
   activeCars().forEach(c => {
-    if (!c.choferId || !isContract(c)) return;
+    if (!c.choferId || !isContract(c) || !siguePagosEnApp(c)) return;
     const ultimoPago = de('payments', 'carId', c.id).filter(p => p.carId === c.id).map(p => p.fecha).sort().slice(-1)[0];
     const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio ? c.corteDeuda.fecha : '';
     const desde = [ultimoPago || c.inicio, corte].filter(Boolean).sort().slice(-1)[0]; if (!desde) return;
@@ -910,12 +924,13 @@ export function cronogramaCuotas(c) {
   if (c.tipo !== 'financiado' || !c.inicio || !c.cuotas || !c.monto) return [];
   const i = calc(c);
   const cubierto = i.paid + (i.ajustes || 0);
+  const sinPagos = Boolean(i.sinSeguimientoPagos);
   if (esMensual(c)) {
     const m = montoMensual(c), out = [];
     for (let n = 1; n <= cuotasMensuales(c); n++) {
       const f = fechaMes(c.inicio, n);
       const cub = Math.max(0, Math.min(cubierto - (n - 1) * m, m));
-      out.push({ numero: n, fecha: iso(f), monto: m, estado: cub >= m - 0.01 ? 'pagada' : cub > 0 ? 'parcial' : days(today(), f) < 0 ? 'atrasada' : 'pendiente' });
+      out.push({ numero: n, fecha: iso(f), monto: m, estado: sinPagos ? 'pendiente' : cub >= m - 0.01 ? 'pagada' : cub > 0 ? 'parcial' : days(today(), f) < 0 ? 'atrasada' : 'pendiente' });
     }
     return out;
   }
@@ -925,7 +940,8 @@ export function cronogramaCuotas(c) {
     const f = new Date(inicio); f.setDate(f.getDate() + (n - 1) * 7);
     const cubiertoCuota = Math.max(0, Math.min(cubierto - (n - 1) * c.monto, c.monto));
     let estado;
-    if (cubiertoCuota >= c.monto) estado = 'pagada';
+    if (sinPagos) estado = 'pendiente';
+    else if (cubiertoCuota >= c.monto) estado = 'pagada';
     else if (cubiertoCuota > 0) estado = 'parcial';
     else estado = days(today(), f) < 0 ? 'atrasada' : 'pendiente';
     out.push({ numero: n, fecha: iso(f), monto: c.monto, estado });
@@ -934,7 +950,7 @@ export function cronogramaCuotas(c) {
 }
 export function financiacionesCompletadasSinTransferir() {
   return activeCars().filter(c => {
-    if (c.tipo !== 'financiado' || !c.cuotas || c.tituloTransferido) return false;
+    if (c.tipo !== 'financiado' || !c.cuotas || c.tituloTransferido || !registraPagosEnApp(c)) return false;
     const i = calc(c);
     return i.saldo != null && i.saldo <= 0;
   });
@@ -1245,7 +1261,7 @@ export function comparativaChoferes() {
     const hist = carHistoryForDriver(d.id);
     const desde = hist.reduce((min, h) => (!min || h.desde < min ? h.desde : min), null);
     const antiguedadDias = desde ? days(parse(desde), today()) : 0;
-    const monedaDeuda = de('cars', 'choferId', d.id).some(c => c.choferId === d.id && c.tipo === 'financiado') ? 'USD' : 'ARS';
+    const monedaDeuda = de('cars', 'choferId', d.id).some(c => c.choferId === d.id && registraPagosEnApp(c)) ? 'USD' : 'ARS';
     return { driverId: d.id, nombre: d.nombre, antiguedadDias, totalPagado: driverTotalPagado(d.id), deuda: driverDebt(d.id), monedaDeuda, score: driverScore(d.id) };
   });
 }
@@ -1260,7 +1276,7 @@ export function resumenGeneral() {
   const cobradoUSD = S.payments.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
   const gastos = S.gastos.reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.reduce((a, m) => a + (+m.costo || 0), 0);
   const deudaTotal = activeCars().filter(c => isContract(c) && c.tipo !== 'financiado').reduce((a, c) => a + calc(c).debt, 0);
-  const deudaTotalUSD = activeCars().filter(c => c.tipo === 'financiado').reduce((a, c) => a + calc(c).debt, 0);
+  const deudaTotalUSD = activeCars().filter(c => c.tipo === 'financiado' && registraPagosEnApp(c)).reduce((a, c) => a + calc(c).debt, 0);
   return {
     cobrado, cobradoUSD, gastos, neta: cobrado - gastos, deudaTotal, deudaTotalUSD,
     autosActivos: activeCars().length,
@@ -1324,7 +1340,7 @@ export function driverTotalPagado(driverId) {
   return de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
 }
 export function driverWeeksInfo(driverId) {
-  const cars = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c) && c.inicio);
+  const cars = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c) && c.inicio && siguePagosEnApp(c));
   let totalWeeks = 0, lateWeeks = 0;
   cars.forEach(c => { const i = calc(c); totalWeeks += i.weeks; lateWeeks += i.late; });
   return { totalWeeks, lateWeeks, tieneCars: cars.length > 0 };
@@ -1334,7 +1350,7 @@ export function driverScore(driverId) {
   // Sin historial suficiente no hay puntualidad para medir: "sin datos" en vez de 0%.
   // Hace falta al menos 2 semanas de contrato y algún cobro cargado desde el inicio.
   if (!tieneCars || totalWeeks < 2) return null;
-  const autos = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c) && c.inicio);
+  const autos = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c) && c.inicio && siguePagosEnApp(c));
   if (!autos.some(c => calc(c).paid > 0)) return null;
   return Math.max(0, Math.round((1 - lateWeeks / totalWeeks) * 100));
 }
@@ -1447,6 +1463,13 @@ export const plate = p => '<span class="plate">' + esc(p || 'Sin patente') + '</
 // Color de la pastilla "Debe" según el atraso: amarillo hasta 2 semanas, naranja hasta 4 y rojo después.
 export const claseAtraso = semanas => (+semanas || 0) > 4 ? 'bad' : (+semanas || 0) > 2 ? 'naranja' : 'amarillo';
 export const badgeDeuda = (texto, semanas) => badge(claseAtraso(semanas), texto);
+// Pastilla de cobro: un financiado sin seguimiento no dice "Al día" ni "Debe".
+export function badgeEstadoPago(c, i) {
+  if (c && c.tipo === 'financiado' && !registraPagosEnApp(c)) return badge('mute', 'Financiado');
+  if (c && isContract(c) && i && i.debt > 0) return badgeDeuda('Debe ' + (c.tipo === 'financiado' ? moneyUSD(i.debt) : money(i.debt)), i.late);
+  if (c && isContract(c)) return badge('ok', 'Al día');
+  return badge('mute', TIPOS[c && c.tipo] || (c && c.tipo) || '');
+}
 export const badge = (cls, t) => '<span class="badge b-' + cls + '">' + esc(t) + '</span>';
 export const tipoBadge = t => badge(t === 'alquiler' ? 'info' : t === 'financiado' ? 'ok' : 'mute', TIPOS[t] || t);
 export const estadoMultaCls = e => e === 'pagada' ? 'ok' : e === 'vencida' ? 'bad' : e === 'apelada' ? 'info' : 'warn';

@@ -9,7 +9,7 @@ import { save } from '../data.js';
 import { calc, isContract, driverName, esperadoSinCorte } from '../calc.js';
 import { isAdmin } from '../roles.js';
 
-const contratos = () => S.cars.filter(c => !c.vendido && isContract(c) && c.inicio).sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
+const contratos = () => S.cars.filter(c => !c.vendido && isContract(c) && c.inicio && (c.tipo !== 'financiado' || c.registrarPagosEnApp)).sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
 const mon = c => (c.tipo === 'financiado' ? moneyUSD : money);
 
 export function deudasCeroView() {

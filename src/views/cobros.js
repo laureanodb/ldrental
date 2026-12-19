@@ -1,7 +1,7 @@
 import { telWa } from '../telefono.js';
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD, fdate, num1, parse, today, days } from '../utils.js';
-import { isContract, calc, carById, badge, plate, driverName, proyeccionFlujoCaja, badgeDeuda, estadoPlan } from '../calc.js';
+import { isContract, calc, carById, badge, plate, driverName, proyeccionFlujoCaja, badgeDeuda, badgeEstadoPago, estadoPlan, siguePagosEnApp } from '../calc.js';
 import { avatarChofer } from '../avatar.js';
 import { linkRecordatorio } from '../recordatorio-wa.js';
 import { METODOS_PAGO } from '../constants.js';
@@ -61,7 +61,8 @@ function seccionSinDepositar() {
 }
 export function viewCobros() {
   // Sin autos vendidos ni de choferes inactivos.
-  const act = S.cars.filter(c => isContract(c) && c.choferId && !c.vendido && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo).map(c => ({ c, i: calc(c) })).sort((a, b) => b.i.debt - a.i.debt);
+  const act = S.cars.filter(c => isContract(c) && c.choferId && !c.vendido && siguePagosEnApp(c) && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo).map(c => ({ c, i: calc(c) })).sort((a, b) => b.i.debt - a.i.debt);
+  const finSinPagos = S.cars.filter(c => c.tipo === 'financiado' && c.choferId && !c.vendido && !siguePagosEnApp(c) && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo);
   let h = '<h1>Cobros</h1><p class="sub">Cobro semanal por auto</p><div class="bar"><button class="btn grow" onclick="payForm()">Registrar cobro</button>' + '<button class="btn sec" onclick="exportCSV()">Exportar</button>' + '</div>' +
     (canVerFinanzas() ? '<div class="small" style="margin:-4px 0 10px"><a class="tap" style="text-decoration:underline" onclick="goMas(\'cruce\');go(\'mas\')">Cruzar con el resumen de Mercado Pago o del banco</a></div>' : '');
   h += seccionSinDepositar();
@@ -75,7 +76,8 @@ export function viewCobros() {
   const nAvisar = filas.filter(x => x.r).length;
   h += '<h2>Estado de cada auto</h2>';
   if (nAvisar) h += '<div class="small muted" style="margin:-4px 0 8px">' + nAvisar + (nAvisar === 1 ? ' chofer para avisarle hoy' : ' choferes para avisarles hoy') + ' por WhatsApp: tienen el botón de WhatsApp al lado de Cobrar.</div>';
-  if (!act.length) h += '<div class="card empty">Cuando tengas autos alquilados o financiados con chofer, van a aparecer acá.</div>';
+  if (!act.length && !finSinPagos.length) h += '<div class="card empty">Cuando tengas autos alquilados o financiados con chofer, van a aparecer acá.</div>';
+  if (finSinPagos.length) h += '<div class="card small muted" style="margin-bottom:10px">' + finSinPagos.length + (finSinPagos.length === 1 ? ' financiado no entra' : ' financiados no entran') + ' en esta lista de cobro: sus pagos se siguen en otra app. En la ficha del auto podés prender "Registrar pagos en esta app" cuando quieras llevarlos acá.</div>';
   filas.forEach(x => {
     const c = x.c, i = x.i, d = x.d, r = x.r;
     const mon = c.tipo === 'financiado' ? moneyUSD : money;

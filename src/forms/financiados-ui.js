@@ -18,7 +18,19 @@ export function camposFinanciado(c) {
     '<div class="two"><label class="f"><span>Paga</span><select id="c_frecuencia" onchange="onFrecuencia()"><option value="semanal">Por semana</option><option value="mensual"' + (mensual ? ' selected' : '') + '>Por mes</option></select></label>' +
     '<label class="f" id="c_ajfrec_box" style="' + (mensual ? '' : 'display:none') + '"><span>Descuento (−) o recargo (+) %</span><input id="c_ajfrec" inputmode="decimal" value="' + esc(c.ajusteFrecuenciaPct || '') + '" placeholder="ej: -3 o 5" oninput="onFrecuencia()"></label></div>' +
     '<div class="muted" id="c_frec_txt">' + (mensual && +c.monto ? 'Cuota mensual: ' + moneyUSD(montoMensual(c)) + (c.cuotas ? ' · ' + cuotasMensuales(c) + ' cuotas · total ' + moneyUSD(totalPlan(c)) : '') + '. Vence el mismo día de cada mes que el inicio.' : '') + '</div>' +
-    '<label class="f" style="margin-top:8px"><span>Lo que pusiste en el auto, en dólares <small>para el ranking de rendimiento</small></span><input id="c_costousd" inputmode="decimal" value="' + esc(c.costoCompraUSD || '') + '"></label></div>';
+    '<label class="f" style="margin-top:8px"><span>Lo que pusiste en el auto, en dólares <small>para el ranking de rendimiento</small></span><input id="c_costousd" inputmode="decimal" value="' + esc(c.costoCompraUSD || '') + '"></label>' +
+    '<label class="chk" style="margin-top:10px"><input type="checkbox" id="c_regpagos"' + (c.registrarPagosEnApp ? ' checked' : '') + ' onchange="onRegistrarPagos()"><span>Registrar pagos en esta app</span></label>' +
+    '<div class="small muted" id="c_regpagos_ayuda" style="margin:-4px 0 8px">Los pagos de este financiado se siguen en otra app. Mientras esto esté apagado, acá no se calcula deuda ni atraso.</div>' +
+    '<label class="f" id="c_regpagosdesde_box" style="' + (c.registrarPagosEnApp ? '' : 'display:none') + '"><span>Registrar pagos desde <small>opcional</small></span><input id="c_regpagosdesde" type="date" value="' + esc(c.registrarPagosDesde || '') + '"></label>' +
+    '<div class="small muted" id="c_regpagosdesde_ayuda" style="' + (c.registrarPagosEnApp ? '' : 'display:none') + 'margin:-4px 0 8px">Si ponés una fecha, la deuda cuenta solo las cuotas que vencen ese día o después. Los cobros ya cargados no se borran.</div></div>';
+}
+export function onRegistrarPagos() {
+  const chk = document.getElementById('c_regpagos'); if (!chk) return;
+  const on = chk.checked;
+  const box = document.getElementById('c_regpagosdesde_box'); if (box) box.style.display = on ? '' : 'none';
+  const ayuda = document.getElementById('c_regpagosdesde_ayuda'); if (ayuda) ayuda.style.display = on ? '' : 'none';
+  const fecha = document.getElementById('c_regpagosdesde');
+  if (on && fecha && !fecha.value) fecha.value = iso(today());
 }
 export function onFrecuencia() {
   const f = document.getElementById('c_frecuencia'); if (!f) return;
@@ -33,7 +45,12 @@ export function onFrecuencia() {
 export function datosFinanciado() {
   const f = document.getElementById('c_frecuencia');
   if (!f) return {};
-  return { frecuencia: f.value, ajusteFrecuenciaPct: f.value === 'mensual' ? (+val('c_ajfrec') || 0) : 0, costoCompraUSD: +val('c_costousd') || 0 };
+  const chk = document.getElementById('c_regpagos');
+  return {
+    frecuencia: f.value, ajusteFrecuenciaPct: f.value === 'mensual' ? (+val('c_ajfrec') || 0) : 0, costoCompraUSD: +val('c_costousd') || 0,
+    registrarPagosEnApp: Boolean(chk && chk.checked),
+    registrarPagosDesde: chk && chk.checked ? (val('c_regpagosdesde') || '') : '',
+  };
 }
 
 /* ---------- Arreglos financiados ---------- */
@@ -42,7 +59,7 @@ export function seccionCargosFinanciados(c) {
   return '<div class="sec-t row between">Arreglos financiados<button class="btn sec sm" onclick="cargoFinanciadoForm(\'' + c.id + '\')">+ Sumar un arreglo</button></div>' +
     (L.length ? L.map(x => {
       const venc = cargoVencido(c, x);
-      return '<div class="card row between"><div><div>' + esc(x.concepto) + ' · <b>' + moneyUSD(x.monto) + '</b></div><div class="small muted">' + x.cuotas + ' cuotas ' + (esMensual(c) ? 'mensuales' : 'semanales') + ' de ' + moneyUSD(x.monto / x.cuotas) + ' desde el ' + fdate(x.desde) + ' · ya vencido ' + moneyUSD(venc) + '</div></div>' +
+      return '<div class="card row between"><div><div>' + esc(x.concepto) + ' · <b>' + moneyUSD(x.monto) + '</b></div><div class="small muted">' + x.cuotas + ' cuotas ' + (esMensual(c) ? 'mensuales' : 'semanales') + ' de ' + moneyUSD(x.monto / x.cuotas) + ' desde el ' + fdate(x.desde) + (c.registrarPagosEnApp ? ' · ya vencido ' + moneyUSD(venc) : '') + '</div></div>' +
         '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarCargoFinanciado(\'' + c.id + '\',\'' + x.id + '\'))">Quitar</button></div>';
     }).join('') : '<div class="small muted" style="margin-bottom:12px">Si le arreglás algo grande y lo paga en cuotas, sumalo acá: se agrega a lo que debe y a su saldo.</div>');
 }
@@ -111,7 +128,7 @@ export function rankingFinanciacionesView() {
       (x.anual != null ? badge(x.anual >= 20 ? 'ok' : x.anual >= 0 ? 'soft' : 'bad', num1(x.anual) + '% por año') : badge('mute', 'Falta lo que pusiste')) + '</div>' +
       (x.puesto ? '<div class="small muted">Pusiste ' + moneyUSD(x.puesto) + ' · vas a cobrar ' + moneyUSD(x.total) + ' · cada US$ 1 rinde US$ ' + num1(1 + x.porDolar) + '</div>' +
         '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:6px 0"><div style="width:' + Math.min(100, Math.round(x.recuperado)) + '%;height:100%;background:' + (x.recuperado >= 100 ? 'var(--ok)' : 'var(--accent)') + '"></div></div>' +
-        '<div class="small muted">Recuperado ' + Math.round(x.recuperado) + '% · plan ' + x.transcurrido + '% transcurrido' + (x.deuda > 0 ? ' · debe ' + moneyUSD(x.deuda) : '') + '</div>'
+        '<div class="small muted">Recuperado ' + Math.round(x.recuperado) + '% · plan ' + x.transcurrido + '% transcurrido' + (x.c.registrarPagosEnApp && x.deuda > 0 ? ' · debe ' + moneyUSD(x.deuda) : '') + '</div>'
         : '<div class="small muted">Cargá en el contrato del auto cuánto pusiste en dólares.</div>') + '</div>').join('') : '<div class="card empty">No hay autos financiados.</div>') +
     '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>');
 }

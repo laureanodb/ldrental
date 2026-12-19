@@ -50,6 +50,7 @@ Deno.serve(async () => {
     let deudaTotal = 0, deudaTotalUSD = 0;
     for (const c of cars) {
       if (c.vendido || !(c.tipo === 'alquiler' || c.tipo === 'financiado') || !c.inicio || !c.monto) continue;
+      if (c.tipo === 'financiado' && !c.registrarPagosEnApp) continue;
       const dias = Math.round((hoy.getTime() - new Date(c.inicio + 'T00:00:00').getTime()) / 86400000);
       if (dias < 0) continue;
       let weeks = Math.floor(dias / 7) + 1;

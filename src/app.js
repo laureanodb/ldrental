@@ -16,7 +16,7 @@ import { aprobacionesView, guardarUmbralAprobacion, aprobarPendiente, rechazarPe
 import { turnoServiceForm, responderTurno, auxilioView, atenderAuxilio, aprobarCambiosDatos, rechazarCambiosDatos } from './forms/portal-pedidos.js';
 import { agendarServiceForm, guardarServiceAgendado, recordarServiceView, marcarServiceRecordado, agregarReclamo, resolverReclamo, borrarReclamo, llamarYAnotar, saludoView, mandarSaludo, marcarSaludado } from './forms/choferes-extra.js';
 import { mensajesProgramadosView, guardarMensajeProgramado, borrarMensajeProgramado, enviarMensajeProgramado, marcarMensajeEnviado, cerrarMensajeProgramado, marcarLinkEnviado, marcarAgradecido } from './forms/mensajes.js';
-import { onFrecuencia, cargoFinanciadoForm, calcCargoFinanciado, guardarCargoFinanciado, borrarCargoFinanciado, rankingFinanciacionesView } from './forms/financiados-ui.js';
+import { onFrecuencia, onRegistrarPagos, cargoFinanciadoForm, calcCargoFinanciado, guardarCargoFinanciado, borrarCargoFinanciado, rankingFinanciacionesView } from './forms/financiados-ui.js';
 import { candidatosCompraView, candidatoCompraForm, guardarCandidatoCompra, descartarCandidato, comprarCandidato, comprasPorVendedorView, calendarioComprasView, guardarCalendarioCompras } from './forms/compras.js';
 import { tiemposRespuestaView, duracionChoferesView, kmFlotaView, servicesATiempoView, chequeoView, hacerChequeo, verChequeo } from './forms/reportes-extra.js';
 import { papeleraView, restaurarPapelera } from './forms/papelera.js';
@@ -112,7 +112,7 @@ Object.assign(window, { nuevoChoferDesde, crearChoferRapido, cerrarChoferRapido,
   papeleraView, restaurarPapelera,
   tiemposRespuestaView, duracionChoferesView, kmFlotaView, servicesATiempoView, chequeoView, hacerChequeo, verChequeo,
   candidatosCompraView, candidatoCompraForm, guardarCandidatoCompra, descartarCandidato, comprarCandidato, comprasPorVendedorView, calendarioComprasView, guardarCalendarioCompras,
-  onFrecuencia, cargoFinanciadoForm, calcCargoFinanciado, guardarCargoFinanciado, borrarCargoFinanciado, rankingFinanciacionesView,
+  onFrecuencia, onRegistrarPagos, cargoFinanciadoForm, calcCargoFinanciado, guardarCargoFinanciado, borrarCargoFinanciado, rankingFinanciacionesView,
   mensajesProgramadosView, guardarMensajeProgramado, borrarMensajeProgramado, enviarMensajeProgramado, marcarMensajeEnviado, cerrarMensajeProgramado, marcarLinkEnviado, marcarAgradecido,
   ui, go, render, renderList, sincronizarAhora: flushQueue,
   doLogin, logout, activarBiometria, desactivarBiometria, loginConBiometria,

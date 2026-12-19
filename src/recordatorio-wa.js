@@ -12,6 +12,7 @@ function deudaTexto(d, c, i, mon) {
   const nombres = { alquiler: 'alquiler', multas: 'multas', adelantos: 'adelantos', seguro: 'seguro', otras: 'otras deudas' };
   const partes = t ? Object.keys(nombres).filter(k => t[k] > 0).map(k => nombres[k] + ' ' + money(t[k]) + sem(t.atraso[k])) : [];
   if (c && c.tipo === 'financiado') {
+    if (!c.registrarPagosEnApp) return t && t.ars > 0 ? 'Tenés pendiente ' + money(t.ars) + ' (' + partes.join(', ') + '). ' : '';
     const cuota = i && i.debt > 0 ? 'Tenés pendiente ' + mon(i.debt) + ' de cuotas' + sem(i.late) + '. ' : '';
     return cuota + (t && t.ars > 0 ? 'Además, en pesos: ' + money(t.ars) + ' (' + partes.join(', ') + '). ' : '');
   }
@@ -24,7 +25,7 @@ export function mensajeRecordatorio(d, c) {
   const nombre = String((d && d.nombre) || '').split(' ')[0];
   const portal = d && d.portalToken && !linkVencido(d) ? urlPortal(d) : '';
   const t = d ? deudaPorTipo(d.id) : null;
-  const que = c && c.tipo === 'financiado' ? 'la cuota' : !t || t.alquiler > 0 ? 'el alquiler' : 'lo que tenés pendiente';
+  const que = c && c.tipo === 'financiado' && c.registrarPagosEnApp ? 'la cuota' : !t || t.alquiler > 0 ? 'el alquiler' : 'lo que tenés pendiente';
   return 'Hola ' + nombre + ', te escribo por ' + que + (c && c.patente ? (que === 'lo que tenés pendiente' ? ' con el auto ' : ' del auto ') + c.patente : '') + '. ' +
     deudaTexto(d, c, i, mon) +
     (portal ? 'En tu portal ves el detalle y los datos para pagar: ' + portal + ' ' : '') + '¿Cuándo podés pasar a abonarlo? Gracias.';
