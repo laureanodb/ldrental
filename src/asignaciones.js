@@ -105,3 +105,24 @@ export function autoConCambioDeChofer(c, { nuevoId, fechaFin, fechaInicio, tarif
     disponibleDesde: nuevoId ? '' : fin,
   });
 }
+
+/* ---------- Migración: preparar las asignaciones actuales ----------
+   Para cada auto alquilado con chofer: deja una asignación activa con su propio id (para atar los
+   cobros) y la tarifa actual como primera tarifa del contrato. La deuda no cambia: con una sola
+   tarifa se calcula igual que antes. Devuelve la lista para la vista previa. */
+export function planPrepararAsignaciones(cars) {
+  return (cars || S.cars).filter(c => !c.vendido && c.tipo === 'alquiler' && c.choferId && c.inicio && +c.monto > 0).map(c => {
+    const act = (c.historialChoferes || []).find(h => !h.hasta && h.choferId === c.choferId);
+    const faltaTramo = !act || !act.id;
+    const faltaTarifa = !(c.tarifasInicio === c.inicio && (c.tarifas || []).length);
+    return faltaTramo || faltaTarifa ? { c, faltaTramo, faltaTarifa } : null;
+  }).filter(Boolean);
+}
+export function autoPreparado(c, nuevoId) {
+  let H = (c.historialChoferes || []).slice();
+  const i = H.findIndex(h => !h.hasta && h.choferId === c.choferId);
+  if (i < 0) H = H.concat([{ id: nuevoId, choferId: c.choferId, desde: c.inicio, hasta: null, estado: 'activa' }]);
+  else if (!H[i].id) H[i] = Object.assign({}, H[i], { id: nuevoId, estado: 'activa' });
+  const conTarifa = c.tarifasInicio === c.inicio && (c.tarifas || []).length ? {} : { tarifas: [{ desde: c.inicio, monto: +c.monto }], tarifasInicio: c.inicio };
+  return Object.assign({}, c, { historialChoferes: H }, conTarifa);
+}

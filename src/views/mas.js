@@ -107,6 +107,7 @@ export function viewMas() {
     // En la compu, Choferes ya está en el menú de la izquierda; en el celular se llega desde acá.
     ['Choferes y compradores', "go('choferes')", null, 'solo-celu'],
     ...(isAdmin() ? [['Marcar compradores de autos financiados (vista previa antes de cambiar)', 'reclasificarCompradoresView()']] : []),
+    ...(isAdmin() ? [['Historial de choferes: preparar asignaciones e importar planillas', 'historialImportarView()']] : []),
     ['Datos que faltan cargar (ficha completa)', 'datosFaltantesView()'],
     ['Ficha técnica por modelo', 'fichasModeloView()'],
     ['Mantenimiento', "goMas('mantenimiento')", 'mantenimiento'],
