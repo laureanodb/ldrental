@@ -105,7 +105,8 @@ export function viewMas() {
   // [texto, acción, sección para los permisos por rol (opcional), clase (opcional)]
   h += grupo('Flota', [
     // En la compu, Choferes ya está en el menú de la izquierda; en el celular se llega desde acá.
-    ['Choferes', "go('choferes')", null, 'solo-celu'],
+    ['Choferes y compradores', "go('choferes')", null, 'solo-celu'],
+    ...(isAdmin() ? [['Marcar compradores de autos financiados (vista previa antes de cambiar)', 'reclasificarCompradoresView()']] : []),
     ['Datos que faltan cargar (ficha completa)', 'datosFaltantesView()'],
     ['Ficha técnica por modelo', 'fichasModeloView()'],
     ['Mantenimiento', "goMas('mantenimiento')", 'mantenimiento'],

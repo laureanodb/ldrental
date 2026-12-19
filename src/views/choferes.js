@@ -1,5 +1,6 @@
 import { rachaSinAtraso } from '../forms/choferes-extra.js';
 import { S, ui } from '../state.js';
+import { pasaTipoPersona, FILTROS_TIPO_PERSONA, esComprador } from '../personas.js';
 import { esc, money, moneyUSD } from '../utils.js';
 import { vs, driverDebt, plate, badge, isContract, driverScore, driverEnRiesgo, driverCalificaBono, claseAtraso, driverWeeksInfo, registraPagosEnApp, siguePagosEnApp } from '../calc.js';
 import { avatarChofer } from '../avatar.js';
@@ -51,11 +52,22 @@ function pasaEstadoChofer(d, f) {
   if (f === 'papeles') return DOCS.some(x => !(d.docs && d.docs[x[0]]));
   return true;
 }
+// Pestañas Choferes / Compradores / Todos (la persona es la misma ficha; solo cambia el tipo).
+function pestanasTipoPersona() {
+  const tp = ui.tipoPersona || 'todos';
+  return '<div class="row" role="tablist" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + FILTROS_TIPO_PERSONA.map(([k, l]) => {
+    const n = S.drivers.filter(d => !d.inactivo && !d.prospecto && pasaTipoPersona(d, k)).length;
+    return '<button role="tab" aria-selected="' + (tp === k) + '" class="btn sm ' + (tp === k ? '' : 'sec') + '" onclick="ui.tipoPersona=\'' + k + '\';ui.choferesLimite=30;render()">' + l + ' (' + n + ')</button>';
+  }).join('') + '</div>';
+}
 export function viewChoferes() {
   const f = ui.filtroChofer || '';
-  return '<h1>Choferes</h1><p class="sub">' + S.drivers.filter(d => !d.inactivo && !d.prospecto).length + ' en total · <span class="tap" style="text-decoration:underline" onclick="imprimirContactosChoferes()">imprimir contactos</span></p>' +
+  const tp = ui.tipoPersona || 'todos';
+  const titulo = tp === 'compradores' ? 'Compradores' : tp === 'choferes' ? 'Choferes' : 'Choferes y compradores';
+  return '<h1>' + titulo + '</h1><p class="sub">' + S.drivers.filter(d => !d.inactivo && !d.prospecto && pasaTipoPersona(d, tp)).length + ' en total · <span class="tap" style="text-decoration:underline" onclick="imprimirContactosChoferes()">imprimir contactos</span></p>' +
   tarjetaPostulacion() +
-  chipsFiltro(ESTADOS_CHOFER, f, "ui.filtroChofer='%';ui.choferesLimite=30;render()", k => S.drivers.filter(d => pasaEstadoChofer(d, k)).length) +
+  pestanasTipoPersona() +
+  chipsFiltro(ESTADOS_CHOFER, f, "ui.filtroChofer='%';ui.choferesLimite=30;render()", k => S.drivers.filter(d => pasaTipoPersona(d, ui.tipoPersona || 'todos') && pasaEstadoChofer(d, k)).length) +
   (f === 'prospectos' ? embudoResumen() : '') +
   '<div class="bar"><input type="search" placeholder="Buscar por nombre, DNI o teléfono" value="' + esc(ui.qDrivers) + '" oninput="ui.qDrivers=this.value;ui.choferesLimite=30;renderList()"><button class="btn sec exp" onclick="exportarListaForm(\'choferes\')" title="Bajar este listado en Excel o CSV" aria-label="Exportar">⤓<span class="t"> Exportar</span></button><button class="btn" onclick="altaRapidaChoferForm()">Agregar</button></div>' +
   '<label class="f" style="margin-bottom:10px"><span>Ordenar por</span><select onchange="ui.ordenChoferes=this.value;renderList()">' +
@@ -66,7 +78,7 @@ export function viewChoferes() {
 }
 export function choferesFiltrados() {
   const q = ui.qDrivers.trim().toLowerCase();
-  return S.drivers.filter(d => pasaEstadoChofer(d, ui.filtroChofer || '') && (!q || [d.nombre, d.dni, d.tel].join(' ').toLowerCase().includes(q)))
+  return S.drivers.filter(d => pasaTipoPersona(d, ui.tipoPersona || 'todos') && pasaEstadoChofer(d, ui.filtroChofer || '') && (!q || [d.nombre, d.dni, d.tel].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => {
       const fav = Boolean(b.favorito) - Boolean(a.favorito); if (fav) return fav;
       if (ui.ordenChoferes === 'deuda') return driverDebt(b.id) - driverDebt(a.id);
@@ -111,7 +123,7 @@ export function etiquetasChofer(d) {
 }
 export function listChoferes() {
   const L = choferesFiltrados();
-  if (!L.length) return '<div class="card empty">' + (S.drivers.length ? 'Ningún chofer coincide con la búsqueda o el filtro.' : '<b>Todavía no cargaste choferes</b>Tocá "Agregar" para empezar.') + '</div>';
+  if (!L.length) return '<div class="card empty">' + (S.drivers.length ? 'Nadie coincide con la búsqueda o el filtro.' : '<b>Todavía no cargaste choferes</b>Tocá "Agregar" para empezar.') + '</div>';
   const limite = ui.choferesLimite || 30;
   const visibles = L.slice(0, limite);
   const restantes = L.length - visibles.length;
@@ -122,7 +134,7 @@ export function listChoferes() {
     const b = (E[0] ? badge(E[0][0], E[0][1]) : '') + (resto.length ? '<span class="mas-badges" title="' + esc(resto.map(x => x[1]).join(' · ')) + '">+' + resto.length + ' más</span>' : '');
     const avatar = avatarChofer(d);
     return '<div class="card tap" onclick="driverForm(\'' + d.id + '\')"><div class="row between"><b><span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoChofer(\'' + d.id + '\')">' + (d.favorito ? '★' : '☆') + '</span>' + avatar + esc(d.nombre) + '</b><div>' + cars.map(c => plate(c.patente)).join(' ') + '</div></div>' +
-    '<div class="small muted">' + esc(d.tel || 'Sin teléfono') + '</div>' + (b ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
+    '<div class="small muted">' + (esComprador(d) ? '<span class="badge b-info" style="margin-right:6px">Comprador</span>' : '') + esc(d.tel || 'Sin teléfono') + '</div>' + (b ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.choferesLimite=(ui.choferesLimite||30)+30;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
 }
 

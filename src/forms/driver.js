@@ -25,6 +25,8 @@ import { normalizarTelAR, dniValido, cuitValido, mismoTel, mismoDni, avisarUnaVe
 import { urlPortal, linkVencido, nuevoToken } from './portal-ajustes.js';
 import { membrete, pies, proximoNumero } from '../membrete.js';
 import { anotarFicha } from '../rutas.js';
+import { esComprador } from '../personas.js';
+import { selectorTipoPersona } from './personas-ui.js';
 
 function telRow(t) {
   t = t || {};
@@ -53,10 +55,11 @@ function tabpanelChofer(tab, visible, content) {
 export function driverForm(id) {
   const ex = de('drivers', 'id', id)[0];
   const d = ex || { docs: {} };
-  let h = '<h3' + (ex ? ' data-ayuda="Chofer"' : '') + '>' + (ex ? esc(d.nombre) : 'Nuevo chofer') + '</h3>';
+  let h = '<h3' + (ex ? ' data-ayuda="Chofer"' : '') + '>' + (ex ? esc(d.nombre) + (esComprador(d) ? ' <span class="badge b-info">Comprador</span>' : '') : 'Nueva persona') + '</h3>';
   if (ex) h += seccionCambiosDatos(d);
   if (ex && d.inactivo) h += '<div class="card" style="margin-bottom:10px"><span class="badge b-mute">Inactivo</span></div>';
   if (ex && d.prospecto) h += '<div class="card row between" style="margin-bottom:10px"><span class="badge b-info">Prospecto · ' + esc((ETAPAS_PROSPECTO.find(x => x[0] === d.etapaProspecto) || [0, 'Contacto inicial'])[1]) + '</span><button class="btn sm" onclick="aprobarProspecto(\'' + d.id + '\')">Aprobar y dar de alta</button></div>';
+  if (ex) h += '<div class="card" style="margin-bottom:10px">' + selectorTipoPersona(d) + '</div>';
   if (ex && !d.inactivo && !d.prospecto) {
     const estGen = estadoGeneralChofer(d);
     const estLabel = { ok: 'Todo al día', soft: 'Todo al día', warn: 'Algo pendiente', bad: 'Requiere atención' }[estGen];
@@ -68,6 +71,7 @@ export function driverForm(id) {
     const uc = ultimoContacto(d);
     if (uc) h += '<div class="small muted" style="margin:-4px 0 10px">Último contacto: ' + fdate(uc.fecha) + ' · ' + esc((COMUNICACION_TIPOS.find(x => x[0] === uc.tipo) || [0, uc.tipo])[1]) + (uc.motivo ? ' por ' + esc(motivoContacto(uc.motivo).toLowerCase()) : '') + '</div>';
     const autoAsignado = S.cars.find(c => c.choferId === d.id && !c.vendido);
+    // Si fue chofer y después comprador (o al revés), su historial sigue en la misma ficha.
     h += '<div class="card" style="margin-bottom:10px">' + (autoAsignado ?
       '<div class="row between"><div><div class="small muted">Auto asignado</div><b>' + esc(autoAsignado.patente) + '</b></div>' +
       '<div class="row"><button class="btn sec sm" onclick="bienvenidaForm(\'' + autoAsignado.id + '\',\'chofer\')">Bienvenida</button><button class="btn sec sm" onclick="carForm(\'' + autoAsignado.id + '\')">Ver</button><button class="btn sec sm" onclick="asignarAutoForm(\'' + d.id + '\')">Cambiar</button>' +

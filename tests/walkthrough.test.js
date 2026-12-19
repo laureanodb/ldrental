@@ -72,7 +72,7 @@ describe('correcciones del recorrido', () => {
     expect(html).toContain('2 autos con estado y chofer que no cierran');
     const estado = html.split('autos con estado')[1].split('</details>')[0];
     expect(estado.split('KYN450').length - 1).toBe(1);
-    expect(estado).toContain('no tiene chofer');
+    expect(estado).toContain('no tiene comprador asignado');
     expect(estado).toContain('multa');
   });
 

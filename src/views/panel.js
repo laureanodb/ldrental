@@ -1,5 +1,6 @@
 import { S, ui } from '../state.js';
 import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
+import { sinPersonaTexto } from '../personas.js';
 import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar, registraPagosEnApp } from '../calc.js';
 import { METODOS_PAGO, TIPOS } from '../constants.js';
 import { settings } from '../settings.js';
@@ -238,11 +239,11 @@ function tablaFlota(flota) {
     const sem = sinContratoRevisar(c) ? 0 : isContract(c) ? +c.monto || 0 : +c.valorSemanal || 0;
     const ch = c.choferId ? driverName(c.choferId) : '';
     return '<tr class="tap" onclick="carForm(\'' + c.id + '\')"><td><span class="plate">' + esc(c.patente) + '</span></td><td>' + esc([c.marca, c.modelo].filter(Boolean).join(' ')) + '</td>' +
-      '<td>' + (ch ? avatarChofer(de('drivers', 'id', c.choferId)[0], true) + esc(ch) : '<span class="muted">Sin chofer</span>') + '</td>' +
+      '<td>' + (ch ? avatarChofer(de('drivers', 'id', c.choferId)[0], true) + esc(ch) : '<span class="muted">' + sinPersonaTexto(c) + '</span>') + (ch && c.tipo === 'financiado' ? ' <span class="small muted">(comprador)</span>' : '') + '</td>' +
       '<td>' + estado + '</td><td class="num">' + (sem ? mon(sem) : '<span class="muted">—</span>') + '</td><td class="num"' + (total > 0 ? ' style="color:var(--debt)"' : '') + (t ? ' title="' + esc(textoDesglose(t, true)) + '"' : '') + '>' + (t ? money(total) + (t.cuotas > 0 ? '<div class="small muted">+ ' + moneyUSD(t.cuotas) + '</div>' : '') : '<span class="muted">—</span>') + '</td></tr>';
   }).join('');
   return '<div class="card solo-compu-block" style="margin-top:12px"><div class="row between" style="margin-bottom:10px"><b>Flota</b><a class="tap small" onclick="go(\'autos\')">Ver autos</a></div>' +
-    '<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Patente</th><th>Modelo</th><th>Chofer</th><th>Estado</th><th class="num">Semanal</th><th class="num">Deuda del chofer</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
+    '<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Patente</th><th>Modelo</th><th>Chofer / comprador</th><th>Estado</th><th class="num">Semanal</th><th class="num">Deuda</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
 }
 
 // Multas asignadas a un chofer, sin pagar, que vencen ante el organismo entre hoy y 7 días.

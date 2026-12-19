@@ -32,6 +32,8 @@ import { grupo, botonesGrupos } from './grupos.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
+import { rolDeAuto, rolDeAutoMin, sinPersonaTexto, esComprador } from '../personas.js';
+import { casillaComprador, mostrarCasillaComprador, aplicarCasillaComprador } from './personas-ui.js';
 import { SEGURO_PAGA, ayudaSeguroPaga, pasarSeguroDelMesAlChofer, renovacionSeguroHtml, seguroDocsHtml, tarjetaSeguroRecupera } from './car-seguro.js';
 import { marcarEnTaller, toggleVendido, valorSemanalRow, venderAutoForm } from './car-acciones.js';
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
@@ -129,10 +131,10 @@ export function carForm(id) {
     const asigActual = c.choferId ? (c.historialChoferes || []).slice().reverse().find(hh => hh.choferId === c.choferId && !hh.hasta) : null;
     const tiempoConChofer = asigActual ? days(parse(asigActual.desde), today()) : null;
     h += '<div class="card" style="margin-bottom:10px">' + (c.choferId ?
-      '<div class="row between"><div><div class="small muted">Chofer asignado' + (tiempoConChofer != null ? ' · hace ' + (tiempoConChofer < 30 ? tiempoConChofer + ' días' : Math.round(tiempoConChofer / 30) + ' meses') : '') + '</div><a class="tap" style="font-weight:600;color:var(--ink);text-decoration:underline" onclick="driverForm(\'' + c.choferId + '\')">' + esc(driverName(c.choferId)) + '</a></div>' +
+      '<div class="row between"><div><div class="small muted">' + rolDeAuto(c) + ' asignado' + (tiempoConChofer != null ? ' · hace ' + (tiempoConChofer < 30 ? tiempoConChofer + ' días' : Math.round(tiempoConChofer / 30) + ' meses') : '') + '</div><a class="tap" style="font-weight:600;color:var(--ink);text-decoration:underline" onclick="driverForm(\'' + c.choferId + '\')">' + esc(driverName(c.choferId)) + '</a></div>' +
       '<div class="row"><button class="btn sec sm" onclick="asignarChoferForm(\'' + c.id + '\')">Cambiar</button>' +
       (c.tipo === 'alquiler' ? '<button class="btn danger sm" onclick="confirmDel(this,()=>quitarChofer(\'' + c.id + '\'))">Quitar</button>' : '') + '</div></div>'
-      : '<div class="row between"><span class="muted">Sin chofer asignado</span><button class="btn sm" onclick="asignarChoferForm(\'' + c.id + '\')">Asignar chofer</button></div>') +
+      : '<div class="row between"><span class="muted">' + sinPersonaTexto(c) + ' asignado</span><button class="btn sm" onclick="asignarChoferForm(\'' + c.id + '\')">Asignar ' + rolDeAutoMin(c) + '</button></div>') +
     valorSemanalRow(c, 'auto') +
     '</div>';
   }
@@ -260,7 +262,7 @@ export function carForm(id) {
     const siguePagos = c.tipo !== 'financiado' || registraPagosEnApp(c);
     if (c.tipo === 'financiado' && !siguePagos) {
       contrato += '<div class="card">' +
-        '<div class="row between"><span class="muted">Comprador / chofer</span><b>' + esc(c.choferId ? driverName(c.choferId) : 'Sin chofer') + '</b></div>' +
+        '<div class="row between"><span class="muted">' + rolDeAuto(c) + '</span><b>' + esc(c.choferId ? driverName(c.choferId) : sinPersonaTexto(c)) + '</b></div>' +
         '<div class="row between"><span class="muted">Cuota</span><b>' + mon(c.monto) + (c.frecuencia === 'mensual' ? ' (plan mensual)' : ' por semana') + '</b></div>' +
         (c.cuotas ? '<div class="row between"><span class="muted">Cantidad de cuotas</span><b>' + c.cuotas + '</b></div>' : '') +
         (c.total || i.total ? '<div class="row between"><span class="muted">Total</span><b>' + mon(c.total || i.total) + '</b></div>' : '') +
@@ -315,7 +317,7 @@ export function carForm(id) {
       '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:var(--bad)">' + money(mp.peor[1]) + '</b></div></div>';
     }
   }
-  contrato += '<div id="contrato"><label class="f"><span>Chofer</span><select id="c_chofer" data-prev="' + esc(c.choferId || '') + '"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '"' : '') + ' onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;' + (c.choferId ? 'if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'' : '') + '"><option value="">Elegir chofer</option>' + OPCION_NUEVO_CHOFER + S.drivers.filter(d => (!d.inactivo && !d.prospecto) || d.id === c.choferId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
+  contrato += '<div id="contrato"><label class="f"><span id="lblpersona">' + rolDeAuto(c) + '</span><select id="c_chofer" data-prev="' + esc(c.choferId || '') + '"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '"' : '') + ' onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;' + (c.choferId ? 'if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'' : '') + '"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + S.drivers.filter(d => (!d.inactivo && !d.prospecto) || d.id === c.choferId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' + casillaComprador('c', c.tipo) +
   '<div id="finbox" class="two"><label class="f"><span id="lbltotal">Total a pagar en cuotas</span><input id="c_total" inputmode="decimal" value="' + esc(c.total || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Cantidad de cuotas</span><input id="c_cuotas" inputmode="numeric" value="' + esc(c.cuotas || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Anticipo pagado <small>opcional</small></span><input id="c_anticipo" inputmode="decimal" value="' + esc(c.anticipo || '') + '"></label></div>' +
@@ -524,6 +526,8 @@ export function onTipo(el, init) {
   $('#finbox').style.display = t === 'financiado' ? '' : 'none';
   if (document.getElementById('frecwrap')) $('#frecwrap').style.display = t === 'financiado' ? '' : 'none';
   $('#lblmonto').textContent = t === 'financiado' ? 'Cuota semanal (en dólares)' : 'Alquiler semanal';
+  const lblP = document.getElementById('lblpersona'); if (lblP) lblP.textContent = rolDeAuto(t);
+  mostrarCasillaComprador('c', t);
   const lblDi = $('#lbldeudaini'); if (lblDi) lblDi.innerHTML = 'Deuda inicial ' + (t === 'financiado' ? '(en dólares)' : '(en pesos)') + ' <small>opcional</small>';
   const lblTotal = $('#lbltotal'); if (lblTotal) lblTotal.textContent = 'Total a pagar en cuotas (en dólares)';
   if (!init && con && el.value !== el.dataset.orig) $('#c_inicio').value = iso(today());
@@ -597,7 +601,7 @@ export async function saveCar(btn, id) {
   if (con && !val('c_chofer')) {
     conservarSinChofer = conservarContratoSinChofer(ex, contratoSinChoferDelFormulario(tipo));
     if (!conservarSinChofer) {
-      if (avisarUnaVez('sinchofer' + id, 'Este auto está como ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ' pero no tiene chofer. Si seguís, queda como Disponible y el monto semanal queda como valor de referencia. Para que siga ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ', elegí el chofer.', toast)) return;
+      if (avisarUnaVez('sinchofer' + id, 'Este auto está como ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ' pero no tiene ' + (tipo === 'financiado' ? 'comprador' : 'chofer') + '. Si seguís, queda como Disponible y el monto semanal queda como valor de referencia. Para que siga ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ', elegí ' + (tipo === 'financiado' ? 'el comprador' : 'el chofer') + '.', toast)) return;
       pasoADisponible = true; tipo = 'disponible'; con = false;
     }
   }
@@ -704,6 +708,7 @@ export async function saveCar(btn, id) {
   if (o.seguroPaga === 'recupera' && seguroPaga(ex) !== 'recupera') await pasarSeguroDelMesAlChofer(o);
   if (o.gpsAlerta && !(ex && ex.gpsAlerta)) await marcarEnTaller(o.id);
   await adjuntarTituloPendiente(o);
+  if (con && o.choferId) await aplicarCasillaComprador('c', o.choferId, o.tipo);
   // Chofer nuevo en el contrato: ofrecer el mensaje de bienvenida.
   if (con && o.choferId && (!ex || ex.choferId !== o.choferId)) { toast('Auto guardado'); bienvenidaForm(o.id); return; }
   closeModal(); toast('Auto guardado');
