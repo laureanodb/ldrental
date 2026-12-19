@@ -26,6 +26,7 @@ import { urlPortal, linkVencido, nuevoToken } from './portal-ajustes.js';
 import { membrete, pies, proximoNumero } from '../membrete.js';
 import { anotarFicha } from '../rutas.js';
 import { esComprador } from '../personas.js';
+import { autosQueTuvoHtml } from './asignaciones-ui.js';
 import { selectorTipoPersona } from './personas-ui.js';
 
 function telRow(t) {
@@ -224,8 +225,7 @@ export function driverForm(id) {
   if (ex) {
     const H = carHistoryForDriver(d.id);
     hist += '<div class="sec-t">Historial de autos</div>';
-    if (H.length) hist += H.map(x => '<div class="row between small" style="padding:4px 0"><span>' + esc(x.patente || 'Auto eliminado') + '</span><span class="muted">' + fdate(x.desde) + ' – ' + (x.hasta ? fdate(x.hasta) : 'actual') + '</span></div>').join('');
-    else hist += '<div class="small muted" style="margin-bottom:20px">Sin autos asignados todavía.</div>';
+    hist += H.length || S.cars.some(c => c.choferId === d.id) ? autosQueTuvoHtml(d.id) : '<div class="small muted" style="margin-bottom:20px">Sin autos asignados todavía.</div>';
     const COM = (d.comunicaciones || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
     hist += seccionReclamos(d);
     hist += '<div class="sec-t row between">Llamados y comunicaciones' + (d.tel ? '<button class="btn sec sm" onclick="llamarYAnotar(\'' + d.id + '\')">Llamar y anotar</button>' : '') + '</div>' +

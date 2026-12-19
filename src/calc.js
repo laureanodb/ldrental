@@ -1,3 +1,4 @@
+import { esperadoPorTramos } from '../supabase/functions/_shared/tarifas.js';
 import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
 import { VENC, TIPOS, MANTENIMIENTO_ITEMS, COLS } from './constants.js';
@@ -67,7 +68,7 @@ export function calc(c) {
   // La deuda inicial (lo que ya debía al arrancar) se suma desde el primer día.
   const dueTotal = usarDesdeTrack
     ? vencidoDesde(c, desdeTrack) + cargosVencidosDesde(c, desdeTrack)
-    : (esMensual(c) ? vencidoMensual(c) : weeks * c.monto) + cargosVencidos(c) + inicial;
+    : (esMensual(c) ? vencidoMensual(c) : c.tipo === 'alquiler' ? esperadoPorTramos(c, weeks) : weeks * c.monto) + cargosVencidos(c) + inicial;
   const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
   const adelantoDisponible = c.choferId ? saldoSemanaAdelantada(c.choferId) : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);

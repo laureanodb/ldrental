@@ -38,6 +38,8 @@ import { SEGURO_PAGA, ayudaSeguroPaga, pasarSeguroDelMesAlChofer, renovacionSegu
 import { marcarEnTaller, toggleVendido, valorSemanalRow, venderAutoForm } from './car-acciones.js';
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 import { anotarFicha } from '../rutas.js';
+import { historialChoferesHtml } from './asignaciones-ui.js';
+import { tarifasContrato, camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
 
@@ -49,8 +51,9 @@ export function actualizarHistorialChoferes(ex, newChoferId) {
   let historial = (ex && ex.historialChoferes) || [];
   if (prevChoferId === newChoferId) return historial;
   const hoy = iso(today());
-  historial = historial.map(h => (!h.hasta && h.choferId === prevChoferId) ? Object.assign({}, h, { hasta: hoy }) : h);
-  if (newChoferId) historial = historial.concat([{ choferId: newChoferId, desde: hoy, hasta: null }]);
+  // El tramo que se cierra guarda sus tarifas, para que el historial muestre cómo fue cambiando.
+  historial = historial.map(h => (!h.hasta && h.choferId === prevChoferId) ? Object.assign({}, h, { hasta: hoy, estado: 'cerrada' }, ex && ex.tipo === 'alquiler' && ex.inicio ? { tarifas: tarifasContrato(ex), inicioContrato: ex.inicio } : {}) : h);
+  if (newChoferId) historial = historial.concat([{ id: uid(), choferId: newChoferId, desde: hoy, hasta: null, estado: 'activa' }]);
   return historial;
 }
 export function actualizarHistorialMonto(ex, monto) {
@@ -133,7 +136,7 @@ export function carForm(id) {
     h += '<div class="card" style="margin-bottom:10px">' + (c.choferId ?
       '<div class="row between"><div><div class="small muted">' + rolDeAuto(c) + ' asignado' + (tiempoConChofer != null ? ' · hace ' + (tiempoConChofer < 30 ? tiempoConChofer + ' días' : Math.round(tiempoConChofer / 30) + ' meses') : '') + '</div><a class="tap" style="font-weight:600;color:var(--ink);text-decoration:underline" onclick="driverForm(\'' + c.choferId + '\')">' + esc(driverName(c.choferId)) + '</a></div>' +
       '<div class="row"><button class="btn sec sm" onclick="asignarChoferForm(\'' + c.id + '\')">Cambiar</button>' +
-      (c.tipo === 'alquiler' ? '<button class="btn danger sm" onclick="confirmDel(this,()=>quitarChofer(\'' + c.id + '\'))">Quitar</button>' : '') + '</div></div>'
+      (c.tipo === 'alquiler' ? '<button class="btn sec sm" onclick="cerrarYAsignarForm(\'' + c.id + '\')" title="Cierra la asignación con su saldo final y abre la del chofer nuevo">Cerrar y asignar otro</button><button class="btn danger sm" onclick="confirmDel(this,()=>quitarChofer(\'' + c.id + '\'))">Quitar</button>' : '') + '</div></div>'
       : '<div class="row between"><span class="muted">' + sinPersonaTexto(c) + ' asignado</span><button class="btn sm" onclick="asignarChoferForm(\'' + c.id + '\')">Asignar ' + rolDeAutoMin(c) + '</button></div>') +
     valorSemanalRow(c, 'auto') +
     '</div>';
@@ -440,11 +443,10 @@ export function carForm(id) {
     else hist += '<div class="small muted" style="margin-bottom:8px">Sin inspecciones registradas.</div>';
     hist += '<button class="btn sec block" style="margin:8px 0 6px" onclick="inspeccionForm(\'' + c.id + '\')">+ Registrar inspección</button>';
     hist += '<button class="btn sec block" style="margin-bottom:20px" onclick="traspasoForm(\'' + c.id + '\')">Traspaso (cambiar chofer con checklist)</button>';
-    const H = (c.historialChoferes || []).slice().sort((a, b) => b.desde.localeCompare(a.desde));
-    if (H.length) {
+    const H = (c.historialChoferes || []).slice().sort((a, b) => String(b.desde || '').localeCompare(String(a.desde || '')));
+    if (H.length || c.choferId) {
       const totalHistorico = isAdmin() ? de('payments', 'carId', c.id).filter(p => p.carId === c.id).reduce((a, p) => a + (+p.monto || 0), 0) : null;
-      hist += '<div class="sec-t row between">Historial de choferes' + (totalHistorico != null ? '<span class="small muted">Total cobrado en este auto: ' + (c.tipo === 'financiado' ? moneyUSD(totalHistorico) : money(totalHistorico)) + '</span>' : '') + '</div>' +
-      H.map(x => '<div class="row between small" style="padding:4px 0"><span>' + esc(driverName(x.choferId) || 'Chofer eliminado') + '</span><span class="muted">' + fdate(x.desde) + ' – ' + (x.hasta ? fdate(x.hasta) : 'actual') + '</span></div>').join('');
+      hist += historialChoferesHtml(c) + (totalHistorico != null ? '<div class="small muted" style="margin:-2px 0 10px">Total cobrado en este auto: ' + (c.tipo === 'financiado' ? moneyUSD(totalHistorico) : money(totalHistorico)) + '</div>' : '');
       if (isAdmin() && c.tipo !== 'financiado') {
         const desglose = desgloseCobradoPorChofer(c);
         if (desglose.length > 1) {
@@ -695,6 +697,8 @@ export async function saveCar(btn, id) {
     montoHistorial: actualizarHistorialMonto(ex, con ? (+val('c_monto') || 0) : 0),
     valorSemanal: tipo === 'alquiler' ? (+val('c_monto') || 0) : pasoADisponible ? (+val('c_monto') || (ex && ex.valorSemanal) || (ex && +ex.monto) || 0) : ((ex && ex.valorSemanal) || (ex && ex.tipo === 'alquiler' ? +ex.monto || 0 : 0)),
   });
+  // Tarifa por tramos: si el contrato ya tiene cambios de tarifa, el monto editado rige desde hoy.
+  Object.assign(o, camposPorMontoEditado(ex, o, iso(today())));
   VENC.forEach(v => { o[v[0]] = val('v_' + v[0]); });
   o.vencHistorial = actualizarHistorialVenc(ex, o);
   completarAuto(ex, o);

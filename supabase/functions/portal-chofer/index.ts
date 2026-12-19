@@ -25,6 +25,7 @@
 // El token se genera y se puede regenerar desde la ficha del chofer en la app.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { esperadoPorTramos } from '../_shared/tarifas.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
@@ -547,7 +548,7 @@ Deno.serve(async (req) => {
           const mensual = esMensual(c);
           const meses = mensual ? mesesVencidos(c.inicio, hoy) : 0;
           const inicial = Math.max(0, +c.deudaInicial || 0);
-          let dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
+          let dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : c.tipo === 'alquiler' ? esperadoPorTramos(c, weeks) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
           if (usarDesdeTrack) {
             let n = 0;
             if (mensual) {

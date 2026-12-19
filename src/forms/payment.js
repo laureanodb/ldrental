@@ -13,6 +13,7 @@ import { cotizacion, textoCotizacion } from '../dolar.js';
 import { subirArchivoSuelto } from '../files.js';
 import { de } from '../memo.js';
 import { esMensual, montoMensual } from '../financiados.js';
+import { idAsignacionActiva } from '../asignaciones.js';
 
 // Comprobante que se adjunta al próximo cobro guardado: el que subió el chofer
 // desde el portal (trae driverId) o una foto/PDF que se sube desde el formulario.
@@ -261,6 +262,7 @@ export async function savePay(btn, otro) {
     if (excedente > 0) montoPago = monto - excedente;
   }
   const o = { id: uid(), carId: c.id, choferId: c.choferId, fecha: val('p_fecha'), monto: montoPago, tipo, metodo: val('p_metodo'), parcial, aCuenta, nota: val('p_nota'), depositado: false };
+  const asigId = idAsignacionActiva(c); if (asigId) o.asignacionId = asigId; // cobro atado al tramo del chofer
   if (distinto) { o.montoEsperado = corresponde; o.montoDistinto = true; }
   const comp = comprobantePortal;
   if (comp) o.files = [{ id: comp.id, name: (comp.driverId ? 'comprobante-portal-' : 'comprobante-') + comp.fecha + '.' + (String(comp.type || '').split('/')[1] || 'jpg').replace('jpeg', 'jpg'), cat: 'comprobante', type: comp.type, size: comp.size, fecha: comp.fecha }];
