@@ -37,7 +37,8 @@ export function eventosDelDia(f) {
     const n = cobroEnFecha(c, f);
     if (n) {
       const i = calc(c), mon = c.tipo === 'financiado' ? moneyUSD : money;
-      out.push({ tipo: 'Cobro', texto: (driverName(c.choferId) || 'Sin chofer') + ' · ' + c.patente, sub: (c.tipo === 'alquiler' ? 'Semana ' + n : 'Cuota ' + n) + ': ' + mon(esMensual(c) ? montoMensual(c) : c.monto) + (i.debt > 0 ? ' · hoy debe ' + mon(i.debt) : ' · está al día'), accion: "payForm('" + c.id + "')", cls: i.debt > 0 ? 'warn' : 'ok' });
+      if (c.tipo === 'financiado' && !c.registrarPagosEnApp) out.push({ tipo: 'Cuota', texto: (driverName(c.choferId) || 'Sin chofer') + ' · ' + c.patente, sub: 'Cuota ' + n + ': ' + mon(esMensual(c) ? montoMensual(c) : c.monto) + ' · pagos en otra app', accion: "carForm('" + c.id + "')", cls: 'info' });
+      else out.push({ tipo: 'Cobro', texto: (driverName(c.choferId) || 'Sin chofer') + ' · ' + c.patente, sub: (c.tipo === 'alquiler' ? 'Semana ' + n : 'Cuota ' + n) + ': ' + mon(esMensual(c) ? montoMensual(c) : c.monto) + (i.debt > 0 ? ' · hoy debe ' + mon(i.debt) : ' · está al día'), accion: "payForm('" + c.id + "')", cls: i.debt > 0 ? 'warn' : 'ok' });
     }
     (c.turnosService || []).filter(t => (t.fechaConfirmada || t.fecha) === f && t.estado !== 'cancelado').forEach(t => {
       out.push({ tipo: 'Taller', texto: c.patente + ' · ' + (t.motivo || 'Service'), sub: [(t.horaConfirmada || t.hora) ? 'a las ' + (t.horaConfirmada || t.hora) : '', t.nota || '', t.estado === 'pedido' ? 'pedido por el chofer, sin confirmar' : ''].filter(Boolean).join(' · '), accion: "carForm('" + c.id + "')", cls: 'info' });

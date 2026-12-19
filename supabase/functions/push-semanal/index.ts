@@ -31,7 +31,8 @@ Deno.serve(async () => {
 
     const sb = createClient(supabaseUrl, serviceKey);
     // Hoy en Argentina (el servidor corre en UTC).
-    const hoy = new Date(new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10) + 'T00:00:00');
+    const hoyIso = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    const hoy = new Date(hoyIso + 'T00:00:00');
     const haceSieteDias = new Date(hoy); haceSieteDias.setDate(haceSieteDias.getDate() - 7);
     const haceSieteDiasIso = haceSieteDias.toISOString().slice(0, 10);
 
@@ -50,6 +51,7 @@ Deno.serve(async () => {
     let deudaTotal = 0, deudaTotalUSD = 0;
     for (const c of cars) {
       if (c.vendido || !(c.tipo === 'alquiler' || c.tipo === 'financiado') || !c.inicio || !c.monto) continue;
+      if (c.tipo === 'financiado' && !c.registrarPagosEnApp) continue;
       const dias = Math.round((hoy.getTime() - new Date(c.inicio + 'T00:00:00').getTime()) / 86400000);
       if (dias < 0) continue;
       let weeks = Math.floor(dias / 7) + 1;
@@ -57,11 +59,21 @@ Deno.serve(async () => {
       const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
       // Corte de deuda ("poner en cero" en la app): mismas cuentas que calc() de la app.
       const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
-      const desde = corte ? String(corte.fecha) : c.inicio;
+      const desdeTrack = c.tipo === 'financiado' && c.registrarPagosDesde && c.registrarPagosDesde > c.inicio && (!corte || c.registrarPagosDesde > corte.fecha) ? String(c.registrarPagosDesde) : '';
+      const desde = desdeTrack || (corte ? String(corte.fecha) : c.inicio);
       const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio && p.fecha >= desde)
         .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-      const ajustes = (c.ajustesDeuda || []).filter((x: any) => !corte || String(x.fecha || '') >= desde).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-      const debt = Math.max(0, Math.max(0, weeks * c.monto - (corte ? (+corte.esperado || 0) : 0)) - paid - ajustes);
+      const ajustes = (c.ajustesDeuda || []).filter((x: any) => !(corte || desdeTrack) || String(x.fecha || '') >= desde).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+      let weeksDue = weeks;
+      if (desdeTrack) {
+        weeksDue = 0; const totalC = +c.cuotas || 0;
+        for (let n = 1; n <= (totalC || weeks); n++) {
+          if (totalC && n > totalC) break;
+          const f = new Date(c.inicio + 'T00:00:00'); f.setDate(f.getDate() + (n - 1) * 7);
+          const fi = f.toISOString().slice(0, 10); if (fi > hoyIso) break; if (fi >= desdeTrack) weeksDue++;
+        }
+      }
+      const debt = Math.max(0, Math.max(0, weeksDue * c.monto - (!desdeTrack && corte ? (+corte.esperado || 0) : 0)) - paid - ajustes);
       if (c.tipo === 'financiado') deudaTotalUSD += debt; else deudaTotal += debt;
     }
 

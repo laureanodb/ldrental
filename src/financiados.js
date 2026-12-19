@@ -49,3 +49,72 @@ export function vencidoMensual(c, hasta) {
   return Math.min(mesesVencidos(c, hasta) * montoMensual(c), totalPlan(c));
 }
 export const hoyIso = () => iso(today());
+
+// Financiados: los pagos se siguen en otra app, salvo que este contrato tenga
+// "Registrar pagos en esta app". Si falta el campo, queda apagado.
+export const registraPagosEnApp = c => Boolean(c && c.tipo === 'financiado' && c.registrarPagosEnApp);
+// Alquilados siempre cuentan cobros; financiados solo con el seguimiento prendido.
+export const siguePagosEnApp = c => Boolean(c && (c.tipo === 'alquiler' || registraPagosEnApp(c)));
+// Desde qué día se cuentan las cuotas cuando el seguimiento está prendido.
+export function pagosDesdeFinanciado(c) {
+  if (!registraPagosEnApp(c)) return '';
+  const d = c.registrarPagosDesde || '';
+  return d && (!c.inicio || d > c.inicio) ? d : (c.inicio || '');
+}
+
+function isoDe(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+// Cuotas del plan cuya fecha de vencimiento cae en [desde, hasta].
+export function cuotasVencidasDesde(c, desde, hasta) {
+  const h = hasta || today();
+  const hIso = iso(h);
+  if (!c || !c.inicio || days(parse(c.inicio), h) < 0) return 0;
+  const desdeIso = desde || c.inicio;
+  if (esMensual(c)) {
+    const total = cuotasMensuales(c);
+    let n = 0;
+    for (let i = 1; i <= total; i++) {
+      const fi = isoDe(fechaMes(c.inicio, i));
+      if (fi > hIso) break;
+      if (fi >= desdeIso) n++;
+    }
+    return n;
+  }
+  const total = +c.cuotas || 0;
+  const max = total || 600;
+  let n = 0;
+  const inicio = parse(c.inicio);
+  for (let i = 1; i <= max; i++) {
+    const f = new Date(inicio); f.setDate(f.getDate() + (i - 1) * 7);
+    const fi = isoDe(f);
+    if (fi > hIso) break;
+    if (fi >= desdeIso) n++;
+  }
+  return n;
+}
+export function vencidoDesde(c, desde, hasta) {
+  const n = cuotasVencidasDesde(c, desde, hasta);
+  if (esMensual(c)) return Math.min(n * montoMensual(c), totalPlan(c));
+  return n * (+c.monto || 0);
+}
+// Cuotas de arreglos financiados vencidas en [desde, hasta].
+export function cargosVencidosDesde(c, desde, hasta) {
+  const h = hasta || today();
+  const hIso = iso(h);
+  const desdeIso = desde || '';
+  return cargosFinanciados(c).reduce((a, x) => {
+    if (!x.desde) return a;
+    const n = +x.cuotas || 1;
+    const montoCuota = (+x.monto || 0) / n;
+    let venc = 0;
+    for (let k = 1; k <= n; k++) {
+      let fi;
+      if (esMensual(c)) fi = isoDe(fechaMes(x.desde, k));
+      else { const f = parse(x.desde); f.setDate(f.getDate() + (k - 1) * 7); fi = isoDe(f); }
+      if (fi > hIso) break;
+      if (!desdeIso || fi >= desdeIso) venc += montoCuota;
+    }
+    return a + venc;
+  }, 0);
+}

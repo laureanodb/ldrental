@@ -10,6 +10,7 @@ import { campoGpsId } from './gps.js';
 import { seccionConsultaAuto } from './consulta-multas.js';
 import { camposOrigenCompra, datosOrigenCompra, seccionPrecioMinimo } from './compras.js';
 import { camposFinanciado, seccionCargosFinanciados, onFrecuencia, datosFinanciado } from './financiados-ui.js';
+import { registraPagosEnApp } from '../financiados.js';
 import { seccionPapeles, seccionCedulas, seccionVtv, seccionBateria, seccionCubiertas, seccionValorMercado, campoSeguroApps, seccionCodigosFalla, badgeAutoProblema, completarAuto } from './auto-extra.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -256,6 +257,19 @@ export function carForm(id) {
     const i = calc(c);
     const fin = finFinanciado(c);
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
+    const siguePagos = c.tipo !== 'financiado' || registraPagosEnApp(c);
+    if (c.tipo === 'financiado' && !siguePagos) {
+      contrato += '<div class="card">' +
+        '<div class="row between"><span class="muted">Comprador / chofer</span><b>' + esc(c.choferId ? driverName(c.choferId) : 'Sin chofer') + '</b></div>' +
+        '<div class="row between"><span class="muted">Cuota</span><b>' + mon(c.monto) + (c.frecuencia === 'mensual' ? ' (plan mensual)' : ' por semana') + '</b></div>' +
+        (c.cuotas ? '<div class="row between"><span class="muted">Cantidad de cuotas</span><b>' + c.cuotas + '</b></div>' : '') +
+        (c.total || i.total ? '<div class="row between"><span class="muted">Total</span><b>' + mon(c.total || i.total) + '</b></div>' : '') +
+        (c.inicio ? '<div class="row between"><span class="muted">Inicio</span><b>' + fdate(c.inicio) + '</b></div>' : '') +
+        (fin ? '<div class="row between"><span class="muted">Fin estimado</span><b>' + fdate(iso(fin)) + '</b></div>' : '') +
+        '<div class="small muted" style="margin-top:8px">Los pagos de este financiado se registran en otra app. Acá no se calcula deuda.</div>' +
+        (c.cuotas ? '<div class="row" style="margin-top:8px"><button class="btn sec grow" onclick="cronogramaCuotasForm(\'' + c.id + '\')">Ver cronograma de cuotas</button></div>' : '') +
+        '</div>';
+    } else {
     contrato += '<div class="card"><div class="row between"><span class="muted">Pagado desde el inicio</span><b>' + mon(i.paid) + '</b></div>' +
     '<div class="row between"><span class="muted">Debería haber pagado</span><b>' + mon(i.due) + '</b></div>' +
     '<div class="row between"><span class="muted">Deuda</span><b style="color:' + (i.debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + mon(i.debt) + '</b></div>' +
@@ -271,9 +285,10 @@ export function carForm(id) {
     (c.tipo === 'financiado' && c.cuotas ? '<div class="row" style="margin-top:8px"><button class="btn sec grow" onclick="cronogramaCuotasForm(\'' + c.id + '\')">Ver cronograma de cuotas</button></div>' : '') +
     (c.tipo !== 'financiado' ? '<div class="row" style="margin-top:8px"><button class="btn sec grow" onclick="simularAumentoForm(\'' + c.id + '\')">Simular aumento</button></div>' : '') +
     '</div>';
+    }
     const AJ = (c.ajustesDeuda || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
-    if (AJ.length) contrato += '<div class="sec-t">Ajustes de deuda</div>' + AJ.map(x => '<div class="card row"><div class="grow"><div>' + (x.monto >= 0 ? '-' + mon(x.monto) : '+' + mon(-x.monto)) + ' <span class="small muted">' + fdate(x.fecha) + '</span></div>' + (x.motivo ? '<div class="small muted">' + esc(x.motivo) + '</div>' : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delAjuste(\'' + c.id + '\',\'' + x.id + '\'))">Borrar</button>' : '') + '</div>').join('');
-    if (c.tipo === 'financiado' && i.saldo != null && i.saldo <= 0) {
+    if (AJ.length && (c.tipo !== 'financiado' || registraPagosEnApp(c))) contrato += '<div class="sec-t">Ajustes de deuda</div>' + AJ.map(x => '<div class="card row"><div class="grow"><div>' + (x.monto >= 0 ? '-' + mon(x.monto) : '+' + mon(-x.monto)) + ' <span class="small muted">' + fdate(x.fecha) + '</span></div>' + (x.motivo ? '<div class="small muted">' + esc(x.motivo) + '</div>' : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delAjuste(\'' + c.id + '\',\'' + x.id + '\'))">Borrar</button>' : '') + '</div>').join('');
+    if (c.tipo === 'financiado' && registraPagosEnApp(c) && i.saldo != null && i.saldo <= 0) {
       contrato += '<div class="sec-t">Financiación completada</div><div class="card">' +
       '<label class="chk"><input type="checkbox" id="c_tituloTransferido"' + (c.tituloTransferido ? ' checked' : '') + '><span>Título transferido al chofer</span></label>' +
       '<label class="f"><span>Fecha de transferencia</span><input id="c_tituloTransferidoFecha" type="date" value="' + esc(c.tituloTransferidoFecha || iso(today())) + '"></label></div>';
@@ -305,7 +320,7 @@ export function carForm(id) {
   '<label class="f"><span>Cantidad de cuotas</span><input id="c_cuotas" inputmode="numeric" value="' + esc(c.cuotas || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Anticipo pagado <small>opcional</small></span><input id="c_anticipo" inputmode="decimal" value="' + esc(c.anticipo || '') + '"></label></div>' +
   '<div class="two"><label class="f"><span id="lblmonto">Monto semanal</span><input id="c_monto" inputmode="decimal" value="' + esc(c.monto || '') + '" data-vs="' + esc(c.valorSemanal || '') + '" oninput="this.dataset.touched=1;onFrecuencia()"></label>' +
-  '<label class="f"><span>Inicio del contrato <small>desde acá se cuenta la deuda</small></span><input id="c_inicio" type="date" value="' + esc(c.inicio) + '"></label></div>' +
+  '<label class="f"><span>Inicio del contrato <small>' + (c.tipo === 'financiado' ? 'fecha de inicio del plan' : 'desde acá se cuenta la deuda') + '</small></span><input id="c_inicio" type="date" value="' + esc(c.inicio) + '"></label></div>' +
   '<div class="two"><label class="f"><span id="lbldeudaini">Deuda inicial <small>opcional</small></span><input id="c_deudaInicial" inputmode="decimal" placeholder="0" value="' + esc(c.deudaInicial || '') + '" data-orig="' + esc(c.deudaInicial || '') + '"></label>' +
   '<label class="f"><span>¿De qué es? <small>opcional</small></span><input id="c_deudaInicialNota" placeholder="ej: semanas que debía antes de usar la app" value="' + esc(c.deudaInicialNota || '') + '"></label></div>' +
   '<div class="small muted" style="margin:-4px 0 12px">Lo que el chofer ya debía al empezar a usar la app (o de un contrato anterior). Se suma a la deuda y se descuenta con los cobros, como una semana más.</div>' +

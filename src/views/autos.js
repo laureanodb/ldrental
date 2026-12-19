@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD } from '../utils.js';
-import { isContract, calc, vs, driverName, plate, tipoBadge, badge, badgeDeuda, peorItemMantenimiento, estadoGeneralAuto, sinContratoRevisar } from '../calc.js';
+import { isContract, calc, vs, driverName, plate, tipoBadge, badge, badgeDeuda, badgeEstadoPago, peorItemMantenimiento, estadoGeneralAuto, sinContratoRevisar, registraPagosEnApp } from '../calc.js';
 import { VENC, MOTIVOS_REEMPLAZO, TIPOS, CUMPLIMIENTO_NORMATIVO_ITEMS } from '../constants.js';
 import { de } from '../memo.js';
 import { registrarExportable } from '../exportar.js';
@@ -65,7 +65,7 @@ export function listAutos() {
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
     // Un solo chip de estado (arriba a la derecha). Lo demás: el aviso más importante en una línea
     // y el resto en "+N más" (al pasar el mouse) o en la ficha.
-    const estado = c.vendido ? badge('mute', 'Vendido') : sinContratoRevisar(c) ? badge('warn', 'Sin contrato / revisar') : isContract(c) && i.debt > 0 ? badgeDeuda('Debe ' + mon(i.debt), i.late) : isContract(c) ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    const estado = c.vendido ? badge('mute', 'Vendido') : sinContratoRevisar(c) ? badge('warn', 'Sin contrato / revisar') : isContract(c) ? badgeEstadoPago(c, i) : badge('mute', TIPOS[c.tipo] || c.tipo || '');
     const avisos = []; // [importante, texto]
     if (!c.vendido && de('siniestros', 'carId', c.id).some(s => s.carId === c.id && s.estado !== 'cerrado')) avisos.push([true, 'Siniestro abierto']);
     if (!c.vendido && al && al.d <= 30) avisos.push([al.cls === 'bad' || al.cls === 'warn', 'Doc: ' + al.t.replace('Vence ', 'vence ')]);
@@ -97,6 +97,6 @@ registrarExportable('autos', () => ({
   titulo: 'autos', nombre: 'autos',
   columnas: ['Patente', 'Marca', 'Modelo', 'Año', 'Estado', 'Chofer', 'Monto semanal', 'Moneda', 'Deuda', 'Vendido', 'VTV', 'Seguro', 'Patente (impuesto)', 'Km', 'Cumplimiento', 'Etiquetas'],
   filas: autosFiltrados().map(c => [c.patente || '', c.marca || '', c.modelo || '', c.anio || '', TIPOS[c.tipo] || c.tipo || '', c.choferId ? driverName(c.choferId) : '',
-    valorSem(c), c.tipo === 'financiado' ? 'USD' : 'ARS', isContract(c) ? Math.round(calc(c).debt) : 0, c.vendido ? 'Sí' : 'No',
+    valorSem(c), c.tipo === 'financiado' ? 'USD' : 'ARS', isContract(c) && (c.tipo !== 'financiado' || registraPagosEnApp(c)) ? Math.round(calc(c).debt) : 0, c.vendido ? 'Sí' : 'No',
     c.vtv || '', c.seguro || '', c.impuesto || '', +c.km || '', TXT_CN(c), (c.tags || []).join(', ')]),
 }));

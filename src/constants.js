@@ -5,6 +5,11 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-28', items: [
+    'Financiados: los pagos se siguen en otra app, así que acá ya no aparecen como deuda ni atraso. En la ficha del auto se ven el comprador, la cuota, las cuotas, el total, el inicio y el fin estimado.',
+    'En el contrato de cada financiado hay un tilde "Registrar pagos en esta app" (apagado de fábrica) y una fecha opcional "Registrar pagos desde". Si lo prendés, la deuda cuenta solo las cuotas de esa fecha en adelante. Los cobros ya cargados no se borran.',
+    'Los alquilados siguen igual: la deuda, Cobros, el Panel y los avisos no cambian.',
+  ] },
   { v: '2026-12-27', items: [
     'Alta de autos: los obligatorios tienen *, cada error sale en rojo debajo del campo, "No la sé" para la cilindrada, y Alquilado/Financiado piden chofer, monto e inicio. Arreglado que la ventana se abriera a pantalla completa.',
     '"+ Crear chofer nuevo…" en los desplegables de chofer (alta de auto, ficha y asignar), sin perder lo cargado.',

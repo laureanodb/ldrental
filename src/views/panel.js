@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
-import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar } from '../calc.js';
+import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar, registraPagosEnApp } from '../calc.js';
 import { METODOS_PAGO, TIPOS } from '../constants.js';
 import { settings } from '../settings.js';
 import { alertRow } from './shared.js';
@@ -31,7 +31,7 @@ export function viewPanel() {
   const deudores = S.drivers.filter(d => !d.prospecto).map(d => ({ d, t: deudaPorTipo(d.id), c: de('cars', 'choferId', d.id).find(c => c.choferId === d.id && isContract(c)) || null })).filter(x => x.t.ars > 0).sort((a, b) => b.t.ars - a.t.ars);
   const totDeuda = ['alquiler', 'multas', 'adelantos', 'seguro', 'otras'].reduce((o, k) => { o[k] = deudores.reduce((a, x) => a + x.t[k], 0); return o; }, { cuotas: 0 });
   const deuda = deudores.reduce((a, x) => a + x.t.ars, 0);
-  const saldoFin = flota.filter(c => c.tipo === 'financiado').reduce((a, c) => a + (calc(c).saldo || 0), 0);
+  const saldoFin = flota.filter(c => c.tipo === 'financiado' && calc(c).saldo != null).reduce((a, c) => a + (calc(c).saldo || 0), 0);
   const disponibles = flota.filter(c => c.tipo === 'disponible').length;
   // En la calle: alquilados con chofer y todos los financiados activos (el auto lo tiene quien lo compra en cuotas).
   const enCalle = autosEnLaCalle(flota);
@@ -234,7 +234,7 @@ function tablaFlota(flota) {
     // Deuda total del chofer (alquiler + multas + adelantos + seguro + otras), color por lo más viejo.
     const t = c.choferId ? deudaPorTipo(c.choferId) : null;
     const total = t ? t.ars : 0;
-    const estado = sinContratoRevisar(c) ? badge('warn', 'Sin contrato / revisar') : total > 0 ? badgeDeuda('Debe ' + money(total), t.late) : t && t.cuotas > 0 ? badgeDeuda('Debe ' + moneyUSD(t.cuotas), t.atraso.cuotas) : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    const estado = sinContratoRevisar(c) ? badge('warn', 'Sin contrato / revisar') : total > 0 ? badgeDeuda('Debe ' + money(total), t.late) : t && t.cuotas > 0 ? badgeDeuda('Debe ' + moneyUSD(t.cuotas), t.atraso.cuotas) : c.tipo === 'financiado' && i && !registraPagosEnApp(c) ? badge('mute', 'Financiado') : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
     const sem = sinContratoRevisar(c) ? 0 : isContract(c) ? +c.monto || 0 : +c.valorSemanal || 0;
     const ch = c.choferId ? driverName(c.choferId) : '';
     return '<tr class="tap" onclick="carForm(\'' + c.id + '\')"><td><span class="plate">' + esc(c.patente) + '</span></td><td>' + esc([c.marca, c.modelo].filter(Boolean).join(' ')) + '</td>' +

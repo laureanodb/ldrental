@@ -1,6 +1,6 @@
 import { ui } from '../state.js';
 import { esc, money, moneyUSD } from '../utils.js';
-import { tableroSemanal, driverName, plate, badge } from '../calc.js';
+import { tableroSemanal, driverName, plate, badge, registraPagosEnApp } from '../calc.js';
 
 export function tableroFiltrado() {
   const orden = ui.tableroOrden || 'neto';
@@ -28,12 +28,12 @@ export function listTablero() {
   return L.map(x => {
     const mon = x.c.tipo === 'financiado' ? moneyUSD : money;
     return '<div class="card tap" onclick="carForm(\'' + x.c.id + '\')"><div class="row between"><div>' + plate(x.c.patente) + '<div class="small muted">' + esc(driverName(x.c.choferId)) + '</div></div>' +
-    (x.deuda > 0 ? badge('bad', 'Debe ' + mon(x.deuda)) : badge('ok', 'Al día')) + '</div>' +
+    (x.c.tipo === 'financiado' && !registraPagosEnApp(x.c) ? badge('mute', 'Financiado') : x.deuda > 0 ? badge('bad', 'Debe ' + mon(x.deuda)) : badge('ok', 'Al día')) + '</div>' +
     '<div class="row between" style="margin-top:8px;flex-wrap:wrap;gap:6px 14px">' +
     '<div class="small"><span class="muted">Cobrado 7d</span><br>' + mon(x.cobrado) + '</div>' +
     '<div class="small"><span class="muted">Gasto 7d</span><br>' + mon(x.gasto) + '</div>' +
     '<div class="small"><span class="muted">Neto 7d</span><br><b style="color:' + (x.neto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + mon(x.neto) + '</b></div></div>' +
-    (x.deuda > 0 ? '<button class="btn sec sm block" style="margin-top:8px" onclick="event.stopPropagation();payForm(\'' + x.c.id + '\')">Cobrar</button>' : '') +
+    (x.deuda > 0 && (x.c.tipo !== 'financiado' || registraPagosEnApp(x.c)) ? '<button class="btn sec sm block" style="margin-top:8px" onclick="event.stopPropagation();payForm(\'' + x.c.id + '\')">Cobrar</button>' : '') +
     '</div>';
   }).join('');
 }

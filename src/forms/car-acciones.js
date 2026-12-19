@@ -104,7 +104,7 @@ export function cronogramaCuotasForm(id) {
   const cls = { pagada: 'ok', parcial: 'warn', atrasada: 'bad', pendiente: 'mute' };
   const etiqueta = { pagada: 'Paga', parcial: 'Parcial', atrasada: 'Atrasada', pendiente: 'Pendiente' };
   const h = '<h3>Cronograma de cuotas — ' + esc(c.patente) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Estimado en base a lo cobrado hasta ahora. No refleja pagos parciales dentro de una misma cuota.</div>' +
+  '<div class="small muted" style="margin-bottom:10px">' + (c.registrarPagosEnApp ? 'Estimado en base a lo cobrado hasta ahora. No refleja pagos parciales dentro de una misma cuota.' : 'Fechas y montos del plan. Los pagos se siguen en otra app, así que acá no se marca atraso.') + '</div>' +
   cron.map(x => '<div class="row between small" style="padding:4px 0"><span>Cuota ' + x.numero + ' · ' + fdate(x.fecha) + '</span>' + badge(cls[x.estado], etiqueta[x.estado]) + '</div>').join('') +
   '<div class="row" style="margin-top:14px"><button class="btn sec grow" onclick="carForm(\'' + c.id + '\')">Volver</button></div>';
   openModal(h);
