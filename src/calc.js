@@ -198,10 +198,16 @@ export function tableroSemanal() {
   });
 }
 export function contratoVencimiento(c) {
+  // Financiado: el contrato dura lo que el plan de cuotas (fin estimado), no la
+  // vigencia de 12 meses del alquiler. Si todavía no hay cuotas cargadas, no hay fecha.
+  if (c.tipo === 'financiado') {
+    const fin = finFinanciado(c);
+    return fin ? iso(fin) : null;
+  }
   const hist = c.contratoHistorial || [];
   const desde = hist.length ? hist[hist.length - 1].fecha : c.inicio;
   if (!desde) return null;
-  const meses = c.tipo === 'financiado' ? settings.vigenciaContratoFinanciadoMeses : settings.vigenciaContratoAlquilerMeses;
+  const meses = settings.vigenciaContratoAlquilerMeses;
   const venc = parse(desde);
   venc.setMonth(venc.getMonth() + (meses || 12));
   return iso(venc);
