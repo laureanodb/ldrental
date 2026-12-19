@@ -521,6 +521,44 @@ export function autoCuota() {
   if (t && n) m.value = Math.round(t / n);
   onFrecuencia();
 }
+const numCampo = x => +x || 0;
+const txtCampo = x => String(x == null ? '' : x);
+// Financiado o alquilado que ya estaba sin chofer: si en este guardado no se tocó
+// el estado ni la financiación, se deja como está para poder cargar papeles y vencimientos.
+export function conservarContratoSinChofer(ex, ahora) {
+  if (!ex || !ahora) return false;
+  const tipo = ahora.tipo;
+  if (tipo !== 'alquiler' && tipo !== 'financiado') return false;
+  if (txtCampo(ahora.choferId) || txtCampo(ex.choferId) || ex.tipo !== tipo) return false;
+  if (numCampo(ahora.monto) !== numCampo(ex.monto)) return false;
+  if (txtCampo(ahora.inicio) !== txtCampo(ex.inicio)) return false;
+  if (numCampo(ahora.deudaInicial) !== numCampo(ex.deudaInicial)) return false;
+  if (txtCampo(ahora.deudaInicialNota) !== txtCampo(ex.deudaInicialNota)) return false;
+  if (tipo === 'financiado') {
+    if (numCampo(ahora.total) !== numCampo(ex.total)) return false;
+    if (numCampo(ahora.cuotas) !== numCampo(ex.cuotas)) return false;
+    if (numCampo(ahora.anticipo) !== numCampo(ex.anticipo)) return false;
+    if ((ahora.frecuencia || 'semanal') !== (ex.frecuencia || 'semanal')) return false;
+    if (numCampo(ahora.ajusteFrecuenciaPct) !== numCampo(ex.ajusteFrecuenciaPct)) return false;
+    if (numCampo(ahora.costoCompraUSD) !== numCampo(ex.costoCompraUSD)) return false;
+  }
+  return true;
+}
+function contratoSinChoferDelFormulario(tipo) {
+  const deudaEl = document.getElementById('c_deudaInicial');
+  const deudaTxt = deudaEl ? String(deudaEl.value).replace(/[^\d.,-]/g, '').replace(/\./g, '').replace(',', '.') : '';
+  return Object.assign({
+    tipo,
+    choferId: val('c_chofer'),
+    monto: numCampo(val('c_monto')),
+    inicio: val('c_inicio'),
+    total: numCampo(val('c_total')),
+    cuotas: numCampo(val('c_cuotas')),
+    anticipo: numCampo(val('c_anticipo')),
+    deudaInicial: numCampo(deudaTxt),
+    deudaInicialNota: document.getElementById('c_deudaInicialNota') ? val('c_deudaInicialNota') : '',
+  }, datosFinanciado());
+}
 let saveCarAvisoArmed = null;
 export async function saveCar(btn, id) {
   const patente = val('c_patente').toUpperCase();
@@ -534,14 +572,20 @@ export async function saveCar(btn, id) {
   const vin = val('c_vin').trim();
   if (vin && S.cars.some(x => x.id !== id && String(x.vin || '').trim().toUpperCase() === vin.toUpperCase())) { toast('Ya existe un auto con ese VIN/chasis'); return; }
   let tipo = val('c_tipo'), con = tipo === 'alquiler' || tipo === 'financiado';
+  const ex = de('cars', 'id', id)[0];
   // Alquilado o financiado sin chofer: no se puede cobrar a nadie. En vez de trabar el guardado,
   // avisa una vez y, si se confirma, lo guarda como Disponible con el monto como valor de referencia.
+  // Si el auto ya estaba así y este guardado no cambia estado ni financiación (papeles, VTV, notas…),
+  // se conserva el contrato para no pisar datos reales al cargar vencimientos.
   let pasoADisponible = false;
+  let conservarSinChofer = false;
   if (con && !val('c_chofer')) {
-    if (avisarUnaVez('sinchofer' + id, 'Este auto está como ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ' pero no tiene chofer. Si seguís, queda como Disponible y el monto semanal queda como valor de referencia. Para que siga ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ', elegí el chofer.', toast)) return;
-    pasoADisponible = true; tipo = 'disponible'; con = false;
+    conservarSinChofer = conservarContratoSinChofer(ex, contratoSinChoferDelFormulario(tipo));
+    if (!conservarSinChofer) {
+      if (avisarUnaVez('sinchofer' + id, 'Este auto está como ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ' pero no tiene chofer. Si seguís, queda como Disponible y el monto semanal queda como valor de referencia. Para que siga ' + (tipo === 'alquiler' ? 'alquilado' : 'financiado') + ', elegí el chofer.', toast)) return;
+      pasoADisponible = true; tipo = 'disponible'; con = false;
+    }
   }
-  const ex = de('cars', 'id', id)[0];
   // Pasar a Disponible o En taller un auto con chofer libera al chofer y cierra su contrato: se confirma una vez.
   if (ex && ex.choferId && !con && !pasoADisponible && avisarUnaVez('liberar' + id, 'Al pasar el auto a ' + (TIPOS[tipo] || tipo) + ' se libera a ' + driverName(ex.choferId) + ' y se cierra su contrato (queda en el historial).', toast)) return;
   const hoy = iso(today());
@@ -635,7 +679,7 @@ export async function saveCar(btn, id) {
   VENC.forEach(v => { o[v[0]] = val('v_' + v[0]); });
   o.vencHistorial = actualizarHistorialVenc(ex, o);
   completarAuto(ex, o);
-  if (con) {
+  if (con && !conservarSinChofer) {
     if (!o.choferId) { toast('Elegí el chofer (cargalo primero en Choferes)'); return; }
     if (!o.monto || !o.inicio) { toast('Completá el monto semanal y la fecha de inicio'); return; }
     const bajoAlq = avisoAlquilerBajo(tipo, o.monto); if (bajoAlq) { toast(bajoAlq); return; }
