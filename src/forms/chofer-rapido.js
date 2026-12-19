@@ -6,8 +6,15 @@ import { uid } from '../utils.js';
 import { save } from '../data.js';
 import { toast } from '../modal.js';
 import { normalizarTelAR, mismoTel } from '../validar.js';
+import { rolDeAuto } from '../personas.js';
 
-export const OPCION_NUEVO_CHOFER = '<option value="__nuevo">+ Crear chofer nuevo…</option>';
+export const OPCION_NUEVO_CHOFER = '<option value="__nuevo">+ Crear persona nueva…</option>';
+// Si el desplegable está en un formulario con el auto como Financiado, la persona nace como comprador.
+// El tipo se busca en el mismo formulario: c_chofer → c_tipo, ac_chofer → ac_tipo, nr_chofer → nr_tipo.
+export function tipoAutoDelFormulario(selId) {
+  const t = document.getElementById(String(selId || '').replace(/chofer$/, 'tipo'));
+  return t ? t.value : '';
+}
 // Valida nombre y teléfono como el alta rápida: teléfono en +549 y sin repetir. Devuelve { o } o { error, campo }.
 export function validarChoferNuevo(nombre, telTxt) {
   nombre = String(nombre || '').trim();
@@ -15,7 +22,7 @@ export function validarChoferNuevo(nombre, telTxt) {
   const tel = normalizarTelAR(telTxt);
   if (tel && !/^\+?[\d\s()-]{6,}$/.test(tel)) return { error: 'El teléfono no parece válido: usá solo números, espacios, +, - o paréntesis', campo: 'tel' };
   const rep = tel && S.drivers.find(x => mismoTel(x.tel, tel));
-  if (rep) return { error: 'Ya existe un chofer con ese teléfono: ' + rep.nombre + (rep.inactivo ? ' (inactivo)' : ''), campo: 'tel' };
+  if (rep) return { error: 'Ya existe una persona con ese teléfono: ' + rep.nombre + (rep.inactivo ? ' (inactivo)' : ''), campo: 'tel' };
   return { o: { id: uid(), nombre, tel, docs: {} } };
 }
 let destino = null;
@@ -24,8 +31,9 @@ export function nuevoChoferDesde(sel) {
   if (!sel || sel.value !== '__nuevo') return false;
   destino = sel.id;
   sel.value = sel.dataset.prev || '';
+  const rol = rolDeAuto(tipoAutoDelFormulario(sel.id));
   const m = document.getElementById('modal2');
-  m.innerHTML = '<div class="scrim" onclick="cerrarChoferRapido()"></div><div class="sheet" role="dialog" aria-modal="true"><h3>Nuevo chofer</h3>' +
+  m.innerHTML = '<div class="scrim" onclick="cerrarChoferRapido()"></div><div class="sheet" role="dialog" aria-modal="true"><h3>Nuevo ' + rol.toLowerCase() + '</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Lo básico para asignarlo ahora. El resto (DNI, licencia…) lo completás después en su ficha.</div>' +
     '<label class="f"><span>Nombre y apellido *</span><input id="crq_nombre" autocomplete="off"></label><div id="crq_err_nombre" class="err-campo"></div>' +
     '<label class="f"><span>Teléfono <small>ej: 11 5555-1234 (se guarda como +549…)</small></span><input id="crq_tel" type="tel"></label><div id="crq_err_tel" class="err-campo"></div>' +
@@ -43,6 +51,7 @@ export async function crearChoferRapido() {
     const i = document.getElementById('crq_' + r.campo); if (i) i.focus();
     return;
   }
+  if (tipoAutoDelFormulario(destino) === 'financiado') r.o.tipoPersona = 'comprador';
   if (!(await save('drivers', r.o))) return;
   cerrarChoferRapido();
   const sel = destino && document.getElementById(destino);
@@ -53,5 +62,5 @@ export async function crearChoferRapido() {
     sel.value = r.o.id; sel.dataset.prev = r.o.id;
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  toast('Chofer creado y elegido: ' + r.o.nombre, 'ok');
+  toast((r.o.tipoPersona === 'comprador' ? 'Comprador' : 'Chofer') + ' creado y elegido: ' + r.o.nombre, 'ok');
 }

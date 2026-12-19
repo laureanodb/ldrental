@@ -47,7 +47,7 @@ describe('financiado sin chofer: papeles no pisan estado ni cuota', () => {
     const btn = abrirEdicion('cFin');
     document.getElementById('v_vtv').value = '2027-06-01';
     await saveCar(btn, 'cFin');
-    expect(toastTxt()).not.toMatch(/no tiene chofer/);
+    expect(toastTxt()).not.toMatch(/no tiene (chofer|comprador)/);
     expect(toastTxt()).toMatch(/Auto guardado/);
     const c = auto('cFin');
     expect(c.vtv).toBe('2027-06-01');
@@ -65,7 +65,7 @@ describe('financiado sin chofer: papeles no pisan estado ni cuota', () => {
     document.getElementById('c_notas').value = 'papeles en la guantera';
     document.getElementById('v_seguro').value = '2027-08-01';
     await saveCar(btn, 'cNotas');
-    expect(toastTxt()).not.toMatch(/no tiene chofer/);
+    expect(toastTxt()).not.toMatch(/no tiene (chofer|comprador)/);
     const c = auto('cNotas');
     expect(c.notas).toBe('papeles en la guantera');
     expect(c.seguro).toBe('2027-08-01');
@@ -80,7 +80,7 @@ describe('financiado sin chofer: papeles no pisan estado ni cuota', () => {
     const btn = abrirEdicion('cEst');
     document.getElementById('c_tipo').value = 'alquiler';
     await saveCar(btn, 'cEst');
-    expect(toastTxt()).toMatch(/no tiene chofer/);
+    expect(toastTxt()).toMatch(/no tiene (chofer|comprador)/);
     expect(toastTxt()).toMatch(/Disponible/);
     expect(auto('cEst').tipo).toBe('financiado');
     expect(+auto('cEst').monto).toBe(120);
@@ -92,7 +92,7 @@ describe('financiado sin chofer: papeles no pisan estado ni cuota', () => {
     const btn = abrirEdicion('cCuota');
     document.getElementById('c_monto').value = '150';
     await saveCar(btn, 'cCuota');
-    expect(toastTxt()).toMatch(/no tiene chofer/);
+    expect(toastTxt()).toMatch(/no tiene (chofer|comprador)/);
     expect(auto('cCuota').tipo).toBe('financiado');
     expect(+auto('cCuota').monto).toBe(120);
   });
@@ -103,7 +103,7 @@ describe('financiado sin chofer: papeles no pisan estado ni cuota', () => {
     const btn = abrirEdicion('cAlq');
     document.getElementById('v_vtv').value = '2027-06-01';
     await saveCar(btn, 'cAlq');
-    expect(toastTxt()).not.toMatch(/no tiene chofer/);
+    expect(toastTxt()).not.toMatch(/no tiene (chofer|comprador)/);
     const c = auto('cAlq');
     expect(c.vtv).toBe('2027-06-01');
     expect(c.tipo).toBe('alquiler');

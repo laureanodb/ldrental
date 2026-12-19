@@ -1,4 +1,6 @@
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
+import { rolDeAuto, rolDeAutoMin, esComprador } from '../personas.js';
+import { casillaComprador, mostrarCasillaComprador, aplicarCasillaComprador } from './personas-ui.js';
 import { S } from '../state.js';
 import { val, iso, today, esc, money } from '../utils.js';
 import { save } from '../data.js';
@@ -15,10 +17,13 @@ function campos(prefix, tipo, c) {
   '<div id="' + prefix + '_finbox" class="two" style="display:' + (tipo === 'financiado' ? '' : 'none') + '"><label class="f"><span>Total a pagar (USD)</span><input id="' + prefix + '_total" inputmode="decimal" value="' + esc((c && c.total) || '') + '" oninput="calcularCuotaAsignacion(\'' + prefix + '\')"></label>' +
   '<label class="f"><span>Cantidad de cuotas</span><input id="' + prefix + '_cuotas" inputmode="numeric" value="' + esc((c && c.cuotas) || '') + '" oninput="calcularCuotaAsignacion(\'' + prefix + '\')"></label></div>' +
   '<label class="f"><span id="' + prefix + '_lblmonto">' + (tipo === 'financiado' ? 'Cuota semanal (USD)' : 'Alquiler semanal') + '</span><input id="' + prefix + '_monto" inputmode="decimal" value="' + esc((c && (c.monto || (tipo === 'alquiler' ? c.valorSemanal : ''))) || '') + '" oninput="this.dataset.touched=1"></label>' +
-  '<label class="f"><span>Fecha de inicio <small>desde acá se cuenta la deuda</small></span><input id="' + prefix + '_inicio" type="date" value="' + esc((c && c.choferId && c.inicio) || iso(today())) + '"></label>';
+  '<label class="f"><span>Fecha de inicio <small>desde acá se cuenta la deuda</small></span><input id="' + prefix + '_inicio" type="date" value="' + esc((c && c.choferId && c.inicio) || iso(today())) + '"></label>' +
+  casillaComprador(prefix, tipo);
 }
 export function onAsignacionTipo(prefix) {
   const t = val(prefix + '_tipo');
+  mostrarCasillaComprador(prefix, t);
+  const lbl = document.getElementById(prefix + '_lblpersona'); if (lbl) lbl.textContent = rolDeAuto(t);
   document.getElementById(prefix + '_finbox').style.display = t === 'financiado' ? '' : 'none';
   document.getElementById(prefix + '_lblmonto').textContent = t === 'financiado' ? 'Cuota semanal (USD)' : 'Alquiler semanal';
 }
@@ -39,8 +44,8 @@ export function asignarChoferForm(carId) {
   if (!c) { toast('Auto no encontrado'); return; }
   const drivers = S.drivers.filter(d => !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const tipo = c.tipo === 'financiado' ? 'financiado' : 'alquiler';
-  const h = '<h3>Asignar chofer — ' + esc(c.patente) + '</h3>' +
-  '<label class="f"><span>Chofer</span><select id="ac_chofer" data-orig="' + esc(c.choferId || '') + '" data-prev="' + esc(c.choferId || '') + '" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;if(this.value!==this.dataset.orig)document.getElementById(\'ac_inicio\').value=\'' + iso(today()) + '\'"><option value="">Elegir chofer</option>' + OPCION_NUEVO_CHOFER + drivers.map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
+  const h = '<h3>Asignar ' + rolDeAutoMin(c) + ' — ' + esc(c.patente) + '</h3>' +
+  '<label class="f"><span id="ac_lblpersona">' + rolDeAuto(tipo) + '</span><select id="ac_chofer" data-orig="' + esc(c.choferId || '') + '" data-prev="' + esc(c.choferId || '') + '" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;if(this.value!==this.dataset.orig)document.getElementById(\'ac_inicio\').value=\'' + iso(today()) + '\'"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + drivers.map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' +
   campos('ac', tipo, c) +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarAsignacionChofer(\'' + c.id + '\')">Asignar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
   openModal(h);
@@ -48,7 +53,7 @@ export function asignarChoferForm(carId) {
 export async function guardarAsignacionChofer(carId) {
   const c = carById(carId); if (!c) return;
   const choferId = val('ac_chofer');
-  if (!choferId) { toast('Elegí un chofer'); return; }
+  if (!choferId) { toast('Elegí ' + (val('ac_tipo') === 'financiado' ? 'un comprador' : 'un chofer')); return; }
   const bajoAc = avisoAlquilerBajo(val('ac_tipo'), +val('ac_monto') || 0); if (bajoAc) { toast(bajoAc); return; }
   const anterior = S.cars.find(x => x.choferId === choferId && !x.vendido && x.id !== carId);
   if (anterior) await liberarAuto(anterior);
@@ -63,7 +68,7 @@ export async function guardarAsignacionChofer(carId) {
     montoHistorial: actualizarHistorialMonto(c, monto),
     valorSemanal: tipo === 'alquiler' ? monto : (+c.valorSemanal || 0),
   });
-  if (await save('cars', o)) { toast('Chofer asignado: ' + driverName(choferId)); bienvenidaForm(carId); }
+  if (await save('cars', o)) { await aplicarCasillaComprador('ac', choferId, tipo); toast(rolDeAuto(tipo) + ' asignado: ' + driverName(choferId)); bienvenidaForm(carId); }
 }
 export async function quitarChofer(carId) {
   const c = carById(carId); if (!c) return;
@@ -105,7 +110,7 @@ export async function guardarAsignacionAuto(driverId) {
     montoHistorial: actualizarHistorialMonto(c, monto),
     valorSemanal: tipo === 'alquiler' ? monto : (+c.valorSemanal || 0),
   });
-  if (await save('cars', o)) { toast('Auto asignado: ' + (c.patente || '')); bienvenidaForm(c.id, 'chofer'); }
+  if (await save('cars', o)) { await aplicarCasillaComprador('aa', driverId, tipo); toast('Auto asignado: ' + (c.patente || '')); bienvenidaForm(c.id, 'chofer'); }
 }
 export async function quitarAutoDeChofer(driverId, carId) {
   const c = de('cars', 'id', carId)[0]; if (!c) return;

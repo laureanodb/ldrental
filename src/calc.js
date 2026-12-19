@@ -424,11 +424,11 @@ export function saludDeDatos() {
   S.cars.filter(c => !c.vendido).forEach(c => {
     const pat = c.patente || 'Auto';
     if (!isContract(c) && c.choferId) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + (TIPOS[c.tipo] || c.tipo) + ' pero tiene chofer asignado (' + driverName(c.choferId) + ')' });
-    if (isContract(c) && !c.choferId) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + TIPOS[c.tipo] + ' pero no tiene chofer' });
+    if (isContract(c) && !c.choferId) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + TIPOS[c.tipo] + ' pero no tiene ' + (c.tipo === 'financiado' ? 'comprador' : 'chofer') + ' asignado' });
     if (isContract(c) && c.choferId && (!(+c.monto > 0) || !c.inicio)) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': contrato sin ' + [!(+c.monto > 0) ? 'monto' : '', !c.inicio ? 'fecha de inicio' : ''].filter(Boolean).join(' ni ') });
     if (!isContract(c) || !c.choferId) {
       const rec = de('multas', 'carId', c.id).filter(m => m.carId === c.id && m.fecha >= desde60).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-      if (rec.length) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + (TIPOS[c.tipo] || c.tipo) + ' sin chofer pero tiene ' + (rec.length === 1 ? 'una multa' : rec.length + ' multas') + ' reciente' + (rec.length === 1 ? '' : 's') + ' (' + fdate(rec[0].fecha) + '): ¿está alquilado?' });
+      if (rec.length) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + (TIPOS[c.tipo] || c.tipo) + ' sin ' + (c.tipo === 'financiado' ? 'comprador' : 'chofer') + ' pero tiene ' + (rec.length === 1 ? 'una multa' : rec.length + ' multas') + ' reciente' + (rec.length === 1 ? '' : 's') + ' (' + fdate(rec[0].fecha) + '): ¿está alquilado?' });
     }
   });
   // Errores de tipeo en marca, modelo o color (se proponen; se corrigen con un botón).
@@ -504,7 +504,7 @@ export const gravedadDe = a => (a.cls === 'bad' ? 'urgente' : a.cls === 'warn' ?
 const ORDEN_GRAV = { urgente: 0, importante: 1, info: 2 };
 const ORDEN_CLS = { bad: 0, warn: 1, soft: 2, info: 3, ok: 4 };
 // Motivos de atraso de un chofer, del más grave al más leve: se muestra uno solo por chofer.
-const MOTIVOS_CHOFER = ['Chofer en riesgo por atrasos', 'Posible chofer inactivo', 'Sin cobro cargado esta semana', 'Empezó a atrasarse'];
+const MOTIVOS_CHOFER = ['Chofer en riesgo por atrasos', 'Posible chofer inactivo', 'Posible comprador inactivo', 'Sin cobro cargado esta semana', 'Empezó a atrasarse'];
 function agruparAlertas(L) {
   const out = [], porChofer = new Map(), porMultas = new Map(), porMant = new Map(), faltantes = [];
   const agregar = (M, k, a) => { if (!M.has(k)) M.set(k, []); M.get(k).push(a); };
@@ -529,7 +529,7 @@ function agruparAlertas(L) {
     out.push(Object.assign({}, p, {
       who: (driverName(choferId) || p.who) + (car && car.patente ? ' · ' + car.patente : ''), kind: 'driver', id: choferId,
       // "Sin cobros hace N días" y "Hace N días que no se carga un cobro" dicen lo mismo: queda uno.
-      t: [...new Set(G.filter(x => !(x.sub === 'Sin cobro cargado esta semana' && G.some(y => y.sub === 'Posible chofer inactivo'))).map(x => x.t))].join(' · '), key: 'grupo:chofer:' + choferId, grupo: G,
+      t: [...new Set(G.filter(x => !(x.sub === 'Sin cobro cargado esta semana' && G.some(y => /^Posible (chofer|comprador) inactivo$/.test(y.sub)))).map(x => x.t))].join(' · '), key: 'grupo:chofer:' + choferId, grupo: G,
       cls: G.map(x => x.cls).sort((x, y) => ORDEN_CLS[x] - ORDEN_CLS[y])[0], d: Math.min(...G.map(x => x.d)),
     }));
   });
@@ -714,7 +714,7 @@ function _alerts() {
     if (diasSinPago < 14) return;
     const key = 'driver:' + d.id + ':inactivo'; if (isSnoozed(key)) return;
     const nuncaCobro = !ultimoPago;
-    out.push({ who: d.nombre, sub: 'Posible chofer inactivo', kind: 'driver', id: d.id, key, d: 0, cls: 'bad', t: nuncaCobro ? 'Sin cobros desde el inicio del contrato (' + fdate(inicioMasViejo) + ')' : 'Sin cobros hace ' + diasSinPago + ' días' });
+    out.push({ who: d.nombre, sub: 'Posible ' + (cars.some(c => c.tipo !== 'financiado') ? 'chofer' : 'comprador') + ' inactivo', kind: 'driver', id: d.id, key, d: 0, cls: 'bad', t: nuncaCobro ? 'Sin cobros desde el inicio del contrato (' + fdate(inicioMasViejo) + ')' : 'Sin cobros hace ' + diasSinPago + ' días' });
   });
   S.proveedores.filter(p => !p.inactivo && p.deudaPendiente).forEach(p => {
     const key = 'proveedor:' + p.id + ':deuda'; if (isSnoozed(key)) return;

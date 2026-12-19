@@ -25,7 +25,7 @@ describe('estado de los autos coherente con el chofer', () => {
   it('Salud de los datos avisa cada contradicción', () => {
     const t = saludDeDatos().filter(x => x.grupo === 'estado').map(x => x.texto).join('\n');
     expect(t).toContain('AA137EV: figura Disponible pero tiene chofer asignado (Ana)');
-    expect(t).toContain('AF388HX: figura Financiado pero no tiene chofer');
+    expect(t).toContain('AF388HX: figura Financiado pero no tiene comprador asignado');
     expect(t).toContain('LHD404: contrato sin monto ni fecha de inicio');
     expect(t).toContain('OOK915: figura Disponible sin chofer pero tiene una multa reciente');
     expect(t).toContain('VEND1: está vendido pero sigue con chofer (Ana)');
