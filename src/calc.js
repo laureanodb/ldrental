@@ -221,7 +221,20 @@ function clasificarVencimiento(restanteKm, restanteDias) {
   if ((restanteKm != null && restanteKm <= 3000) || (restanteDias != null && restanteDias <= settings.avisoSoft)) return 'soft';
   return 'ok';
 }
+/* Un ítem está "sin cargar" cuando nunca se registró un service de ese ítem: no hay
+   ningún mantenimiento guardado y sus datos son los que se pusieron solos al crear el
+   plan (km 0, o el mismo km y fecha que muchos otros ítems del auto). Así no se marca
+   "Vencido" algo de lo que no tenemos información. */
+export function itemSinCargar(c, p) {
+  if (p.cargado) return false;
+  if (de('mantenimientos', 'carId', c.id).some(m => m.carId === c.id && m.item === p.item)) return false;
+  if (!(+p.ultimoKm > 0) && !p.ultimaFecha) return true;
+  if (!(+p.ultimoKm > 0) && p.intervaloKm && !p.intervaloMeses) return true;
+  const iguales = (c.mantenimientoPlan || []).filter(x => String(x.ultimoKm || 0) === String(p.ultimoKm || 0) && (x.ultimaFecha || '') === (p.ultimaFecha || '')).length;
+  return iguales >= 3;
+}
 export function estadoPlanItem(c, p) {
+  if (itemSinCargar(c, p)) return { cls: 'mute', sinCargar: true, restanteKm: null, restanteDias: null };
   const kmActual = +c.km || 0;
   let restanteKm = null, restanteDias = null;
   if (p.intervaloKm) restanteKm = (+p.ultimoKm || 0) + (+p.intervaloKm) - kmActual;
@@ -238,13 +251,14 @@ export function estadoGeneralAuto(c) {
   VENC.forEach(v => { const s = vs(c[v[0]]); if (s) marcar(s.cls); });
   (c.mantenimientoPlan || []).forEach(p => {
     if (!p.intervaloKm && !p.intervaloMeses) return;
-    marcar(estadoPlanItem(c, p).cls);
+    const e = estadoPlanItem(c, p); if (!e.sinCargar) marcar(e.cls);
   });
   if (de('siniestros', 'carId', c.id).some(s => s.carId === c.id && s.estado !== 'cerrado')) marcar('bad');
   if (de('multas', 'carId', c.id).some(m => m.carId === c.id && (m.estado === 'pendiente' || m.estado === 'vencida'))) marcar('warn');
   return peor;
 }
 export function textoRestante(e) {
+  if (e.sinCargar) return 'Sin cargar';
   if (e.cls === 'ok') return 'Al día';
   if (e.cls === 'bad') return 'Vencido';
   const partes = [];
@@ -253,6 +267,7 @@ export function textoRestante(e) {
   return 'En ' + (partes.join(' / ') || 'breve');
 }
 export function textoEstadoItem(label, e) {
+  if (e.sinCargar) return label + ' sin cargar';
   if (e.cls === 'bad') return label + ' vencido';
   const partes = [];
   if (e.restanteKm != null && e.restanteKm > 0) partes.push(e.restanteKm.toLocaleString('es-AR') + ' km');
@@ -265,7 +280,7 @@ export function peorItemMantenimiento(c) {
   (c.mantenimientoPlan || []).forEach(p => {
     if (!p.intervaloKm && !p.intervaloMeses) return;
     const e = estadoPlanItem(c, p);
-    if (e.cls === 'ok') return;
+    if (e.cls === 'ok' || e.sinCargar) return;
     if (!peor || CLS_ORDEN[e.cls] < CLS_ORDEN[peor.e.cls]) peor = { p, e };
   });
   if (!peor) return null;
@@ -277,7 +292,7 @@ export function agendaMantenimiento() {
     (c.mantenimientoPlan || []).forEach(p => {
       if (!p.intervaloKm && !p.intervaloMeses) return;
       const e = estadoPlanItem(c, p);
-      if (e.cls === 'ok' || e.cls === 'soft') return;
+      if (e.cls === 'ok' || e.cls === 'soft' || e.sinCargar) return;
       out.push({ c, p, e, t: textoEstadoItem(p.label || p.item, e) });
     });
   });
@@ -385,7 +400,7 @@ export function saludDeDatos() {
   S.cars.filter(c => !c.vendido).forEach(c => {
     const pat = c.patente || 'Auto';
     if (!isContract(c) && c.choferId) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + (TIPOS[c.tipo] || c.tipo) + ' pero tiene chofer asignado (' + driverName(c.choferId) + ')' });
-    if (isContract(c) && !c.choferId) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + TIPOS[c.tipo] + ' pero no tiene chofer' });
+    if (isContract(c) && !c.choferId) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': figura ' + TIPOS[c.tipo] + ' pero no tiene chofer (sin contrato / revisar)' });
     if (isContract(c) && c.choferId && (!(+c.monto > 0) || !c.inicio)) items.push({ tipo: 'car', id: c.id, grupo: 'estado', texto: pat + ': contrato sin ' + [!(+c.monto > 0) ? 'monto' : '', !c.inicio ? 'fecha de inicio' : ''].filter(Boolean).join(' ni ') });
     if (!isContract(c) || !c.choferId) {
       const rec = de('multas', 'carId', c.id).filter(m => m.carId === c.id && m.fecha >= desde60).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
@@ -407,8 +422,22 @@ export function saludDeDatos() {
       if (dup.length) items.push({ tipo: 'driver', id: d.id, texto: (d.nombre || 'Chofer') + ': ' + dup.length + ' posible' + (dup.length === 1 ? '' : 's') + ' movimiento' + (dup.length === 1 ? '' : 's') + ' duplicado' + (dup.length === 1 ? '' : 's') + ' de ' + (tipo === 'garantia' ? 'depósito' : 'semana adelantada') });
     });
   });
-  return items;
+  // Un renglón por auto en "estado y chofer que no cierran": si un auto tiene dos
+  // problemas, se juntan en la misma línea y se cuenta una sola vez.
+  const porAuto = new Map(), salida = [];
+  items.forEach(it => {
+    if (it.grupo !== 'estado' || !it.id) { salida.push(it); return; }
+    const prev = porAuto.get(it.id);
+    if (!prev) { const copia = Object.assign({}, it); porAuto.set(it.id, copia); salida.push(copia); return; }
+    const pat = String(it.texto).split(': ')[0];
+    prev.texto += ' · ' + String(it.texto).slice(pat.length + 2);
+  });
+  return salida;
 }
+/* Auto en alquiler o financiado que no tiene chofer: no puede estar "al día" porque no
+   hay contrato que cobrar. Se muestra igual en Panel, Autos y Salud de los datos. */
+export const contratoSinChofer = c => !!c && !c.vendido && isContract(c) && !c.choferId;
+export const ETIQUETA_SIN_CONTRATO = 'Sin contrato / revisar';
 export function totalDepositosFlota() {
   return activeDrivers().reduce((a, d) => a + saldoDeposito(d.id), 0);
 }
@@ -466,7 +495,21 @@ const ORDEN_GRAV = { urgente: 0, importante: 1, info: 2 };
 const ORDEN_CLS = { bad: 0, warn: 1, soft: 2, info: 3, ok: 4 };
 // Motivos de atraso de un chofer, del más grave al más leve: se muestra uno solo por chofer.
 const MOTIVOS_CHOFER = ['Chofer en riesgo por atrasos', 'Posible chofer inactivo', 'Sin cobro cargado esta semana', 'Empezó a atrasarse'];
+/* "Km imposible" (o "muchos más km que lo normal") y "Sobrekilometraje" del mismo auto
+   son el mismo problema visto de dos lados: queda un solo aviso, el de km raro, que
+   explica las dos posibilidades (dato mal cargado o el auto realmente anduvo de más). */
+export function unirAvisosKm(L) {
+  const raros = new Map();
+  L.forEach(a => { if (a.kind === 'car' && /^kmraro:/.test(a.key || '') && (a.sub === 'Km imposible' || a.sub === 'Muchos más km que lo normal')) raros.set(a.id, a); });
+  if (!raros.size) return L;
+  return L.filter(a => !(a.sub === 'Sobrekilometraje' && raros.has(a.id))).map(a => {
+    if (!raros.has(a.id) || raros.get(a.id) !== a) return a;
+    const sobre = L.find(x => x.sub === 'Sobrekilometraje' && x.id === a.id);
+    return sobre ? Object.assign({}, a, { sub: a.sub + ' / sobrekilometraje', t: a.t + ' Si el dato está bien, es sobrekilometraje: ' + sobre.t + '.' }) : a;
+  });
+}
 function agruparAlertas(L) {
+  L = unirAvisosKm(L);
   const out = [], porChofer = new Map(), porMultas = new Map(), porMant = new Map(), faltantes = [];
   const agregar = (M, k, a) => { if (!M.has(k)) M.set(k, []); M.get(k).push(a); };
   for (const a of L) {
@@ -559,7 +602,7 @@ function _alerts() {
   activeCars().forEach(c => {
     (c.mantenimientoPlan || []).forEach(p => {
       if (!p.intervaloKm && !p.intervaloMeses) return;
-      const e = estadoPlanItem(c, p); if (e.cls === 'ok') return;
+      const e = estadoPlanItem(c, p); if (e.cls === 'ok' || e.sinCargar) return;
       const key = 'car:' + c.id + ':mant:' + p.item; if (isSnoozed(key)) return;
       const d = e.cls === 'bad' ? -1 : (e.restanteDias != null ? e.restanteDias : (e.cls === 'warn' ? 7 : 20));
       out.push({ who: c.patente || 'Auto sin patente', sub: p.label || p.item, kind: 'car', id: c.id, key, d, cls: e.cls, t: textoEstadoItem(p.label || p.item, e) });
@@ -1448,8 +1491,18 @@ export function tendenciaNps(meses) {
   const claves = Object.keys(porMes).sort().slice(-meses);
   return claves.map(k => ({ mes: k, promedio: porMes[k].total / porMes[k].n, n: porMes[k].n }));
 }
+/* Un solo cálculo de multas para toda la app (menú, Multas, Reportes):
+   - pendientes: sin pagar (pendiente o vencida).
+   - sinChofer: de esas, las que no tienen chofer asignado.
+   - sinAtribuir: de esas, las que tampoco se pueden atribuir por quién tenía el auto ese día. */
+export function multasResumen() {
+  const pendientes = S.multas.filter(m => m.estado === 'pendiente' || m.estado === 'vencida');
+  const sinChofer = pendientes.filter(m => !m.choferId);
+  const sinAtribuir = sinChofer.filter(m => !responsableMulta(m));
+  return { pendientes, sinChofer, sinAtribuir };
+}
 export function multasPendientesCount() {
-  return S.multas.filter(m => m.estado === 'pendiente' || m.estado === 'vencida').length;
+  return multasResumen().pendientes.length;
 }
 export function rankingMultasChoferes() {
   const porChofer = {};

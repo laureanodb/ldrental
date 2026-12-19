@@ -52,8 +52,8 @@ export async function saveMantenimientoLote() {
     let key = itemKey === '__custom__' ? 'custom_' + uid() : itemKey;
     let plan = (c.mantenimientoPlan || []).slice();
     const idx = plan.findIndex(p => p.item === key);
-    if (idx >= 0) plan[idx] = Object.assign({}, plan[idx], { ultimoKm: c.km || 0, ultimaFecha: fecha });
-    else if (itemKey === '__custom__') plan = plan.concat([{ item: key, label, intervaloKm: null, intervaloMeses: null, ultimoKm: c.km || 0, ultimaFecha: fecha }]);
+    if (idx >= 0) plan[idx] = Object.assign({}, plan[idx], { ultimoKm: c.km || 0, ultimaFecha: fecha, cargado: true });
+    else if (itemKey === '__custom__') plan = plan.concat([{ item: key, label, intervaloKm: null, intervaloMeses: null, ultimoKm: c.km || 0, ultimaFecha: fecha, cargado: true }]);
     const o = { id: uid(), carId, item: key, label, tipo: 'preventivo', fecha, km: c.km || 0, marca: '', especificacion: '', proveedorId, costo, checklist: {}, garantiaMeses: 0, garantiaKm: 0, sinFactura: false, notas };
     await save('mantenimientos', o);
     await save('cars', Object.assign({}, c, { mantenimientoPlan: plan }));

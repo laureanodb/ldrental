@@ -115,7 +115,12 @@ export function carForm(id) {
     const estLabel = { ok: 'Todo al día', soft: 'Todo al día', warn: 'Algo pendiente', bad: 'Vencido / atención' }[estGen];
     const aceite = (c.mantenimientoPlan || []).find(p => p.item === 'aceite' && (p.intervaloKm || p.intervaloMeses));
     const eAceite = aceite ? estadoPlanItem(c, aceite) : null;
-    h += '<div class="card" style="margin-bottom:10px">' + badge(estGen, estLabel) + (eAceite ? ' ' + badge(eAceite.cls, 'Aceite: ' + textoRestante(eAceite)) : '') + badgeAutoProblema(c) + '</div>';
+    const planConIntervalo = (c.mantenimientoPlan || []).filter(p => p.intervaloKm || p.intervaloMeses);
+    const nSinCargar = planConIntervalo.filter(p => estadoPlanItem(c, p).sinCargar).length;
+    const sinCargarTxt = nSinCargar ? (nSinCargar === planConIntervalo.length ? 'Mantenimiento sin cargar' : 'Mantenimiento: ' + nSinCargar + ' sin cargar') : '';
+    h += '<div class="card" style="margin-bottom:10px">' + badge(estGen, nSinCargar && (estGen === 'ok' || estGen === 'soft') ? 'Nada vencido' : estLabel) +
+      (eAceite && !eAceite.sinCargar ? ' ' + badge(eAceite.cls, 'Aceite: ' + textoRestante(eAceite)) : '') +
+      (sinCargarTxt ? ' ' + badge('mute', sinCargarTxt) : '') + badgeAutoProblema(c) + '</div>';
   }
   if (ex && !c.vendido) h += fichaCompletaCard(camposAuto(c));
   if (ex && !c.vendido) {
@@ -335,6 +340,7 @@ export function carForm(id) {
       }
       mant += '<div class="row" style="margin-bottom:10px"><button class="btn sec grow" onclick="sacarDeTaller(\'' + c.id + '\')">Sacar de taller</button></div>';
     }
+    if (plan.some(p => estadoPlanItem(c, p).sinCargar)) mant += '<div class="small muted" style="margin-bottom:4px">"Sin cargar" quiere decir que todavía no se registró ningún service de ese ítem. Cargá el último que se hizo para que el plan avise a tiempo.</div>';
     if (plan.length) mant += plan.map(p => { const e = estadoPlanItem(c, p); return '<div class="row between small" style="padding:4px 0"><span>' + esc(p.label || p.item) + '</span><span>' + badge(e.cls, textoRestante(e)) + '</span></div>'; }).join('');
     mant += '<div class="row" style="margin:8px 0"><button class="btn sec grow" onclick="mantenimientoForm(\'' + c.id + '\')">+ Registrar mantenimiento</button>' + (plan.length ? '<button class="btn sec" onclick="editarPlanMantenimiento(\'' + c.id + '\')">Editar plan</button>' : '') + '</div>';
     mant += seccionOrdenes(c) + seccionTurnos(c) + seccionCodigosFalla(c);

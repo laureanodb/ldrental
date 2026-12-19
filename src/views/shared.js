@@ -323,7 +323,7 @@ export function alertRow(a, conCasilla) {
   '<div class="right">' + badge(a.cls, a.t) + (enTramite ? ' ' + badge('info', 'En trámite') : '') + fechaDeAviso(a) +
   '<div style="margin-top:4px;display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">' +
   '<button class="btn sec sm" onclick="toggleEnTramite(\'' + esc(a.key) + '\')">' + (enTramite ? 'Quitar trámite' : 'En trámite') + '</button>' +
-  '<button class="btn sec sm" onclick="snoozeAlert(\'' + esc(a.key) + '\')">Posponer</button></div></div></div>';
+  '<button class="btn sec sm" onclick="snoozeAlert(\'' + esc(a.key) + '\')">' + (/:seguro$/.test(a.key || '') && a.d < 0 ? 'Posponer 1 día' : 'Posponer') + '</button></div></div></div>';
 }
 // Un aviso agrupado (varias multas, varios motivos de un chofer) se pospone entero.
 export const clavesDeAviso = key => { const a = alerts().find(x => x.key === key); return a && a.grupo ? a.grupo.map(x => x.key) : [key]; };

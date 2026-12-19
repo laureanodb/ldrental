@@ -1,6 +1,7 @@
 import { salirDeAjustes } from '../ajustes-cambios.js';
 import { S, ui } from '../state.js';
 import { esc } from '../utils.js';
+import { multasPendientesCount, mantenimientoVencidosCount } from '../calc.js';
 import { render } from '../nav.js';
 import { isAdmin, canVerFinanzas, puedeVer } from '../roles.js';
 import { proveedoresView } from '../forms/proveedor.js';
@@ -105,11 +106,11 @@ export function viewMas() {
     ['Choferes', "go('choferes')", null, 'solo-celu'],
     ['Datos que faltan cargar (ficha completa)', 'datosFaltantesView()'],
     ['Ficha técnica por modelo', 'fichasModeloView()'],
-    ['Mantenimiento', "goMas('mantenimiento')", 'mantenimiento'],
+    [(() => { const n = mantenimientoVencidosCount(); return 'Mantenimiento' + (n ? ' (' + n + (n === 1 ? ' ítem vencido)' : ' ítems vencidos)') : ''); })(), "goMas('mantenimiento')", 'mantenimiento'],
     ['Órdenes de trabajo del taller', 'ordenesView()', 'mantenimiento'],
     ['Mantenimiento preventivo en lote', 'mantenimientoLoteForm()', 'mantenimiento'],
     // En la compu, Multas ya está en el menú de la izquierda.
-    ['Multas', "goMas('multas')", 'multas', 'solo-celu'],
+    [(() => { const n = multasPendientesCount(); return 'Multas' + (n ? ' (' + n + ' sin pagar)' : ''); })(), "goMas('multas')", 'multas', 'solo-celu'],
     ...(isAdmin() ? [['Asignar multas a los choferes (según quién tenía el auto)', 'asignarMultasView()', 'multas']] : []),
     ['Deuda de patente (AGIP, ARBA, municipio)', 'consultaPatenteView()', 'multas'],
     ['Siniestros', "goMas('siniestros')", 'siniestros'],

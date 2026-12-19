@@ -78,7 +78,7 @@ export function viewVenc() {
   h += calendarioVenc(A);
   // Acciones en bloque
   h += '<div class="card row" style="gap:6px;flex-wrap:wrap;align-items:center;position:sticky;top:env(safe-area-inset-top,0px);z-index:2"><label class="chk" style="margin:0"><input type="checkbox" id="al_todos" onchange="elegirTodosAvisos(this.checked)"><span>Elegir todos</span></label><span id="al_n" class="small muted grow">Ninguno elegido</span>' +
-    '<button class="btn sec sm" onclick="avisosEnBloque(\'resuelto\')">Resuelto (ocultar 30 días)</button><button class="btn sec sm" onclick="avisosEnBloque(\'posponer\')">Posponer 7 días</button><button class="btn sec sm" onclick="avisosEnBloque(\'tramite\')">En trámite</button></div>';
+    '<button class="btn sec sm" id="al_res" onclick="avisosEnBloque(\'resuelto\')">Resuelto (ocultar 30 días)</button><button class="btn sec sm" id="al_pos" onclick="avisosEnBloque(\'posponer\')">Posponer 7 días</button><button class="btn sec sm" id="al_pos1" style="display:none" onclick="avisosEnBloque(\'posponer1\')">Posponer 1 día</button><button class="btn sec sm" onclick="avisosEnBloque(\'tramite\')">En trámite</button></div>';
   if (!A.length) return h + '<div class="card empty">No hay avisos con estos filtros.</div>';
   GRAVEDADES.forEach(([k, l]) => {
     const L = A.filter(a => a.gravedad === k); if (!L.length) return;
@@ -95,6 +95,10 @@ const elegidos = () => [...document.querySelectorAll('.al-sel:checked')].map(x =
 export function contarAvisosSel() {
   const n = elegidos().length, el = document.getElementById('al_n');
   if (el) el.textContent = n ? n + (n === 1 ? ' elegido' : ' elegidos') : 'Ninguno elegido';
+  // Con un seguro vencido elegido solo se ofrece "En trámite" o posponer 1 día (hay que actualizar la póliza).
+  const seguro = elegidos().some(esSeguroVencido);
+  [['al_res', !seguro], ['al_pos', !seguro], ['al_pos1', seguro]].forEach(([id, ver]) => { const b = document.getElementById(id); if (b) b.style.display = ver ? '' : 'none'; });
+  if (el && seguro) el.textContent += ' · incluye un seguro vencido';
 }
 export function elegirTodosAvisos(on) { document.querySelectorAll('.al-sel').forEach(x => { x.checked = on; }); contarAvisosSel(); }
 export function avisosEnBloque(accion) {
@@ -102,6 +106,7 @@ export function avisosEnBloque(accion) {
   if (!K.length) { toast('Elegí al menos un aviso', 'error'); return; }
   if (accion === 'tramite') K.forEach(k => { if (!isEnTramite(k)) toggleEnTramite(k); });
   const seguros = accion === 'tramite' ? 0 : K.filter(esSeguroVencido).length;
-  if (accion !== 'tramite') K.forEach(k => snoozeAlert(k, accion === 'resuelto' ? 30 : 7, true));
-  toast(K.length + (K.length === 1 ? ' aviso ' : ' avisos ') + (accion === 'resuelto' ? 'marcados como resueltos (se ocultan 30 días)' : accion === 'posponer' ? 'pospuestos 7 días' : 'marcados en trámite') + (seguros ? '. ' + (seguros === 1 ? 'El seguro vencido se pospuso' : 'Los ' + seguros + ' seguros vencidos se pospusieron') + ' solo 1 día: actualizá la póliza.' : ''), seguros ? 'error' : 'ok');
+  if (seguros && accion !== 'tramite') accion = 'posponer1';
+  if (accion !== 'tramite') K.forEach(k => snoozeAlert(k, accion === 'resuelto' ? 30 : accion === 'posponer1' ? 1 : 7, true));
+  toast(K.length + (K.length === 1 ? ' aviso ' : ' avisos ') + (accion === 'resuelto' ? 'marcados como resueltos (se ocultan 30 días)' : accion === 'posponer' ? 'pospuestos 7 días' : accion === 'posponer1' ? 'pospuestos 1 día' : 'marcados en trámite') + (seguros ? '. ' + (seguros === 1 ? 'El seguro vencido se pospuso' : 'Los ' + seguros + ' seguros vencidos se pospusieron') + ' solo 1 día: actualizá la póliza.' : ''), seguros ? 'error' : 'ok');
 }

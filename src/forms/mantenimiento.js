@@ -107,10 +107,10 @@ export async function saveMantenimiento(editId) {
     if (!label) { toast('Poné el nombre del ítem'); return; }
     itemKey = 'custom_' + uid();
     const intervaloKm = +val('m_customKm') || null;
-    plan = plan.concat([{ item: itemKey, label, intervaloKm, intervaloMeses: null, ultimoKm: km, ultimaFecha: fecha }]);
+    plan = plan.concat([{ item: itemKey, label, intervaloKm, intervaloMeses: null, ultimoKm: km, ultimaFecha: fecha, cargado: true }]);
   } else {
     const idx = plan.findIndex(p => p.item === itemKey);
-    if (idx >= 0) { label = plan[idx].label || itemKey; plan[idx] = Object.assign({}, plan[idx], { ultimoKm: km, ultimaFecha: fecha }); }
+    if (idx >= 0) { label = plan[idx].label || itemKey; plan[idx] = Object.assign({}, plan[idx], { ultimoKm: km, ultimaFecha: fecha, cargado: true }); }
   }
   const checklist = {}; MANTENIMIENTO_CHECKLIST.forEach(x => { const cb = document.getElementById('mc_' + x[0]); checklist[x[0]] = cb ? cb.checked : false; });
   const o = {
