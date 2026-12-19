@@ -52,7 +52,7 @@ export const textoPlan = pl => pl.partes.map(p => NOMBRE[p.kind] + ' ' + money(p
 // Guarda los cobros. base: { fecha, metodo, nota, files }. Devuelve los cobros guardados.
 export async function registrarCobroAplicado(c, monto, tipo, base) {
   const pl = planAplicacion(c, monto, tipo);
-  const grupoCobro = uid(), hechos = [];
+  const grupoCobro = base.grupoCobro || uid(), hechos = [];
   for (const p of pl.partes) {
     const o = { id: uid(), carId: c.id, choferId: c.choferId, fecha: base.fecha, monto: p.monto, tipo: p.kind, metodo: base.metodo, nota: base.nota || '', depositado: false, grupoCobro };
     const asigId = idAsignacionActiva(c); if (asigId) o.asignacionId = asigId;

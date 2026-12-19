@@ -2,7 +2,7 @@ import { telWa } from '../telefono.js';
 import { $, esc, val, uid, money, moneyUSD, fdate, iso, today } from '../utils.js';
 import { S } from '../state.js';
 import { DOCS, RATINGS, MULTA_ESTADOS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS, CANALES_PROSPECTO, METODOS_PAGO, COMUNICACION_TIPOS } from '../constants.js';
-import { estadoPlan, seguroPendiente, seguroPendienteDesde, plate, driverDebt, deudaPorTipo, textoDesglose, carHistoryForDriver, driverScore, multasDeChofer, estadoMultaCls, badge, saldoDeposito, depositosDeChofer, saldoSemanaAdelantada, semanaAdelantadaDeChofer, semanaAdelantadaDisponible, sugerirAptoFinanciar, driverEnRiesgo, driverCalificaBono, puntosLicencia, metodoPreferidoChofer, estadoGeneralChofer, promedioIngresos3MesesChofer, encuestasDeChofer, promedioNpsChofer, desafiosCumplidos, vs } from '../calc.js';
+import { estadoPlan, seguroPendiente, seguroPendienteDesde, plate, driverDebt, deudaPorTipo, textoDesglose, otrasDeudasDetalle, carHistoryForDriver, driverScore, multasDeChofer, estadoMultaCls, badge, saldoDeposito, depositosDeChofer, saldoSemanaAdelantada, semanaAdelantadaDeChofer, semanaAdelantadaDisponible, sugerirAptoFinanciar, driverEnRiesgo, driverCalificaBono, puntosLicencia, metodoPreferidoChofer, estadoGeneralChofer, promedioIngresos3MesesChofer, encuestasDeChofer, promedioNpsChofer, desafiosCumplidos, vs } from '../calc.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { renderFiles, purgeFiles } from '../files.js';
@@ -149,6 +149,12 @@ export function driverForm(id) {
     financiacion += '<div class="card"><div class="row between"><span class="muted">Autos</span><span>' + (cars.length ? cars.map(c => plate(c.patente)).join(' ') : 'Ninguno') + '</span></div>' +
     '<div class="row between"><span class="muted">Deuda</span><b style="color:' + (debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + mon(debt) + '</b></div>' +
     (debt > 0 ? '<div class="small muted" style="text-align:right;margin:-2px 0 4px">' + esc(textoDesglose(deudaPorTipo(d.id))) + '</div>' : '') +
+    // Saldos separados del alquiler: cuotas / otras deudas (con lo que falta de cuotas futuras) y multas.
+    (() => {
+      const R = otrasDeudasDetalle(d.id).filter(r => r.saldo > 0); if (!R.length) return '';
+      const hoy = R.reduce((a, r) => a + r.debeHoy, 0), total = R.reduce((a, r) => a + r.saldo, 0);
+      return '<div class="row between small"><span class="muted">Cuotas / otras deudas</span><span>' + (hoy ? '<b style="color:var(--bad)">' + money(hoy) + '</b> vencido · ' : '') + 'saldo total ' + money(total) + '</span></div>';
+    })() +
     (() => {
       const pend = seguroPendiente(d.id), auto = cars.find(c => c.seguroPaga === 'recupera');
       if (!pend && !auto) return '';
@@ -193,7 +199,9 @@ export function driverForm(id) {
     if (canDelete() && gruposDuplicadosLedger(d.id, 'semana_adelantada').length) financiacion += '<div class="card row between small" style="background:#fff8c4;border-color:#e8d47a;margin-bottom:8px"><span>Hay movimientos que parecen duplicados</span><button class="btn sec sm" onclick="fusionarDuplicadosLedger(\'' + d.id + '\',\'semana_adelantada\')">Fusionar</button></div>';
     financiacion += '<button class="btn sec block" style="margin:8px 0 20px" onclick="semanaAdelantadaForm(\'' + d.id + '\')">+ Registrar semana adelantada</button>';
     financiacion += '<button class="btn block" style="margin-bottom:8px" onclick="cuentaCorrienteView(\'' + d.id + '\')">Cuenta corriente' + (estadoPlan(d) ? ' y plan de pagos' : '') + '</button>';
-    if (canVerFinanzas()) financiacion += '<button class="btn sec block" style="margin-bottom:8px" onclick="cargarDeudaForm(\'' + d.id + '\')">+ Cargar deuda (adelanto, daños, franquicia…)</button>';
+    if (canVerFinanzas()) financiacion += '<button class="btn sec block" style="margin-bottom:8px" onclick="cargarDeudaForm(\'' + d.id + '\')">+ Cargar deuda (adelanto, daños, cuotas de algo que debe…)</button>';
+    const autoCobro = S.cars.find(c => c.choferId === d.id && !c.vendido);
+    if (canVerFinanzas() && autoCobro) financiacion += '<button class="btn sec block" style="margin-bottom:8px" onclick="cobroRepartidoForm(\'' + autoCobro.id + '\')">Cobro repartido (semana, depósito, adelanto, otras deudas…)</button>';
     if (canVerFinanzas()) financiacion += '<button class="btn sec block" style="margin-bottom:20px" onclick="estadoCuentaPDF(\'' + d.id + '\')">Estado de cuenta del mes (PDF)</button>';
     if (!featureOculta('adelantos')) financiacion += seccionAdelantos(d);
     if (!d.inactivo && !d.prospecto) {

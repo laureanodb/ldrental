@@ -1,4 +1,5 @@
 import { esperadoPorTramos } from '../supabase/functions/_shared/tarifas.js';
+import { cuotasDeCargo, vencidoDeCargo as vencidoDeCargoHoy, itemsAtrasoCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
 import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
 import { VENC, TIPOS, MANTENIMIENTO_ITEMS, COLS } from './constants.js';
@@ -849,11 +850,31 @@ export function driverDebt(id) {
   return t.alquiler + t.cuotas + t.multas + t.adelantos + t.seguro + t.otras;
 }
 // Otras deudas cargadas a mano (daños, franquicia, gastos a cargo…) menos lo cobrado como "Otras deudas".
+/* Cuotas / otras deudas (aparte del alquiler): daños, franquicia, algo que el chofer paga en cuotas…
+   Cada una puede tener cuotas (opcional): { monto total, cuotas, frecuenciaCuotas: 'semanal'|'mensual', fecha de la 1ª }.
+   Sin cuotas, se debe todo desde la fecha (o desde "vence"). Con cuotas, solo lo de las cuotas ya vencidas.
+   Se pagan con cobros de tipo 'cargo' (no tocan el alquiler ni al revés), lo más viejo primero. */
+export { cuotasDeCargo };
+const vencidoDeCargo = x => vencidoDeCargoHoy(x, iso(today()));
+const pagadoCargos = driverId => de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').reduce((a, p) => a + (+p.monto || 0), 0);
 export function otrasPendiente(driverId) {
   const d = de('drivers', 'id', driverId)[0];
-  const cargado = ((d && d.cargosOtros) || []).reduce((a, x) => a + (+x.monto || 0), 0);
-  const pagado = de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').reduce((a, p) => a + (+p.monto || 0), 0);
-  return Math.max(0, cargado - pagado);
+  const vencido = ((d && d.cargosOtros) || []).reduce((a, x) => a + vencidoDeCargo(x), 0);
+  return Math.max(0, vencido - pagadoCargos(driverId));
+}
+// Detalle de cada deuda con lo pagado (lo más viejo primero), las cuotas vencidas y el saldo total.
+export function otrasDeudasDetalle(driverId) {
+  const d = de('drivers', 'id', driverId)[0];
+  let resto = pagadoCargos(driverId);
+  return ((d && d.cargosOtros) || []).slice().sort((a, b) => String(a.vence || a.fecha || '').localeCompare(String(b.vence || b.fecha || ''))).map(x => {
+    const total = +x.monto || 0, Q = cuotasDeCargo(x);
+    const pagado = Math.min(total, resto); resto -= pagado;
+    const vencido = vencidoDeCargo(x);
+    return { x, total, pagado, saldo: Math.max(0, total - pagado), vencido, debeHoy: Math.max(0, vencido - pagado), cuotas: Q.length > 1 ? Q.length : 0, cuotasVencidas: Q.filter(q => !q.fecha || q.fecha <= iso(today())).length, valorCuota: Q.length > 1 ? Q[0].monto : 0 };
+  });
+}
+export function otrasSaldoTotal(driverId) {
+  return otrasDeudasDetalle(driverId).reduce((a, r) => a + r.saldo, 0);
 }
 // Desde cuándo se debe cada multa a efectos del atraso: desde que se le asignó con la herramienta,
 // si no desde su fecha límite de pago, y si no tiene, desde la infracción.
@@ -877,7 +898,7 @@ export function deudaPorTipo(driverId) {
   const mp = de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito);
   const adelSi = ((d && d.adelantos) || []).filter(x => +x.monto > 0).map(x => ({ desde: x.vence || x.fecha, monto: +x.monto }));
   const adelPagado = -((d && d.adelantos) || []).filter(x => +x.monto < 0).reduce((a, x) => a + (+x.monto || 0), 0);
-  const otrasItems = ((d && d.cargosOtros) || []).map(x => ({ desde: x.vence || x.fecha, monto: +x.monto || 0 }));
+  const otrasItems = ((d && d.cargosOtros) || []).flatMap(x => itemsAtrasoCargo(x, iso(today())));
   const otrasPagado = de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').reduce((a, p) => a + (+p.monto || 0), 0);
   const atraso = {
     alquiler: alquiler > 0 ? lateAlq : 0, cuotas: cuotas > 0 ? lateCuotas : 0,
@@ -889,7 +910,7 @@ export function deudaPorTipo(driverId) {
   const late = Math.max(0, ...Object.values(atraso));
   return { alquiler, cuotas, multas, adelantos, seguro, otras, atraso, late, ars: alquiler + multas + adelantos + seguro + otras };
 }
-export const TIPOS_DEUDA = [['alquiler', 'Alquiler'], ['multas', 'Multas'], ['adelantos', 'Adelantos'], ['seguro', 'Seguro'], ['otras', 'Otras']];
+export const TIPOS_DEUDA = [['alquiler', 'Alquiler'], ['multas', 'Multas'], ['adelantos', 'Adelantos'], ['seguro', 'Seguro'], ['otras', 'Cuotas / otras']];
 const semTxt = w => (w >= 1 ? ' (' + num1(w) + ' sem.)' : '');
 // "Alquiler $X · Multas $Y · Adelantos $Z" (solo lo que no es cero).
 // Con conAtraso, cada tipo dice además cuánto lleva atrasado: "Multas $ 180.000 (5 sem.)".
