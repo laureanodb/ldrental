@@ -140,11 +140,18 @@ export function planificar(tipo, filasCrudas, ctx) {
       const e = [tar, desde].find(x => x.error); if (e) { err(f, e.error); return; }
       if (!tar.valor) { err(f, 'la tarifa tiene que ser mayor a 0'); return; }
       const a = auto(c);
-      if (a.tipo === 'alquiler' && a.choferId === ch.id && a.inicio && desde.valor >= a.inicio) {
-        if (tarifasContrato(a).some(t => t.desde === desde.valor && t.monto === tar.valor)) { avisos.push({ fila: f._fila, msg: c.patente + ': la tarifa ' + tar.valor + ' desde ' + desde.valor + ' ya estaba, se saltea' }); return; }
-        Object.assign(a, agregarTarifa(a, tar.valor, desde.valor, ctx.hoy));
+      const contratoActual = a.tipo === 'alquiler' && a.choferId === ch.id && a.inicio;
+      const tramoCerrado = (a.historialChoferes || []).find(x => x.choferId === ch.id && x.hasta && x.desde <= desde.valor && desde.valor <= x.hasta);
+      // Una tarifa del chofer actual con fecha anterior al inicio del contrato en la app es la que regía
+      // al empezar el contrato: se guarda desde el inicio (si hay varias así, queda la más nueva).
+      const antesDelInicio = contratoActual && desde.valor < a.inicio && !tramoCerrado;
+      if (contratoActual && (desde.valor >= a.inicio || antesDelInicio)) {
+        const f0 = antesDelInicio ? a.inicio : desde.valor;
+        if (tarifasContrato(a).some(t => t.desde === f0 && t.monto === tar.valor) && !(a.tarifasInicio !== a.inicio && antesDelInicio)) { avisos.push({ fila: f._fila, msg: c.patente + ': la tarifa ' + tar.valor + ' desde ' + f0 + ' ya estaba, se saltea' }); return; }
+        if (antesDelInicio) avisos.push({ fila: f._fila, msg: c.patente + ': el contrato en la app empieza el ' + a.inicio + '; la tarifa ' + tar.valor + ' (desde ' + desde.valor + ') queda como tarifa inicial' });
+        Object.assign(a, agregarTarifa(a, tar.valor, f0, ctx.hoy));
         a.valorSemanal = a.monto;
-        acciones.push({ tipo: 'tarifa', fila: f._fila, datos: datosFila(f), carId: c.id, texto: c.patente + ' · ' + ch.nombre + ': ' + tar.valor + ' desde ' + desde.valor });
+        acciones.push({ tipo: 'tarifa', fila: f._fila, datos: datosFila(f), carId: c.id, texto: c.patente + ' · ' + ch.nombre + ': ' + tar.valor + ' desde ' + f0 });
         return;
       }
       // Tarifa de un tramo anterior (ya cerrado): se guarda en ese tramo.
