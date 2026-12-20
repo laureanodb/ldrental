@@ -1,10 +1,11 @@
-import { val, uid, iso, today, esc, money } from '../utils.js';
+import { val, uid, iso, today, esc, money, fdate } from '../utils.js';
 import { S } from '../state.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { saldoDeposito, saldoSemanaAdelantada, depositosDeChofer } from '../calc.js';
 import { driverForm } from './driver.js';
 import { de } from '../memo.js';
+import { tramosDeChofer } from '../depositos-contrato.js';
 
 export function depositoForm(driverId) {
   const d = de('drivers', 'id', driverId)[0];
@@ -13,17 +14,27 @@ export function depositoForm(driverId) {
   '<div class="small muted" style="margin-bottom:12px">Objetivo: ' + money(d.depositoObjetivo || 0) + ' · Saldo actual: ' + money(saldoDeposito(d.id)) + '</div>' +
   '<label class="f"><span>Movimiento</span><select id="dp_mov"><option value="pago">Pago (el chofer aporta)</option><option value="devolucion">Devolución parcial (le devolvemos)</option></select></label>' +
   '<label class="f"><span>Monto</span><input id="dp_monto" inputmode="decimal"></label>' +
+  selectContrato(d.id) +
   '<div class="two"><label class="f"><span>Fecha</span><input id="dp_fecha" type="date" value="' + iso(today()) + '"></label>' +
   '<label class="f"><span>Medio</span><select id="dp_medio"><option value="efectivo">Efectivo</option><option value="cuenta">En cuenta bancaria</option></select></label></div>' +
   '<label class="f"><span>Nota</span><input id="dp_nota"></label>' +
   '<div class="row"><button class="btn grow" onclick="saveDeposito(\'' + d.id + '\')">Guardar</button><button class="btn sec" onclick="driverForm(\'' + d.id + '\')">Cancelar</button></div>';
   openModal(h);
 }
+// Contratos de alquiler del chofer (el activo primero), para atar el movimiento a su auto y tramo.
+function selectContrato(driverId) {
+  const L = tramosDeChofer(driverId).slice().sort((a, b) => (a.estado === 'activa' ? -1 : b.estado === 'activa' ? 1 : String(b.desde).localeCompare(String(a.desde))));
+  if (!L.length) return '';
+  return '<label class="f"><span>Contrato</span><select id="dp_tramo">' + L.map(a => '<option value="' + esc(a.id) + '">' + esc(a.patente || 'Auto') + ' · ' + (a.desde ? fdate(a.desde) : '¿?') + ' – ' + (a.hasta ? fdate(a.hasta) : 'actual') + '</option>').join('') + '<option value="">Sin contrato (queda para revisar)</option></select></label>';
+}
 export async function saveDeposito(driverId) {
   const montoAbs = +val('dp_monto');
   if (!montoAbs || montoAbs <= 0) { toast('Poné el monto'); return; }
   const monto = val('dp_mov') === 'devolucion' ? -montoAbs : montoAbs;
   const o = { id: uid(), driverId, fecha: val('dp_fecha') || iso(today()), monto, tipo: 'garantia', medio: val('dp_medio'), nota: val('dp_nota') };
+  // Contrato al que va el movimiento (auto + tramo). Sin contrato elegido queda como antes (por chofer).
+  const t = tramosDeChofer(driverId).find(a => a.id === val('dp_tramo'));
+  if (t) { o.carId = t.carId; if (t.idPropio) o.asignacionId = t.id; }
   if (await save('depositos', o)) { closeModal(); toast('Registrado'); driverForm(driverId); }
 }
 export async function delDeposito(id) {

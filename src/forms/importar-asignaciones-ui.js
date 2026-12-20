@@ -35,6 +35,7 @@ export function historialImportarView() {
     '<div id="ia_prev"></div>' +
     '<div class="sec-t">3. Revisar</div>' +
     '<button class="btn sec block" style="margin-bottom:8px" onclick="revisarTramosView()">Revisar tramos del historial</button>' +
+    '<button class="btn sec block" style="margin-bottom:8px" onclick="revisarDepositosView()">Revisar depósitos</button>' +
     seccionLotes() +
     '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>');
 }

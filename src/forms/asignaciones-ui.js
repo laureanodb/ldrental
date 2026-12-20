@@ -9,6 +9,8 @@ import { driverName, badge } from '../calc.js';
 import { asignacionesDeAuto, asignacionesDeChofer, pagosDeAsignacion, saldoFinalSalida, autoConCambioDeChofer } from '../asignaciones.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
+import { depositoTramoHtml } from './deposito-contrato-ui.js';
+import { estadoDepositoTramo, textoDepositoTramo } from '../depositos-contrato.js';
 
 const filaSaldo = (l, v, cls) => '<div class="row between small" style="padding:2px 0"><span class="muted">' + l + '</span><b' + (cls ? ' style="color:var(--' + cls + ')"' : '') + '>' + v + '</b></div>';
 const txtTarifas = L => (L || []).map(t => money(t.monto) + (L.length > 1 ? ' desde ' + fdate(t.desde) : '')).join(' → ');
@@ -20,7 +22,8 @@ export function saldoFinalHtml(s) {
     (s.adelantos ? filaSaldo('Adelantos sin devolver', money(s.adelantos), 'bad') : '') +
     (s.seguro ? filaSaldo('Seguro pendiente', money(s.seguro), 'bad') : '') +
     (s.otras ? filaSaldo('Cuotas / otras deudas', money(s.otras), 'bad') : '') +
-    (s.deposito ? filaSaldo('Depósito a favor', money(s.deposito), 'ok') : '') +
+    (s.deposito ? filaSaldo('Depósito a favor' + (s.depositoDelContrato ? ' (de este contrato)' : ''), money(s.deposito), 'ok') : '') +
+    (s.avisoDeposito ? '<div class="small" style="color:var(--warn);padding:2px 0">Ojo: ' + esc(s.avisoDeposito) + '; se usa el saldo total del chofer.</div>' : '') +
     (s.semanaAdelantada ? filaSaldo('Semana adelantada sin usar', money(s.semanaAdelantada), 'ok') : '') +
     '<div class="row between" style="padding-top:6px;margin-top:4px;border-top:1px solid var(--line)"><b>' + (s.neto > 0 ? 'Saldo a cobrar' : s.neto < 0 ? 'Saldo a devolver' : 'Saldo') + '</b><b style="color:var(--' + (s.neto > 0 ? 'bad' : 'ok') + ')">' + money(Math.abs(s.neto)) + '</b></div>';
 }
@@ -35,7 +38,7 @@ export function historialChoferesHtml(c) {
     return '<details class="card" style="margin-bottom:8px"' + (a.estado === 'activa' ? ' open' : '') + '><summary class="row between" style="cursor:pointer;gap:8px"><span><b>' + esc(driverName(a.choferId) || 'Chofer eliminado') + '</b> ' + badge(a.estado === 'activa' ? 'ok' : 'mute', a.estado === 'activa' ? 'Activa' : 'Cerrada') + '</span><span class="small muted">' + (a.desde ? fdate(a.desde) : '¿?') + ' – ' + (a.hasta ? fdate(a.hasta) : 'actual') + '</span></summary>' +
       '<div style="margin-top:8px">' +
       (a.tarifas.length ? filaSaldo('Tarifa semanal', txtTarifas(a.tarifas)) : '') +
-      (a.deposito ? filaSaldo('Depósito al entrar', money(a.deposito)) : '') +
+      depositoTramoHtml(a) +
       (a.semanaAdelantada ? filaSaldo('Semana adelantada al entrar', money(a.semanaAdelantada)) : '') +
       filaSaldo('Cobros', P.length ? P.length + ' · ' + money(cobrado) : 'ninguno') +
       (a.notas ? '<div class="small muted" style="margin-top:4px">' + esc(a.notas) + '</div>' : '') +
@@ -48,7 +51,11 @@ export function historialChoferesHtml(c) {
 export function autosQueTuvoHtml(driverId) {
   const L = asignacionesDeChofer(driverId);
   if (!L.length) return '<div class="small muted" style="margin-bottom:20px">Sin autos asignados todavía.</div>';
-  return L.map(a => '<div class="row between small tap" style="padding:4px 0" onclick="carForm(\'' + a.carId + '\')"><span>' + esc(a.patente || 'Auto eliminado') + ' ' + (a.estado === 'activa' ? badge('ok', 'Actual') : '') + (a.tarifas.length ? ' <span class="muted">' + txtTarifas(a.tarifas) + '</span>' : '') + '</span><span class="muted">' + (a.desde ? fdate(a.desde) : '¿?') + ' – ' + (a.hasta ? fdate(a.hasta) : 'actual') + '</span></div>').join('');
+  return L.map(a => {
+    const e = estadoDepositoTramo(a);
+    return '<div class="tap" style="padding:4px 0" onclick="carForm(\'' + a.carId + '\')"><div class="row between small"><span>' + esc(a.patente || 'Auto eliminado') + ' ' + (a.estado === 'activa' ? badge('ok', 'Actual') : '') + (a.tarifas.length ? ' <span class="muted">' + txtTarifas(a.tarifas) + '</span>' : '') + '</span><span class="muted">' + (a.desde ? fdate(a.desde) : '¿?') + ' – ' + (a.hasta ? fdate(a.hasta) : 'actual') + '</span></div>' +
+      (e ? '<div class="small muted">Depósito: ' + esc(textoDepositoTramo(e, money)) + '</div>' : '') + '</div>';
+  }).join('');
 }
 
 /* ---------- Cerrar y asignar otro ---------- */
@@ -67,9 +74,10 @@ export function cerrarYAsignarForm(carId) {
     '<label class="f"><span>Chofer</span><select id="cya_chofer" data-prev="" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value"><option value="">Sin chofer (queda Disponible)</option>' + OPCION_NUEVO_CHOFER + choferes.map(d => '<option value="' + d.id + '">' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
     '<div class="two"><label class="f"><span>Inicio</span><input id="cya_inicio" type="date" value="' + hoy + '"></label>' +
     '<label class="f"><span>Tarifa semanal ($)</span><input id="cya_tarifa" inputmode="decimal" value="' + esc(c.monto || c.valorSemanal || '') + '"></label></div>' +
-    '<div class="two"><label class="f"><span>Depósito que deja <small>opcional</small></span><input id="cya_deposito" inputmode="decimal" placeholder="0"></label>' +
-    '<label class="f"><span>Semana adelantada <small>opcional</small></span><input id="cya_semana" inputmode="decimal" placeholder="0"></label></div>' +
-    '<div class="small muted" style="margin:-4px 0 12px">Si cargás depósito o semana adelantada, se registran como cobrados al chofer nuevo con la fecha de inicio.</div>' +
+    '<div class="two"><label class="f"><span>Depósito acordado <small>opcional</small></span><input id="cya_depositoAcordado" inputmode="decimal" placeholder="0"></label>' +
+    '<label class="f"><span>Depósito ya cobrado <small>opcional</small></span><input id="cya_deposito" inputmode="decimal" placeholder="0"></label></div>' +
+    '<label class="f"><span>Semana adelantada <small>opcional</small></span><input id="cya_semana" inputmode="decimal" placeholder="0"></label>' +
+    '<div class="small muted" style="margin:-4px 0 12px">El depósito acordado es el monto pactado del contrato (no se registra como cobrado). Solo lo que ya cobraste (depósito o semana adelantada) se registra como cobrado al chofer nuevo, con la fecha de inicio.</div>' +
     '<label class="f"><span>Observaciones <small>opcional</small></span><input id="cya_notas"></label>' +
     '<div class="row"><button class="btn grow" onclick="confirmarCerrarYAsignar(\'' + c.id + '\')">Confirmar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
 }
@@ -79,7 +87,7 @@ export async function confirmarCerrarYAsignar(carId) {
   const nuevoId = val('cya_chofer') === '__nuevo' ? '' : val('cya_chofer');
   const fechaFin = val('cya_fin') || iso(today());
   const fechaInicio = val('cya_inicio') || fechaFin;
-  const tarifa = num('cya_tarifa'), deposito = num('cya_deposito'), semana = num('cya_semana');
+  const tarifa = num('cya_tarifa'), depositoAcordado = num('cya_depositoAcordado'), deposito = num('cya_deposito'), semana = num('cya_semana');
   if (fechaFin < (c.inicio || '')) { toast('La fecha de fin no puede ser anterior al inicio del contrato (' + fdate(c.inicio) + ')', 'error'); return; }
   if (nuevoId) {
     if (!tarifa) { toast('Poné la tarifa semanal del chofer nuevo', 'error'); return; }
@@ -98,10 +106,11 @@ export async function confirmarCerrarYAsignar(carId) {
     saldo.alquilerPasadoAOtras = true;
   }
   // 2) Se cierra el tramo y se abre el nuevo en el mismo auto.
-  const o = autoConCambioDeChofer(c, { nuevoId, fechaFin, fechaInicio, tarifa, deposito, semanaAdelantada: semana, notas: val('cya_notas'), saldo, idTramoNuevo: uid() });
+  const idTramoNuevo = uid();
+  const o = autoConCambioDeChofer(c, { nuevoId, fechaFin, fechaInicio, tarifa, depositoAcordado, semanaAdelantada: semana, notas: val('cya_notas'), saldo, idTramoNuevo });
   if (!(await save('cars', o))) return;
-  // 3) Depósito y semana adelantada del chofer nuevo, si los dejó.
-  if (nuevoId && deposito > 0) await save('depositos', { id: uid(), driverId: nuevoId, fecha: fechaInicio, monto: deposito, tipo: 'garantia', nota: 'Al asignar ' + (c.patente || '') });
+  // 3) Depósito ya cobrado (atado al contrato nuevo) y semana adelantada del chofer nuevo, si los dejó.
+  if (nuevoId && deposito > 0) await save('depositos', { id: uid(), driverId: nuevoId, carId: c.id, asignacionId: idTramoNuevo, fecha: fechaInicio, monto: deposito, tipo: 'garantia', nota: 'Al asignar ' + (c.patente || '') });
   if (nuevoId && semana > 0) await save('depositos', { id: uid(), driverId: nuevoId, fecha: fechaInicio, monto: semana, tipo: 'semana_adelantada', nota: 'Al asignar ' + (c.patente || '') });
   toast('Asignación de ' + driverName(saliente) + ' cerrada' + (nuevoId ? ' y abierta la de ' + driverName(nuevoId) : '; el auto quedó Disponible'), 'ok');
   window.carForm(carId);

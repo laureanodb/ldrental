@@ -137,6 +137,7 @@ export async function descontarSiniestroDeDeposito(siniestroId) {
   const neto = Math.max(0, (+s.costoTaller || 0) - (+s.montoSeguro || 0));
   if (!neto) { toast('No hay costo neto para cobrar (el seguro cubrió todo)'); return; }
   const o = { id: uid(), driverId: s.choferId, fecha: iso(today()), monto: -neto, tipo: 'descuento_siniestro', nota: 'Siniestro' + (s.numeroSiniestro ? ' Nº ' + s.numeroSiniestro : '') };
+  if (s.carId) o.carId = s.carId; // atado al contrato de ese auto (depósito por contrato)
   if (!(await save('depositos', o))) return;
   await save('siniestros', Object.assign({}, s, { costoDescontadoDeposito: true }));
   toast('Costo neto descontado del depósito de garantía');

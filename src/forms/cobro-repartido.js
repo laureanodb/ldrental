@@ -9,7 +9,8 @@ import { save } from '../data.js';
 import { de } from '../memo.js';
 import { calc, driverName, deudaPorTipo, isContract } from '../calc.js';
 import { planAplicacion, registrarCobroAplicado } from '../cobro-aplicar.js';
-import { idAsignacionActiva } from '../asignaciones.js';
+import { idAsignacionActiva, asignacionActiva } from '../asignaciones.js';
+import { estadoDepositoTramo } from '../depositos-contrato.js';
 import { METODOS_PAGO } from '../constants.js';
 import { canVerFinanzas } from '../roles.js';
 
@@ -26,12 +27,15 @@ export function cobroRepartidoForm(carId) {
   if (!c) { toast('No hay autos con chofer para cobrar', 'error'); return; }
   const t = deudaPorTipo(c.choferId);
   const debe = { alquiler: c.tipo === 'alquiler' ? calc(c).debt : 0, otras: t.otras, multas: t.multas, adelanto: t.adelantos };
+  // Depósito del contrato (solo alquiler): cuánto falta, aparte de la deuda.
+  const dep = c.tipo === 'alquiler' ? estadoDepositoTramo(asignacionActiva(c)) : null;
+  const nota = { deposito: dep && dep.acordado ? (dep.falta > 0 ? 'falta ' + money(dep.falta) + ' de ' + money(dep.acordado) : 'completo') : '' };
   openModal('<h3>Cobro repartido</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Una sola transferencia repartida en partes. Cada parte se guarda en su lugar: lo que va a otras deudas o multas no baja el alquiler.</div>' +
     '<label class="f"><span>Auto</span><select id="cr_car" onchange="cobroRepartidoForm(this.value)">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(driverName(x.choferId)) + '</option>').join('') + '</select></label>' +
     '<div class="two"><label class="f"><span>Fecha</span><input id="cr_fecha" type="date" value="' + iso(today()) + '"></label>' +
     '<label class="f"><span>Medio de pago</span><select id="cr_metodo">' + METODOS_PAGO.map(x => '<option value="' + x[0] + '"' + (x[0] === 'transferencia' ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' +
-    PARTES_COBRO.filter(([k]) => k !== 'alquiler' || c.tipo === 'alquiler').map(([k, l]) => '<div class="row between" style="gap:8px;margin-bottom:6px"><label for="cr_' + k + '" style="flex:1">' + l + (debe[k] > 0 ? ' <span class="small muted">(debe ' + money(debe[k]) + ')</span>' : '') + '</label>' +
+    PARTES_COBRO.filter(([k]) => k !== 'alquiler' || c.tipo === 'alquiler').map(([k, l]) => '<div class="row between" style="gap:8px;margin-bottom:6px"><label for="cr_' + k + '" style="flex:1">' + l + (debe[k] > 0 ? ' <span class="small muted">(debe ' + money(debe[k]) + ')</span>' : nota[k] ? ' <span class="small muted" id="cr_falta_' + k + '">(' + nota[k] + ')</span>' : '') + '</label>' +
       '<input id="cr_' + k + '" class="cr_parte" inputmode="decimal" placeholder="0" style="max-width:140px" oninput="sumarCobroRepartido()"></div>').join('') +
     '<div class="row between" style="margin:8px 0;padding-top:8px;border-top:1px solid var(--line)"><b>Total de la transferencia</b><b id="cr_total">' + money(0) + '</b></div>' +
     '<label class="f"><span>Observaciones <small>opcional</small></span><input id="cr_nota" placeholder="ej: transferencia del viernes, incluye 2 cuotas"></label>' +
@@ -61,7 +65,9 @@ export async function guardarCobroRepartido(carId) {
   if (asignacionId) base.asignacionId = asignacionId;
   let ok = true;
   const cobro = async (tipo, monto) => { if (ok && monto > 0) ok = Boolean(await save('payments', Object.assign({}, base, { id: uid(), tipo, monto }))); };
-  const deposito = async (tipo, monto) => { if (ok && monto > 0) ok = Boolean(await save('depositos', { id: uid(), driverId: c.choferId, fecha, monto, tipo, nota: nota || 'Cobro repartido', metodo, grupoCobro })); };
+  // La parte depósito queda atada al contrato (auto + tramo); la semana adelantada sigue siendo del chofer.
+  const delContrato = c.tipo === 'alquiler' ? Object.assign({ carId: c.id }, asignacionId ? { asignacionId } : {}) : {};
+  const deposito = async (tipo, monto) => { if (ok && monto > 0) ok = Boolean(await save('depositos', Object.assign({ id: uid(), driverId: c.choferId, fecha, monto, tipo, nota: nota || 'Cobro repartido', metodo, grupoCobro }, tipo === 'garantia' ? delContrato : {}))); };
   await cobro(c.tipo === 'alquiler' ? 'alquiler' : 'cuota', P.alquiler);
   await cobro('cargo', P.otras);
   await deposito('garantia', P.deposito);

@@ -102,6 +102,7 @@ export async function descontarMultaDeDeposito(multaId) {
   if (!m || !m.choferId) { toast('Asigná primero un chofer responsable'); return; }
   if (m.descontadaDeposito) return;
   const o = { id: uid(), driverId: m.choferId, fecha: iso(today()), monto: -(Math.abs(m.monto) + (+m.recargo || 0)), tipo: 'descuento_multa', nota: 'Multa' + (m.numeroActa ? ' Nº ' + m.numeroActa : '') };
+  if (m.carId) o.carId = m.carId; // atado al contrato de ese auto (depósito por contrato)
   if (!(await save('depositos', o))) return;
   await save('multas', Object.assign({}, m, { descontadaDeposito: true }));
   toast('Multa descontada del depósito de garantía');

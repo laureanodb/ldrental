@@ -39,7 +39,8 @@ import { marcarEnTaller, toggleVendido, valorSemanalRow, venderAutoForm } from '
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 import { anotarFicha } from '../rutas.js';
 import { historialChoferesHtml } from './asignaciones-ui.js';
-import { desgloseCobradoPorChofer, diaAnterior } from '../asignaciones.js';
+import { desgloseCobradoPorChofer, diaAnterior, asignacionActiva } from '../asignaciones.js';
+import { autoConDepositoAcordado } from '../depositos-contrato.js';
 import { tarifasContrato, camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
@@ -337,6 +338,7 @@ export function carForm(id) {
   '<label class="f"><span>Anticipo pagado <small>opcional</small></span><input id="c_anticipo" inputmode="decimal" value="' + esc(c.anticipo || '') + '"></label></div>' +
   '<div class="two"><label class="f"><span id="lblmonto">Monto semanal</span><input id="c_monto" inputmode="decimal" value="' + esc(c.monto || '') + '" data-vs="' + esc(c.valorSemanal || '') + '" oninput="this.dataset.touched=1;onFrecuencia()"></label>' +
   '<label class="f"><span>Inicio del contrato <small>' + (c.tipo === 'financiado' ? 'fecha de inicio del plan' : 'desde acá se cuenta la deuda') + '</small></span><input id="c_inicio" type="date" value="' + esc(c.inicio) + '"></label></div>' +
+  (() => { const dep = c.tipo === 'alquiler' && c.choferId ? ((asignacionActiva(c) || {}).depositoAcordado || '') : ''; return '<div id="depAcordadoBox"' + (c.tipo === 'alquiler' || !ex ? '' : ' style="display:none"') + '><label class="f"><span>Depósito (monto acordado) <small>opcional · no es un cobro</small></span><input id="c_depositoAcordado" inputmode="decimal" placeholder="0" value="' + esc(dep) + '" data-orig="' + esc(dep) + '"></label></div>'; })() +
   '<div class="two"><label class="f"><span id="lbldeudaini">Deuda inicial <small>opcional</small></span><input id="c_deudaInicial" inputmode="decimal" placeholder="0" value="' + esc(c.deudaInicial || '') + '" data-orig="' + esc(c.deudaInicial || '') + '"></label>' +
   '<label class="f"><span>¿De qué es? <small>opcional</small></span><input id="c_deudaInicialNota" placeholder="ej: semanas que debía antes de usar la app" value="' + esc(c.deudaInicialNota || '') + '"></label></div>' +
   '<div class="small muted" style="margin:-4px 0 12px">Lo que el chofer ya debía al empezar a usar la app (o de un contrato anterior). Se suma a la deuda y se descuenta con los cobros, como una semana más.</div>' +
@@ -537,6 +539,7 @@ export function onTipo(el, init) {
   const t = el.value, con = t === 'alquiler' || t === 'financiado';
   $('#contrato').style.display = con ? '' : 'none';
   $('#finbox').style.display = t === 'financiado' ? '' : 'none';
+  if (document.getElementById('depAcordadoBox')) $('#depAcordadoBox').style.display = t === 'alquiler' ? '' : 'none';
   if (document.getElementById('frecwrap')) $('#frecwrap').style.display = t === 'financiado' ? '' : 'none';
   $('#lblmonto').textContent = t === 'financiado' ? 'Cuota semanal (en dólares)' : 'Alquiler semanal';
   const lblP = document.getElementById('lblpersona'); if (lblP) lblP.textContent = rolDeAuto(t);
@@ -718,6 +721,15 @@ export async function saveCar(btn, id) {
     if (!o.monto || !o.inicio) { toast('Completá el monto semanal y la fecha de inicio'); return; }
     const bajoAlq = avisoAlquilerBajo(tipo, o.monto); if (bajoAlq) { toast(bajoAlq); return; }
     if (tipo === 'financiado' && !o.cuotas) { toast('Completá la cantidad de cuotas'); return; }
+  }
+  // Depósito acordado del contrato (solo alquiler): va al tramo activo; si cambió el chofer, al tramo nuevo.
+  const depEl = document.getElementById('c_depositoAcordado');
+  if (depEl && tipo === 'alquiler' && o.choferId) {
+    const depNuevo = +String(depEl.value || '').replace(/\./g, '').replace(',', '.') || 0;
+    if (String(depNuevo || '') !== String(+depEl.dataset.orig || '')) {
+      const act = asignacionActiva(o);
+      if (act) Object.assign(o, autoConDepositoAcordado(o, act.id, depNuevo, uid()));
+    }
   }
   if (!(await save('cars', o))) return;
   if (o.seguroPaga === 'recupera' && seguroPaga(ex) !== 'recupera') await pasarSeguroDelMesAlChofer(o);

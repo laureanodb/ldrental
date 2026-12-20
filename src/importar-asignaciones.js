@@ -1,5 +1,5 @@
 // Importación del historial desde planillas (CSV o Excel). Cuatro planillas:
-//   tramos:  patente, chofer, inicio, fin, tarifa semanal, tarifa desde, depósito, semana adelantada, observaciones
+//   tramos:  patente, chofer, inicio, fin, tarifa semanal, tarifa desde, depósito (monto acordado), semana adelantada, observaciones
 //   tarifas: patente, chofer, tarifa, vigente desde
 //   deudas:  chofer, patente, descripción, monto total, cantidad de cuotas, inicio
 //   pagos:   patente, chofer, fecha, monto, concepto, medio de pago, observaciones
@@ -17,7 +17,7 @@ export const PLANILLAS = {
   pagos: { titulo: 'Pagos', columnas: ['patente', 'chofer', 'fecha', 'monto', 'concepto', 'medio_de_pago', 'observaciones'], obligatorias: ['patente', 'chofer', 'fecha', 'monto', 'concepto'] },
 };
 // Encabezados con otras palabras que también se aceptan.
-const SINONIMOS = { tarifa: 'tarifa_semanal', monto_semanal: 'tarifa_semanal', semanal: 'tarifa_semanal', desde: 'vigente_desde', vigencia: 'vigente_desde', deposito_garantia: 'deposito', adelanto: 'semana_adelantada', notas: 'observaciones', obs: 'observaciones', medio: 'medio_de_pago', metodo: 'medio_de_pago', cuotas: 'cantidad_de_cuotas', monto: 'monto_total', descripción: 'descripcion' };
+const SINONIMOS = { deposito_acordado: 'deposito', tarifa: 'tarifa_semanal', monto_semanal: 'tarifa_semanal', semanal: 'tarifa_semanal', desde: 'vigente_desde', vigencia: 'vigente_desde', deposito_garantia: 'deposito', adelanto: 'semana_adelantada', notas: 'observaciones', obs: 'observaciones', medio: 'medio_de_pago', metodo: 'medio_de_pago', cuotas: 'cantidad_de_cuotas', monto: 'monto_total', descripción: 'descripcion' };
 export const normCab = s => normTexto(s).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 export function normalizarFila(fila, tipo) {
   const cols = PLANILLAS[tipo].columnas, out = {};
@@ -108,7 +108,9 @@ export function planificar(tipo, filasCrudas, ctx) {
       const a = auto(c), H = a.historialChoferes || (a.historialChoferes = []);
       if (fin.valor && (H.some(h => h.choferId === ch.id && h.desde === ini.valor) || vistos.has(['t', c.id, ch.id, ini.valor].join('|')))) { avisos.push({ fila: f._fila, msg: c.patente + ' · ' + ch.nombre + ' desde ' + ini.valor + ': ya estaba cargado, se saltea' }); return; }
       vistos.add(['t', c.id, ch.id, ini.valor].join('|'));
-      const extra = Object.assign({}, dep.valor ? { deposito: dep.valor } : {}, sem.valor ? { semanaAdelantada: sem.valor } : {}, f.observaciones ? { notas: f.observaciones } : {});
+      // La columna depósito es el monto ACORDADO del contrato (no un cobro): se guarda como depositoAcordado
+      // (y como deposito, por compatibilidad). Lo pagado se importa en la planilla de pagos (concepto depósito).
+      const extra = Object.assign({}, dep.valor ? { deposito: dep.valor, depositoAcordado: dep.valor } : {}, sem.valor ? { semanaAdelantada: sem.valor } : {}, f.observaciones ? { notas: f.observaciones } : {});
       if (!fin.valor) {
         // Tramo abierto: tiene que ser el chofer que hoy tiene el auto (para cambiarlo está "Cerrar y asignar otro").
         if (a.choferId !== ch.id) { err(f, c.patente + ' hoy lo tiene ' + (ctx.drivers.find(d => d.id === a.choferId) || {}).nombre + '; un tramo sin fin solo puede ser del chofer actual. Poné la fecha de fin o usá "Cerrar y asignar otro".'); return; }
