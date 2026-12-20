@@ -3,7 +3,7 @@ import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { TIPOS, VENC, COMBUSTIBLES, GASTO_CATS, MULTA_ESTADOS, MOTIVOS_REEMPLAZO, TIPOS_SINIESTRO, SINIESTRO_ESTADOS, ASEGURADORAS, TRANSMISIONES, COBERTURAS_SEGURO, ELEMENTOS_SEGURIDAD, CUMPLIMIENTO_NORMATIVO_ITEMS, RECLAMO_SEGURO_ESTADOS, STOCK_UNIDADES } from '../constants.js';
-import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, resultadoVenta, fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, desgloseCobradoPorChofer, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles } from '../calc.js';
+import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, resultadoVenta, fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
 import { seccionOrdenes } from './ordenes.js';
 import { seccionTurnos } from './portal-pedidos.js';
 import { campoGpsId } from './gps.js';
@@ -39,6 +39,7 @@ import { marcarEnTaller, toggleVendido, valorSemanalRow, venderAutoForm } from '
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 import { anotarFicha } from '../rutas.js';
 import { historialChoferesHtml } from './asignaciones-ui.js';
+import { desgloseCobradoPorChofer, diaAnterior } from '../asignaciones.js';
 import { tarifasContrato, camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
@@ -46,14 +47,24 @@ export * from './car-acciones.js';
 const gastoCatLabel = k => (GASTO_CATS.find(x => x[0] === k) || [0, 'Gasto'])[1];
 const unidadLabel = k => (STOCK_UNIDADES.find(x => x[0] === k) || [0, 'Unidad'])[1];
 
-export function actualizarHistorialChoferes(ex, newChoferId) {
+// Cambio de chofer: cierra el tramo del anterior y abre el del nuevo. El tramo nuevo arranca en el
+// inicio del contrato que se carga (opts.desde), no en el día del cambio; el anterior se cierra el día
+// antes de ese inicio (o hoy, si el inicio es futuro o no hay). Si cerrarlo así lo dejaría al revés,
+// se cierra hoy y queda marcado para revisar en "Revisar tramos del historial".
+export function actualizarHistorialChoferes(ex, newChoferId, opts) {
   const prevChoferId = ex ? ex.choferId : '';
   let historial = (ex && ex.historialChoferes) || [];
   if (prevChoferId === newChoferId) return historial;
   const hoy = iso(today());
+  const desde = (opts && opts.desde) || hoy;
+  const hastaPedido = (opts && opts.hasta) || (newChoferId && desde <= hoy ? diaAnterior(desde) : hoy);
   // El tramo que se cierra guarda sus tarifas, para que el historial muestre cómo fue cambiando.
-  historial = historial.map(h => (!h.hasta && h.choferId === prevChoferId) ? Object.assign({}, h, { hasta: hoy, estado: 'cerrada' }, ex && ex.tipo === 'alquiler' && ex.inicio ? { tarifas: tarifasContrato(ex), inicioContrato: ex.inicio } : {}) : h);
-  if (newChoferId) historial = historial.concat([{ id: uid(), choferId: newChoferId, desde: hoy, hasta: null, estado: 'activa' }]);
+  historial = historial.map(h => {
+    if (h.hasta || h.choferId !== prevChoferId) return h;
+    const alReves = h.desde && hastaPedido < h.desde;
+    return Object.assign({}, h, { hasta: alReves ? hoy : hastaPedido, estado: 'cerrada' }, alReves ? { revisar: true } : {}, ex && ex.tipo === 'alquiler' && ex.inicio ? { tarifas: tarifasContrato(ex), inicioContrato: ex.inicio } : {});
+  });
+  if (newChoferId) historial = historial.concat([{ id: uid(), choferId: newChoferId, desde, hasta: null, estado: 'activa' }]);
   return historial;
 }
 export function actualizarHistorialMonto(ex, monto) {
@@ -277,7 +288,7 @@ export function carForm(id) {
     } else {
     contrato += '<div class="card"><div class="row between"><span class="muted">Pagado desde el inicio</span><b>' + mon(i.paid) + '</b></div>' +
     '<div class="row between"><span class="muted">Debería haber pagado</span><b>' + mon(i.due) + '</b></div>' +
-    '<div class="row between"><span class="muted">Deuda</span><b style="color:' + (i.debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + mon(i.debt) + '</b></div>' +
+    '<div class="row between"><span class="muted">Deuda' + (c.tipo === 'alquiler' ? ' de alquiler' : '') + '</span><b style="color:' + (deudaAlquilerAuto(c) > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + mon(deudaAlquilerAuto(c)) + '</b></div>' +
     (c.tipo === 'financiado' && cotizacion() ? '<div class="row between small muted"><span>En pesos hoy (' + esc(textoCotizacion()) + ')</span><span>' + money(enPesos(i.debt)) + (c.monto ? ' · cuota ' + money(enPesos(c.monto)) : '') + '</span></div>' : '') +
     (i.ajustes !== 0 ? '<div class="row between small muted"><span>Ajustes / condonaciones</span><span>' + (i.ajustes > 0 ? '-' + mon(i.ajustes) : '+' + mon(-i.ajustes)) + '</span></div>' : '') +
     (i.adelantoAplicado ? '<div class="row between small muted"><span>Cubierto con semana adelantada</span><span>-' + mon(i.adelantoAplicado) + '</span></div>' : '') +
@@ -690,7 +701,7 @@ export async function saveCar(btn, id) {
     favorito: (ex || {}).favorito || false,
     files: (ex || {}).files || [],
     ajustesDeuda: (ex || {}).ajustesDeuda || [],
-    historialChoferes: actualizarHistorialChoferes(ex, choferId),
+    historialChoferes: actualizarHistorialChoferes(ex, choferId, { desde: con ? val('c_inicio') : '' }),
     historialTaller: actualizarHistorialTaller(ex, tipo),
     mantenimientoPlan: (ex && ex.mantenimientoPlan) || planMantenimientoDefault(kmNuevo, iso(today())),
     kmHistorial: (kmNuevo && kmNuevo !== kmViejo) ? kmHistorial.concat([Object.assign({ fecha: iso(today()), km: kmNuevo }, motivoKm ? { correccion: true } : {})]) : kmHistorial,

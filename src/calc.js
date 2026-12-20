@@ -910,6 +910,14 @@ export function deudaPorTipo(driverId) {
   const late = Math.max(0, ...Object.values(atraso));
   return { alquiler, cuotas, multas, adelantos, seguro, otras, atraso, late, ars: alquiler + multas + adelantos + seguro + otras };
 }
+// Deuda de alquiler (o de cuotas) de UN auto: la misma cifra que la ficha del auto ("Deuda").
+// El Panel la usa igual, y aparte muestra las otras deudas del chofer, rotuladas.
+export const deudaAlquilerAuto = c => (c && isContract(c) ? calc(c).debt : 0);
+// Lo que el chofer debe aparte del alquiler: multas, adelantos, seguro y cuotas de otras deudas.
+export function otrasDeudasChofer(driverId) {
+  const t = deudaPorTipo(driverId);
+  return { multas: t.multas || 0, adelantos: t.adelantos || 0, seguro: t.seguro || 0, otras: t.otras || 0, total: (t.multas || 0) + (t.adelantos || 0) + (t.seguro || 0) + (t.otras || 0) };
+}
 export const TIPOS_DEUDA = [['alquiler', 'Alquiler'], ['multas', 'Multas'], ['adelantos', 'Adelantos'], ['seguro', 'Seguro'], ['otras', 'Cuotas / otras']];
 const semTxt = w => (w >= 1 ? ' (' + num1(w) + ' sem.)' : '');
 // "Alquiler $X · Multas $Y · Adelantos $Z" (solo lo que no es cero).
@@ -1083,20 +1091,6 @@ export function repartoSocios(c) {
 }
 function esGastoFijoAuto(g) {
   return Boolean(g.generadoAuto) && (g.categoria === 'seguro' || g.categoria === 'patente');
-}
-export function desgloseCobradoPorChofer(c) {
-  const periodos = (c.historialChoferes || []).filter(p => p.choferId);
-  if (!periodos.length) return [];
-  const porChofer = {};
-  periodos.forEach(p => {
-    const pagos = de('payments', 'carId', c.id).filter(pay => pay.carId === c.id && pay.fecha >= p.desde && (!p.hasta || pay.fecha <= p.hasta)).reduce((a, pay) => a + (+pay.monto || 0), 0);
-    const gastos = de('gastos', 'carId', c.id).filter(g => g.carId === c.id && g.fecha >= p.desde && (!p.hasta || g.fecha <= p.hasta)).reduce((a, g) => a + (+g.costo || 0), 0) +
-      de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id && m.fecha >= p.desde && (!p.hasta || m.fecha <= p.hasta)).reduce((a, m) => a + (+m.costo || 0), 0);
-    if (!porChofer[p.choferId]) porChofer[p.choferId] = { choferId: p.choferId, cobrado: 0, gastos: 0 };
-    porChofer[p.choferId].cobrado += pagos;
-    porChofer[p.choferId].gastos += gastos;
-  });
-  return Object.values(porChofer).map(x => Object.assign(x, { neta: x.cobrado - x.gastos })).sort((a, b) => b.cobrado - a.cobrado);
 }
 export function rentabilidadAuto(c) {
   const cobrado = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo !== 'seguro').reduce((a, p) => a + (+p.monto || 0), 0);

@@ -64,7 +64,7 @@ export async function guardarAsignacionChofer(carId) {
     choferId, tipo, monto, inicio,
     total: tipo === 'financiado' ? (+val('ac_total') || 0) : (c.total || 0),
     cuotas: tipo === 'financiado' ? (+val('ac_cuotas') || 0) : (c.cuotas || 0),
-    historialChoferes: actualizarHistorialChoferes(c, choferId),
+    historialChoferes: actualizarHistorialChoferes(c, choferId, { desde: inicio }),
     montoHistorial: actualizarHistorialMonto(c, monto),
     valorSemanal: tipo === 'alquiler' ? monto : (+c.valorSemanal || 0),
   });
@@ -106,7 +106,7 @@ export async function guardarAsignacionAuto(driverId) {
     choferId: driverId, tipo, monto, inicio,
     total: tipo === 'financiado' ? (+val('aa_total') || 0) : 0,
     cuotas: tipo === 'financiado' ? (+val('aa_cuotas') || 0) : 0,
-    historialChoferes: actualizarHistorialChoferes(c, driverId),
+    historialChoferes: actualizarHistorialChoferes(c, driverId, { desde: inicio }),
     montoHistorial: actualizarHistorialMonto(c, monto),
     valorSemanal: tipo === 'alquiler' ? monto : (+c.valorSemanal || 0),
   });

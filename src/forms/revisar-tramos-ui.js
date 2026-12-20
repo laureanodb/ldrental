@@ -1,0 +1,100 @@
+// Más → Historial de choferes → "Revisar tramos del historial" (solo administrador).
+// Lista por auto los tramos superpuestos, abiertos de otro chofer, sin id o del historial viejo, el tramo
+// actual guardado con otra fecha que el contrato, y los cobros que quedan del lado de otro chofer.
+// Cada arreglo se confirma, no borra nada, queda en la auditoría y se puede deshacer.
+import { S } from '../state.js';
+import { esc, fdate, money } from '../utils.js';
+import { openModal, toast } from '../modal.js';
+import { save, auditarImportacion } from '../data.js';
+import { isAdmin } from '../roles.js';
+import { revisarTramos, corregirTramo, marcarTramoRevisado, deshacerTramo, corregirInicioActivo, reasignarCobro, deshacerCobro } from '../revisar-tramos.js';
+import { diaAnterior } from '../asignaciones.js';
+
+const soloAdmin = () => { if (isAdmin()) return true; toast('Solo un administrador puede hacer esto', 'error'); return false; };
+const meta = () => ({ usuario: (S.user && S.user.email) || '' });
+const rango = (d, h) => fdate(d) + ' – ' + (h ? fdate(h) : 'hoy');
+const carDe = id => S.cars.find(c => c.id === id);
+// Cada botón guarda una sola cosa y vuelve a dibujar la lista; las fechas se piden en la pantalla de confirmar.
+let pendiente = null;
+
+export function revisarTramosView() {
+  if (!soloAdmin()) return;
+  const L = revisarTramos({ cars: S.cars, payments: S.payments, drivers: S.drivers });
+  const pend = L.filter(r => r.tramos.length || r.inicioDistinto || r.cobros.length);
+  let h = '<h3>Revisar tramos del historial</h3>' +
+    '<div class="small muted" style="margin-bottom:8px">Tramos que vienen del historial viejo (cambios de chofer cargados desde la ficha, con la fecha en que se cargó el cambio), superpuestos o abiertos, y cobros que quedan del lado de otro chofer. Nada se borra; cada arreglo se puede deshacer.</div>';
+  if (!pend.length) h += '<div class="card small" style="color:var(--ok)">✓ No hay tramos ni cobros para revisar.</div>';
+  pend.forEach(r => {
+    const c = r.car;
+    h += '<div class="card" style="margin-bottom:8px"><div class="row between"><b><span class="plate">' + esc(c.patente) + '</span></b><span class="small muted">' + esc(((S.drivers.find(d => d.id === c.choferId) || {}).nombre) || 'sin chofer') + (c.inicio ? ' desde ' + fdate(c.inicio) : '') + '</span></div>';
+    r.tramos.forEach(t => {
+      h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>' + esc(t.nombre) + '</b> ' + rango(t.desde, t.hasta) + '<div style="color:var(--warn)">' + esc(t.motivos.join(' · ')) + '</div>' +
+        t.superponeCon.map(o => '<div class="muted">Se superpone con ' + esc(o.nombre) + ' ' + rango(o.desde, o.hasta) + '</div>').join('') +
+        '<div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap"><button class="btn sec sm" onclick="corregirTramoForm(\'' + c.id + '\',\'' + esc(t.ref) + '\')">Corregir fechas</button><button class="btn sec sm" onclick="confirmarRevisionTramo(\'revisado\',\'' + c.id + '\',\'' + esc(t.ref) + '\')">Marcar revisado</button></div></div>';
+    });
+    if (r.inicioDistinto) {
+      const x = r.inicioDistinto;
+      h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>' + esc(x.nombre) + '</b>: el tramo actual está guardado desde ' + fdate(x.guardado) + ' (día del cambio) y el contrato empieza el ' + fdate(x.contrato) + '.' +
+        '<div class="row" style="gap:6px;margin-top:4px"><button class="btn sec sm" onclick="confirmarRevisionTramo(\'inicio\',\'' + c.id + '\',\'' + esc(x.ref) + '\')">Usar el inicio del contrato</button></div></div>';
+    }
+    r.cobros.forEach(x => {
+      const p = x.pago;
+      h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)">Cobro de <b>' + esc(((S.drivers.find(d => d.id === p.choferId) || {}).nombre) || 'chofer') + '</b> del ' + fdate(p.fecha) + ' por ' + money(p.monto) + ': ' + esc(x.motivo) + '.' +
+        (x.tramoPropuesto ? '<div class="row" style="gap:6px;margin-top:4px"><button class="btn sec sm" onclick="confirmarRevisionTramo(\'cobro\',\'' + c.id + '\',\'' + esc(x.tramoPropuesto.id) + '\',\'' + esc(p.id) + '\')">Atarlo al tramo de su chofer (' + rango(x.tramoPropuesto.desde, x.tramoPropuesto.hasta) + ')</button></div>' : '<div class="muted">Su chofer no tiene un tramo con id en este auto: corré "Preparar asignaciones" primero.</div>') + '</div>';
+    });
+    h += '</div>';
+  });
+  const hechos = L.filter(r => r.corregidos.length);
+  if (hechos.length) {
+    h += '<div class="sec-t">Arreglos hechos (se pueden deshacer)</div><div class="card small">' + hechos.map(r => r.corregidos.map(x => x.tipo === 'tramo'
+      ? '<div class="row between" style="padding:3px 0"><span><span class="plate">' + esc(r.car.patente) + '</span> ' + esc(x.nombre) + ' ' + rango(x.desde, x.hasta) + (x.revisado ? ' (revisado)' : x.antes ? ' (antes ' + rango(x.antes.desde, x.antes.hasta) + ')' : '') + '</span><button class="btn sec sm" onclick="confirmarRevisionTramo(\'deshacer\',\'' + r.car.id + '\',\'' + esc(x.ref) + '\')">Deshacer</button></div>'
+      : '<div class="row between" style="padding:3px 0"><span><span class="plate">' + esc(r.car.patente) + '</span> cobro del ' + fdate(x.pago.fecha) + ' ' + money(x.pago.monto) + ' reasignado</span><button class="btn sec sm" onclick="confirmarRevisionTramo(\'deshacer-cobro\',\'' + r.car.id + '\',\'\',\'' + esc(x.pago.id) + '\')">Deshacer</button></div>').join('')).join('') + '</div>';
+  }
+  h += '<button class="btn sec block" style="margin-top:10px" onclick="historialImportarView()">Volver</button>';
+  openModal(h);
+}
+
+export function corregirTramoForm(carId, ref) {
+  if (!soloAdmin()) return;
+  const c = carDe(carId); if (!c) return;
+  const r = revisarTramos({ cars: [c], payments: S.payments, drivers: S.drivers })[0];
+  const t = r && r.tramos.find(x => x.ref === ref); if (!t) { revisarTramosView(); return; }
+  // Propuesta: que termine el día antes de que empiece el chofer con quien se superpone.
+  const otro = t.superponeCon.map(o => o.desde).filter(d => d && d > (t.desde || '')).sort()[0] || (c.inicio && c.choferId !== t.choferId ? c.inicio : '');
+  const finPropuesto = otro ? diaAnterior(otro) : t.hasta;
+  openModal('<h3>Corregir fechas del tramo</h3><div class="small muted" style="margin-bottom:8px"><span class="plate">' + esc(c.patente) + '</span> · ' + esc(t.nombre) + ' · hoy figura ' + rango(t.desde, t.hasta) + '</div>' +
+    '<div class="two"><label class="f"><span>Desde</span><input id="rt_desde" type="date" value="' + esc(t.desde) + '"></label><label class="f"><span>Hasta</span><input id="rt_hasta" type="date" value="' + esc(finPropuesto || '') + '"></label></div>' +
+    '<div class="small muted" style="margin-bottom:8px">No se borra nada: se guardan las fechas anteriores para poder deshacer.</div>' +
+    '<button class="btn block" onclick="confirmarRevisionTramo(\'fechas\',\'' + c.id + '\',\'' + esc(ref) + '\')">Guardar fechas</button>' +
+    '<button class="btn sec block" style="margin-top:8px" onclick="revisarTramosView()">Cancelar</button>');
+}
+
+// Pantalla de confirmación y guardado de cada arreglo.
+export async function confirmarRevisionTramo(accion, carId, ref, pagoId) {
+  if (!soloAdmin()) return;
+  const c = carDe(carId); if (!c) return;
+  const clave = [accion, carId, ref, pagoId || ''].join('|');
+  let col, obj, texto;
+  try {
+    if (accion === 'fechas') {
+      const desde = (document.getElementById('rt_desde') || {}).value || '', hasta = (document.getElementById('rt_hasta') || {}).value || '';
+      col = 'cars'; obj = corregirTramo(c, ref, { desde, hasta }, meta()); texto = c.patente + ': tramo corregido a ' + rango(desde, hasta);
+      pendiente = null; // se guarda directo: la pantalla anterior ya era la confirmación
+    } else if (accion === 'revisado') { col = 'cars'; obj = marcarTramoRevisado(c, ref, meta()); texto = c.patente + ': tramo marcado como revisado'; }
+    else if (accion === 'inicio') { col = 'cars'; obj = corregirInicioActivo(c, meta()); texto = c.patente + ': el tramo actual empieza el ' + fdate(c.inicio); }
+    else if (accion === 'deshacer') { col = 'cars'; obj = deshacerTramo(c, ref); texto = c.patente + ': se deshizo la corrección del tramo'; }
+    else if (accion === 'cobro') { const p = S.payments.find(x => x.id === pagoId); col = 'payments'; obj = reasignarCobro(p, ref, meta()); texto = c.patente + ': cobro del ' + fdate(p.fecha) + ' de ' + money(p.monto) + ' atado al tramo de su chofer'; }
+    else if (accion === 'deshacer-cobro') { const p = S.payments.find(x => x.id === pagoId); col = 'payments'; obj = deshacerCobro(p); texto = c.patente + ': se deshizo la reasignación del cobro del ' + fdate(p.fecha); }
+    else return;
+  } catch (e) { toast(e.message, 'error'); return; }
+  if (accion !== 'fechas' && pendiente !== clave) {
+    pendiente = clave;
+    openModal('<h3>Confirmar</h3><div class="card small">' + esc(texto) + '</div><div class="small muted" style="margin:8px 0">No se borra nada y se puede deshacer.</div>' +
+      '<button class="btn block" onclick="confirmarRevisionTramo(\'' + accion + '\',\'' + carId + '\',\'' + esc(ref) + '\',\'' + esc(pagoId || '') + '\')">Confirmar</button>' +
+      '<button class="btn sec block" style="margin-top:8px" onclick="revisarTramosView()">Cancelar</button>');
+    return;
+  }
+  pendiente = null;
+  if (await save(col, obj)) { auditarImportacion(texto, 'revision_tramos'); toast('Listo: ' + texto, 'ok'); }
+  revisarTramosView();
+}

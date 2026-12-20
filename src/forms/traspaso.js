@@ -43,7 +43,7 @@ export async function saveTraspaso(carId) {
   if (c.choferId) registros.push({ id: uid(), carId, driverId: c.choferId, tipo: 'recepcion', fecha, km, combustible, items, notas, traspasoId });
   registros.push({ id: uid(), carId, driverId: entranteId, tipo: 'entrega', fecha, km, combustible, items, notas, traspasoId });
   for (const r of registros) await save('inspecciones', r);
-  const historialChoferes = actualizarHistorialChoferes(c, entranteId);
+  const historialChoferes = actualizarHistorialChoferes(c, entranteId, { desde: fecha });
   await save('cars', Object.assign({}, c, { choferId: entranteId, historialChoferes }));
   if (km) await actualizarKm(carId, km);
   toast('Traspaso registrado');

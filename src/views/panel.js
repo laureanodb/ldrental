@@ -1,7 +1,7 @@
 import { S, ui } from '../state.js';
 import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
 import { sinPersonaTexto } from '../personas.js';
-import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar, registraPagosEnApp } from '../calc.js';
+import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
 import { METODOS_PAGO, TIPOS } from '../constants.js';
 import { settings } from '../settings.js';
 import { alertRow } from './shared.js';
@@ -190,9 +190,10 @@ function paraHacerHoy(deudores, urg) {
       (t.late > 4 && canVerFinanzas() ? '<button class="btn sec sm" onclick="' + (estadoPlan(d) ? 'cuentaCorrienteView' : 'planPagosForm') + '(\'' + d.id + '\')">' + (estadoPlan(d) ? 'Ver plan' : 'Plan de pagos') + '</button>' : '');
     const desglose = textoDesglose(t, true);
     const soloAlquiler = TIPOS_DEUDA.every(([k]) => k === 'alquiler' || !(t[k] > 0)) && !(t.cuotas > 0);
+    const lineas = lineasDeuda(t, c);
     filas.push('<div class="desliza">' + (acc ? '<div class="desliza-acc">' + acc + '</div>' : '') + '<div class="hoy-fila desliza-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre || 'Sin nombre') + '</div>' +
-      '<div class="hoy-d">' + (c ? '<span class="plate">' + esc(c.patente) + '</span>' : '') + '<span class="tap" title="' + esc(desglose) + '" onclick="desgloseDeudaView(\'' + d.id + '\')">' + badgeDeuda('Debe ' + money(t.ars), t.late) + '</span>' + (t.late >= 1 ? '<span class="small muted">' + num1(t.late) + ' sem.</span>' : '') + '</div>' +
-      (desglose && !soloAlquiler ? '<div class="hoy-s small muted" title="' + esc(desglose) + '">' + esc(desglose) + '</div>' : '') + '</div>' +
+      '<div class="hoy-d">' + (c ? '<span class="plate">' + esc(c.patente) + '</span>' : '') + '<span class="tap" title="' + esc(desglose) + '" onclick="desgloseDeudaView(\'' + d.id + '\')">' + badgeDeuda((soloAlquiler ? 'Alquiler ' : 'Total del chofer ') + money(t.ars), t.late) + '</span>' + (t.late >= 1 ? '<span class="small muted">' + num1(t.late) + ' sem.</span>' : '') + '</div>' +
+      (!soloAlquiler ? '<div class="hoy-s small muted deuda-desglose">' + lineas.map(esc).join('<br>') + '</div>' : '') + '</div>' +
       '<button class="btn sm" onclick="payForm(' + (c ? '\'' + c.id + '\'' : '') + ')">Cobrar</button>' + (acc ? '<button class="btn sec sm desliza-mas" aria-label="Más acciones" aria-expanded="false" onclick="toggleDesliza(this)">⋯</button>' : '') + '</div></div>');
   });
   // Multas asignadas que vencen ante el organismo en los próximos 7 días: cobrárselas al chofer antes del recargo.
@@ -209,6 +210,17 @@ function paraHacerHoy(deudores, urg) {
   return '<div class="card"><div class="row between" style="margin-bottom:2px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
     (nDeben ? '<div class="small muted" style="margin-bottom:6px">' + nDeben + (nDeben === 1 ? ' chofer debe ' : ' choferes deben ') + '<b style="color:var(--debt)">' + money(totalDeben) + '</b></div>' : '<div style="height:6px"></div>') +
     (filas.length ? filas.join('') : '<div class="small muted" style="padding:8px 0">Nada pendiente: todos al día y sin vencimientos urgentes.</div>') + '</div>';
+}
+// Líneas visibles (sin pasar el mouse, en el celular no hay tooltip) para un chofer que debe más que el
+// alquiler: "Alquiler LHD404: $9.000.000" (lo mismo que la ficha) y "Otras deudas del chofer: Multas $210.000".
+export function lineasDeuda(t, c) {
+  const L = [];
+  const alq = c && c.tipo === 'alquiler' ? deudaAlquilerAuto(c) : t.alquiler || 0;
+  if (alq > 0) L.push('Alquiler' + (c ? ' ' + c.patente : '') + ': ' + money(alq));
+  const otras = TIPOS_DEUDA.filter(([k]) => k !== 'alquiler' && t[k] > 0).map(([k, n]) => n + ' ' + money(t[k]));
+  if (otras.length) L.push('Otras deudas del chofer: ' + otras.join(' · '));
+  if (t.cuotas > 0) L.push('Cuotas: ' + moneyUSD(t.cuotas));
+  return L;
 }
 // Cobranza por auto: lo cobrado esta semana contra lo que vence en la semana, con barras.
 function cobranzaPorAuto(act) {
@@ -235,15 +247,18 @@ function tablaFlota(flota) {
     // Deuda total del chofer (alquiler + multas + adelantos + seguro + otras), color por lo más viejo.
     const t = c.choferId ? deudaPorTipo(c.choferId) : null;
     const total = t ? t.ars : 0;
-    const estado = sinContratoRevisar(c) ? badge('warn', 'Sin contrato / revisar') : total > 0 ? badgeDeuda('Debe ' + money(total), t.late) : t && t.cuotas > 0 ? badgeDeuda('Debe ' + moneyUSD(t.cuotas), t.atraso.cuotas) : c.tipo === 'financiado' && i && !registraPagosEnApp(c) ? badge('mute', 'Financiado') : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
+    // Deuda de alquiler de ESTE auto (la misma de la ficha) y, aparte y rotuladas, las otras deudas del chofer.
+    const alq = c.tipo === 'alquiler' ? deudaAlquilerAuto(c) : 0;
+    const otras = t ? (t.multas || 0) + (t.adelantos || 0) + (t.seguro || 0) + (t.otras || 0) : 0;
+    const estado = sinContratoRevisar(c) ? badge('warn', 'Sin contrato / revisar') : total > 0 ? badgeDeuda('Debe', t.late) : t && t.cuotas > 0 ? badgeDeuda('Debe ' + moneyUSD(t.cuotas), t.atraso.cuotas) : c.tipo === 'financiado' && i && !registraPagosEnApp(c) ? badge('mute', 'Financiado') : i ? badge('ok', 'Al día') : badge('mute', TIPOS[c.tipo] || c.tipo || '');
     const sem = sinContratoRevisar(c) ? 0 : isContract(c) ? +c.monto || 0 : +c.valorSemanal || 0;
     const ch = c.choferId ? driverName(c.choferId) : '';
     return '<tr class="tap" onclick="carForm(\'' + c.id + '\')"><td><span class="plate">' + esc(c.patente) + '</span></td><td>' + esc([c.marca, c.modelo].filter(Boolean).join(' ')) + '</td>' +
       '<td>' + (ch ? avatarChofer(de('drivers', 'id', c.choferId)[0], true) + esc(ch) : '<span class="muted">' + sinPersonaTexto(c) + '</span>') + (ch && c.tipo === 'financiado' ? ' <span class="small muted">(comprador)</span>' : '') + '</td>' +
-      '<td>' + estado + '</td><td class="num">' + (sem ? mon(sem) : '<span class="muted">—</span>') + '</td><td class="num"' + (total > 0 ? ' style="color:var(--debt)"' : '') + (t ? ' title="' + esc(textoDesglose(t, true)) + '"' : '') + '>' + (t ? money(total) + (t.cuotas > 0 ? '<div class="small muted">+ ' + moneyUSD(t.cuotas) + '</div>' : '') : '<span class="muted">—</span>') + '</td></tr>';
+      '<td>' + estado + '</td><td class="num">' + (sem ? mon(sem) : '<span class="muted">—</span>') + '</td><td class="num"' + (alq > 0 ? ' style="color:var(--debt)"' : '') + '>' + (t ? money(alq) + (otras > 0 ? '<div class="small muted">+ ' + money(otras) + ' otras deudas del chofer</div>' : '') + (t.cuotas > 0 ? '<div class="small muted">+ ' + moneyUSD(t.cuotas) + '</div>' : '') : '<span class="muted">—</span>') + '</td></tr>';
   }).join('');
   return '<div class="card solo-compu-block" style="margin-top:12px"><div class="row between" style="margin-bottom:10px"><b>Flota</b><a class="tap small" onclick="go(\'autos\')">Ver autos</a></div>' +
-    '<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Patente</th><th>Modelo</th><th>Chofer / comprador</th><th>Estado</th><th class="num">Semanal</th><th class="num">Deuda</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
+    '<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Patente</th><th>Modelo</th><th>Chofer / comprador</th><th>Estado</th><th class="num">Semanal</th><th class="num">Deuda de alquiler</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
 }
 
 // Multas asignadas a un chofer, sin pagar, que vencen ante el organismo entre hoy y 7 días.

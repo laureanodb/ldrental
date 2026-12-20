@@ -8,6 +8,7 @@
 // Sin DOM ni base de datos: planificar() es puro; aplicarPlan() recibe la función de guardar.
 import { normTexto, normPatente } from '../supabase/functions/_shared/multas-csv.js';
 import { agregarTarifa, tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
+import { cerrarTramosViejos } from './asignaciones.js';
 
 export const PLANILLAS = {
   tramos: { titulo: 'Tramos de choferes por auto', columnas: ['patente', 'chofer', 'inicio', 'fin', 'tarifa_semanal', 'tarifa_desde', 'deposito', 'semana_adelantada', 'observaciones'], obligatorias: ['patente', 'chofer', 'inicio'] },
@@ -61,6 +62,9 @@ export function leerConcepto(s) {
 const MEDIOS = [['transferencia', /transf|banco|cbu|alias/], ['mercadopago', /mercado|mp/], ['efectivo', /efectivo|cash/], ['credito', /tarjeta|credito/]];
 const leerMedio = s => (MEDIOS.find(([, re]) => re.test(normTexto(s))) || ['otro'])[0];
 
+// Lo que se muestra de cada fila en el resumen y en el CSV de detalle.
+const datosFila = f => ({ patente: f.patente || '', chofer: f.chofer || '', fecha: f.fecha || f.inicio || f.vigente_desde || '', monto: f.monto || f.monto_total || f.tarifa || f.tarifa_semanal || '', concepto: f.concepto || f.descripcion || (f.fin !== undefined ? 'tramo' : f.tarifa !== undefined ? 'tarifa' : '') });
+
 /* ctx: { cars, drivers, payments, depositos, multas, hoy, uid }  →  plan */
 export function planificar(tipo, filasCrudas, ctx) {
   const P = PLANILLAS[tipo];
@@ -82,7 +86,11 @@ export function planificar(tipo, filasCrudas, ctx) {
   const auto = c => { if (!autos.has(c.id)) autos.set(c.id, JSON.parse(JSON.stringify(c))); return autos.get(c.id); };
   const ficha = id => { if (!choferes.has(id)) { const d = ctx.drivers.find(x => x.id === id); choferes.set(id, d ? JSON.parse(JSON.stringify(d)) : null); } return choferes.get(id); };
   const vistos = new Set();
-  const err = (f, msg) => errores.push({ fila: f._fila, msg });
+  const err = (f, msg) => errores.push({ fila: f._fila, msg, datos: datosFila(f) });
+  const aviso = (f, msg, extra) => avisos.push(Object.assign({ fila: f._fila, msg, datos: datosFila(f) }, extra || {}));
+  // Registros que ya estaban en la base: cada uno cubre una sola fila (dos cobros iguales reales se respetan).
+  const usados = new Set();
+  const posiblesDuplicados = [];
 
   filas.forEach(f => {
     const falta = P.obligatorias.filter(k => !f[k]);
@@ -105,6 +113,10 @@ export function planificar(tipo, filasCrudas, ctx) {
         // Tramo abierto: tiene que ser el chofer que hoy tiene el auto (para cambiarlo está "Cerrar y asignar otro").
         if (a.choferId !== ch.id) { err(f, c.patente + ' hoy lo tiene ' + (ctx.drivers.find(d => d.id === a.choferId) || {}).nombre + '; un tramo sin fin solo puede ser del chofer actual. Poné la fecha de fin o usá "Cerrar y asignar otro".'); return; }
         const antes = JSON.stringify([H, a.tarifas || null]);
+        // Tramo viejo de otro chofer que quedó abierto: se muestra y se cierra el día antes de este inicio (o queda para revisar).
+        const cv = cerrarTramosViejos(H, ch.id, ini.valor);
+        cv.cambios.forEach(x => avisos.push({ fila: f._fila, msg: c.patente + ': tramo viejo sin cerrar de ' + ((ctx.drivers.find(d => d.id === x.choferId) || {}).nombre || 'otro chofer') + ' desde ' + (x.desde || '?') + (x.revisar ? ' → queda para revisar (' + x.motivo + ')' : ' → se cierra el ' + x.hasta) }));
+        H.splice(0, H.length, ...cv.H);
         let act = H.find(h => !h.hasta && h.choferId === ch.id);
         if (!act) { act = { id: uid(), choferId: ch.id, desde: ini.valor, hasta: null, estado: 'activa' }; H.push(act); }
         if (!act.id) act.id = uid();
@@ -112,13 +124,13 @@ export function planificar(tipo, filasCrudas, ctx) {
         if (tar.valor && a.tipo === 'alquiler' && a.inicio === ini.valor && !(a.tarifasInicio === a.inicio && (a.tarifas || []).length)) Object.assign(a, { tarifas: [{ desde: tdesde.valor || ini.valor, monto: tar.valor }], tarifasInicio: a.inicio });
         else if (tar.valor && a.inicio !== ini.valor) avisos.push({ fila: f._fila, msg: c.patente + ': el inicio de la planilla (' + ini.valor + ') no coincide con el del contrato (' + (a.inicio || 'sin inicio') + '); la tarifa no se tocó' });
         if (JSON.stringify([H, a.tarifas || null]) === antes) { avisos.push({ fila: f._fila, msg: c.patente + ' · ' + ch.nombre + ': la asignación actual ya tenía esos datos, se saltea' }); return; }
-        acciones.push({ tipo: 'tramo-activo', fila: f._fila, carId: c.id, texto: c.patente + ' · ' + ch.nombre + ' desde ' + ini.valor + ' (asignación actual)' });
+        acciones.push({ tipo: 'tramo-activo', fila: f._fila, datos: datosFila(f), carId: c.id, texto: c.patente + ' · ' + ch.nombre + ' desde ' + ini.valor + ' (asignación actual)' });
       } else {
         const solapa = H.find(h => h.choferId !== ch.id && h.desde && h.desde <= fin.valor && (!h.hasta || h.hasta >= ini.valor));
         if (solapa) avisos.push({ fila: f._fila, msg: c.patente + ': el tramo de ' + ch.nombre + ' se superpone con otro chofer; revisá las fechas' });
         H.push(Object.assign({ id: uid(), choferId: ch.id, desde: ini.valor, hasta: fin.valor, estado: 'cerrada', importada: true, tarifas: tar.valor ? [{ desde: tdesde.valor || ini.valor, monto: tar.valor }] : [] }, extra));
         H.sort((x, y) => String(x.desde || '').localeCompare(String(y.desde || '')));
-        acciones.push({ tipo: 'tramo', fila: f._fila, carId: c.id, texto: c.patente + ' · ' + ch.nombre + ' del ' + ini.valor + ' al ' + fin.valor + (tar.valor ? ' a ' + tar.valor : '') });
+        acciones.push({ tipo: 'tramo', fila: f._fila, datos: datosFila(f), carId: c.id, texto: c.patente + ' · ' + ch.nombre + ' del ' + ini.valor + ' al ' + fin.valor + (tar.valor ? ' a ' + tar.valor : '') });
       }
       return;
     }
@@ -132,7 +144,7 @@ export function planificar(tipo, filasCrudas, ctx) {
         if (tarifasContrato(a).some(t => t.desde === desde.valor && t.monto === tar.valor)) { avisos.push({ fila: f._fila, msg: c.patente + ': la tarifa ' + tar.valor + ' desde ' + desde.valor + ' ya estaba, se saltea' }); return; }
         Object.assign(a, agregarTarifa(a, tar.valor, desde.valor, ctx.hoy));
         a.valorSemanal = a.monto;
-        acciones.push({ tipo: 'tarifa', fila: f._fila, carId: c.id, texto: c.patente + ' · ' + ch.nombre + ': ' + tar.valor + ' desde ' + desde.valor });
+        acciones.push({ tipo: 'tarifa', fila: f._fila, datos: datosFila(f), carId: c.id, texto: c.patente + ' · ' + ch.nombre + ': ' + tar.valor + ' desde ' + desde.valor });
         return;
       }
       // Tarifa de un tramo anterior (ya cerrado): se guarda en ese tramo.
@@ -141,7 +153,7 @@ export function planificar(tipo, filasCrudas, ctx) {
       const L = (h.tarifas || []).filter(t => t.desde !== desde.valor);
       if ((h.tarifas || []).some(t => t.desde === desde.valor && +t.monto === tar.valor)) { avisos.push({ fila: f._fila, msg: 'ya estaba, se saltea' }); return; }
       h.tarifas = L.concat([{ desde: desde.valor, monto: tar.valor }]).sort((x, y) => x.desde.localeCompare(y.desde));
-      acciones.push({ tipo: 'tarifa', fila: f._fila, carId: c.id, texto: c.patente + ' · ' + ch.nombre + ' (tramo anterior): ' + tar.valor + ' desde ' + desde.valor });
+      acciones.push({ tipo: 'tarifa', fila: f._fila, datos: datosFila(f), carId: c.id, texto: c.patente + ' · ' + ch.nombre + ' (tramo anterior): ' + tar.valor + ' desde ' + desde.valor });
       return;
     }
 
@@ -154,7 +166,7 @@ export function planificar(tipo, filasCrudas, ctx) {
       const clave = ['d', ch.id, normTexto(f.descripcion), tot.valor, fecha].join('|');
       if ((d && (d.cargosOtros || []).some(x => normTexto(x.concepto) === normTexto(f.descripcion) && +x.monto === tot.valor && x.fecha === fecha)) || vistos.has(clave)) { avisos.push({ fila: f._fila, msg: ch.nombre + ' · ' + f.descripcion + ': ya estaba cargada, se saltea' }); return; }
       vistos.add(clave);
-      acciones.push({ tipo: 'deuda', fila: f._fila, driverId: ch.id, cargo: Object.assign({ id: uid(), fecha, monto: tot.valor, concepto: f.descripcion, nota: c ? 'Auto ' + c.patente : '', importada: true }, n > 1 ? { cuotas: n, frecuenciaCuotas: 'semanal' } : {}), texto: ch.nombre + ' · ' + f.descripcion + ': ' + tot.valor + (n > 1 ? ' en ' + n + ' cuotas' : '') });
+      acciones.push({ tipo: 'deuda', fila: f._fila, datos: datosFila(f), driverId: ch.id, cargo: Object.assign({ id: uid(), fecha, monto: tot.valor, concepto: f.descripcion, nota: c ? 'Auto ' + c.patente : '', importada: true }, n > 1 ? { cuotas: n, frecuenciaCuotas: 'semanal' } : {}), texto: ch.nombre + ' · ' + f.descripcion + ': ' + tot.valor + (n > 1 ? ' en ' + n + ' cuotas' : '') });
       return;
     }
 
@@ -163,68 +175,207 @@ export function planificar(tipo, filasCrudas, ctx) {
       const e = [fecha, monto, conc].find(x => x.error); if (e) { err(f, e.error); return; }
       if (!monto.valor) { err(f, 'el monto tiene que ser mayor a 0'); return; }
       const metodo = leerMedio(f.medio_de_pago), nota = f.observaciones || '';
-      const clave = ['p', c.id, ch.id, fecha.valor, monto.valor, conc.valor].join('|');
       const tipoPago = { semana: c.tipo === 'financiado' ? 'cuota' : 'alquiler', cargo: 'cargo', multa: 'multa' }[conc.valor];
-      const yaPago = tipoPago && ctx.payments.some(p => p.carId === c.id && p.choferId === ch.id && p.fecha === fecha.valor && +p.monto === monto.valor && p.tipo === tipoPago);
       const tipoDep = { deposito: 'garantia', adelanto: 'semana_adelantada' }[conc.valor];
-      const yaDep = tipoDep && ctx.depositos.some(x => x.driverId === ch.id && x.fecha === fecha.valor && +x.monto === monto.valor && (x.tipo || 'garantia') === tipoDep);
-      if (yaPago || yaDep || vistos.has(clave)) { avisos.push({ fila: f._fila, msg: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ' ' + monto.valor + ': ya estaba cargado, se saltea' }); return; }
+      // Ya cargado: el mismo auto, chofer, fecha, monto y tipo (si hay varios, se prefiere el del mismo medio).
+      // Los depósitos viejos no guardaban el auto: se aceptan sin auto o con el mismo auto.
+      const candidatos = tipoPago
+        ? ctx.payments.filter(p => !usados.has('p' + p.id) && p.carId === c.id && p.choferId === ch.id && p.fecha === fecha.valor && +p.monto === monto.valor && p.tipo === tipoPago)
+        : ctx.depositos.filter(x => !usados.has('d' + x.id) && x.driverId === ch.id && (!x.carId || x.carId === c.id) && x.fecha === fecha.valor && +x.monto === monto.valor && (x.tipo || 'garantia') === tipoDep);
+      // Repetida dentro del mismo archivo (mismo auto, chofer, fecha, monto y concepto): puede ser un pago
+      // real repetido (ej. mismo día, otro medio) o una fila copiada dos veces. No se saltea en silencio:
+      // queda como "posible duplicado" y el administrador decide si la carga.
+      const clave = ['p', c.id, ch.id, fecha.valor, monto.valor, conc.valor].join('|');
+      const repetida = vistos.has(clave);
       vistos.add(clave);
+      const ya = candidatos.find(x => x.metodo === metodo) || candidatos[0];
+      if (ya) { usados.add((tipoPago ? 'p' : 'd') + ya.id); aviso(f, c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ' ' + monto.valor + ': ya estaba cargado, se saltea', { ya: true }); return; }
       // Tramo del chofer en ese auto en la fecha del pago (para atar el cobro a su asignación).
       const a = auto(c);
-      const tramo = (a.historialChoferes || []).find(h => h.choferId === ch.id && h.id && (h.desde || '') <= fecha.valor && (!h.hasta || fecha.valor <= h.hasta));
-      if (!tramo && !(a.choferId === ch.id)) avisos.push({ fila: f._fila, msg: c.patente + ': ' + ch.nombre + ' no figura con el auto el ' + fecha.valor + '; el pago se guarda igual' });
-      if (tipoDep) { acciones.push({ tipo: 'deposito', fila: f._fila, deposito: { id: uid(), driverId: ch.id, fecha: fecha.valor, monto: monto.valor, tipo: tipoDep, nota: nota || 'Importado', metodo, importado: true }, texto: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ': ' + (tipoDep === 'garantia' ? 'depósito' : 'semana adelantada') + ' ' + monto.valor }); return; }
-      const pago = Object.assign({ id: uid(), carId: c.id, choferId: ch.id, fecha: fecha.valor, monto: monto.valor, tipo: tipoPago, metodo, nota, depositado: false, importado: true }, tramo ? { asignacionId: tramo.id } : {});
-      if (tipoPago === 'multa') {
-        // Las multas se pagan enteras: se marcan las pendientes del chofer, la más vieja primero, si el monto cierra justo.
-        let resto = monto.valor; const ids = [];
-        ctx.multas.filter(m => m.choferId === ch.id && (m.estado === 'pendiente' || m.estado === 'vencida') && !vistos.has('m|' + m.id)).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
-          .forEach(m => { if (resto >= +m.monto && +m.monto > 0) { resto -= +m.monto; ids.push(m.id); } });
-        if (resto > 0) { err(f, 'el pago de multas (' + monto.valor + ') no cierra con las multas pendientes de ' + ch.nombre + '; cargalo desde Multas'); return; }
-        ids.forEach(id => vistos.add('m|' + id)); pago.multaIds = ids;
+      const delChofer = (a.historialChoferes || []).filter(h => h.choferId === ch.id && (h.desde || '') <= fecha.valor && (!h.hasta || fecha.valor <= h.hasta));
+      const tramo = delChofer.find(h => h.id);
+      if (!tramo && delChofer.length) aviso(f, c.patente + ': el tramo de ' + ch.nombre + ' de esa fecha no tiene id (historial viejo); el cobro se guarda sin asignación. Revisalo en "Revisar tramos del historial".');
+      else if (!delChofer.length && a.choferId !== ch.id) aviso(f, c.patente + ': ' + ch.nombre + ' no figura con el auto el ' + fecha.valor + '; el pago se guarda igual');
+      let accion;
+      if (tipoDep) {
+        accion = { tipo: 'deposito', fila: f._fila, datos: datosFila(f), deposito: Object.assign({ id: uid(), driverId: ch.id, carId: c.id, fecha: fecha.valor, monto: monto.valor, tipo: tipoDep, nota: nota || 'Importado', metodo, importado: true }, tramo ? { asignacionId: tramo.id } : {}), texto: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ': ' + (tipoDep === 'garantia' ? 'depósito' : 'semana adelantada') + ' ' + monto.valor };
+      } else {
+        const pago = Object.assign({ id: uid(), carId: c.id, choferId: ch.id, fecha: fecha.valor, monto: monto.valor, tipo: tipoPago, metodo, nota, depositado: false, importado: true }, tramo ? { asignacionId: tramo.id } : {});
+        if (tipoPago === 'multa') {
+          // Las multas se pagan enteras: se marcan las pendientes del chofer, la más vieja primero, si el monto cierra justo.
+          let resto = monto.valor; const ids = [];
+          ctx.multas.filter(m => m.choferId === ch.id && (m.estado === 'pendiente' || m.estado === 'vencida') && !vistos.has('m|' + m.id)).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
+            .forEach(m => { if (resto >= +m.monto && +m.monto > 0) { resto -= +m.monto; ids.push(m.id); } });
+          if (resto > 0) { err(f, 'el pago de multas (' + monto.valor + ') no cierra con las multas pendientes de ' + ch.nombre + '; cargalo desde Multas'); return; }
+          ids.forEach(id => vistos.add('m|' + id)); pago.multaIds = ids;
+        }
+        accion = { tipo: 'pago', fila: f._fila, datos: datosFila(f), pago, texto: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ': ' + { alquiler: 'semana', cuota: 'cuota', cargo: 'cuota de otra deuda', multa: 'multa' }[tipoPago] + ' ' + monto.valor };
       }
-      acciones.push({ tipo: 'pago', fila: f._fila, pago, texto: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ': ' + { alquiler: 'semana', cuota: 'cuota', cargo: 'cuota de otra deuda', multa: 'multa' }[tipoPago] + ' ' + monto.valor });
+      if (repetida) { posiblesDuplicados.push({ fila: f._fila, datos: datosFila(f), accion, msg: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ' ' + monto.valor + ' (' + conc.valor + ', ' + metodo + '): igual a otra fila del archivo' }); return; }
+      acciones.push(accion);
     }
   });
   const autosTocados = [...autos.values()].filter(a => acciones.some(x => x.carId === a.id));
   // Solo se proponen los choferes nuevos que usa alguna fila sin error.
-  const usados = new Set(acciones.flatMap(x => [x.driverId, x.pago && x.pago.choferId, x.deposito && x.deposito.driverId]).concat(autosTocados.flatMap(a => (a.historialChoferes || []).map(h => h.choferId))).filter(Boolean));
-  return { tipo, acciones, errores, avisos, choferesNuevos: [...nuevos.values()].filter(d => usados.has(d.id)), autos: autosTocados };
+  const usadosCh = new Set(acciones.concat(posiblesDuplicados.map(x => x.accion)).flatMap(x => [x.driverId, x.pago && x.pago.choferId, x.deposito && x.deposito.driverId]).concat(autosTocados.flatMap(a => (a.historialChoferes || []).map(h => h.choferId))).filter(Boolean));
+  return { tipo, acciones, errores, avisos, posiblesDuplicados, choferesNuevos: [...nuevos.values()].filter(d => usadosCh.has(d.id)), autos: autosTocados };
 }
 
-// Guarda el plan. guardar(col, obj) devuelve true/false. Con crearChoferes=false, las filas de choferes nuevos no se guardan.
-export async function aplicarPlan(plan, { guardar, ctx, crearChoferes }) {
+// Cuántas filas van a cada tabla (para la vista previa).
+export function destinosDelPlan(plan, acciones) {
+  const L = acciones || plan.acciones, n = t => L.filter(x => x.tipo === t).length;
+  return { payments: n('pago'), depositos: n('deposito'), autos: n('tramo') + n('tramo-activo') + n('tarifa'), deudas: n('deuda') };
+}
+// Firma del plan, para saber si cambió entre la vista previa y el clic en "Cargar".
+export const firmaPlan = plan => JSON.stringify([plan.acciones.map(x => [x.tipo, x.fila]), plan.errores.map(x => x.fila), (plan.posiblesDuplicados || []).map(x => x.fila)]);
+export const nuevoLote = (ahora = new Date()) => 'imp-' + ahora.getFullYear() + String(ahora.getMonth() + 1).padStart(2, '0') + String(ahora.getDate()).padStart(2, '0') + '-' + String(ahora.getHours()).padStart(2, '0') + String(ahora.getMinutes()).padStart(2, '0') + '-' + Math.random().toString(36).slice(2, 6);
+
+/* Guarda el plan, fila por fila, sin cortar ante el primer error.
+   guardar(col, obj) devuelve { estado: 'ok' | 'error' | 'sin_conexion', motivo, pasajero } (o true/false).
+   - Errores pasajeros (red, timeout, 5xx, 429): se reintenta cada fila hasta `reintentos` veces con espera creciente.
+   - Una fila que falla queda anotada (fila, motivo) y se sigue con las demás.
+   - Sin conexión: se corta y lo que falta queda "no intentada".
+   - Cada registro creado lleva importado: true y loteImportacion (para poder deshacer la importación).
+   Con crearChoferes=false, las filas de choferes nuevos no se guardan (quedan "salteadas").
+   Devuelve { ok, cortado, motivoCorte, resultados: [{ fila, accion, resultado, motivo }], cargadas, fallidas, noIntentadas, salteadas, lote }. */
+export async function aplicarPlan(plan, opts) {
+  const { guardar, ctx, crearChoferes, extra = [], reintentos = 3, onProgreso } = opts;
+  const lote = opts.lote || nuevoLote();
+  const esperar = opts.esperar || (ms => new Promise(r => setTimeout(r, ms)));
+  const acciones = plan.acciones.concat(extra);
   const nuevosIds = new Set(plan.choferesNuevos.map(d => d.id));
-  const usaNuevo = x => nuevosIds.has(x.driverId || (x.pago && x.pago.choferId) || (x.deposito && x.deposito.driverId) || '');
-  let hechos = 0, salteados = 0;
-  const fichas = new Map();
-  if (crearChoferes) for (const d of plan.choferesNuevos) { const o = { id: d.id, nombre: d.nombre, tel: '', docs: {}, importado: true }; if (!(await guardar('drivers', o))) return { ok: false, hechos }; fichas.set(d.id, o); }
-  // Autos (tramos y tarifas): un guardado por auto. Los tramos con choferes nuevos se sacan si no se crean.
-  for (const a of plan.autos) {
-    const o = Object.assign({}, a);
-    if (!crearChoferes) o.historialChoferes = (o.historialChoferes || []).filter(h => !nuevosIds.has(h.choferId));
-    if (!(await guardar('cars', o))) return { ok: false, hechos };
-    hechos += plan.acciones.filter(x => x.carId === a.id).length;
+  const choferDe = x => x.driverId || (x.pago && x.pago.choferId) || (x.deposito && x.deposito.driverId) || '';
+  const res = new Map();
+  const anotar = (x, resultado, motivo) => res.set(x, { fila: x.fila, accion: x, resultado, motivo: motivo || '' });
+  let cortado = false, motivoCorte = '', hechas = 0;
+  const progreso = () => { hechas++; if (onProgreso) onProgreso(Math.min(hechas, acciones.length), acciones.length); };
+  async function intentar(col, obj) {
+    let r;
+    for (let k = 0; k < Math.max(1, reintentos); k++) {
+      try { r = await guardar(col, obj); } catch (e) { r = { estado: 'error', motivo: (e && e.message) || 'error al guardar', pasajero: true }; }
+      if (r === true || r == null) r = { estado: 'ok' };
+      else if (r === false) r = { estado: 'error', motivo: 'no se pudo guardar' };
+      if (r.estado === 'ok' || r.estado === 'sin_conexion' || !r.pasajero) break;
+      if (k < reintentos - 1) await esperar(400 * 2 ** k);
+    }
+    if (r.estado === 'sin_conexion') { cortado = true; motivoCorte = r.motivo || 'sin conexión'; }
+    return r;
   }
-  for (const x of plan.acciones) {
+  // 1) Choferes nuevos.
+  const choferFallido = new Map(), fichas = new Map();
+  if (crearChoferes) for (const d of plan.choferesNuevos) {
+    if (cortado) { choferFallido.set(d.id, 'no intentado: ' + motivoCorte); continue; }
+    const o = { id: d.id, nombre: d.nombre, tel: '', docs: {}, importado: true, loteImportacion: lote };
+    const r = await intentar('drivers', o);
+    if (r.estado === 'ok') fichas.set(d.id, o); else choferFallido.set(d.id, 'no se pudo crear el chofer ' + d.nombre + ': ' + (r.motivo || 'error'));
+  }
+  // 2) Autos (tramos y tarifas): un guardado por auto. Los tramos nuevos llevan el lote.
+  for (const a of plan.autos) {
+    const delAuto = acciones.filter(x => x.carId === a.id);
+    if (cortado) { delAuto.forEach(x => { anotar(x, 'no_intentada', motivoCorte); progreso(); }); continue; }
+    const orig = new Set(((ctx.cars.find(c => c.id === a.id) || {}).historialChoferes || []).map(h => h && h.id).filter(Boolean));
+    const sinCrear = h => nuevosIds.has(h.choferId) && (!crearChoferes || choferFallido.has(h.choferId));
+    const o = Object.assign({}, a, { historialChoferes: (a.historialChoferes || []).filter(h => !sinCrear(h)).map(h => (h.id && !orig.has(h.id) && !h.loteImportacion ? Object.assign({}, h, { loteImportacion: lote }) : h)) });
+    const r = await intentar('cars', o);
+    delAuto.forEach(x => { anotar(x, r.estado === 'ok' ? 'cargada' : cortado ? 'no_intentada' : 'fallida', r.estado === 'ok' ? '' : r.motivo); progreso(); });
+  }
+  // 3) Deudas, depósitos y cobros: uno por fila.
+  for (const x of acciones) {
     if (x.tipo === 'tramo' || x.tipo === 'tramo-activo' || x.tipo === 'tarifa') continue;
-    if (!crearChoferes && usaNuevo(x)) { salteados++; continue; }
+    const ch = choferDe(x);
+    if (cortado) { anotar(x, 'no_intentada', motivoCorte); progreso(); continue; }
+    if (nuevosIds.has(ch) && !crearChoferes) { anotar(x, 'salteada', 'chofer nuevo sin crear'); progreso(); continue; }
+    if (choferFallido.has(ch)) { anotar(x, 'fallida', choferFallido.get(ch)); progreso(); continue; }
+    let r;
     if (x.tipo === 'deuda') {
       // Se acumula sobre la ficha ya actualizada, por si el mismo chofer tiene varias deudas en la planilla.
       const nuevo = plan.choferesNuevos.find(z => z.id === x.driverId);
       const actual = fichas.get(x.driverId) || ctx.drivers.find(z => z.id === x.driverId) || { id: nuevo.id, nombre: nuevo.nombre, tel: '', docs: {}, importado: true };
-      const o = Object.assign({}, actual, { cargosOtros: (actual.cargosOtros || []).concat([x.cargo]) });
-      if (!(await guardar('drivers', o))) return { ok: false, hechos };
-      fichas.set(x.driverId, o);
-    } else if (x.tipo === 'deposito') { if (!(await guardar('depositos', x.deposito))) return { ok: false, hechos }; }
+      const o = Object.assign({}, actual, { cargosOtros: (actual.cargosOtros || []).concat([Object.assign({}, x.cargo, { loteImportacion: lote })]) });
+      r = await intentar('drivers', o);
+      if (r.estado === 'ok') fichas.set(x.driverId, o);
+    } else if (x.tipo === 'deposito') r = await intentar('depositos', Object.assign({}, x.deposito, { loteImportacion: lote }));
     else if (x.tipo === 'pago') {
-      if (!(await guardar('payments', x.pago))) return { ok: false, hechos };
-      for (const id of x.pago.multaIds || []) { const m = ctx.multas.find(z => z.id === id); if (m) await guardar('multas', Object.assign({}, m, { estado: 'pagada', fechaPago: x.pago.fecha, pagadaConCobro: x.pago.id, estadoAntesCobro: m.estado })); }
+      r = await intentar('payments', Object.assign({}, x.pago, { loteImportacion: lote }));
+      if (r.estado === 'ok') {
+        const sinMarcar = [];
+        for (const id of x.pago.multaIds || []) {
+          const m = ctx.multas.find(z => z.id === id); if (!m) continue;
+          const rm = await intentar('multas', Object.assign({}, m, { estado: 'pagada', fechaPago: x.pago.fecha, pagadaConCobro: x.pago.id, estadoAntesCobro: m.estado }));
+          if (rm.estado !== 'ok') sinMarcar.push(m.numeroActa || id);
+        }
+        if (sinMarcar.length) r = { estado: 'ok', motivo: 'el cobro entró pero no se pudo marcar como pagada la multa ' + sinMarcar.join(', ') };
+      }
     }
-    hechos++;
+    anotar(x, r.estado === 'ok' ? 'cargada' : cortado ? 'no_intentada' : 'fallida', r.motivo);
+    progreso();
   }
-  return { ok: true, hechos, salteados };
+  const resultados = acciones.map(x => res.get(x) || { fila: x.fila, accion: x, resultado: 'no_intentada', motivo: '' }).sort((p, q) => (+p.fila || 0) - (+q.fila || 0));
+  const n = t => resultados.filter(r => r.resultado === t).length;
+  const out = { lote, cortado, motivoCorte, resultados, cargadas: n('cargada'), fallidas: n('fallida'), noIntentadas: n('no_intentada'), salteadas: n('salteada') };
+  return Object.assign(out, { ok: !cortado && !out.fallidas && !out.noIntentadas, hechos: out.cargadas, salteados: out.salteadas });
+}
+
+const ETIQUETA = { cargada: 'cargada', fallida: 'fallida', no_intentada: 'no intentada', salteada: 'salteada', ya: 'ya estaba', error: 'con error', duplicado: 'posible duplicado (no se cargó)' };
+// Detalle por fila de una importación: lo cargado, lo que falló, lo que ya estaba, lo que tenía error y los
+// posibles duplicados que no se eligieron.
+export function detalleImportacion(plan, resultado) {
+  const filas = (resultado ? resultado.resultados : []).map(r => ({ fila: r.fila, datos: r.accion.datos || {}, resultado: r.resultado, motivo: r.motivo || '' }))
+    .concat(plan.avisos.filter(a => a.ya || /ya estaba|ya tenía/.test(a.msg)).map(a => ({ fila: a.fila, datos: a.datos || {}, resultado: 'ya', motivo: a.msg })))
+    .concat(plan.errores.map(e => ({ fila: e.fila, datos: e.datos || {}, resultado: 'error', motivo: e.msg })))
+    .concat((plan.posiblesDuplicados || []).filter(d => !(resultado && resultado.resultados.some(r => r.accion === d.accion))).map(d => ({ fila: d.fila, datos: d.datos || {}, resultado: 'duplicado', motivo: d.msg })));
+  return filas.sort((a, b) => (+a.fila || 0) - (+b.fila || 0));
+}
+export function resumenImportacion(plan, resultado) {
+  const d = detalleImportacion(plan, resultado), n = t => d.filter(x => x.resultado === t).length;
+  return { cargadas: n('cargada'), yaEstaban: n('ya'), fallidas: n('fallida'), noIntentadas: n('no_intentada'), salteadas: n('salteada'), conError: n('error'), posiblesDuplicados: n('duplicado'), detalle: d };
+}
+export function csvDetalleImportacion(plan, resultado) {
+  return csvDe([['fila', 'patente', 'chofer', 'fecha', 'monto', 'concepto', 'resultado', 'motivo']]
+    .concat(detalleImportacion(plan, resultado).map(x => [x.fila, x.datos.patente || '', x.datos.chofer || '', x.datos.fecha || '', x.datos.monto || '', x.datos.concepto || '', ETIQUETA[x.resultado] || x.resultado, x.motivo])));
+}
+
+/* ---------- Deshacer una importación ----------
+   Borra (a la papelera) solo los registros creados por ese lote y saca de los autos y fichas lo que el lote
+   agregó. Las multas que esos cobros marcaron como pagadas vuelven a como estaban. Los choferes creados por el
+   lote se borran solo si no quedan usados en otra cosa. No toca nada de otros lotes ni cargado a mano.
+   Lo que no se puede deshacer solo: cambios en la asignación actual o en tarifas (se avisa). */
+const deLote = (o, lote) => o && o.loteImportacion === lote;
+export function lotesDeImportacion({ cars = [], drivers = [], payments = [], depositos = [] }) {
+  const M = new Map();
+  const sumar = (lote, k) => { if (!lote) return; const x = M.get(lote) || { lote, pagos: 0, depositos: 0, choferes: 0, deudas: 0, tramos: 0 }; x[k]++; M.set(lote, x); };
+  payments.forEach(p => sumar(p.loteImportacion, 'pagos'));
+  depositos.forEach(p => sumar(p.loteImportacion, 'depositos'));
+  drivers.forEach(d => { sumar(d.loteImportacion, 'choferes'); (d.cargosOtros || []).forEach(x => sumar(x.loteImportacion, 'deudas')); });
+  cars.forEach(c => (c.historialChoferes || []).forEach(h => sumar(h && h.loteImportacion, 'tramos')));
+  return [...M.values()].map(x => Object.assign(x, { fecha: /^imp-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.test(x.lote) ? x.lote.replace(/^imp-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2}).*/, '$3/$2/$1 $4:$5') : '' })).sort((a, b) => b.lote.localeCompare(a.lote));
+}
+export function planDeshacerLote(lote, { cars = [], drivers = [], payments = [], depositos = [], multas = [] }) {
+  const borrar = [], guardar = [];
+  const pagos = payments.filter(p => deLote(p, lote)), idsPagos = new Set(pagos.map(p => p.id));
+  multas.filter(m => idsPagos.has(m.pagadaConCobro)).forEach(m => {
+    const o = Object.assign({}, m, { estado: m.estadoAntesCobro || 'pendiente' }); delete o.fechaPago; delete o.pagadaConCobro; delete o.estadoAntesCobro;
+    guardar.push({ col: 'multas', obj: o, texto: 'multa ' + (m.numeroActa || m.id) + ' vuelve a ' + o.estado });
+  });
+  pagos.forEach(p => borrar.push({ col: 'payments', id: p.id, texto: 'cobro ' + p.fecha + ' ' + p.monto }));
+  const deps = depositos.filter(d => deLote(d, lote));
+  deps.forEach(d => borrar.push({ col: 'depositos', id: d.id, texto: 'depósito ' + d.fecha + ' ' + d.monto }));
+  const carsNuevos = cars.filter(c => (c.historialChoferes || []).some(h => deLote(h, lote))).map(c => Object.assign({}, c, { historialChoferes: c.historialChoferes.filter(h => !deLote(h, lote)) }));
+  carsNuevos.forEach(c => guardar.push({ col: 'cars', obj: c, texto: (c.patente || 'auto') + ': se sacan los tramos importados' }));
+  const idsDeps = new Set(deps.map(d => d.id));
+  drivers.forEach(d => {
+    if (deLote(d, lote)) {
+      // Chofer creado por la importación: se borra solo si no queda usado en otra cosa.
+      const usado = payments.some(p => p.choferId === d.id && !idsPagos.has(p.id)) || depositos.some(x => x.driverId === d.id && !idsDeps.has(x.id)) ||
+        cars.some(c => c.choferId === d.id) || carsNuevos.concat(cars.filter(c => !carsNuevos.some(z => z.id === c.id))).some(c => (c.historialChoferes || []).some(h => h && h.choferId === d.id)) ||
+        multas.some(m => m.choferId === d.id) || (d.cargosOtros || []).some(x => !deLote(x, lote));
+      if (!usado) borrar.push({ col: 'drivers', id: d.id, texto: 'chofer ' + d.nombre + ' (creado por la importación)' });
+      else if ((d.cargosOtros || []).some(x => deLote(x, lote))) guardar.push({ col: 'drivers', obj: Object.assign({}, d, { cargosOtros: d.cargosOtros.filter(x => !deLote(x, lote)) }), texto: d.nombre + ': se sacan las deudas importadas (el chofer queda porque se usa en otra cosa)' });
+      return;
+    }
+    if ((d.cargosOtros || []).some(x => deLote(x, lote))) guardar.push({ col: 'drivers', obj: Object.assign({}, d, { cargosOtros: d.cargosOtros.filter(x => !deLote(x, lote)) }), texto: d.nombre + ': se sacan las deudas importadas' });
+  });
+  return { lote, borrar, guardar };
 }
 
 // Plantillas de ejemplo con los casos reales (lo que no se sabe queda vacío para completar).
