@@ -5,6 +5,7 @@ import { save, remove } from '../data.js';
 import { saldoDeposito, saldoSemanaAdelantada, depositosDeChofer } from '../calc.js';
 import { driverForm } from './driver.js';
 import { de } from '../memo.js';
+import { datosAsignacionParaDeposito, tramosAlquilerVigentes } from '../depositos-contrato.js';
 
 export function depositoForm(driverId) {
   const d = de('drivers', 'id', driverId)[0];
@@ -23,7 +24,10 @@ export async function saveDeposito(driverId) {
   const montoAbs = +val('dp_monto');
   if (!montoAbs || montoAbs <= 0) { toast('Poné el monto'); return; }
   const monto = val('dp_mov') === 'devolucion' ? -montoAbs : montoAbs;
-  const o = { id: uid(), driverId, fecha: val('dp_fecha') || iso(today()), monto, tipo: 'garantia', medio: val('dp_medio'), nota: val('dp_nota') };
+  const fecha = val('dp_fecha') || iso(today());
+  const vigentes = tramosAlquilerVigentes(driverId, fecha);
+  const car = vigentes.length === 1 ? de('cars', 'id', vigentes[0].carId)[0] : S.cars.find(c => c.choferId === driverId && c.tipo === 'alquiler' && !c.vendido);
+  const o = Object.assign({ id: uid(), driverId, fecha, monto, tipo: 'garantia', medio: val('dp_medio'), nota: val('dp_nota') }, car ? datosAsignacionParaDeposito(car, fecha) : {});
   if (await save('depositos', o)) { closeModal(); toast('Registrado'); driverForm(driverId); }
 }
 export async function delDeposito(id) {

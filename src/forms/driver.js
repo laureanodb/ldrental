@@ -27,6 +27,7 @@ import { membrete, pies, proximoNumero } from '../membrete.js';
 import { anotarFicha } from '../rutas.js';
 import { esComprador } from '../personas.js';
 import { autosQueTuvoHtml } from './asignaciones-ui.js';
+import { depositosPorContratoHtml } from './depositos-contrato-ui.js';
 import { selectorTipoPersona } from './personas-ui.js';
 
 function telRow(t) {
@@ -192,6 +193,7 @@ export function driverForm(id) {
     (objVs ? '<div class="small muted" style="margin-bottom:6px">Objetivo para ' + fdate(d.depositoFechaObjetivo) + ' · ' + objVs.t + '</div>' : '');
     if (DEP.length) financiacion += DEP.map(x => '<div class="card row"><div class="grow"><div>' + (x.monto >= 0 ? '+' + money(x.monto) : '-' + money(-x.monto)) + ' <span class="small muted">' + fdate(x.fecha) + (medioLabel(x.medio) ? ' · ' + medioLabel(x.medio) : '') + '</span></div>' + (x.nota ? '<div class="small muted">' + esc(x.nota) + '</div>' : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delDeposito(\'' + x.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     if (canDelete() && gruposDuplicadosLedger(d.id, 'garantia').length) financiacion += '<div class="card row between small" style="background:#fff8c4;border-color:#e8d47a;margin-bottom:8px"><span>Hay movimientos que parecen duplicados</span><button class="btn sec sm" onclick="fusionarDuplicadosLedger(\'' + d.id + '\',\'garantia\')">Fusionar</button></div>';
+    financiacion += depositosPorContratoHtml(d.id);
     financiacion += '<button class="btn sec block" style="margin:8px 0 20px" onclick="depositoForm(\'' + d.id + '\')">+ Registrar movimiento de depósito</button>';
     financiacion += '<div class="sec-t row between">Semana adelantada<span class="small muted">' + money(saldoSem) + '</span></div>' +
     '<div class="small muted" style="margin-bottom:8px">Plata pagada de más que se descuenta sola de las próximas semanas de deuda.</div>';

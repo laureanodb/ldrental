@@ -13,7 +13,9 @@ import { cotizacion, textoCotizacion } from '../dolar.js';
 import { subirArchivoSuelto } from '../files.js';
 import { de } from '../memo.js';
 import { esMensual, montoMensual } from '../financiados.js';
-import { idAsignacionActiva } from '../asignaciones.js';
+import { idAsignacionActiva, asignacionActiva } from '../asignaciones.js';
+import { estadoDepositoTramo, datosAsignacionParaDeposito } from '../depositos-contrato.js';
+import { canVerFinanzas } from '../roles.js';
 
 // Comprobante que se adjunta al próximo cobro guardado: el que subió el chofer
 // desde el portal (trae driverId) o una foto/PDF que se sube desde el formulario.
@@ -74,7 +76,7 @@ export function payForm(carId, comprobante) {
   '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><span>Pagó en</span><button type="button" class="btn sm" id="p_enUsd" onclick="monedaCobro(\'USD\')">Dólares</button><button type="button" class="btn sec sm" id="p_enArs" onclick="monedaCobro(\'ARS\')">Pesos</button></div>' +
   '<div id="p_pesosCampos" style="display:none"><div class="two"><label class="f"><span>Pesos que te dio</span><input id="p_pesos" inputmode="decimal" oninput="onPayPesos()"></label>' +
   '<label class="f"><span>Dólar a</span><input id="p_cot" inputmode="decimal" oninput="onPayPesos()"></label></div></div><div class="small muted" id="p_cotInfo"></div></div>' +
-  '<div class="two"><label class="f"><span>Tipo</span><select id="p_tipo" onchange="onPayTipo()"><option value="alquiler">Alquiler</option><option value="cuota">Cuota de financiación</option><option value="seguro">Seguro (en pesos)</option>' + TIPOS_APLICAR.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '<option value="otro">Otro (anticipo, seña, etc.)</option></select></label>' +
+  '<div class="two"><label class="f"><span>Tipo</span><select id="p_tipo" onchange="onPayTipo()"><option value="alquiler">Alquiler</option><option value="deposito">Depósito</option><option value="cuota">Cuota de financiación</option><option value="seguro">Seguro (en pesos)</option>' + TIPOS_APLICAR.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '<option value="otro">Otro (anticipo, seña, etc.)</option></select></label>' +
   '<label class="f"><span>Método de pago</span><select id="p_metodo">' + METODOS_PAGO.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label></div>' +
   '<label class="chk"><input type="checkbox" id="p_parcial" onchange="avisoMontoCobro()"><span>Es un pago parcial</span></label>' +
   '<label class="chk"><input type="checkbox" id="p_acuenta" onchange="avisoMontoCobro()"><span>El monto no coincide con el semanal (a cuenta, adelanto de varias semanas, etc.)</span></label>' +
@@ -190,6 +192,12 @@ export function onPayTipo() {
   actualizarPesosBox();
   $('#p_lblmonto').textContent = t === 'cuota' ? 'Monto (en dólares)' : t === 'seguro' ? 'Monto del seguro (en pesos)' : 'Monto';
   if (t === 'seguro') $('#p_info').textContent = 'Seguro pendiente de ' + (driverName(c.choferId) || 'el chofer') + ': ' + money(c.choferId ? seguroPendiente(c.choferId) : 0) + '.';
+  if (t === 'deposito') {
+    const e = c.tipo === 'alquiler' ? estadoDepositoTramo(asignacionActiva(c)) : null;
+    $('#p_info').textContent = e ? 'Depósito del contrato: acordado ' + money(e.acordado) + ' · pagado ' + money(e.pagado) + ' · falta ' + money(e.falta) + '. No baja la deuda de alquiler.' : 'El depósito es solo para autos de alquiler.';
+    $('#p_monto').value = e && e.falta ? e.falta : '';
+  }
+  ['p_parcial', 'p_acuenta', 'p_generaradelanto'].forEach(id => { const el = document.getElementById(id); if (el && el.parentElement) el.parentElement.style.display = (t === 'alquiler' || t === 'cuota') ? '' : 'none'; });
   if (APLICA.includes(t)) $('#p_info').textContent = c.choferId ? 'Debe: ' + textoDesglose(deudaPorTipo(c.choferId)) + '.' : 'El auto no tiene chofer.';
   avisoMontoCobro();
 }
@@ -211,6 +219,8 @@ export function onPayCar() {
   const mon = c.tipo === 'financiado' ? moneyUSD : money;
   $('#p_monto').value = montoSugeridoCobro(c) || '';
   $('#p_tipo').value = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
+  const optDep = [...$('#p_tipo').options].find(o => o.value === 'deposito');
+  if (optDep) optDep.hidden = c.tipo !== 'alquiler';
   $('#p_lblmonto').textContent = c.tipo === 'financiado' ? 'Monto (en dólares)' : 'Monto';
   $('#p_info').textContent = (c.tipo === 'financiado' && !c.registrarPagosEnApp ? 'Los pagos de este financiado se siguen en otra app. ' : i.debt > 0 ? 'Debe ' + mon(i.debt) + ' (' + num1(i.late) + ' semanas). ' : 'Está al día. ') + (c.tipo === 'alquiler' ? 'Alquiler semanal: ' + mon(c.monto) : esMensual(c) ? 'Cuota mensual: ' + mon(montoMensual(c)) : 'Cuota semanal: ' + mon(c.monto)) + '.';
   const metodoHabitual = metodoPreferidoChofer(c.choferId);
@@ -218,6 +228,8 @@ export function onPayCar() {
   if (document.getElementById('p_pesos')) { $('#p_pesos').value = ''; monedaCobro('USD'); }
   actualizarPesosBox();
   avisoMontoCobro();
+  const t = $('#p_tipo').value;
+  ['p_parcial', 'p_acuenta', 'p_generaradelanto'].forEach(id => { const el = document.getElementById(id); if (el && el.parentElement) el.parentElement.style.display = (t === 'alquiler' || t === 'cuota') ? '' : 'none'; });
 }
 let payAnomaloArmed = null;
 export async function savePay(btn, otro) {
@@ -225,6 +237,17 @@ export async function savePay(btn, otro) {
   if (!c) { toast('Elegí un auto'); return; }
   if (!monto || monto <= 0) { toast('Poné el monto cobrado'); return; }
   if (!val('p_fecha')) { toast('Poné la fecha'); return; }
+  if (val('p_tipo') === 'deposito') {
+    if (!canVerFinanzas()) { toast('Tu usuario no puede registrar cobros', 'error'); return; }
+    if (c.tipo !== 'alquiler' || !c.choferId) { toast('El depósito es solo para autos de alquiler con chofer', 'error'); return; }
+    const asig = datosAsignacionParaDeposito(c, val('p_fecha'));
+    const o = Object.assign({ id: uid(), driverId: c.choferId, fecha: val('p_fecha'), monto, tipo: 'garantia', metodo: val('p_metodo'), nota: val('p_nota') || 'Cobro de depósito' }, asig);
+    if (!(await save('depositos', o))) return;
+    resetCobrosSeguidos();
+    toast('Depósito registrado. No baja la deuda de alquiler.', 'ok');
+    closeModal();
+    return;
+  }
   // Cobro de multas, adelanto, otras deudas o automático: se reparte y se guarda un cobro por concepto.
   if (APLICA.includes(val('p_tipo'))) {
     if (!c.choferId) { toast('El auto no tiene chofer', 'error'); return; }

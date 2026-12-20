@@ -16,6 +16,7 @@ import { avatarChofer } from '../avatar.js';
 import { linkRecordatorio } from '../recordatorio-wa.js';
 import { de } from '../memo.js';
 import { canVerFinanzas } from '../roles.js';
+import { depositosPorCobrarTotal } from '../depositos-contrato.js';
 
 export function viewPanel() {
   const flota = activeCars();
@@ -32,6 +33,7 @@ export function viewPanel() {
   const deudores = S.drivers.filter(d => !d.prospecto).map(d => ({ d, t: deudaPorTipo(d.id), c: de('cars', 'choferId', d.id).find(c => c.choferId === d.id && isContract(c)) || null })).filter(x => x.t.ars > 0).sort((a, b) => b.t.ars - a.t.ars);
   const totDeuda = ['alquiler', 'multas', 'adelantos', 'seguro', 'otras'].reduce((o, k) => { o[k] = deudores.reduce((a, x) => a + x.t[k], 0); return o; }, { cuotas: 0 });
   const deuda = deudores.reduce((a, x) => a + x.t.ars, 0);
+  const depPorCobrar = depositosPorCobrarTotal();
   const saldoFin = flota.filter(c => c.tipo === 'financiado' && calc(c).saldo != null).reduce((a, c) => a + (calc(c).saldo || 0), 0);
   const disponibles = flota.filter(c => c.tipo === 'disponible').length;
   // En la calle: alquilados con chofer y todos los financiados activos (el auto lo tiene quien lo compra en cuotas).
@@ -56,7 +58,7 @@ export function viewPanel() {
       '<div class="tap" onclick="go(\'venc\')"><div class="dc-n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="dc-l">Vencimientos</div></div>' +
     '</div></div>';
   h += '<div class="grid kpis4">' + cardCobrado +
-    '<div class="kpi tap solo-compu-block" onclick="go(\'cobros\')"><div class="l" style="margin:0 0 6px">Deuda de choferes</div><div class="n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="small muted" style="margin-top:6px">' + (nDeudores ? nDeudores + (nDeudores === 1 ? ' chofer debe' : ' choferes deben') : 'Nadie debe') + '</div>' + (deuda > 0 ? '<div class="small muted" style="margin-top:2px">' + esc(textoDesglose(totDeuda)) + '</div>' : '') + '</div>' +
+    '<div class="kpi tap solo-compu-block" onclick="go(\'cobros\')"><div class="l" style="margin:0 0 6px">Deuda de choferes</div><div class="n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="small muted" style="margin-top:6px">' + (nDeudores ? nDeudores + (nDeudores === 1 ? ' chofer debe' : ' choferes deben') : 'Nadie debe') + '</div>' + (deuda > 0 ? '<div class="small muted" style="margin-top:2px">' + esc(textoDesglose(totDeuda)) + '</div>' : '') + (depPorCobrar > 0 ? '<div class="small muted" style="margin-top:2px">Depósitos por cobrar ' + money(depPorCobrar) + '</div>' : '') + '</div>' +
     '<div class="kpi tap solo-compu-block" onclick="go(\'autos\')"><div class="l" style="margin:0 0 6px">Autos en la calle</div><div class="n">' + enCalle.length + ' <span class="muted" style="font-size:15px;letter-spacing:0">de ' + flota.length + '</span></div><div class="small muted" style="margin-top:6px">' + nAlq + (nAlq === 1 ? ' alquilado' : ' alquilados') + ' · ' + nFin + (nFin === 1 ? ' financiado' : ' financiados') + ' · ' + disponibles + (disponibles === 1 ? ' disponible' : ' disponibles') + (flota.length - enCalle.length ? ' · <a class="tap" onclick="event.stopPropagation();autosParadosView()">ver parados</a>' : '') + '</div></div>' +
     '<div class="kpi tap solo-compu-block" onclick="go(\'venc\')"><div class="l" style="margin:0 0 6px">Vencimientos</div><div class="n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="small muted" style="margin-top:6px">' + (urg.length ? 'urgentes para atender' : 'nada urgente') + '</div></div>' +
   '</div>';
