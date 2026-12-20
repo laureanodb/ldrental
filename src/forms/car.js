@@ -39,6 +39,7 @@ import { marcarEnTaller, toggleVendido, valorSemanalRow, venderAutoForm } from '
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 import { anotarFicha } from '../rutas.js';
 import { historialChoferesHtml } from './asignaciones-ui.js';
+import { aplicarDepositoAcordadoActivo, montoAcordadoTramo } from '../depositos-contrato.js';
 import { desgloseCobradoPorChofer, diaAnterior } from '../asignaciones.js';
 import { tarifasContrato, camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
 export * from './car-seguro.js';
@@ -337,6 +338,7 @@ export function carForm(id) {
   '<label class="f"><span>Anticipo pagado <small>opcional</small></span><input id="c_anticipo" inputmode="decimal" value="' + esc(c.anticipo || '') + '"></label></div>' +
   '<div class="two"><label class="f"><span id="lblmonto">Monto semanal</span><input id="c_monto" inputmode="decimal" value="' + esc(c.monto || '') + '" data-vs="' + esc(c.valorSemanal || '') + '" oninput="this.dataset.touched=1;onFrecuencia()"></label>' +
   '<label class="f"><span>Inicio del contrato <small>' + (c.tipo === 'financiado' ? 'fecha de inicio del plan' : 'desde acá se cuenta la deuda') + '</small></span><input id="c_inicio" type="date" value="' + esc(c.inicio) + '"></label></div>' +
+  '<div id="depwrap"' + (c.tipo === 'alquiler' ? '' : ' style="display:none"') + '><label class="f"><span>Depósito (monto acordado) <small>opcional, no es un cobro</small></span><input id="c_depositoAcordado" inputmode="decimal" value="' + esc((() => { const h = (c.historialChoferes || []).find(x => x && !x.hasta && x.choferId === c.choferId); return h ? (montoAcordadoTramo(h) || '') : ''; })()) + '"></label></div>' +
   '<div class="two"><label class="f"><span id="lbldeudaini">Deuda inicial <small>opcional</small></span><input id="c_deudaInicial" inputmode="decimal" placeholder="0" value="' + esc(c.deudaInicial || '') + '" data-orig="' + esc(c.deudaInicial || '') + '"></label>' +
   '<label class="f"><span>¿De qué es? <small>opcional</small></span><input id="c_deudaInicialNota" placeholder="ej: semanas que debía antes de usar la app" value="' + esc(c.deudaInicialNota || '') + '"></label></div>' +
   '<div class="small muted" style="margin:-4px 0 12px">Lo que el chofer ya debía al empezar a usar la app (o de un contrato anterior). Se suma a la deuda y se descuenta con los cobros, como una semana más.</div>' +
@@ -538,6 +540,7 @@ export function onTipo(el, init) {
   $('#contrato').style.display = con ? '' : 'none';
   $('#finbox').style.display = t === 'financiado' ? '' : 'none';
   if (document.getElementById('frecwrap')) $('#frecwrap').style.display = t === 'financiado' ? '' : 'none';
+  if (document.getElementById('depwrap')) $('#depwrap').style.display = t === 'alquiler' ? '' : 'none';
   $('#lblmonto').textContent = t === 'financiado' ? 'Cuota semanal (en dólares)' : 'Alquiler semanal';
   const lblP = document.getElementById('lblpersona'); if (lblP) lblP.textContent = rolDeAuto(t);
   mostrarCasillaComprador('c', t);
@@ -710,6 +713,7 @@ export async function saveCar(btn, id) {
   });
   // Tarifa por tramos: si el contrato ya tiene cambios de tarifa, el monto editado rige desde hoy.
   Object.assign(o, camposPorMontoEditado(ex, o, iso(today())));
+  if (tipo === 'alquiler' && choferId && document.getElementById('c_depositoAcordado')) Object.assign(o, aplicarDepositoAcordadoActivo(o, +val('c_depositoAcordado') || 0, uid()));
   VENC.forEach(v => { o[v[0]] = val('v_' + v[0]); });
   o.vencHistorial = actualizarHistorialVenc(ex, o);
   completarAuto(ex, o);

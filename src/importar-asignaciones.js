@@ -108,7 +108,7 @@ export function planificar(tipo, filasCrudas, ctx) {
       const a = auto(c), H = a.historialChoferes || (a.historialChoferes = []);
       if (fin.valor && (H.some(h => h.choferId === ch.id && h.desde === ini.valor) || vistos.has(['t', c.id, ch.id, ini.valor].join('|')))) { avisos.push({ fila: f._fila, msg: c.patente + ' · ' + ch.nombre + ' desde ' + ini.valor + ': ya estaba cargado, se saltea' }); return; }
       vistos.add(['t', c.id, ch.id, ini.valor].join('|'));
-      const extra = Object.assign({}, dep.valor ? { deposito: dep.valor } : {}, sem.valor ? { semanaAdelantada: sem.valor } : {}, f.observaciones ? { notas: f.observaciones } : {});
+      const extra = Object.assign({}, dep.valor ? { deposito: dep.valor, depositoAcordado: dep.valor } : {}, sem.valor ? { semanaAdelantada: sem.valor } : {}, f.observaciones ? { notas: f.observaciones } : {});
       if (!fin.valor) {
         // Tramo abierto: tiene que ser el chofer que hoy tiene el auto (para cambiarlo está "Cerrar y asignar otro").
         if (a.choferId !== ch.id) { err(f, c.patente + ' hoy lo tiene ' + (ctx.drivers.find(d => d.id === a.choferId) || {}).nombre + '; un tramo sin fin solo puede ser del chofer actual. Poné la fecha de fin o usá "Cerrar y asignar otro".'); return; }
