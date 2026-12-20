@@ -179,6 +179,12 @@ function grillaKpis(L) {
   return '<div class="grid kpis" style="--cols-d:' + cd + '">' + L.map((k, i) => i === n - 1 && (sd > 1 || sm > 1) ? k.replace('<div class="kpi', '<div style="--span-d:' + sd + ';--span-m:' + sm + '" class="kpi ult') : k).join('') + '</div>';
 }
 
+// Hueco fijo a la derecha: el "⋯" o un espacio vacío para que Cobrar quede en la misma columna.
+function hoyMas(conMas) {
+  return conMas
+    ? '<button class="btn sec sm desliza-mas" aria-label="Más acciones" aria-expanded="false" onclick="toggleDesliza(this)">⋯</button>'
+    : '<span class="hoy-mas" aria-hidden="true"></span>';
+}
 // "Para hacer hoy": quién debe (con Cobrar), vencimientos urgentes y multas por pagar (con Ver).
 function paraHacerHoy(deudores, urg) {
   const filas = [];
@@ -196,18 +202,18 @@ function paraHacerHoy(deudores, urg) {
     filas.push('<div class="desliza">' + (acc ? '<div class="desliza-acc">' + acc + '</div>' : '') + '<div class="hoy-fila desliza-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre || 'Sin nombre') + '</div>' +
       '<div class="hoy-d">' + (c ? '<span class="plate">' + esc(c.patente) + '</span>' : '') + '<span class="tap" title="' + esc(desglose) + '" onclick="desgloseDeudaView(\'' + d.id + '\')">' + badgeDeuda((soloAlquiler ? 'Alquiler ' : 'Total del chofer ') + money(t.ars), t.late) + '</span>' + (t.late >= 1 ? '<span class="small muted">' + num1(t.late) + ' sem.</span>' : '') + '</div>' +
       (!soloAlquiler ? '<div class="hoy-s small muted deuda-desglose">' + lineas.map(esc).join('<br>') + '</div>' : '') + '</div>' +
-      '<button class="btn sm" onclick="payForm(' + (c ? '\'' + c.id + '\'' : '') + ')">Cobrar</button>' + (acc ? '<button class="btn sec sm desliza-mas" aria-label="Más acciones" aria-expanded="false" onclick="toggleDesliza(this)">⋯</button>' : '') + '</div></div>');
+      '<button class="btn sm hoy-cobrar" onclick="payForm(' + (c ? '\'' + c.id + '\'' : '') + ')">Cobrar</button>' + hoyMas(acc) + '</div></div>');
   });
   // Multas asignadas que vencen ante el organismo en los próximos 7 días: cobrárselas al chofer antes del recargo.
   multasPorVencer().forEach(({ m, d, c, dias }) => filas.push('<div class="hoy-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre) + '</div>' +
     '<div class="hoy-s small muted">Multa' + (m.numeroActa ? ' acta ' + esc(m.numeroActa) : '') + ' vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fdate(m.fechaLimitePago)) + ': cobrásela antes del recargo</div>' +
     '<div class="hoy-d"><span class="badge b-warn">' + money(m.monto) + '</span></div></div>' +
-    '<button class="btn sm" onclick="cobrarMulta(' + (c ? '\'' + c.id + '\'' : 'null') + ',' + (+m.monto || 0) + ')">Cobrar</button></div>'));
+    '<button class="btn sm hoy-cobrar" onclick="cobrarMulta(' + (c ? '\'' + c.id + '\'' : 'null') + ',' + (+m.monto || 0) + ')">Cobrar</button>' + hoyMas(false) + '</div>'));
   const abrir = a => a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'driver' ? "driverForm('" + a.id + "')" : "go('venc')";
-  urg.filter(a => a.kind !== 'driver' || !deudores.some(m => m.d.id === a.id)).slice(0, 6).forEach(a => filas.push('<div class="hoy-fila"><div class="hoy-t"><div class="hoy-n">' + esc(a.who) + '</div>' +
+  urg.filter(a => a.kind !== 'driver' || !deudores.some(m => m.d.id === a.id)).slice(0, 6).forEach(a => filas.push('<div class="hoy-fila"><span class="hoy-av" aria-hidden="true"></span><div class="hoy-t"><div class="hoy-n">' + esc(a.who) + '</div>' +
     (a.sub ? '<div class="hoy-s small muted" title="' + esc(a.sub) + '">' + esc(a.sub) + '</div>' : '') +
     '<div class="hoy-d"><span class="badge b-' + (a.cls === 'bad' ? 'bad' : 'warn') + '">' + esc(a.t) + '</span></div></div>' +
-    '<button class="btn sec sm" onclick="' + abrir(a) + '">Ver</button></div>'));
+    '<button class="btn sec sm hoy-cobrar" onclick="' + abrir(a) + '">Ver</button>' + hoyMas(false) + '</div>'));
   const nDeben = deudores.length, totalDeben = deudores.reduce((a, x) => a + x.t.ars, 0);
   return '<div class="card"><div class="row between" style="margin-bottom:2px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
     (nDeben ? '<div class="small muted" style="margin-bottom:6px">' + nDeben + (nDeben === 1 ? ' chofer debe ' : ' choferes deben ') + '<b style="color:var(--debt)">' + money(totalDeben) + '</b></div>' : '<div style="height:6px"></div>') +
