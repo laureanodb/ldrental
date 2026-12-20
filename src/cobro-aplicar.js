@@ -7,6 +7,7 @@ import { uid, iso, today, parse, money } from './utils.js';
 import { calc, isContract, saldoAdelantos, otrasPendiente, seguroPendiente, seguroPendienteDesde } from './calc.js';
 import { save } from './data.js';
 import { de } from './memo.js';
+import { idAsignacionActiva } from './asignaciones.js';
 
 export const TIPOS_APLICAR = [['auto', 'Automático: lo más viejo primero'], ['multa', 'Multas'], ['adelanto', 'Devolución de adelanto'], ['cargo', 'Otras deudas (daños, franquicia…)']];
 const NOMBRE = { alquiler: 'Alquiler', multa: 'Multas', adelanto: 'Adelanto', cargo: 'Otras deudas', seguro: 'Seguro' };
@@ -51,9 +52,10 @@ export const textoPlan = pl => pl.partes.map(p => NOMBRE[p.kind] + ' ' + money(p
 // Guarda los cobros. base: { fecha, metodo, nota, files }. Devuelve los cobros guardados.
 export async function registrarCobroAplicado(c, monto, tipo, base) {
   const pl = planAplicacion(c, monto, tipo);
-  const grupoCobro = uid(), hechos = [];
+  const grupoCobro = base.grupoCobro || uid(), hechos = [];
   for (const p of pl.partes) {
     const o = { id: uid(), carId: c.id, choferId: c.choferId, fecha: base.fecha, monto: p.monto, tipo: p.kind, metodo: base.metodo, nota: base.nota || '', depositado: false, grupoCobro };
+    const asigId = idAsignacionActiva(c); if (asigId) o.asignacionId = asigId;
     if (p.multaIds.length) o.multaIds = p.multaIds;
     if (!hechos.length && base.files) o.files = base.files;
     if (!(await save('payments', o))) break;

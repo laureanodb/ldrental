@@ -5,6 +5,7 @@
 // un cron job de Postgres (ver sql/fase_whatsapp_resumen.sql), o se
 // puede invocar a mano para probar: `supabase functions invoke whatsapp-resumen`.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { esperadoPorTramos } from '../_shared/tarifas.js';
 
 const AVISO_DIAS = 15;
 const VENC_KEYS = ['vtv', 'seguro', 'impuesto', 'cedula', 'gnc', 'habilitacion'];
@@ -59,7 +60,7 @@ Deno.serve(async () => {
       const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio)
         .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
       const ajustes = (c.ajustesDeuda || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-      const debt = Math.max(0, weeks * c.monto - paid - ajustes);
+      const debt = Math.max(0, (c.tipo === 'alquiler' ? esperadoPorTramos(c, weeks) : weeks * c.monto) - paid - ajustes);
       if (c.tipo === 'financiado') deudaTotalUSD += debt; else deudaTotal += debt;
     }
 

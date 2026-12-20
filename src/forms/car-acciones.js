@@ -12,14 +12,16 @@ import { avisoAlquilerBajo } from './corregir-montos.js';
 import { de } from '../memo.js';
 import { actualizarHistorialMonto, actualizarHistorialTaller, carForm, actualizarHistorialChoferes } from './car.js';
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
+import { tarifasContrato, tarifaEnFecha, agregarTarifa, tieneTramos } from '../../supabase/functions/_shared/tarifas.js';
 
 export function valorSemanalRow(c, volver) {
   const fin = c.tipo === 'financiado', alq = c.tipo === 'alquiler';
   const v = (alq || fin) ? +c.monto || 0 : +c.valorSemanal || 0;
   const label = fin ? 'Cuota semanal' : alq ? 'Alquiler semanal' : 'Valor semanal de alquiler';
   return '<div class="row between" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)"><div><div class="small muted">' + label + '</div>' +
-    '<b>' + (v ? (fin ? moneyUSD(v) : money(v)) : '<span class="muted">Sin cargar</span>') + '</b></div>' +
-    (fin ? '' : '<button class="btn sec sm" onclick="valorSemanalForm(\'' + c.id + '\',\'' + volver + '\')">' + (v ? 'Editar' : 'Cargar') + '</button>') + '</div>';
+    '<b>' + (v ? (fin ? moneyUSD(v) : money(v)) : '<span class="muted">Sin cargar</span>') + '</b>' +
+    (alq && c.inicio && tieneTramos(c) ? '<div class="small muted">' + tarifasContrato(c).map(t => money(t.monto) + ' desde ' + fdate(t.desde)).join(' → ') + '</div>' : '') + '</div>' +
+    (fin ? '' : alq && c.inicio && c.choferId ? '<button class="btn sec sm" onclick="actualizarTarifaForm(\'' + c.id + '\')">Actualizar tarifa</button>' : '<button class="btn sec sm" onclick="valorSemanalForm(\'' + c.id + '\',\'' + volver + '\')">' + (v ? 'Editar' : 'Cargar') + '</button>') + '</div>';
 }
 function semanasCorridas(c) {
   if (c.tipo !== 'alquiler' || !c.inicio || !c.monto) return 0;
@@ -50,22 +52,73 @@ export async function guardarValorSemanal(carId, volver) {
   const bajoAlq = avisoAlquilerBajo('alquiler', nuevo); if (bajoAlq) { toast(bajoAlq); return; }
   let o;
   if (c.tipo === 'alquiler') {
-    const anterior = +c.monto || 0;
     const semanas = semanasCorridas(c);
     const chk = document.getElementById('vs_desdeAhora');
-    const ajustesDeuda = (c.ajustesDeuda || []).slice();
-    // La deuda se calcula como semanas × monto actual; para no reescribir las semanas
-    // ya corridas, se compensa la diferencia con un ajuste de deuda.
-    if (chk && chk.checked && semanas && nuevo !== anterior) {
-      ajustesDeuda.push({ id: uid(), fecha: iso(today()), monto: semanas * (nuevo - anterior), motivo: 'Cambio de alquiler semanal de ' + money(anterior) + ' a ' + money(nuevo) + ': las ' + semanas + ' semanas ya corridas quedan al valor anterior' });
+    const hoy = iso(today());
+    // Tarifa por tramos: el valor nuevo rige desde la semana que viene y las semanas ya corridas
+    // quedan con la tarifa que tenían (sin ajustes de deuda para compensar).
+    let campos;
+    if (chk && chk.checked && semanas) {
+      const prox = parse(c.inicio); prox.setDate(prox.getDate() + semanas * 7);
+      campos = agregarTarifa(c, nuevo, iso(prox), hoy);
+      campos.monto = nuevo; // es la tarifa que se va a cobrar: la ven el portal, los avisos y WhatsApp
+    } else {
+      // Corrección de un monto mal cargado: se corrige la tarifa vigente (si hay una sola, todas las semanas).
+      const L = tarifasContrato(c);
+      campos = agregarTarifa(c, nuevo, L.length ? L[L.length - 1].desde : c.inicio, hoy);
+      if (L.length <= 1) campos.tarifas = [{ desde: c.inicio, monto: nuevo }];
     }
-    o = Object.assign({}, c, { monto: nuevo, valorSemanal: nuevo, ajustesDeuda, montoHistorial: actualizarHistorialMonto(c, nuevo) });
+    o = Object.assign({}, c, campos, { valorSemanal: nuevo, montoHistorial: actualizarHistorialMonto(c, nuevo) });
   } else {
     o = Object.assign({}, c, { valorSemanal: nuevo });
   }
   if (!(await save('cars', o))) return;
   toast('Valor semanal guardado');
   volverDeValorSemanal(carId, volver);
+}
+
+/* ---------- Actualizar tarifa (alquiler) ----------
+   Agrega una tarifa nueva con su fecha "desde" sin pisar las anteriores: cada semana del contrato
+   se cobra con la tarifa que regía cuando empezó esa semana. */
+export function actualizarTarifaForm(carId) {
+  const c = de('cars', 'id', carId)[0]; if (!c) return;
+  if (c.tipo !== 'alquiler' || !c.inicio) { toast('Solo los autos alquilados con fecha de inicio tienen tarifa semanal', 'error'); return; }
+  const L = tarifasContrato(c);
+  const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio ? c.corteDeuda : null;
+  openModal('<h3>Actualizar tarifa — ' + esc(c.patente) + '</h3>' +
+    '<div class="small muted" style="margin-bottom:10px">' + esc(driverName(c.choferId) || 'Sin chofer') + ' · contrato desde ' + fdate(c.inicio) + '. La tarifa nueva rige desde la fecha que pongas; las semanas anteriores siguen con la que tenían.</div>' +
+    '<div class="card" style="margin-bottom:10px"><div class="small muted" style="margin-bottom:4px">Tarifas de este contrato</div>' +
+    L.map((t, i) => '<div class="row between small" style="padding:3px 0"><span>Desde ' + fdate(t.desde) + (i === 0 ? ' (inicio)' : '') + '</span><span><b>' + money(t.monto) + '</b>' +
+      (L.length > 1 && i > 0 ? ' <button class="btn danger sm" style="margin-left:6px" onclick="confirmDel(this,()=>quitarTarifa(\'' + c.id + '\',\'' + t.desde + '\'))">Quitar</button>' : '') + '</span></div>').join('') + '</div>' +
+    '<div class="two"><label class="f"><span>Tarifa semanal nueva ($)</span><input id="tf_monto" inputmode="decimal"></label>' +
+    '<label class="f"><span>Vigente desde</span><input id="tf_desde" type="date" value="' + iso(today()) + '"></label></div>' +
+    '<div class="small muted" style="margin:-4px 0 12px">Si ponés la fecha de inicio del contrato, corregís la tarifa inicial. Si ya hay una tarifa con esa misma fecha, se reemplaza.</div>' +
+    (corte ? '<div class="small" style="color:var(--warn);margin-bottom:10px">Ojo: la deuda se puso en cero el ' + fdate(corte.fecha) + '. Un cambio con fecha anterior a ese día no cambia lo que se perdonó.</div>' : '') +
+    '<div id="tf_prev" class="small muted" style="margin-bottom:10px"></div>' +
+    '<div class="row"><button class="btn grow" onclick="guardarTarifa(\'' + c.id + '\')">Guardar tarifa</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
+}
+export async function guardarTarifa(carId) {
+  const c = de('cars', 'id', carId)[0]; if (!c) return;
+  const monto = +String(val('tf_monto')).replace(/\./g, '').replace(',', '.');
+  const desde = val('tf_desde');
+  if (!monto || monto <= 0) { toast('Poné la tarifa nueva', 'error'); return; }
+  if (!desde) { toast('Poné desde cuándo rige', 'error'); return; }
+  if (desde < c.inicio) { toast('La fecha no puede ser anterior al inicio del contrato (' + fdate(c.inicio) + ')', 'error'); return; }
+  const bajo = avisoAlquilerBajo('alquiler', monto); if (bajo) { toast(bajo, 'error'); return; }
+  const campos = agregarTarifa(c, monto, desde, iso(today()));
+  const o = Object.assign({}, c, campos, { valorSemanal: campos.monto, montoHistorial: actualizarHistorialMonto(c, campos.monto) });
+  if (!(await save('cars', o))) return;
+  toast('Tarifa guardada: ' + money(monto) + ' desde el ' + fdate(desde), 'ok');
+  carForm(carId);
+}
+export async function quitarTarifa(carId, desde) {
+  const c = de('cars', 'id', carId)[0]; if (!c) return;
+  const L = tarifasContrato(c);
+  if (L.length <= 1 || desde === L[0].desde) return;
+  const tarifas = L.filter(t => t.desde !== desde);
+  const nuevo = Object.assign({}, c, { tarifas, tarifasInicio: c.inicio });
+  const monto = tarifaEnFecha(nuevo, iso(today()));
+  if (await save('cars', Object.assign(nuevo, { monto, valorSemanal: monto }))) { toast('Tarifa quitada'); actualizarTarifaForm(carId); }
 }
 export async function toggleFavoritoAuto(id) {
   const c = de('cars', 'id', id)[0]; if (!c) return;

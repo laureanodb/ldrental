@@ -5,6 +5,7 @@
 // o se puede invocar a mano para probar: `supabase functions invoke push-diario`.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { esperadoPorTramos } from '../_shared/tarifas.js';
 
 const AVISO_DIAS = 15;
 // Los mismos vencimientos que la app (VENC en src/constants.js): el GNC son dos campos, oblea y prueba hidráulica.
@@ -81,7 +82,7 @@ Deno.serve(async () => {
           const fi = f.toISOString().slice(0, 10); if (fi > hoyIso) break; if (fi >= desdeTrack) weeksDue++;
         }
       }
-      const due = Math.max(0, weeksDue * c.monto - (!desdeTrack && corte ? (+corte.esperado || 0) : 0));
+      const due = Math.max(0, (c.tipo === 'alquiler' ? esperadoPorTramos(c, weeksDue) : weeksDue * c.monto) - (!desdeTrack && corte ? (+corte.esperado || 0) : 0));
       const debt = Math.max(0, due - paid - ajustes);
       if (debt > 0) choferesConDeuda++;
     }

@@ -22,7 +22,7 @@ describe('deuda del chofer por tipo', () => {
     expect(t.ars).toBe(770000);
     expect(driverDebt('d1')).toBe(770000);
     expect(saldosCuenta('d1').ars).toBe(770000);
-    expect(textoDesglose(t)).toBe('Alquiler $ 600.000 · Multas $ 40.000 · Adelantos $ 50.000 · Otras $ 80.000');
+    expect(textoDesglose(t)).toBe('Alquiler $ 600.000 · Multas $ 40.000 · Adelantos $ 50.000 · Cuotas / otras $ 80.000');
   });
   it('lo cobrado como "Otras deudas" baja las otras, no el alquiler', () => {
     S.payments = [{ id: 'p1', carId: 'c1', choferId: 'd1', tipo: 'cargo', monto: 30000, fecha: '2026-12-10' }];
@@ -53,6 +53,6 @@ describe('atraso de cada tipo de deuda', () => {
     expect(t.atraso.adelantos).toBe(4); // lo devuelto cubre el del 1/10; queda el del 17/11
     expect(t.atraso.otras).toBe(0); // se cobra el 29/12
     expect(t.late).toBe(5);
-    expect(textoDesglose(t, true)).toBe('Multas $ 300 (5 sem.) · Adelantos $ 50.000 (4 sem.) · Otras $ 80.000');
+    expect(textoDesglose(t, true)).toBe('Multas $ 300 (5 sem.) · Adelantos $ 50.000 (4 sem.) · Cuotas / otras $ 80.000');
   });
 });

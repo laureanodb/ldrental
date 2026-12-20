@@ -13,6 +13,7 @@ import { cotizacion, textoCotizacion } from '../dolar.js';
 import { subirArchivoSuelto } from '../files.js';
 import { de } from '../memo.js';
 import { esMensual, montoMensual } from '../financiados.js';
+import { idAsignacionActiva } from '../asignaciones.js';
 
 // Comprobante que se adjunta al próximo cobro guardado: el que subió el chofer
 // desde el portal (trae driverId) o una foto/PDF que se sube desde el formulario.
@@ -65,6 +66,7 @@ export function payForm(carId, comprobante) {
     : '<label class="btn sec sm block filebtn" style="margin-bottom:4px">📷 Leer un comprobante (foto o PDF)<input id="p_compIn" type="file" accept="image/*,application/pdf" onchange="leerComprobanteCobro()"></label><div id="p_ia" class="small muted" style="margin-bottom:10px"></div>') +
   '<label class="f"><span>Auto</span><select id="p_car" onchange="onPayCar()">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(driverName(x.choferId)) + '</option>').join('') + '</select></label>' +
   '<div class="small muted" id="p_info" style="margin:-4px 0 12px"></div>' +
+  '<div class="small" style="margin:-6px 0 12px"><a class="tap" style="text-decoration:underline" onclick="cobroRepartidoForm(document.getElementById(\'p_car\').value)">¿Una transferencia con varias cosas? Repartila en partes (semana, depósito, adelanto, otras deudas, multas)</a></div>' +
   '<div class="two"><label class="f"><span id="p_lblmonto">Monto</span><input id="p_monto" inputmode="decimal" oninput="avisoMontoCobro()"></label>' +
   '<label class="f"><span>Fecha</span><input id="p_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
   '<div id="p_montoAviso" class="small" style="margin:-6px 0 10px;display:none"></div>' +
@@ -261,6 +263,7 @@ export async function savePay(btn, otro) {
     if (excedente > 0) montoPago = monto - excedente;
   }
   const o = { id: uid(), carId: c.id, choferId: c.choferId, fecha: val('p_fecha'), monto: montoPago, tipo, metodo: val('p_metodo'), parcial, aCuenta, nota: val('p_nota'), depositado: false };
+  const asigId = idAsignacionActiva(c); if (asigId) o.asignacionId = asigId; // cobro atado al tramo del chofer
   if (distinto) { o.montoEsperado = corresponde; o.montoDistinto = true; }
   const comp = comprobantePortal;
   if (comp) o.files = [{ id: comp.id, name: (comp.driverId ? 'comprobante-portal-' : 'comprobante-') + comp.fecha + '.' + (String(comp.type || '').split('/')[1] || 'jpg').replace('jpeg', 'jpg'), cat: 'comprobante', type: comp.type, size: comp.size, fecha: comp.fecha }];

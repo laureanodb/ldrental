@@ -25,6 +25,8 @@
 // El token se genera y se puede regenerar desde la ficha del chofer en la app.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { esperadoPorTramos } from '../_shared/tarifas.js';
+import { vencidoDeCargo, itemsAtrasoCargo } from '../_shared/cuotas-deuda.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
@@ -547,7 +549,7 @@ Deno.serve(async (req) => {
           const mensual = esMensual(c);
           const meses = mensual ? mesesVencidos(c.inicio, hoy) : 0;
           const inicial = Math.max(0, +c.deudaInicial || 0);
-          let dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
+          let dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : c.tipo === 'alquiler' ? esperadoPorTramos(c, weeks) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
           if (usarDesdeTrack) {
             let n = 0;
             if (mensual) {
@@ -604,7 +606,7 @@ Deno.serve(async (req) => {
     const multasTotal = multas.reduce((a: number, m: any) => a + m.monto, 0);
     const adelantos = (d.adelantos || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
     // Otras deudas cargadas a mano (daños, franquicia…) menos lo cobrado como "Otras deudas" (tipo cargo).
-    const otras = Math.max(0, (d.cargosOtros || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0) - payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0));
+    const otras = Math.max(0, (d.cargosOtros || []).reduce((a: number, x: any) => a + vencidoDeCargo(x, hoyIso()), 0) - payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0));
     const alquilerARS = autos.filter((a: any) => a.moneda === 'ARS').reduce((s: number, a: any) => s + a.debt, 0);
     const deudaARS = Math.max(0, alquilerARS + seguroPend + multasTotal + adelantos + otras);
     // Atraso (semanas enteras) de lo más viejo sin pagar de cada tipo, con las mismas reglas que la app:
@@ -617,7 +619,7 @@ Deno.serve(async (req) => {
       multas: multasTotal > 0 ? semanas(multas.map((m: any) => m.desde).filter(Boolean).sort()[0] || '') : 0,
       adelantos: adelantos > 0 ? semanas(desdeImpago((d.adelantos || []).filter((x: any) => +x.monto > 0).map((x: any) => ({ desde: x.vence || x.fecha, monto: +x.monto })), -(d.adelantos || []).filter((x: any) => +x.monto < 0).reduce((a: number, x: any) => a + (+x.monto || 0), 0))) : 0,
       seguro: seguroPend > 0 ? semanas(desdeImpago((gastosRaw || []).map((r: any) => r.data || {}).filter((g: any) => g.categoria === 'seguro' && g.recuperaDe === driverId).map((g: any) => ({ desde: g.fecha, monto: +g.costo || 0 })), seguroPagado)) : 0,
-      otras: otras > 0 ? semanas(desdeImpago((d.cargosOtros || []).map((x: any) => ({ desde: x.vence || x.fecha, monto: +x.monto || 0 })), payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0))) : 0,
+      otras: otras > 0 ? semanas(desdeImpago((d.cargosOtros || []).flatMap((x: any) => itemsAtrasoCargo(x, hoyIso())), payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0))) : 0,
     };
     const deudaUSD = autos.filter((a: any) => a.moneda === 'USD').reduce((s: number, a: any) => s + a.debt, 0);
     let plan: any = null;
