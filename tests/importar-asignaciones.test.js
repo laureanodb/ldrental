@@ -76,6 +76,20 @@ describe('importar historial desde planillas', () => {
     expect(calc(c).due).toBe(7 * 350000 + 2 * 380000);
   });
 
+  it('una tarifa con fecha anterior al inicio del contrato en la app queda como tarifa inicial', async () => {
+    // En la app el contrato de AA199WE empieza el 2/10 y ya tiene el monto nuevo (380.000).
+    const p = planificar('tarifas', [
+      { _fila: 2, patente: 'AA199WE', chofer: '', tarifa: '350000', 'vigente desde': '12/07/2026' },
+      { _fila: 3, patente: 'AA199WE', chofer: '', tarifa: '380000', 'vigente desde': '18/11/2026' },
+    ], ctx());
+    expect(p.errores).toEqual([]);
+    expect(p.avisos[0].msg).toContain('queda como tarifa inicial');
+    await aplicarPlan(p, { guardar, ctx: ctx(), crearChoferes: false });
+    const c = S.cars.find(x => x.id === 'aa');
+    expect(c.tarifas).toEqual([{ desde: '2026-10-02', monto: 350000 }, { desde: '2026-11-18', monto: 380000 }]);
+    expect(calc(c).due).toBe(7 * 350000 + 2 * 380000);
+  });
+
   it('otras deudas en cuotas y pagos por concepto, sin duplicar', async () => {
     const pd = planificar('deudas', [{ _fila: 2, chofer: 'javier ioppolo', patente: 'LHD404', descripcion: 'Arreglo de motor', 'monto total': '300000', 'cantidad de cuotas': '10', inicio: '04/11/2026' }], ctx());
     await aplicarPlan(pd, { guardar, ctx: ctx(), crearChoferes: false });
