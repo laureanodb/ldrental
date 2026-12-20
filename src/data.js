@@ -233,6 +233,50 @@ async function guardarConVersion(col, obj, base) {
   }
   toast('No se pudo guardar: muchos cambios al mismo tiempo. Probá de nuevo.'); return 'error';
 }
+/* Guardado para importaciones. A diferencia de save():
+   - devuelve un resultado explícito { estado: 'ok' | 'error' | 'sin_conexion', motivo, pasajero };
+   - nunca da por guardado algo que solo quedó en la cola offline;
+   - no abre el diálogo de conflicto: si un registro existente cambió en el servidor, falla y se reintenta
+     después con los datos nuevos (la importación vuelve a armar el plan).
+   No dibuja la pantalla: la importación dibuja una sola vez al final. */
+const esPasajero = e => {
+  const st = +(e && e.status) || (e && /^\d{3}$/.test(String(e.code || '')) ? +e.code : 0);
+  const m = String((e && (e.message || e.details)) || '').toLowerCase();
+  return st === 429 || st >= 500 || /timeout|timed out|fetch|network|rate limit|too many|jwt|token|temporar|unavailable|econn|socket|aborted/.test(m);
+};
+export async function guardarImportacion(col, obj) {
+  if (modoConsultaActivo()) return { estado: 'error', motivo: 'tu usuario no puede cargar datos' };
+  const base = todasDe(col).find(x => x.id === obj.id);
+  const cerrado = mesCerrado(col, obj) || mesCerrado(col, base);
+  if (cerrado && !isAdmin()) return { estado: 'error', motivo: nombreMes(cerrado) + ' está cerrado' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { estado: 'sin_conexion', motivo: 'sin conexión a internet' };
+  try {
+    const row = rowOf(obj); anotarEco(col, obj.id, fechaMs(row.updated_at));
+    const conocida = base ? versiones.get(claveVer(col, obj.id)) : null;
+    const r = conocida
+      ? await sb.from(col).update({ data: row.data, updated_at: row.updated_at }).eq('id', obj.id).eq('updated_at', conocida).select('id,updated_at')
+      : await sb.from(col).upsert(row).select('id,updated_at');
+    if (r.error) return { estado: 'error', motivo: r.error.message || 'error del servidor', pasajero: esPasajero(r.error) };
+    let ver = r.data && r.data.length ? r.data[0].updated_at : null;
+    if (!ver) {
+      // Puede ser un reintento de algo que ya entró (el primer intento llegó pero la respuesta no): si en el
+      // servidor está justo esto, está bien; si no, alguien lo cambió en el medio.
+      const srv = await sb.from(col).select('id,data,updated_at').eq('id', obj.id).maybeSingle();
+      if (srv.error) return { estado: 'error', motivo: srv.error.message || 'error del servidor', pasajero: esPasajero(srv.error) };
+      if (!srv.data || JSON.stringify(srv.data.data) !== JSON.stringify(row.data)) return { estado: 'error', motivo: 'el registro cambió en el servidor mientras se importaba; volvé a elegir la planilla' };
+      ver = srv.data.updated_at;
+    }
+    anotarVersion(col, obj.id, ver);
+    putLocal(col, obj);
+    return { estado: 'ok' };
+  } catch (e) {
+    if (isNetworkError(e) && typeof navigator !== 'undefined' && navigator.onLine === false) return { estado: 'sin_conexion', motivo: 'se perdió la conexión' };
+    return { estado: 'error', motivo: (e && e.message) || 'error al guardar', pasajero: true };
+  }
+}
+// Anota en la auditoría el resultado de una importación (fecha, usuario, archivo y totales).
+export function auditarImportacion(texto, tipo = 'importacion') { logAudit(tipo + ':' + String(texto).slice(0, 480), tipo, null); }
+
 // Alta en lote (importaciones): manda de a 200 filas nuevas, anota sus versiones y dibuja una sola vez.
 // Devuelve cuántas se guardaron. Solo para registros nuevos: los cambios a existentes van por save().
 export async function guardarLote(col, arr, accion) {

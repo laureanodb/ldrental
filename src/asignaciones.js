@@ -4,7 +4,7 @@
 // Los tramos viejos (solo { choferId, desde, hasta }) se leen igual: lo que falta se completa al leer.
 // El `choferId` del auto sigue siendo el de la asignación activa (portal, avisos, WhatsApp).
 import { S } from './state.js';
-import { iso, today } from './utils.js';
+import { iso, today, parse } from './utils.js';
 import { de } from './memo.js';
 import { calc, deudaPorTipo, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
 import { tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
@@ -106,23 +106,70 @@ export function autoConCambioDeChofer(c, { nuevoId, fechaFin, fechaInicio, tarif
   });
 }
 
+/* ---------- Tramos viejos sin cerrar ----------
+   El historial viejo (cambios de chofer hechos desde la ficha antes de las asignaciones) puede dejar
+   abierto el tramo de otro chofer. Se cierra el día anterior al inicio del tramo actual; si eso daría
+   un tramo al revés (empieza después del inicio actual), queda marcado para revisar. Nunca se borra. */
+export const diaAnterior = f => { const d = parse(f); d.setDate(d.getDate() - 1); return iso(d); };
+export function tramosViejosAbiertos(c) {
+  return (c.historialChoferes || []).filter(h => h && h.choferId && !h.hasta && h.choferId !== c.choferId && !h.revisar && !h.revisado);
+}
+export function cerrarTramosViejos(H, choferActual, inicioActual) {
+  const cambios = [];
+  const out = (H || []).map(h => {
+    if (!h || !h.choferId || h.hasta || h.choferId === choferActual || h.revisar || h.revisado) return h;
+    const hasta = inicioActual ? diaAnterior(inicioActual) : '';
+    const origen = h.origen || (h.id ? '' : 'historial-viejo');
+    if (hasta && (!h.desde || h.desde <= hasta)) {
+      cambios.push({ choferId: h.choferId, desde: h.desde || '', hasta, revisar: false });
+      return Object.assign({}, h, { hasta, estado: 'cerrada', cerradoAuto: true }, origen ? { origen } : {});
+    }
+    cambios.push({ choferId: h.choferId, desde: h.desde || '', hasta: null, revisar: true, motivo: 'empieza después del inicio del contrato actual' + (inicioActual ? ' (' + inicioActual + ')' : '') });
+    return Object.assign({}, h, { revisar: true, estado: 'cerrada' }, origen ? { origen } : {});
+  });
+  return { H: out, cambios };
+}
+
 /* ---------- Migración: preparar las asignaciones actuales ----------
    Para cada auto alquilado con chofer: deja una asignación activa con su propio id (para atar los
-   cobros) y la tarifa actual como primera tarifa del contrato. La deuda no cambia: con una sola
-   tarifa se calcula igual que antes. Devuelve la lista para la vista previa. */
+   cobros) y la tarifa actual como primera tarifa del contrato. Si quedó abierto un tramo viejo de
+   otro chofer, se muestra y se cierra (o queda para revisar). La deuda no cambia. */
 export function planPrepararAsignaciones(cars) {
   return (cars || S.cars).filter(c => !c.vendido && c.tipo === 'alquiler' && c.choferId && c.inicio && +c.monto > 0).map(c => {
     const act = (c.historialChoferes || []).find(h => !h.hasta && h.choferId === c.choferId);
     const faltaTramo = !act || !act.id;
     const faltaTarifa = !(c.tarifasInicio === c.inicio && (c.tarifas || []).length);
-    return faltaTramo || faltaTarifa ? { c, faltaTramo, faltaTarifa } : null;
+    const viejos = cerrarTramosViejos(c.historialChoferes, c.choferId, c.inicio).cambios;
+    return faltaTramo || faltaTarifa || viejos.length ? { c, faltaTramo, faltaTarifa, viejos } : null;
   }).filter(Boolean);
 }
 export function autoPreparado(c, nuevoId) {
-  let H = (c.historialChoferes || []).slice();
+  let H = cerrarTramosViejos(c.historialChoferes, c.choferId, c.inicio).H.slice();
   const i = H.findIndex(h => !h.hasta && h.choferId === c.choferId);
   if (i < 0) H = H.concat([{ id: nuevoId, choferId: c.choferId, desde: c.inicio, hasta: null, estado: 'activa' }]);
   else if (!H[i].id) H[i] = Object.assign({}, H[i], { id: nuevoId, estado: 'activa' });
   const conTarifa = c.tarifasInicio === c.inicio && (c.tarifas || []).length ? {} : { tarifas: [{ desde: c.inicio, monto: +c.monto }], tarifasInicio: c.inicio };
   return Object.assign({}, c, { historialChoferes: H }, conTarifa);
+}
+
+/* ---------- Lo cobrado por chofer en un auto ----------
+   Cada cobro va a su asignación (asignacionDePago: primero la guardada, si no la del mismo chofer
+   vigente en la fecha). Nunca por fecha sola ni dos veces. Los gastos van al tramo de esa fecha. */
+export function desgloseCobradoPorChofer(c) {
+  if (!c || !(c.historialChoferes || []).some(h => h && h.choferId)) return [];
+  const L = asignacionesDeAuto(c);
+  const por = {};
+  const fila = id => por[id] || (por[id] = { choferId: id, cobrado: 0, gastos: 0 });
+  const contiene = (a, f) => a.desde <= f && (!a.hasta || f <= a.hasta);
+  de('payments', 'carId', c.id).filter(p => p.carId === c.id).forEach(p => {
+    const a = asignacionDePago(p);
+    const ch = p.asignacionId && a && a.id === p.asignacionId ? a.choferId : (p.choferId || (a && contiene(a, String(p.fecha || '')) ? a.choferId : ''));
+    if (ch) fila(ch).cobrado += +p.monto || 0;
+  });
+  // Gastos: al tramo vigente en la fecha (el activo primero, después los cerrados con fin).
+  const orden = L.slice().sort((x, y) => (x.estado === 'activa' ? 0 : x.hasta ? 1 : 2) - (y.estado === 'activa' ? 0 : y.hasta ? 1 : 2));
+  const gastoA = (f, monto) => { const a = orden.find(x => contiene(x, String(f || ''))); if (a) fila(a.choferId).gastos += +monto || 0; };
+  de('gastos', 'carId', c.id).filter(g => g.carId === c.id).forEach(g => gastoA(g.fecha, g.costo));
+  de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).forEach(m => gastoA(m.fecha, m.costo));
+  return Object.values(por).map(x => Object.assign(x, { neta: x.cobrado - x.gastos })).sort((a, b) => b.cobrado - a.cobrado);
 }
