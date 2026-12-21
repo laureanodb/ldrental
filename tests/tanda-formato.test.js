@@ -17,7 +17,7 @@ describe('formato: deuda por atraso, recordatorio e iniciales', () => {
   });
   it('el recordatorio trae deuda, semanas de atraso y el link al portal', () => {
     S.drivers = [{ id: 'd1', nombre: 'Rodman Izquierdo', tel: '11 5555-1234', portalToken: 'tok' }];
-    S.cars = [{ id: 'c1', patente: 'AB123CD', tipo: 'alquiler', choferId: 'd1', monto: 300000, inicio: '2026-11-24' }];
+    S.cars = [{ id: 'c1', patente: 'AB123CD', tipo: 'alquiler', choferId: 'd1', monto: 300000, inicio: '2026-11-12' }];
     tocarDatos();
     const t = mensajeRecordatorio(S.drivers[0], S.cars[0]);
     expect(t).toContain('Hola Rodman');

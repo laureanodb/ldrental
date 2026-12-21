@@ -8,7 +8,7 @@ describe('deuda del chofer por tipo', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 15, 12));
     S.payments = []; S.depositos = []; S.gastos = []; S.multas = [];
     S.drivers = [{ id: 'd1', nombre: 'Ana', adelantos: [{ id: 'a1', fecha: '2026-12-01', monto: 50000 }], cargosOtros: [{ id: 'o1', fecha: '2026-12-02', monto: 80000, concepto: 'Daños al auto' }] }];
-    S.cars = [{ id: 'c1', patente: 'AA', tipo: 'alquiler', choferId: 'd1', monto: 300000, inicio: '2026-12-08' }];
+    S.cars = [{ id: 'c1', patente: 'AA', tipo: 'alquiler', choferId: 'd1', monto: 300000, inicio: '2026-11-26' }]; // jueves: vencieron los miércoles 2/12 y 9/12
     S.multas = [{ id: 'm1', carId: 'c1', choferId: 'd1', estado: 'pendiente', monto: 40000 }, { id: 'm2', carId: 'c1', choferId: 'd1', estado: 'pendiente', monto: 99999, descontada: true }];
     tocarDatos();
   });

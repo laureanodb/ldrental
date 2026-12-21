@@ -1,4 +1,4 @@
-import { esperadoPorTramos } from '../supabase/functions/_shared/tarifas.js';
+import { vencimientosAlquiler, esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
 import { cuotasDeCargo, vencidoDeCargo as vencidoDeCargoHoy, itemsAtrasoCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
 import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
@@ -67,11 +67,17 @@ export function calc(c) {
   const ajustes = (c.ajustesDeuda || []).filter(x => !(corte || usarDesdeTrack) || String(x.fecha || '') >= desde).reduce((a, x) => a + (+x.monto || 0), 0);
   // Plan mensual: se cuentan los meses empezados; los arreglos financiados suman sus cuotas.
   // La deuda inicial (lo que ya debía al arrancar) se suma desde el primer día.
+  // Alquiler: se paga los miércoles la semana que pasó (ver vencimientosAlquiler).
+  const alq = c.tipo === 'alquiler' && !esMensual(c);
+  if (alq) weeks = vencimientosAlquiler(c, iso(today())).length;
   const dueTotal = usarDesdeTrack
     ? vencidoDesde(c, desdeTrack) + cargosVencidosDesde(c, desdeTrack)
-    : (esMensual(c) ? vencidoMensual(c) : c.tipo === 'alquiler' ? esperadoPorTramos(c, weeks) : weeks * c.monto) + cargosVencidos(c) + inicial;
-  const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
-  const adelantoDisponible = c.choferId ? saldoSemanaAdelantada(c.choferId) : 0;
+    : (esMensual(c) ? vencidoMensual(c) : alq ? esperadoAlquiler(c, iso(today())) : weeks * c.monto) + cargosVencidos(c) + inicial;
+  // Con corte, lo esperado hasta ese día se calcula con la misma regla (para el alquiler, los miércoles vencidos hasta el corte).
+  const esperadoCorte = corte ? (alq ? esperadoAlquiler(c, corte.fecha) + inicial : +corte.esperado || 0) : 0;
+  const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - esperadoCorte) : dueTotal;
+  // La semana adelantada del alquiler es una garantía: no se descuenta de cada semana (se usa al devolver el auto).
+  const adelantoDisponible = c.choferId && !alq ? saldoSemanaAdelantada(c.choferId) : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);
   r.weeks = weeks; r.paid = paid; r.due = due; r.ajustes = ajustes;
   r.adelantoAplicado = Math.min(adelantoDisponible, debtSinAdelanto);

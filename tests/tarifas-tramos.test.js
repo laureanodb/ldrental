@@ -21,7 +21,8 @@ describe('tarifa semanal por tramos', () => {
     expect(tarifasContrato(c)).toEqual([{ desde: '2026-10-02', monto: 380000 }]);
     expect(esperadoPorTramos(c, 9)).toBe(9 * 380000);
     S.cars = [c]; tocarDatos();
-    expect(calc(c).due).toBe(9 * 380000);
+    // Cobro de los miércoles: 7/10 (6 días, proporcional) y 8 semanas más hasta el 2/12.
+    expect(calc(c).due).toBe(325714 + 8 * 380000);
   });
 
   it('un cambio a mitad de la asignación: cada semana con la tarifa vigente ese día', () => {
@@ -33,10 +34,9 @@ describe('tarifa semanal por tramos', () => {
     expect(esperadoPorTramos(c, 9)).toBe(7 * 350000 + 2 * 380000);
     S.cars = [c]; tocarDatos();
     const r = calc(c);
+    // Miércoles vencidos: 7/10 (6 días a 350.000 = 300.000), 14/10 al 11/11 (5 a 350.000) y 18/11, 25/11 y 2/12 (3 a 380.000).
     expect(r.weeks).toBe(9);
-    expect(r.due).toBe(3210000);
-    // Antes: 9 semanas × 380.000 = 3.420.000 → la deuda quedaba inflada en 210.000.
-    expect(9 * 380000 - r.due).toBe(210000);
+    expect(r.due).toBe(300000 + 5 * 350000 + 3 * 380000);
   });
 
   it('los cobros se descuentan igual que siempre', () => {
@@ -44,8 +44,8 @@ describe('tarifa semanal por tramos', () => {
     S.cars = [c];
     S.payments = [{ id: 'p1', carId: 'aa', choferId: 'd1', tipo: 'alquiler', monto: 2450000, fecha: '2026-11-15' }];
     tocarDatos();
-    expect(calc(c).debt).toBe(760000);
-    expect(driverDebt('d1')).toBe(760000);
+    expect(calc(c).debt).toBe(3190000 - 2450000);
+    expect(driverDebt('d1')).toBe(740000);
   });
 
   it('la lista vale solo para su contrato: si cambia el inicio, vuelve a valer el monto', () => {

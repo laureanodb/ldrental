@@ -15,8 +15,8 @@ describe('deuda de LHD404 en el Panel y en la ficha', () => {
     S.profilesEnabled = false;
     S.gastos = []; S.mantenimientos = []; S.siniestros = []; S.depositos = [];
     S.drivers = [{ id: 'jav', nombre: 'Javier Ioppolo', tel: '' }];
-    // Inicio 14/04/2026 a $300.000: al 19/12/2026 van 36 semanas ($10.800.000). 11 pagos por $1.800.000.
-    S.cars = [{ id: 'lhd', patente: 'LHD404', tipo: 'alquiler', choferId: 'jav', inicio: '2026-04-14', monto: 300000, historialChoferes: [{ id: 't1', choferId: 'jav', desde: '2026-04-14', hasta: null }] }];
+    // Inicio jueves 09/04/2026 a $300.000: al 19/12/2026 vencieron 36 miércoles ($10.800.000). 11 pagos por $1.800.000.
+    S.cars = [{ id: 'lhd', patente: 'LHD404', tipo: 'alquiler', choferId: 'jav', inicio: '2026-04-09', monto: 300000, historialChoferes: [{ id: 't1', choferId: 'jav', desde: '2026-04-09', hasta: null }] }];
     S.payments = [150000, 150000, 150000, 150000, 150000, 150000, 150000, 150000, 150000, 225000, 225000].map((monto, i) => ({ id: 'p' + i, carId: 'lhd', choferId: 'jav', fecha: '2026-0' + (5 + Math.floor(i / 4)) + '-1' + (i % 4), monto, tipo: 'alquiler', importado: true }));
     // Multa pendiente de $210.000 del chofer.
     S.multas = [{ id: 'm1', carId: 'lhd', choferId: 'jav', fecha: '2026-11-01', monto: 210000, estado: 'pendiente' }];

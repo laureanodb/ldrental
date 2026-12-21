@@ -14,7 +14,7 @@ describe('cuotas / otras deudas y cobro repartido', () => {
     S.profilesEnabled = false; S.profile = null;
     S.payments = []; S.depositos = []; S.multas = []; S.siniestros = []; S.gastos = [];
     S.drivers = [{ id: 'javier', nombre: 'Javier Ioppolo', cargosOtros: [{ id: 'o1', fecha: '2026-11-04', monto: 300000, concepto: 'Cuotas de algo que debe', cuotas: 10, frecuenciaCuotas: 'semanal' }] }];
-    S.cars = [{ id: 'lhd', patente: 'LHD404', tipo: 'alquiler', choferId: 'javier', inicio: '2026-11-25', monto: 250000 }];
+    S.cars = [{ id: 'lhd', patente: 'LHD404', tipo: 'alquiler', choferId: 'javier', inicio: '2026-11-19', monto: 250000 }];
     tocarDatos();
     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
   });
@@ -46,7 +46,7 @@ describe('cuotas / otras deudas y cobro repartido', () => {
     const t = deudaPorTipo('javier');
     expect(t.otras).toBe(90000);
     expect(t.alquiler).toBe(calc(S.cars[0]).debt);
-    expect(t.alquiler).toBe(500000); // 2 semanas del contrato (25/11 y 2/12), sin tocar
+    expect(t.alquiler).toBe(500000); // vencieron los miércoles 25/11 y 2/12, sin tocar
   });
 
   it('el cobro repartido guarda cada parte en su lugar, con medio y observaciones', async () => {
@@ -66,8 +66,8 @@ describe('cuotas / otras deudas y cobro repartido', () => {
     expect(saldoSemanaAdelantada('javier')).toBe(50000);
     expect(S.depositos.every(x => x.grupoCobro === P[0].grupoCobro)).toBe(true);
     const t = deudaPorTipo('javier');
-    // 2 semanas (500.000) − 250.000 cobrados − 50.000 de semana adelantada; las otras deudas, aparte.
-    expect(t.alquiler).toBe(200000);
+    // 2 semanas vencidas (500.000) − 250.000 cobrados. La semana adelantada queda como garantía (no baja el alquiler).
+    expect(t.alquiler).toBe(250000);
     expect(t.otras).toBe(120000);
   });
 

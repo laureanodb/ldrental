@@ -21,7 +21,7 @@
 // Supabase).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
-import { esperadoPorTramos } from '../_shared/tarifas.js';
+import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
 
@@ -269,7 +269,10 @@ function calc(D: any, c: any, hoy: string): any {
     ? D.payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= desdeTrack).reduce((a: number, p: any) => a + (+p.monto || 0), 0)
     : paidTodo;
   const ajustes = (c.ajustesDeuda || []).filter((x: any) => !desdeTrack || String(x.fecha || '') >= desdeTrack).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-  let due = c.tipo === 'alquiler' ? esperadoPorTramos(c, weeks) : weeks * c.monto;
+  // Alquiler: se paga los miércoles la semana que pasó (misma regla que la app).
+  const alq = c.tipo === 'alquiler';
+  if (alq) weeks = vencimientosAlquiler(c, hoy).length;
+  let due = alq ? esperadoAlquiler(c, hoy) : weeks * c.monto;
   if (desdeTrack) {
     let n = 0; const totalC = +c.cuotas || 0;
     for (let i = 1; i <= (totalC || weeks); i++) {
@@ -279,7 +282,8 @@ function calc(D: any, c: any, hoy: string): any {
     }
     due = n * c.monto;
   }
-  const adelanto = c.choferId ? saldoDeposito(D, c.choferId, 'semana_adelantada') : 0;
+  // En el alquiler la semana adelantada es una garantía: no se descuenta de cada semana.
+  const adelanto = c.choferId && !alq ? saldoDeposito(D, c.choferId, 'semana_adelantada') : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);
   r.weeks = weeks; r.paid = paid; r.due = due; r.ajustes = ajustes;
   r.adelantoAplicado = Math.min(adelanto, debtSinAdelanto);

@@ -38,7 +38,7 @@ export function semanaAdelantadaForm(driverId) {
   const d = de('drivers', 'id', driverId)[0];
   if (!d) { toast('Chofer no encontrado'); return; }
   const h = '<h3>Semana adelantada — ' + esc(d.nombre) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:12px">Plata que el chofer pagó de más, para cubrir semanas futuras. Se descuenta automáticamente de la deuda semanal hasta consumirse. Saldo actual: ' + money(saldoSemanaAdelantada(d.id)) + '</div>' +
+  '<div class="small muted" style="margin-bottom:12px">En el alquiler es una garantía: no baja la deuda de cada semana y se usa al devolver el auto (en el saldo final). En la financiación se descuenta de las cuotas. Saldo actual: ' + money(saldoSemanaAdelantada(d.id)) + '</div>' +
   '<div class="two"><label class="f"><span>Monto</span><input id="sa_monto" inputmode="decimal"></label>' +
   '<label class="f"><span>Fecha</span><input id="sa_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
   '<label class="f"><span>Medio</span><select id="sa_medio"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></label>' +

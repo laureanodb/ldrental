@@ -9,6 +9,7 @@ import { settings, saveSettings } from '../settings.js';
 import { waLink } from './choferes-extra.js';
 import { esMensual, montoMensual } from '../financiados.js';
 import { urlPortal, linkVencido, nuevoToken } from './portal-ajustes.js';
+import { DIA_COBRO } from '../../supabase/functions/_shared/tarifas.js';
 
 const DIAS = ['domingos', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados'];
 export const TEXTO_BIENVENIDA = 'Hola {nombre}, ¡bienvenido a {empresa}! Ya tenés asignado el {auto} patente {patente}.\n\n' +
@@ -19,7 +20,8 @@ const linkPortal = d => urlPortal(d);
 export function armarBienvenida(d, c) {
   const fin = c.tipo === 'financiado', mensual = esMensual(c);
   const monto = fin ? moneyUSD(mensual ? montoMensual(c) : c.monto) : money(c.monto);
-  const dia = c.inicio ? (mensual ? 'días ' + parse(c.inicio).getDate() + ' de cada mes' : DIAS[parse(c.inicio).getDay()]) : 'días que acordamos';
+  // El alquiler se paga los miércoles (la semana que pasó); la financiación, el día de la semana en que arrancó.
+  const dia = c.tipo === 'alquiler' ? DIAS[DIA_COBRO] : c.inicio ? (mensual ? 'días ' + parse(c.inicio).getDate() + ' de cada mes' : DIAS[parse(c.inicio).getDay()]) : 'días que acordamos';
   const rep = {
     nombre: String(d.nombre || '').split(' ')[0], empresa: settings.companyName || 'LD Rental',
     auto: [c.marca, c.modelo].filter(Boolean).join(' ') || 'auto', patente: c.patente || '',
