@@ -64,7 +64,7 @@ describe('importar historial desde planillas', () => {
 
   it('cambios de tarifa: sin chofer es el actual; baja la deuda inflada', async () => {
     const antes = calc(S.cars.find(x => x.id === 'aa')).due;
-    expect(antes).toBe(9 * 380000);
+    expect(antes).toBe(325714 + 8 * 380000); // miércoles 7/10 (6 días) al 2/12
     const p = planificar('tarifas', [
       { _fila: 2, patente: 'AA199WE', chofer: '', tarifa: '350000', 'vigente desde': '02/10/2026' },
       { _fila: 3, patente: 'AA199WE', chofer: '', tarifa: '380.000', 'vigente desde': '18/11/2026' },
@@ -73,7 +73,7 @@ describe('importar historial desde planillas', () => {
     await aplicarPlan(p, { guardar, ctx: ctx(), crearChoferes: false });
     const c = S.cars.find(x => x.id === 'aa');
     expect(c.tarifas).toEqual([{ desde: '2026-10-02', monto: 350000 }, { desde: '2026-11-18', monto: 380000 }]);
-    expect(calc(c).due).toBe(7 * 350000 + 2 * 380000);
+    expect(calc(c).due).toBe(300000 + 5 * 350000 + 3 * 380000);
   });
 
   it('una tarifa con fecha anterior al inicio del contrato en la app queda como tarifa inicial', async () => {
@@ -87,7 +87,7 @@ describe('importar historial desde planillas', () => {
     await aplicarPlan(p, { guardar, ctx: ctx(), crearChoferes: false });
     const c = S.cars.find(x => x.id === 'aa');
     expect(c.tarifas).toEqual([{ desde: '2026-10-02', monto: 350000 }, { desde: '2026-11-18', monto: 380000 }]);
-    expect(calc(c).due).toBe(7 * 350000 + 2 * 380000);
+    expect(calc(c).due).toBe(300000 + 5 * 350000 + 3 * 380000);
   });
 
   it('otras deudas en cuotas y pagos por concepto, sin duplicar', async () => {

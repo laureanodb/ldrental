@@ -1,6 +1,6 @@
 import { telWa } from '../telefono.js';
 import { S, ui } from '../state.js';
-import { esc, money, moneyUSD, fdate, num1, parse, today, days } from '../utils.js';
+import { esc, money, moneyUSD, fdate, num1, parse, today, days, iso } from '../utils.js';
 import { isContract, calc, carById, badge, plate, driverName, proyeccionFlujoCaja, badgeDeuda, badgeEstadoPago, estadoPlan, siguePagosEnApp } from '../calc.js';
 import { avatarChofer } from '../avatar.js';
 import { linkRecordatorio } from '../recordatorio-wa.js';
@@ -8,6 +8,7 @@ import { METODOS_PAGO } from '../constants.js';
 import { canDelete, canVerFinanzas, puedeEditarCobro } from '../roles.js';
 import { de } from '../memo.js';
 import { botonFactura } from '../forms/arca.js';
+import { proximoCobro } from '../../supabase/functions/_shared/tarifas.js';
 
 const metodoLabel = m => (METODOS_PAGO.find(x => x[0] === m) || [])[1];
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -33,7 +34,8 @@ function recordatorioWa(c, i, d) {
     return link ? { tipo: 'atrasado', link: '<a class="btn sec sm" target="_blank" rel="noopener" href="' + link + '">WhatsApp</a>' } : null;
   }
   if (i.debt === 0 && d && d.tel && c.inicio) {
-    const prox = parse(c.inicio); prox.setDate(prox.getDate() + i.weeks * 7);
+    // Alquiler: se cobra los miércoles. Financiado: semana a semana desde el inicio.
+    const prox = c.tipo === 'alquiler' ? parse(proximoCobro(iso(today()))) : parse(c.inicio); if (c.tipo !== 'alquiler') prox.setDate(prox.getDate() + i.weeks * 7);
     const faltan = days(today(), prox);
     if (faltan >= 0 && faltan <= 2) {
       const msg = 'Hola ' + d.nombre.split(' ')[0] + ', te recuerdo que se acerca el pago de ' + (c.tipo === 'alquiler' ? 'alquiler' : 'cuota') + ' del auto ' + c.patente + ' (' + mon(c.monto) + '), vence el ' + fdate(prox.getFullYear() + '-' + String(prox.getMonth() + 1).padStart(2, '0') + '-' + String(prox.getDate()).padStart(2, '0')) + '. ¡Cualquier cosa avisame!';

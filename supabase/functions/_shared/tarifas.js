@@ -69,3 +69,32 @@ export function camposPorMontoEditado(ex, nuevo, hoyIso) {
   if (L.length <= 1) return { tarifas: [{ desde: ex.inicio, monto: +nuevo.monto }], tarifasInicio: ex.inicio };
   return agregarTarifa(ex, +nuevo.monto, hoyIso, hoyIso);
 }
+
+/* ---------- Cobro de los miércoles, por semana vencida ----------
+   Los choferes de alquiler pagan los miércoles la semana que pasó. Cada miércoles posterior al
+   inicio del contrato vence una semana, con la tarifa vigente ese miércoles. La primera se cobra
+   proporcional a los días desde el inicio (ej. arranca el jueves: 7 días; arranca un miércoles: 8).
+   La semana adelantada no entra acá: es una garantía que se usa recién al devolver el auto. */
+export const DIA_COBRO = 3; // 0 = domingo … 3 = miércoles
+const UN_DIA = 86400000;
+export function vencimientosAlquiler(c, hoyIso) {
+  if (!c || !c.inicio || !hoyIso) return [];
+  const ini = desdeIso(c.inicio), hoy = desdeIso(hoyIso);
+  const f = new Date(ini); f.setDate(f.getDate() + 1);
+  while (f.getDay() !== DIA_COBRO) f.setDate(f.getDate() + 1);
+  const out = [];
+  while (f <= hoy) {
+    const fi = iso(f), t = tarifaEnFecha(c, fi);
+    const dias = out.length ? 7 : Math.round((f - ini) / UN_DIA) + 1;
+    out.push({ fecha: fi, dias, monto: dias === 7 ? t : Math.round(t * dias / 7) });
+    f.setDate(f.getDate() + 7);
+  }
+  return out;
+}
+export const esperadoAlquiler = (c, hoyIso) => vencimientosAlquiler(c, hoyIso).reduce((a, v) => a + v.monto, 0);
+// Próximo miércoles de cobro (hoy, si hoy es miércoles).
+export function proximoCobro(hoyIso) {
+  const f = desdeIso(hoyIso);
+  while (f.getDay() !== DIA_COBRO) f.setDate(f.getDate() + 1);
+  return iso(f);
+}

@@ -25,7 +25,7 @@
 // El token se genera y se puede regenerar desde la ficha del chofer en la app.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { esperadoPorTramos } from '../_shared/tarifas.js';
+import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { vencidoDeCargo, itemsAtrasoCargo } from '../_shared/cuotas-deuda.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro' };
@@ -549,7 +549,10 @@ Deno.serve(async (req) => {
           const mensual = esMensual(c);
           const meses = mensual ? mesesVencidos(c.inicio, hoy) : 0;
           const inicial = Math.max(0, +c.deudaInicial || 0);
-          let dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : c.tipo === 'alquiler' ? esperadoPorTramos(c, weeks) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
+          // Alquiler: se paga los miércoles la semana que pasó (misma regla que la app).
+          const alq = c.tipo === 'alquiler' && !mensual;
+          if (alq) weeks = vencimientosAlquiler(c, hoyIso()).length;
+          let dueTotal = (mensual ? Math.min(meses * montoMensual(c), totalPlan(c)) : alq ? esperadoAlquiler(c, hoyIso()) : weeks * c.monto) + cargosVencidos(c, hoy) + inicial;
           if (usarDesdeTrack) {
             let n = 0;
             if (mensual) {
@@ -565,13 +568,15 @@ Deno.serve(async (req) => {
               dueTotal = n * c.monto;
             }
           }
-          const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
+          const esperadoCorte = corte ? (alq ? esperadoAlquiler(c, String(corte.fecha)) + inicial : +corte.esperado || 0) : 0;
+          const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - esperadoCorte) : dueTotal;
           const debtSinAdelanto = Math.max(0, due - paid - ajustes);
-          adelantoAplicado = Math.min(adelantoRestante, debtSinAdelanto);
+          // En el alquiler la semana adelantada es una garantía: no se descuenta de cada semana.
+          adelantoAplicado = alq ? 0 : Math.min(adelantoRestante, debtSinAdelanto);
           adelantoRestante -= adelantoAplicado;
           debt = Math.max(0, debtSinAdelanto - adelantoAplicado);
           const prox = new Date(c.inicio + 'T00:00:00'); prox.setDate(prox.getDate() + weeks * 7);
-          proximo = mensual ? isoLocal(fechaMes(c.inicio, meses + 1)) : prox.toISOString().slice(0, 10);
+          proximo = mensual ? isoLocal(fechaMes(c.inicio, meses + 1)) : alq ? proximoCobro(hoyIso()) : prox.toISOString().slice(0, 10);
           if (mensual) cuotaActual = meses;
           if (c.tipo === 'financiado') {
             const total = totalPlan(c) + totalCargos(c) + inicial;

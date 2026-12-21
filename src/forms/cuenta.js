@@ -14,6 +14,7 @@ import { settings } from '../settings.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
 import { membrete, pies, proximoNumero } from '../membrete.js';
+import { vencimientosAlquiler } from '../../supabase/functions/_shared/tarifas.js';
 
 const metodoLabel = m => (METODOS_PAGO.find(x => x[0] === m) || [0, ''])[1];
 const mon = (m, n) => (m === 'USD' ? moneyUSD(n) : money(n));
@@ -27,9 +28,12 @@ export function movimientosCuenta(driverId) {
     const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
     const i = calc(c);
     if (+c.deudaInicial > 0) M.push({ fecha: c.inicio, concepto: 'Deuda inicial', detalle: [c.deudaInicialNota, c.patente].filter(Boolean).join(' · '), cargo: +c.deudaInicial, abono: 0, moneda });
-    for (let k = 0; k < i.weeks; k++) {
+    if (kind === 'alquiler') {
+      // Alquiler: cada miércoles vence la semana que pasó, con su tarifa (la primera, proporcional a los días).
+      vencimientosAlquiler(c, iso(today())).forEach((v, k) => M.push({ fecha: v.fecha, concepto: 'Alquiler semana ' + (k + 1) + (v.dias !== 7 ? ' (' + v.dias + ' días)' : ''), detalle: c.patente || '', cargo: v.monto, abono: 0, moneda }));
+    } else for (let k = 0; k < i.weeks; k++) {
       const f = parse(c.inicio); f.setDate(f.getDate() + 7 * k);
-      M.push({ fecha: iso(f), concepto: kind === 'alquiler' ? 'Alquiler semana ' + (k + 1) : 'Cuota ' + (k + 1) + (c.cuotas ? ' de ' + c.cuotas : ''), detalle: c.patente || '', cargo: +c.monto || 0, abono: 0, moneda });
+      M.push({ fecha: iso(f), concepto: 'Cuota ' + (k + 1) + (c.cuotas ? ' de ' + c.cuotas : ''), detalle: c.patente || '', cargo: +c.monto || 0, abono: 0, moneda });
     }
     (c.ajustesDeuda || []).forEach(a => {
       const m = +a.monto || 0; if (!m) return;

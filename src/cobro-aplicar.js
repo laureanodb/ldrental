@@ -8,6 +8,7 @@ import { calc, isContract, saldoAdelantos, otrasPendiente, seguroPendiente, segu
 import { save } from './data.js';
 import { de } from './memo.js';
 import { idAsignacionActiva } from './asignaciones.js';
+import { vencimientosAlquiler } from '../supabase/functions/_shared/tarifas.js';
 
 export const TIPOS_APLICAR = [['auto', 'Automático: lo más viejo primero'], ['multa', 'Multas'], ['adelanto', 'Devolución de adelanto'], ['cargo', 'Otras deudas (daños, franquicia…)']];
 const NOMBRE = { alquiler: 'Alquiler', multa: 'Multas', adelanto: 'Adelanto', cargo: 'Otras deudas', seguro: 'Seguro' };
@@ -20,7 +21,9 @@ export function itemsDeuda(c) {
   if (isContract(c) && c.tipo !== 'financiado') {
     const i = calc(c);
     // Desde cuándo se debe: la primera semana sin pagar (contando desde el inicio del contrato).
-    if (i.debt > 0) { const f = parse(c.inicio); f.setDate(f.getDate() + Math.max(0, (i.weeks || 0) - Math.ceil(i.late || 0)) * 7); out.push({ kind: 'alquiler', fecha: iso(f), monto: i.debt }); }
+    // Desde cuándo se debe: el miércoles de la semana más vieja sin pagar.
+    const V = vencimientosAlquiler(c, iso(today()));
+    if (i.debt > 0) { const f = parse((V[Math.max(0, V.length - Math.ceil(i.late || 0))] || V[0] || { fecha: c.inicio }).fecha); out.push({ kind: 'alquiler', fecha: iso(f), monto: i.debt }); }
   }
   S.multas.filter(m => m.choferId === d.id && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito)
     .forEach(m => out.push({ kind: 'multa', fecha: m.fecha || '', monto: +m.monto || 0, multaId: m.id }));

@@ -60,9 +60,9 @@ describe('asignaciones (historial de choferes por auto)', () => {
     S.depositos = [{ id: 'd1', driverId: 'omar', fecha: '2026-09-19', monto: 200000, tipo: 'garantia' }];
     S.payments = [{ id: 'p', carId: 'ook', choferId: 'omar', fecha: '2026-11-20', monto: 2500000, tipo: 'alquiler' }];
     tocarDatos();
-    // Semanas desde el 19/9 hasta el 26/11: 10 (7 empiezan antes del 1/11, a 280.000; 3 después, a 330.000).
+    // Miércoles vencidos desde el 19/9 hasta el 26/11: 23/9 (5 días, proporcional), 5 más a 280.000 y 4 a 330.000 (desde el 4/11).
     const due = calc(S.cars[0]).due;
-    expect(due).toBe(7 * 280000 + 3 * 330000);
+    expect(due).toBe(200000 + 5 * 280000 + 4 * 330000);
     const s = saldoFinalSalida(S.cars[0]);
     expect(s.alquiler).toBe(due - 2500000);
     expect(s.deposito).toBe(200000);
@@ -100,7 +100,7 @@ describe('asignaciones (historial de choferes por auto)', () => {
     await confirmarCerrarYAsignar('ook');
     const c = S.cars.find(x => x.id === 'ook');
     expect(c.choferId).toBe('edwin');
-    expect(calc(c).debt).toBe(330000); // la primera semana de Edwin
+    expect(calc(c).debt).toBe(0); // Edwin empieza hoy: su primera semana vence el miércoles 2/12
     const omar = S.drivers.find(d => d.id === 'omar');
     expect(omar.cargosOtros[0]).toMatchObject({ monto: adeudado, concepto: 'Saldo de alquiler' });
     expect(driverDebt('omar')).toBe(adeudado);

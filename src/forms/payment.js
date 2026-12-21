@@ -80,7 +80,7 @@ export function payForm(carId, comprobante) {
   '<label class="f"><span>Método de pago</span><select id="p_metodo">' + METODOS_PAGO.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label></div>' +
   '<label class="chk"><input type="checkbox" id="p_parcial" onchange="avisoMontoCobro()"><span>Es un pago parcial</span></label>' +
   '<label class="chk"><input type="checkbox" id="p_acuenta" onchange="avisoMontoCobro()"><span>El monto no coincide con el semanal (a cuenta, adelanto de varias semanas, etc.)</span></label>' +
-  '<label class="chk"><input type="checkbox" id="p_generaradelanto"><span>Si sobra plata después de cubrir la deuda, generar semana adelantada con el resto</span></label>' +
+  '<label class="chk"><input type="checkbox" id="p_generaradelanto"><span>Si sobra plata después de cubrir la deuda, generar semana adelantada con el resto <small>(en alquiler, lo que sobra queda a cuenta de las próximas semanas sin tildar esto)</small></span></label>' +
   '<label class="f"><span>Km actual <small>opcional</small></span><input id="p_km" inputmode="numeric" placeholder="' + esc(c.km || '') + '"></label>' +
   '<label class="f"><span>Nota</span><input id="p_nota"></label>' +
   '<div class="row"><button class="btn grow" onclick="savePay(this)">Guardar cobro</button><button class="btn sec" onclick="savePay(this,true)" title="Guarda este cobro y abre otro con la misma fecha y método">Guardar y cargar otro</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +

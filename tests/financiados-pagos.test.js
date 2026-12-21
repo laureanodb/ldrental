@@ -48,8 +48,9 @@ describe('financiados: pagos en otra app', () => {
     S.cars = [alquilado()]; tocarDatos();
     const r = calc(S.cars[0]);
     expect(siguePagosEnApp(S.cars[0])).toBe(true);
+    // Se cobra los miércoles la semana que pasó: 4/11 (3 días desde el lunes 2/11), 11/11 y 18/11.
     expect(r.weeks).toBe(3);
-    expect(r.debt).toBe(900000);
+    expect(r.debt).toBe(128571 + 600000);
   });
 
   it('con el tilde prendido y sin fecha, cuenta desde el inicio', () => {

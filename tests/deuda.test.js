@@ -12,12 +12,13 @@ describe('deuda de un alquiler semanal', () => {
   afterEach(() => vi.useRealTimers());
   const auto = extra => ({ id: 'c1', tipo: 'alquiler', choferId: 'd1', monto: 300000, inicio: '2026-11-02', ...extra });
 
-  it('cuenta las semanas empezadas', () => {
+  it('cuenta las semanas vencidas: se paga los miércoles la semana que pasó', () => {
     S.cars = [auto()]; tocarDatos();
     const r = calc(S.cars[0]);
+    // Lunes 2/11 → miércoles 4/11 (3 días: proporcional), 11/11 y 18/11.
     expect(r.weeks).toBe(3);
-    expect(r.due).toBe(900000);
-    expect(r.debt).toBe(900000);
+    expect(r.due).toBe(128571 + 600000);
+    expect(r.debt).toBe(728571);
   });
   it('descuenta los pagos de alquiler desde el inicio', () => {
     S.cars = [auto()];
@@ -30,12 +31,12 @@ describe('deuda de un alquiler semanal', () => {
     tocarDatos();
     const r = calc(S.cars[0]);
     expect(r.paid).toBe(600000);
-    expect(r.debt).toBe(300000);
-    expect(r.late).toBe(1);
+    expect(r.debt).toBe(128571);
+    expect(r.late).toBeCloseTo(0.43, 2);
   });
   it('suma la deuda inicial y resta los ajustes', () => {
     S.cars = [auto({ deudaInicial: 100000, ajustesDeuda: [{ monto: 50000 }] })]; tocarDatos();
-    expect(calc(S.cars[0]).debt).toBe(950000);
+    expect(calc(S.cars[0]).debt).toBe(728571 + 100000 - 50000);
   });
   it('nunca da deuda negativa', () => {
     S.cars = [auto()]; S.payments = [{ id: 'p1', carId: 'c1', tipo: 'alquiler', monto: 5000000, fecha: '2026-11-03' }]; tocarDatos();
@@ -96,9 +97,12 @@ describe('poner la deuda en cero (corte)', () => {
   it('después del corte suma cada semana y resta los cobros nuevos', () => {
     const c0 = auto(); S.cars = [c0]; S.payments = []; tocarDatos();
     const corte = { fecha: '2026-12-16', inicio: '2026-10-30', esperado: esperadoSinCorte(c0) };
-    vi.setSystemTime(new Date(2026, 11, 20, 12)); // 4 días después: el 18/12 empezó una semana nueva del contrato
+    vi.setSystemTime(new Date(2026, 11, 20, 12)); // 4 días después: todavía no venció ninguna semana nueva
+    S.cars = [Object.assign({}, c0, { corteDeuda: corte })]; S.payments = []; tocarDatos();
+    expect(calc(S.cars[0]).debt).toBe(0);
+    vi.setSystemTime(new Date(2026, 11, 24, 12)); // el miércoles 23/12 venció la semana que pasó
     S.cars = [Object.assign({}, c0, { corteDeuda: corte })];
-    S.payments = [{ id: 'p1', carId: 'c1', tipo: 'alquiler', monto: 90000, fecha: '2026-12-20' }]; tocarDatos();
+    S.payments = [{ id: 'p1', carId: 'c1', tipo: 'alquiler', monto: 90000, fecha: '2026-12-23' }]; tocarDatos();
     expect(calc(S.cars[0]).debt).toBe(100000);
   });
   it('si cambia el contrato (otro inicio), el corte deja de aplicarse', () => {

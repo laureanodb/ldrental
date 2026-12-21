@@ -12,7 +12,7 @@ describe('listados (fase 5)', () => {
     S.payments = []; S.depositos = []; S.multas = []; S.siniestros = [];
     S.drivers = [{ id: 'd1', nombre: 'Ana Pérez' }, { id: 'd2', nombre: 'Beto Gómez' }];
     S.cars = [
-      { id: 'c1', patente: 'AB 123 CD', tipo: 'alquiler', choferId: 'd1', monto: 300000, inicio: '2026-12-01', vtv: '2027-05-01', seguro: '2027-03-01' },
+      { id: 'c1', patente: 'AB 123 CD', tipo: 'alquiler', choferId: 'd1', monto: 300000, inicio: '2026-11-26', vtv: '2027-05-01', seguro: '2027-03-01' },
       { id: 'c2', patente: 'AF127DW', tipo: 'disponible' },
       { id: 'c3', patente: 'PIB899', tipo: 'taller', historialChoferes: [{ choferId: 'd2', desde: '2025-01-01', hasta: '2025-12-31' }] },
     ];
