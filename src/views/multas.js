@@ -8,6 +8,7 @@ import { openModal, closeModal, toast } from '../modal.js';
 import { render } from '../nav.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { registrarExportable } from '../exportar.js';
+import { linkActaValido } from '../../supabase/functions/_shared/multas-csv.js';
 import { pendientes, activas } from '../forms/consulta-multas.js';
 import { settings } from '../settings.js';
 import { canDelete, isAdmin } from '../roles.js';
@@ -115,7 +116,7 @@ export function listMultas() {
     const vieja = esMultaVieja(m);
     const casilla = conCasilla && PAGABLE(m) ? '<input type="checkbox" class="mu-sel" data-id="' + m.id + '" style="width:20px;height:20px;min-height:0;margin-right:8px;vertical-align:-4px" onclick="event.stopPropagation()" onchange="contarMultasSel()">' : '';
     return '<div class="card tap' + (vieja ? ' vieja' : '') + '" onclick="multaForm(\'' + m.carId + '\',\'' + m.id + '\')"><div class="row between"><div>' + casilla + money(m.monto) + (m.recargo ? ' <span class="small" style="color:var(--bad)">+' + money(m.recargo) + ' recargo</span>' : '') + ' <span class="small muted">' + fdate(m.fecha) + '</span></div><div>' + (vieja ? badge('bad', 'Más de un año') + ' ' : '') + badge(estadoMultaCls(m.estado), estLabel(m.estado)) + '</div></div>' +
-    '<div class="small" style="margin-top:4px"><b>' + esc(c ? c.patente : 'Auto eliminado') + '</b>' + (m.tipoInfraccion ? ' · ' + esc(tipoLabel(m.tipoInfraccion)) : '') + (m.numeroActa ? ' <span class="muted">· Acta ' + esc(m.numeroActa) + '</span>' : '') + (m.puntos ? ' <span class="muted">· ' + m.puntos + ' pts</span>' : '') + '</div>' +
+    '<div class="small" style="margin-top:4px"><b>' + esc(c ? c.patente : 'Auto eliminado') + '</b>' + (m.tipoInfraccion ? ' · ' + esc(tipoLabel(m.tipoInfraccion)) : '') + (m.numeroActa ? ' <span class="muted">· Acta ' + esc(m.numeroActa) + '</span>' : '') + (linkActaValido(m.linkActa) ? ' <a class="tap" style="text-decoration:underline" href="' + esc(m.linkActa) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Ver acta</a>' : '') + (m.puntos ? ' <span class="muted">· ' + m.puntos + ' pts</span>' : '') + '</div>' +
     '<div class="small muted" style="margin-top:2px">Responsable: ' + esc(textoResponsable(m)) + '</div></div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.multasLimite=(ui.multasLimite||50)+50;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
 }
@@ -169,7 +170,7 @@ export async function pagarMultasEnBloque() {
 
 registrarExportable('multas', () => ({
   titulo: 'multas', nombre: 'multas',
-  columnas: ['Fecha', 'Patente', 'N° de acta', 'Tipo de infracción', 'Organismo', 'Monto', 'Recargo', 'Estado', 'Fecha límite de pago', 'Fecha de pago', 'Responsable', 'Puntos', 'Más de un año pendiente', 'Notas'],
-  filas: multasFiltradas().map(m => { const c = carById(m.carId); return [m.fecha || '', c ? c.patente : 'Auto eliminado', m.numeroActa || '', tipoLabel(m.tipoInfraccion), m.organismo || '', +m.monto || 0, +m.recargo || 0,
+  columnas: ['Fecha', 'Patente', 'N° de acta', 'Link al acta', 'Tipo de infracción', 'Organismo', 'Monto', 'Recargo', 'Estado', 'Fecha límite de pago', 'Fecha de pago', 'Responsable', 'Puntos', 'Más de un año pendiente', 'Notas'],
+  filas: multasFiltradas().map(m => { const c = carById(m.carId); return [m.fecha || '', c ? c.patente : 'Auto eliminado', m.numeroActa || '', m.linkActa || '', tipoLabel(m.tipoInfraccion), m.organismo || '', +m.monto || 0, +m.recargo || 0,
     (MULTA_ESTADOS.find(x => x[0] === m.estado) || [0, m.estado || ''])[1], m.fechaLimitePago || '', m.fechaPago || '', textoResponsable(m), +m.puntos || 0, esMultaVieja(m) ? 'Sí' : 'No', m.notas || '']; }),
 }));

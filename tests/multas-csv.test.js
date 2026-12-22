@@ -93,3 +93,50 @@ describe('importar multas: plan', () => {
     expect(p.crear[0].recargo).toBe(100);
   });
 });
+
+describe('importar multas: link al acta', () => {
+  const LINK = 'https://infraccionesba.gba.gob.ar/consulta/acta/Q36670435/ni-original.pdf';
+  const existente = () => ({ id: 'm1', carId: 'c1', numeroActa: 'Q36670435', fecha: '2026-01-10', monto: 85000, estado: 'pendiente', choferId: 'd1', descontada: true, descontadaDeposito: false, linkActa: 'https://ejemplo.com/viejo.pdf', notas: 'nota' });
+
+  it('crea la multa con link_acta', () => {
+    const p = planificarImportacion([{ _fila: 2, patente: 'AA199WE', numero_acta: 'Q1', fecha: '2026-12-01', monto: '120000', link_acta: LINK }], ctx());
+    expect(p.errores).toEqual([]);
+    expect(p.crear[0].linkActa).toBe(LINK);
+  });
+
+  it('actualiza solo link_acta y fecha de una multa existente por acta, sin tocar monto, chofer ni descuentos', () => {
+    const ex = existente();
+    const p = planificarImportacion([{ _fila: 2, patente: 'AA199WE', numero_acta: 'Q36670435', fecha: '2026-01-12', link_acta: LINK }], ctx({ multas: [ex] }));
+    expect(p.errores).toEqual([]);
+    expect(p.crear).toEqual([]);
+    const u = p.actualizar[0];
+    expect(u.cambios.sort()).toEqual(['fecha', 'linkActa']);
+    expect(u.despues).toMatchObject({ linkActa: LINK, fecha: '2026-01-12', monto: 85000, choferId: 'd1', descontada: true, descontadaDeposito: false });
+    expect(p.descuentos).toEqual([]);
+  });
+
+  it('un link que no empieza con http:// o https:// es un error de la fila', () => {
+    const p = planificarImportacion([
+      { _fila: 2, patente: 'AA199WE', numero_acta: 'Q2', fecha: '2026-12-01', monto: '1000', link_acta: 'infraccionesba.gba.gob.ar/acta.pdf' },
+      { _fila: 3, patente: 'AA199WE', numero_acta: 'Q3', fecha: '2026-12-01', monto: '1000', link_acta: 'javascript:alert(1)' },
+    ], ctx());
+    expect(p.crear).toEqual([]);
+    expect(p.errores.map(e => e.fila)).toEqual([2, 3]);
+    expect(p.errores[0].motivo).toContain('link al acta inválido');
+    expect(p.errores[0].motivo).toContain('http:// o https://');
+  });
+
+  it('vacío conserva el link que ya tenía', () => {
+    const ex = existente();
+    const p = planificarImportacion([{ _fila: 2, patente: 'AA199WE', numero_acta: 'Q36670435', link_acta: '', estado: 'pagada', fecha_pago: '2026-01-15' }], ctx({ multas: [ex] }));
+    expect(p.errores).toEqual([]);
+    expect(p.actualizar[0].despues.linkActa).toBe('https://ejemplo.com/viejo.pdf');
+    expect(p.actualizar[0].cambios).not.toContain('linkActa');
+  });
+
+  it('link_acta es opcional: no se exige como columna y viaja por la API', () => {
+    expect(faltanColumnas(['patente', 'numero_acta'])).toEqual([]);
+    const filas = filasDesdeJSON([{ patente: 'AA199WE', numero_acta: 'Q4', fecha: '2026-12-01', monto: 500, link_acta: LINK }]);
+    expect(planificarImportacion(filas, ctx()).crear[0].linkActa).toBe(LINK);
+  });
+});

@@ -6,8 +6,9 @@
 export const TIPOS = [['velocidad', 'Exceso de velocidad'], ['estacionamiento', 'Estacionamiento indebido'], ['semaforo', 'Semáforo en rojo'], ['documentacion', 'Documentación / VTV / seguro'], ['carril', 'Carril exclusivo / mal uso de carril'], ['telefono', 'Uso de celular al conducir'], ['otro', 'Otra infracción']];
 export const ESTADOS = [['pendiente', 'Pendiente de pago'], ['pagada', 'Pagada'], ['vencida', 'Vencida'], ['apelada', 'En descargo / apelada']];
 export const COLUMNAS = ['patente', 'numero_acta', 'fecha', 'hora', 'tipo_infraccion', 'jurisdiccion', 'lugar', 'descripcion', 'monto', 'fecha_limite_pago', 'estado', 'puntos', 'notas'];
-// Columnas extra opcionales: chofer (nombre, DNI o teléfono), descontar (no | deuda | deposito), fecha_pago.
-export const COLUMNAS_EXTRA = ['chofer', 'descontar', 'fecha_pago'];
+// Columnas extra opcionales: chofer (nombre, DNI o teléfono), descontar (no | deuda | deposito), fecha_pago,
+// link_acta (link al acta original, ej. el PDF "NI original" de infraccionesba.gba.gob.ar).
+export const COLUMNAS_EXTRA = ['chofer', 'descontar', 'fecha_pago', 'link_acta'];
 
 const sinAcentos = s => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '');
 export const normTexto = s => sinAcentos(s).toLowerCase().replace(/\s+/g, ' ').trim();
@@ -60,6 +61,8 @@ export function fechaValida(s) {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] && +m[1] >= 2000 && +m[1] <= 2100;
 }
+// Link al acta: tiene que ser una dirección web completa (http:// o https://) y sin espacios.
+export const linkActaValido = s => /^https?:\/\/\S+$/i.test(String(s == null ? '' : s).trim());
 const horaValida = s => /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(s || ''));
 // Monto con punto decimal y sin separador de miles. "120.000" se rechaza: casi seguro es ciento veinte mil.
 export function leerMonto(s) {
@@ -118,6 +121,7 @@ export function planificarImportacion(filas, ctx) {
     if (f.fecha_limite_pago && !fechaValida(f.fecha_limite_pago)) err('fecha límite de pago inválida ("' + f.fecha_limite_pago + '")');
     if (f.fecha_pago && !fechaValida(f.fecha_pago)) err('fecha de pago inválida ("' + f.fecha_pago + '")');
     if (f.hora && !horaValida(f.hora)) err('hora inválida ("' + f.hora + '"); usá HH:MM');
+    if (f.link_acta && !linkActaValido(f.link_acta)) err('link al acta inválido ("' + f.link_acta + '"): tiene que empezar con http:// o https://');
     let monto = null;
     if (f.monto) { const r = leerMonto(f.monto); if (r.error) err(r.error); else monto = r.valor; }
     else if (nueva) err('falta el monto');
@@ -154,6 +158,8 @@ export function planificarImportacion(filas, ctx) {
     if (est) campos.estado = est.valor;
     if (puntos != null) campos.puntos = puntos;
     if (f.fecha_pago) campos.fechaPago = f.fecha_pago;
+    // Link al acta: al actualizar, si viene vacío se deja el que estaba (igual que las fechas).
+    if (f.link_acta) campos.linkActa = String(f.link_acta).trim();
     if (chofer) campos.choferId = chofer.id;
 
     let m;
