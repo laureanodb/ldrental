@@ -11,13 +11,13 @@ import { de } from '../memo.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { saveFile } from '../backup.js';
 import { descontarMultaDeDeuda, descontarMultaDeDeposito } from './multa.js';
-import { leerCSV, faltanColumnas, planificarImportacion, csvDeErrores, COLUMNAS, TIPOS, ESTADOS } from '../../supabase/functions/_shared/multas-csv.js';
+import { leerCSV, faltanColumnas, planificarImportacion, csvDeErrores, COLUMNAS, COLUMNAS_EXTRA, TIPOS, ESTADOS } from '../../supabase/functions/_shared/multas-csv.js';
 
 let plan = null, nombreArchivo = '', ultimosErrores = [];
 const patenteDe = id => (de('cars', 'id', id)[0] || {}).patente || '';
 const tipoTxt = k => (TIPOS.find(x => x[0] === k) || [0, k])[1];
 const estadoTxt = k => (ESTADOS.find(x => x[0] === k) || [0, k])[1];
-const CAMPO = { carId: 'auto', numeroActa: 'acta', fecha: 'fecha', hora: 'hora', lugar: 'lugar', tipoInfraccion: 'tipo', organismo: 'jurisdicción', puntos: 'puntos', fechaPago: 'fecha de pago', choferId: 'chofer', notas: 'notas', recargo: 'recargo' };
+const CAMPO = { carId: 'auto', numeroActa: 'acta', linkActa: 'link al acta', fecha: 'fecha', hora: 'hora', lugar: 'lugar', tipoInfraccion: 'tipo', organismo: 'jurisdicción', puntos: 'puntos', fechaPago: 'fecha de pago', choferId: 'chofer', notas: 'notas', recargo: 'recargo' };
 
 export function importarMultasForm() {
   if (modoConsultaActivo()) { toast('Modo solo consulta: no se puede importar', 'error'); return; }
@@ -27,7 +27,7 @@ export function importarMultasForm() {
     '<details class="small" style="margin-bottom:10px"><summary style="cursor:pointer">Columnas del archivo</summary>' +
     '<div style="margin-top:6px"><b>Obligatorias:</b> patente, numero_acta. Para multas nuevas también fecha (AAAA-MM-DD) y monto (sin $ ni puntos de miles, con punto decimal: 120000 o 1500.50).</div>' +
     '<div><b>Opcionales:</b> hora (HH:MM), tipo_infraccion, jurisdiccion, lugar, descripcion, fecha_limite_pago, estado, puntos, notas.</div>' +
-    '<div><b>Extra:</b> chofer (nombre, DNI o teléfono), descontar (no, deuda o deposito), fecha_pago. Sin estas columnas, las multas quedan sin chofer y sin descontar.</div>' +
+    '<div><b>Extra:</b> chofer (nombre, DNI o teléfono), descontar (no, deuda o deposito), fecha_pago, link_acta (link al acta original, que empiece con http:// o https://). Sin estas columnas, las multas quedan sin chofer y sin descontar.</div>' +
     '<div style="margin-top:4px"><b>Tipos:</b> ' + TIPOS.map(x => esc(x[1])).join(', ') + '. <b>Estados:</b> ' + ESTADOS.map(x => esc(x[1])).join(', ') + ' (vacío = Pendiente de pago).</div></details>' +
     '<button class="btn sec block" style="margin-bottom:8px" onclick="bajarModeloMultasCSV()">Bajar un archivo de ejemplo</button>' +
     '<label class="btn block filebtn">Elegir el archivo CSV<input id="im_file" type="file" accept=".csv,text/csv,text/plain" onchange="leerArchivoMultas(this)"></label>' +
@@ -37,8 +37,8 @@ export function importarMultasForm() {
 
 export async function bajarModeloMultasCSV() {
   const c = S.cars.find(x => !x.vendido) || { patente: 'AA199WE' };
-  const txt = COLUMNAS.join(',') + '\r\n' +
-    [String(c.patente).replace(/\s/g, ''), 'Q12345678', iso(today()), '14:35', 'Exceso de velocidad', 'CABA', 'Av. Lugones y Pampa', 'Radar 98 km/h en zona de 70', '120000', '', 'Pendiente de pago', '', ''].map(v => (/,/.test(v) ? '"' + v + '"' : v)).join(',') + '\r\n';
+  const txt = COLUMNAS.concat(['link_acta']).join(',') + '\r\n' +
+    [String(c.patente).replace(/\s/g, ''), 'Q12345678', iso(today()), '14:35', 'Exceso de velocidad', 'CABA', 'Av. Lugones y Pampa', 'Radar 98 km/h en zona de 70', '120000', '', 'Pendiente de pago', '', '', 'https://ejemplo.com/acta-Q12345678.pdf'].map(v => (/,/.test(v) ? '"' + v + '"' : v)).join(',') + '\r\n';
   try { await saveFile('modelo-multas.csv', '﻿' + txt, 'text/csv'); } catch (e) { if (!e || e.code !== 'declined') toast('No se pudo bajar el archivo'); }
 }
 
@@ -63,7 +63,7 @@ export async function leerArchivoMultas(inp) {
 
 function pintarVistaPrevia(el, total, cabeceras) {
   const p = plan;
-  const desconocidas = cabeceras.filter(c => c && !COLUMNAS.includes(c) && !['chofer', 'descontar', 'fecha_pago'].includes(c));
+  const desconocidas = cabeceras.filter(c => c && !COLUMNAS.includes(c) && !COLUMNAS_EXTRA.includes(c));
   const kpi = (n, t, color) => '<div class="kpi"><div class="n" style="color:' + color + '">' + n + '</div><div class="l">' + t + '</div></div>';
   const filaMulta = m => '<tr><td>' + esc(patenteDe(m.carId)) + '</td><td>' + esc(m.numeroActa) + '</td><td>' + fdate(m.fecha) + '</td><td>' + esc(tipoTxt(m.tipoInfraccion)) + '</td><td style="text-align:right">' + money(m.monto) + '</td><td>' + esc(estadoTxt(m.estado)) + '</td></tr>';
   const tabla = (cab, filas) => '<div style="overflow-x:auto"><table class="small" style="width:100%;border-collapse:collapse"><tr class="muted">' + cab.map(c => '<td style="padding:3px 6px 3px 0">' + c + '</td>').join('') + '</tr>' + filas + '</table></div>';

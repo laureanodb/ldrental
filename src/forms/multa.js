@@ -8,6 +8,7 @@ import { settings } from '../settings.js';
 import { carForm } from './car.js';
 import { renderFiles } from '../files.js';
 import { de } from '../memo.js';
+import { linkActaValido } from '../../supabase/functions/_shared/multas-csv.js';
 
 export function multaForm(carId, editId) {
   const ex = editId ? de('multas', 'id', editId)[0] : null;
@@ -22,6 +23,7 @@ export function multaForm(carId, editId) {
   (ex ? '' : '<label class="f"><span>Auto</span><select id="mu_car" onchange="onMultaCar()">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + '</option>').join('') + '</select></label>') +
   '<div class="two"><label class="f"><span>N° de acta</span><input id="mu_acta" value="' + esc(ex ? ex.numeroActa : '') + '"></label>' +
   '<label class="f"><span>Fecha de la infracción</span><input id="mu_fecha" type="date" value="' + esc(fecha) + '" onchange="onMultaFecha()"></label></div>' +
+  '<label class="f"><span>Link al acta <small>opcional: el PDF o la página del acta original</small></span><input id="mu_linkActa" type="url" inputmode="url" placeholder="https://…" value="' + esc(ex ? ex.linkActa || '' : '') + '"></label>' +
   '<div class="two"><label class="f"><span>Tipo de infracción</span><select id="mu_tipo" onchange="onMultaTipo()">' + TIPOS_INFRACCION.map(x => '<option value="' + x[0] + '"' + (ex && ex.tipoInfraccion === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Organismo / jurisdicción</span><input id="mu_organismo" value="' + esc(ex ? ex.organismo : '') + '"></label></div>' +
   '<div class="two"><label class="f"><span>Monto</span><input id="mu_monto" inputmode="decimal" value="' + esc(ex ? ex.monto : '') + '"></label>' +
@@ -66,10 +68,12 @@ export async function saveMulta(editId) {
   const carId = val('mu_carid');
   const c = carById(carId);
   if (!c) { toast('Elegí el auto'); return; }
+  const linkActa = String(val('mu_linkActa') || '').trim();
+  if (linkActa && !linkActaValido(linkActa)) { toast('El link al acta tiene que empezar con http:// o https://', 'error'); return; }
   const fechaPago = val('mu_fechaPago'), fechaLimite = val('mu_limite'), estado = val('mu_estado');
   const recargo = (estado === 'pagada' && fechaPago && fechaLimite && fechaPago > fechaLimite) ? Math.round(monto * settings.multaRecargoPct / 100) : 0;
   const o = {
-    id: editId || uid(), carId, numeroActa: val('mu_acta'), fecha: val('mu_fecha') || iso(today()),
+    id: editId || uid(), carId, numeroActa: val('mu_acta'), linkActa, fecha: val('mu_fecha') || iso(today()),
     tipoInfraccion: val('mu_tipo'), organismo: val('mu_organismo'), monto,
     fechaLimitePago: fechaLimite, estado, choferId: val('mu_chofer'),
     puntos: +val('mu_puntos') || 0, fechaPago, resultadoDescargo: val('mu_resultado'), recargo,
