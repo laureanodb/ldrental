@@ -8,65 +8,12 @@
 // cobro o deshacer la importación devuelve el saldo solo, y no puede descontarse dos veces.
 //
 // Sin DOM ni base de datos: todo recibe los datos que usa.
-import { cuotasDeCargo, vencidoDeCargo, itemsAtrasoCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
+import { detalleOtras } from '../supabase/functions/_shared/cobros-contrato.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { money } from './utils.js';
 
-const suma = L => L.reduce((a, x) => a + x, 0);
+export { pendienteOtras, detalleOtras, atrasoOtras, abonoOtras, esDeContratoCerrado } from '../supabase/functions/_shared/cobros-contrato.js';
 export const esImputado = p => Boolean(p && p.imputadoACargo);
-
-/* ---------- Cuotas / otras deudas: qué paga cada cobro ----------
-   Los cobros comunes de "otras deudas" cubren lo más viejo primero (como siempre). Los imputados al saldo de
-   un contrato solo cuentan para ese cargo, hasta el monto imputado. */
-function repartoCobrosOtras(pagos) {
-  const porCargo = {};
-  let libre = 0;
-  (pagos || []).filter(p => p.tipo === 'cargo').forEach(p => {
-    const m = +p.monto || 0, i = p.imputadoACargo;
-    if (i) porCargo[i.cargoId] = (porCargo[i.cargoId] || 0) + Math.min(+i.monto || 0, m);
-    else libre += m;
-  });
-  return { libre, imputado: x => Math.min(+x.monto || 0, porCargo[x.id] || 0) };
-}
-export function pendienteOtras(cargos, pagos, hoy) {
-  const r = repartoCobrosOtras(pagos);
-  return Math.max(0, suma((cargos || []).map(x => Math.max(0, vencidoDeCargo(x, hoy) - r.imputado(x)))) - r.libre);
-}
-export function detalleOtras(cargos, pagos, hoy) {
-  const r = repartoCobrosOtras(pagos);
-  let resto = r.libre;
-  return (cargos || []).slice().sort((a, b) => String(a.vence || a.fecha || '').localeCompare(String(b.vence || b.fecha || ''))).map(x => {
-    const total = +x.monto || 0, Q = cuotasDeCargo(x), imp = r.imputado(x);
-    const deLibre = Math.min(total - imp, resto); resto -= deLibre;
-    const pagado = imp + deLibre, vencido = vencidoDeCargo(x, hoy);
-    return { x, total, pagado, saldo: Math.max(0, total - pagado), vencido, debeHoy: Math.max(0, vencido - pagado), cuotas: Q.length > 1 ? Q.length : 0, cuotasVencidas: Q.filter(q => !q.fecha || q.fecha <= hoy).length, valorCuota: Q.length > 1 ? Q[0].monto : 0 };
-  });
-}
-// Para el atraso: lo que queda de cada cargo después de lo imputado, y lo pagado sin destino fijo.
-export function atrasoOtras(cargos, pagos, hoy) {
-  const r = repartoCobrosOtras(pagos);
-  const items = (cargos || []).flatMap(x => {
-    let imp = r.imputado(x);
-    return itemsAtrasoCargo(x, hoy).map(i => { const d = Math.min(imp, i.monto); imp -= d; return { desde: i.desde, monto: i.monto - d }; });
-  });
-  return { items, pagado: r.libre };
-}
-// Lo que un cobro baja de "otras deudas" (para la cuenta corriente).
-export function abonoOtras(cargos, p) {
-  const i = p.imputadoACargo;
-  if (!i) return +p.monto || 0;
-  return (cargos || []).some(x => x.id === i.cargoId) ? Math.min(+i.monto || 0, +p.monto || 0) : 0;
-}
-
-/* ---------- Cobros de un contrato ya saldado ----------
-   Con "Cerrar y asignar otro" lo que debía el chofer anterior queda en su saldo final. Sus cobros no pueden
-   bajar además la deuda del que tiene hoy el auto, aunque la fecha coincida con el inicio del contrato nuevo
-   (es lo normal: el auto se entrega el mismo día). Un traspaso sigue el mismo contrato: ahí no aplica. */
-export function esDeContratoCerrado(c, p) {
-  if (!p.choferId || p.choferId === c.choferId) return false;
-  const H = (c.historialChoferes || []).filter(h => h && h.choferId === p.choferId);
-  return H.some(h => h.hasta && h.saldoFinal) && !H.some(h => h.inicioContrato && h.inicioContrato === c.inicio);
-}
 
 /* ---------- Encontrar el tramo y el cargo ---------- */
 const refTramo = (c, h, i) => h.id || (c.id + ':h' + i);

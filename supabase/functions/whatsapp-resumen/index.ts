@@ -6,6 +6,7 @@
 // puede invocar a mano para probar: `supabase functions invoke whatsapp-resumen`.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { esperadoAlquiler } from '../_shared/tarifas.js';
+import { pagosDelContrato } from '../_shared/cobros-contrato.js';
 
 const AVISO_DIAS = 15;
 const VENC_KEYS = ['vtv', 'seguro', 'impuesto', 'cedula', 'gnc', 'habilitacion'];
@@ -56,8 +57,7 @@ Deno.serve(async () => {
       if (dias < 0) continue;
       let weeks = Math.floor(dias / 7) + 1;
       if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
-      const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
-      const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio)
+      const paid = pagosDelContrato(c, payments)
         .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
       const ajustes = (c.ajustesDeuda || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
       const debt = Math.max(0, (c.tipo === 'alquiler' ? esperadoAlquiler(c, hoy.toISOString().slice(0, 10)) : weeks * c.monto) - paid - ajustes);

@@ -4,11 +4,11 @@
 // Los tramos viejos (solo { choferId, desde, hasta }) se leen igual: lo que falta se completa al leer.
 // El `choferId` del auto sigue siendo el de la asignación activa (portal, avisos, WhatsApp).
 import { S } from './state.js';
-import { iso, today, parse } from './utils.js';
+import { iso, today } from './utils.js';
 import { de } from './memo.js';
 import { calc, deudaPorTipo, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
 import { tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
-import { desdeReal, camposAlCerrar, tarifasAlCerrar } from './tramos.js';
+import { desdeReal, camposAlCerrar, tarifasAlCerrar, diaAnterior } from './tramos.js';
 import { estadoDepositoTramo, depositosSinAsignarDeChofer, montoAcordadoTramo } from './depositos-contrato.js';
 
 const idTramo = (c, h, i) => h.id || (c.id + ':h' + i);
@@ -119,7 +119,7 @@ export function autoConCambioDeChofer(c, { nuevoId, fechaFin, fechaInicio, tarif
    El historial viejo (cambios de chofer hechos desde la ficha antes de las asignaciones) puede dejar
    abierto el tramo de otro chofer. Se cierra el día anterior al inicio del tramo actual; si eso daría
    un tramo al revés (empieza después del inicio actual), queda marcado para revisar. Nunca se borra. */
-export const diaAnterior = f => { const d = parse(f); d.setDate(d.getDate() - 1); return iso(d); };
+export { diaAnterior };
 export function tramosViejosAbiertos(c) {
   return (c.historialChoferes || []).filter(h => h && h.choferId && !h.hasta && h.choferId !== c.choferId && !h.revisar && !h.revisado);
 }
