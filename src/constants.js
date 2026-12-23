@@ -14,6 +14,7 @@ export const CHANGELOG = [
     'WhatsApp: fotos de entrega y devolución. Escribí "entrega AB123CD" o "devolución AB123CD", mandá las fotos y cerrá con "listo": quedan en las fotos del auto con el tipo, la fecha y el chofer. Con "fotos entrega AB123CD" te manda las últimas.',
     'WhatsApp (administrador): escribí "atrasados" y ves los choferes que deben, con el monto y los días de atraso, y un botón "Recordatorio" en cada uno. Te da el mensaje listo para mandarlo desde tu WhatsApp o, si configuraste una plantilla de Meta, se lo manda el bot. Nunca sale nada si no tocás el botón.',
     'WhatsApp: al actualizar los km de un auto (con "km AB123CD 123456" o con el botón que aparece después de cargar un gasto), el bot te avisa en el momento qué services están cerca o vencidos, y cuántos km faltan o por cuántos se pasó.',
+    'Buscar archivos huérfanos (administrador): ya no muestra como sobrantes los comprobantes de cobros, los tickets de gastos ni las demás fotos y PDF en uso, incluidos los que guarda el bot de WhatsApp. Vuelve a revisar todo antes de borrar, y si no puede leer algún dato no borra nada. Lo subido en las últimas 24 horas tampoco se toca.',
   ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',
