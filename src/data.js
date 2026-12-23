@@ -8,6 +8,7 @@ import { modoConsultaActivo, rolSoloLectura } from './consulta.js';
 import { tocarDatos } from './memo.js';
 import { isAdmin } from './roles.js';
 import { settings } from './settings.js';
+import { anotarCambios } from './historial-cambios.js';
 import { alPapelera } from './forms/papelera.js';
 import { camposCambiados, combinar, preguntarConflicto } from './conflictos.js';
 import { money } from './utils.js';
@@ -188,7 +189,7 @@ export async function save(col, obj) {
     setTimeout(() => toast('Supera el monto de aprobación: queda pendiente hasta que lo apruebe un administrador'), 80);
   }
   if (!navigator.onLine) {
-    putLocal(col, obj); render(); queueOp({ type: 'save', col, obj });
+    putLocal(col, obj); render(); queueOp({ type: 'save', col, obj, antes: base || null });
     toast('Guardado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
   try {
@@ -197,10 +198,11 @@ export async function save(col, obj) {
     if (r === 'suyo') return true;
     obj = r;
   } catch (e) {
-    putLocal(col, obj); render(); queueOp({ type: 'save', col, obj });
+    putLocal(col, obj); render(); queueOp({ type: 'save', col, obj, antes: base || null });
     toast('Guardado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
   putLocal(col, obj); render(); logAudit('guardado', col, obj.id);
+  anotarCambios(col, base, obj, 'manual');
   cambiosSensibles(col, base, obj, false).forEach(t => logAudit('sensible:' + t, col, obj.id));
   return true;
 }
@@ -268,6 +270,7 @@ export async function guardarImportacion(col, obj) {
     }
     anotarVersion(col, obj.id, ver);
     putLocal(col, obj);
+    anotarCambios(col, base, obj, 'importacion');
     return { estado: 'ok' };
   } catch (e) {
     if (isNetworkError(e) && typeof navigator !== 'undefined' && navigator.onLine === false) return { estado: 'sin_conexion', motivo: 'se perdió la conexión' };
@@ -287,7 +290,7 @@ export async function guardarLote(col, arr, accion) {
     const r = await sb.from(col).upsert(parte.map(rowOf)).select('id,updated_at');
     if (r.error) { toast('Se cortó la importación después de ' + n + ': ' + r.error.message, 'error'); break; }
     (r.data || []).forEach(x => anotarVersion(col, x.id, x.updated_at));
-    parte.forEach(o => putLocal(col, o));
+    parte.forEach(o => { anotarCambios(col, todasDe(col).find(x => x.id === o.id), o, 'importacion'); putLocal(col, o); });
     n += parte.length;
   }
   if (n) { render(); logAudit((accion || 'alta_en_lote') + '(' + n + ')', col, null); }
@@ -298,7 +301,7 @@ export async function saveMany(col, arr) {
     const r = await sb.from(col).upsert(arr.slice(i, i + 200).map(rowOf));
     if (r.error) { toast('No se pudo restaurar: ' + r.error.message); return false; }
   }
-  arr.forEach(o => putLocal(col, o));
+  arr.forEach(o => { anotarCambios(col, todasDe(col).find(x => x.id === o.id), o, 'restauracion'); putLocal(col, o); });
   if (arr.length) logAudit('restauracion_masiva(' + arr.length + ')', col, null);
   return true;
 }
@@ -309,7 +312,7 @@ export async function remove(col, id) {
   if (cerrado && !isAdmin()) { toast(nombreMes(cerrado) + ' está cerrado: solo un administrador puede borrar sus cobros y gastos.', 'error'); return false; }
   alPapelera(col, previo);
   if (!navigator.onLine) {
-    quitarLocal(col, id); render(); queueOp({ type: 'remove', col, id });
+    quitarLocal(col, id); render(); queueOp({ type: 'remove', col, id, antes: previo || null });
     toast('Eliminado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
   try {
@@ -317,10 +320,11 @@ export async function remove(col, id) {
     const r = await sb.from(col).delete().eq('id', id);
     if (r.error) { toast('No se pudo eliminar: ' + r.error.message); return false; }
   } catch (e) {
-    quitarLocal(col, id); render(); queueOp({ type: 'remove', col, id });
+    quitarLocal(col, id); render(); queueOp({ type: 'remove', col, id, antes: previo || null });
     toast('Eliminado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
   quitarLocal(col, id); render(); logAudit('eliminado', col, id);
+  anotarCambios(col, previo, null, 'manual');
   anotarVersion(col, id, null);
   if (previo) cambiosSensibles(col, previo, null, true).forEach(t => logAudit('sensible:' + t, col, id));
   return true;
@@ -337,10 +341,12 @@ export async function flushQueue() {
         const r = await sb.from(op.col).upsert(rowOf(op.obj));
         if (r.error) { remaining.push(op); continue; }
         logAudit('guardado', op.col, op.obj.id);
+        anotarCambios(op.col, op.antes, op.obj, 'sin_conexion');
       } else if (op.type === 'remove') {
         const r = await sb.from(op.col).delete().eq('id', op.id);
         if (r.error) { remaining.push(op); continue; }
         logAudit('eliminado', op.col, op.id);
+        if (op.antes) anotarCambios(op.col, op.antes, null, 'sin_conexion');
       }
       done++;
     } catch (e) { remaining.push(op); }
