@@ -36,8 +36,9 @@ function clienteDe(db) {
     return q;
   } };
 }
-/* Devuelve { pedir(url, opciones), mensajes, pushes }: `pedir` llama a la función; `mensajes` son los textos
-   mandados por WhatsApp y `pushes` los avisos. */
+/* Devuelve { pedir(url, opciones), mensajes, pushes, estados }: `pedir` llama a la función; `mensajes` son los textos
+   mandados por WhatsApp, `pushes` los avisos y `estados` el código HTTP de cada respuesta. En `pedir`, `crudo` es el
+   cuerpo tal cual llega (si no, se arma con `body`) y `headers` suma encabezados. */
 /* Opcionales: `ia` (recibe los parámetros del pedido a Claude y devuelve el JSON que "leyó", o tira error),
    `medios` ({ idDeWhatsApp: tipo }), `rol` del usuario del bot y `subidaFalla`. En `subidas` queda lo que fue a Storage.
    `voz` (recibe el formulario del pedido de transcripción y devuelve el texto "escuchado", o tira error) habilita las
@@ -46,7 +47,7 @@ function clienteDe(db) {
 export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla } = {}) {
   const subidas = [], pedidosIA = [], pedidosVoz = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
-  const mensajes = [], pushes = []; let atender = null;
+  const mensajes = [], pushes = [], estados = []; let atender = null;
   const Deno = { env: { get: k => env[k] }, serve: h => { atender = h; } };
   const responderIA = async p => { pedidosIA.push(p); if (comando && p.tools) return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'comando', input: { comando: comando(p.messages[0].content) } }] }; return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(await ia(p)) }] }; };
   const mensajesIA = { create: responderIA, stream: p => ({ finalMessage: () => responderIA(p) }) };
@@ -68,11 +69,14 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
   };
   new Function('Deno', '__dobles', 'fetch', 'Response', codigo(nombre))(Deno, dobles, fetchDoble, class { constructor(b, o) { this.body = b; this.status = (o && o.status) || 200; } });
-  const pedir = async (url = 'http://f/', { method = 'GET', body, clave = '' } = {}) => {
-    const r = await atender({ url, method, headers: { get: k => (k === 'Authorization' ? clave : '') }, json: async () => body });
+  const pedir = async (url = 'http://f/', { method = 'GET', body, clave = '', crudo, headers = {} } = {}) => {
+    let leido = false; // como en un pedido real, el cuerpo se puede leer una sola vez
+    const leer = x => { if (leido) throw new TypeError('Body already consumed'); leido = true; return x; };
+    const r = await atender({ url, method, headers: { get: k => (k === 'Authorization' ? clave : headers[k] || '') }, json: async () => leer(body), arrayBuffer: async () => leer(new TextEncoder().encode(crudo ?? JSON.stringify(body)).buffer) });
+    estados.push(r.status);
     try { return JSON.parse(r.body); } catch (e) { return r.body; }
   };
-  return { pedir, mensajes, pushes, subidas, pedidosIA, pedidosVoz };
+  return { pedir, mensajes, pushes, estados, subidas, pedidosIA, pedidosVoz };
 }
 let n = 0;
 // Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document | audio }), o el botón "Confirmar" de una acción.

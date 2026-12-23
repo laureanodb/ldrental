@@ -94,6 +94,17 @@ Se publican solas al cambiar en `main` (`.github/workflows/funciones.yml`) si es
 secreto `SUPABASE_ACCESS_TOKEN` en GitHub. La configuración de cada una está en
 `supabase/config.toml`.
 
+**Secretos del webhook de WhatsApp** (Supabase → Edge Functions → Secrets):
+
+- `WHATSAPP_APP_SECRET` (recomendado): se saca de Meta → la app → Configuración → Básica →
+  App Secret (clave secreta de la app). Con él, `whatsapp-webhook` valida la firma
+  `X-Hub-Signature-256` de cada mensaje y responde 403 sin procesar nada si falta o no
+  coincide. Sin él, el bot funciona igual y deja un aviso en el log. Tiene que ser el de la
+  misma app que manda los mensajes: con uno equivocado se rechazan todos.
+- `WHATSAPP_VERIFY_TOKEN`: una clave larga inventada, la misma que se escribe en Meta al
+  configurar el webhook (token de verificación). No hay valor por defecto: sin él esa
+  verificación da 403. No afecta la llegada de mensajes.
+
 ## Seguridad
 
 - Cabeceras en `vercel.json`: Content-Security-Policy (orígenes permitidos: Supabase,

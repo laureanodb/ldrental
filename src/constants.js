@@ -16,6 +16,7 @@ export const CHANGELOG = [
     'WhatsApp: al actualizar los km de un auto (con "km AB123CD 123456" o con el botón que aparece después de cargar un gasto), el bot te avisa en el momento qué services están cerca o vencidos, y cuántos km faltan o por cuántos se pasó.',
     'Buscar archivos huérfanos (administrador): ya no muestra como sobrantes los comprobantes de cobros, los tickets de gastos ni las demás fotos y PDF en uso, incluidos los que guarda el bot de WhatsApp. Vuelve a revisar todo antes de borrar, y si no puede leer algún dato no borra nada. Lo subido en las últimas 24 horas tampoco se toca.',
     'Seguridad: se actualizaron componentes internos de la app que tenían avisos de seguridad. No cambia nada en el uso de todos los días.',
+    'WhatsApp: el bot ya puede comprobar que cada mensaje venga de verdad de WhatsApp y rechazar los falsos. Se activa cargando una clave de Meta en la configuración; mientras no esté, el bot sigue andando igual que siempre.',
   ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',

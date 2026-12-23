@@ -13,6 +13,14 @@
 //                             empleado (consulta y carga, pero no cobros, contratos
 //                             ni rentabilidad) y consulta (solo consultas, sin
 //                             rentabilidad).
+//   WHATSAPP_APP_SECRET       recomendado: App Secret de la app de Meta (Meta → la
+//                             app → Configuración → Básica). Con él solo se aceptan
+//                             mensajes firmados por Meta; sin él el bot funciona
+//                             igual, pero avisa en el log que no valida la firma.
+//   WHATSAPP_VERIFY_TOKEN     clave que inventás vos y repetís en Meta al configurar
+//                             el webhook. Solo se usa en ese momento: sin ella Meta
+//                             no puede verificar la dirección, pero los mensajes
+//                             siguen llegando.
 //   ANTHROPIC_API_KEY         opcional: activa la interpretación de mensajes
 //                             escritos en lenguaje libre y la lectura de tickets
 //                             y comprobantes de pago.
@@ -49,7 +57,8 @@ import { AUDIOS, MODELO_VOZ, URL_TRANSCRIPCION, limpiarTranscripcion, pedidoTran
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
 
-const VERIFY_TOKEN = env('WHATSAPP_VERIFY_TOKEN') || 'e3a0371437b398928059075505738fe2';
+const VERIFY_TOKEN = env('WHATSAPP_VERIFY_TOKEN').trim();
+const APP_SECRET = env('WHATSAPP_APP_SECRET').trim();
 const WA_TOKEN = env('WHATSAPP_TOKEN');
 const WA_PHONE_ID = env('WHATSAPP_PHONE_NUMBER_ID');
 const GRAPH = 'https://graph.facebook.com/v20.0/';
@@ -2312,6 +2321,16 @@ function yaVisto(id: string): boolean {
   return false;
 }
 
+// Meta firma el cuerpo exacto: "sha256=" + HMAC-SHA256 en hex con el App Secret.
+// crypto.subtle.verify recalcula la firma y la compara en tiempo constante.
+async function firmaValida(cuerpo: ArrayBuffer, firma: string | null): Promise<boolean> {
+  const hex = /^sha256=([0-9a-f]{64})$/i.exec(firma || '')?.[1];
+  if (!hex) return false;
+  const bytes = Uint8Array.from(hex.match(/../g)!, x => parseInt(x, 16));
+  const clave = await crypto.subtle.importKey('raw', new TextEncoder().encode(APP_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  return await crypto.subtle.verify('HMAC', clave, bytes, cuerpo);
+}
+
 async function procesar(m: any): Promise<void> {
   const u = USUARIOS.find(x => x.tel === normTel(m.from));
   if (!u) { console.log('Ignorado, número no autorizado:', m.from); return; }
@@ -2347,14 +2366,28 @@ async function procesar(m: any): Promise<void> {
 Deno.serve(async (req) => {
   const url = new URL(req.url);
   if (req.method === 'GET') {
+    if (!VERIFY_TOKEN) {
+      console.warn('Webhook: falta el secret WHATSAPP_VERIFY_TOKEN, no se puede verificar la dirección en Meta.');
+      return new Response('Forbidden', { status: 403 });
+    }
     const ok = url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === VERIFY_TOKEN;
     const challenge = url.searchParams.get('hub.challenge');
     return ok && challenge ? new Response(challenge, { status: 200 }) : new Response('Forbidden', { status: 403 });
   }
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
+  // El cuerpo se lee una sola vez y crudo: la firma es sobre los bytes exactos.
+  let cuerpo: ArrayBuffer;
+  try { cuerpo = await req.arrayBuffer(); } catch (_) { return new Response('OK', { status: 200 }); }
+  if (!APP_SECRET) {
+    console.warn('Webhook: falta el secret WHATSAPP_APP_SECRET, NO se está validando la firma de Meta.');
+  } else if (!await firmaValida(cuerpo, req.headers.get('X-Hub-Signature-256'))) {
+    console.warn('Webhook: pedido rechazado, la firma de Meta falta o no es válida.');
+    return new Response('Forbidden', { status: 403 });
+  }
+
   let payload: any = null;
-  try { payload = await req.json(); } catch (_) { return new Response('OK', { status: 200 }); }
+  try { payload = JSON.parse(new TextDecoder().decode(cuerpo)); } catch (_) { return new Response('OK', { status: 200 }); }
   const mensajes: any[] = [];
   for (const e of payload?.entry || []) for (const ch of e.changes || []) for (const m of ch.value?.messages || []) mensajes.push(m);
 
