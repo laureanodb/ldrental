@@ -42,7 +42,8 @@ import { anotarFicha } from '../rutas.js';
 import { historialChoferesHtml } from './asignaciones-ui.js';
 import { aplicarDepositoAcordadoActivo, montoAcordadoTramo } from '../depositos-contrato.js';
 import { desgloseCobradoPorChofer, diaAnterior } from '../asignaciones.js';
-import { tarifasContrato, camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
+import { camposAlCerrar, desdeReal, reanclarTarifas } from '../tramos.js';
+import { camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
 
@@ -63,8 +64,9 @@ export function actualizarHistorialChoferes(ex, newChoferId, opts) {
   // El tramo que se cierra guarda sus tarifas, para que el historial muestre cómo fue cambiando.
   historial = historial.map(h => {
     if (h.hasta || h.choferId !== prevChoferId) return h;
-    const alReves = h.desde && hastaPedido < h.desde;
-    return Object.assign({}, h, { hasta: alReves ? hoy : hastaPedido, estado: 'cerrada' }, alReves ? { revisar: true } : {}, ex && ex.tipo === 'alquiler' && ex.inicio ? { tarifas: tarifasContrato(ex), inicioContrato: ex.inicio } : {});
+    const campos = camposAlCerrar(ex, h); // inicio real del contrato y todos sus cambios de tarifa
+    const alReves = campos.desde && hastaPedido < campos.desde;
+    return Object.assign({}, h, campos, { hasta: alReves ? hoy : hastaPedido, estado: 'cerrada' }, alReves ? { revisar: true } : {});
   });
   if (newChoferId) historial = historial.concat([{ id: uid(), choferId: newChoferId, desde, hasta: null, estado: 'activa' }]);
   return historial;
@@ -145,7 +147,7 @@ export function carForm(id) {
   if (ex && !c.vendido) h += fichaCompletaCard(camposAuto(c));
   if (ex && !c.vendido) {
     const asigActual = c.choferId ? (c.historialChoferes || []).slice().reverse().find(hh => hh.choferId === c.choferId && !hh.hasta) : null;
-    const tiempoConChofer = asigActual ? days(parse(asigActual.desde), today()) : null;
+    const tiempoConChofer = asigActual ? days(parse(desdeReal(c, asigActual)), today()) : null;
     h += '<div class="card" style="margin-bottom:10px">' + (c.choferId ?
       '<div class="row between"><div><div class="small muted">' + rolDeAuto(c) + ' asignado' + (tiempoConChofer != null ? ' · hace ' + (tiempoConChofer < 30 ? tiempoConChofer + ' días' : Math.round(tiempoConChofer / 30) + ' meses') : '') + '</div><a class="tap" style="font-weight:600;color:var(--ink);text-decoration:underline" onclick="driverForm(\'' + c.choferId + '\')">' + esc(driverName(c.choferId)) + '</a></div>' +
       '<div class="row"><button class="btn sec sm" onclick="asignarChoferForm(\'' + c.id + '\')">Cambiar</button>' +
@@ -714,7 +716,11 @@ export async function saveCar(btn, id) {
     valorSemanal: tipo === 'alquiler' ? (+val('c_monto') || 0) : pasoADisponible ? (+val('c_monto') || (ex && ex.valorSemanal) || (ex && +ex.monto) || 0) : ((ex && ex.valorSemanal) || (ex && ex.tipo === 'alquiler' ? +ex.monto || 0 : 0)),
   });
   // Tarifa por tramos: si el contrato ya tiene cambios de tarifa, el monto editado rige desde hoy.
-  Object.assign(o, camposPorMontoEditado(ex, o, iso(today())));
+  // Si se corrigió el inicio del mismo contrato, los cambios de tarifa se llevan al inicio nuevo (no se pierden).
+  const mismoContrato = ex && ex.choferId && ex.choferId === o.choferId && ex.tipo === 'alquiler' && o.tipo === 'alquiler' && o.inicio && ex.inicio !== o.inicio;
+  const anclado = mismoContrato ? reanclarTarifas(ex, o.inicio) : {};
+  Object.assign(o, anclado);
+  Object.assign(o, camposPorMontoEditado(anclado.tarifas ? Object.assign({}, ex, anclado, { inicio: o.inicio }) : ex, o, iso(today())));
   if (tipo === 'alquiler' && choferId && document.getElementById('c_depositoAcordado')) Object.assign(o, aplicarDepositoAcordadoActivo(o, +val('c_depositoAcordado') || 0, uid()));
   VENC.forEach(v => { o[v[0]] = val('v_' + v[0]); });
   o.vencHistorial = actualizarHistorialVenc(ex, o);

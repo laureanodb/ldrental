@@ -5,6 +5,11 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-30', items: [
+    'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',
+    'Un pago que entra después de cerrar el contrato baja el saldo de alquiler que pasó a "Cuotas / otras deudas" del chofer anterior, desde la importación y desde Registrar cobro. Si sobra plata, avisa.',
+    'Revisar tramos (administrador): muestra tramos cerrados con otro inicio y pagos ya importados que no bajaron ese saldo, con confirmación y deshacer.',
+  ] },
   { v: '2026-12-29', items: [
     'Depósito por contrato: cada tramo de alquiler muestra acordado, pagado y falta. El depósito no se mezcla con la deuda de alquiler.',
     'En Registrar cobro hay tipo Depósito, y sobre un cobro de alquiler se puede imputar una parte al depósito (con vista previa y deshacer).',

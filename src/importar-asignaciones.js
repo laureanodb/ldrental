@@ -9,6 +9,8 @@
 import { normTexto, normPatente } from '../supabase/functions/_shared/multas-csv.js';
 import { agregarTarifa, tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
 import { cerrarTramosViejos } from './asignaciones.js';
+import { desdeReal, tramoContiene } from './tramos.js';
+import { tramosCerrados, tramosCerradosEnFecha, planImputacion, camposImputacion } from './imputacion-cierre.js';
 
 export const PLANILLAS = {
   tramos: { titulo: 'Tramos de choferes por auto', columnas: ['patente', 'chofer', 'inicio', 'fin', 'tarifa_semanal', 'tarifa_desde', 'deposito', 'semana_adelantada', 'observaciones'], obligatorias: ['patente', 'chofer', 'inicio'] },
@@ -106,7 +108,7 @@ export function planificar(tipo, filasCrudas, ctx) {
       const e = [ini, fin, tar, tdesde, dep, sem].find(x => x.error); if (e) { err(f, e.error); return; }
       if (fin.valor && fin.valor < ini.valor) { err(f, 'el fin es anterior al inicio'); return; }
       const a = auto(c), H = a.historialChoferes || (a.historialChoferes = []);
-      if (fin.valor && (H.some(h => h.choferId === ch.id && h.desde === ini.valor) || vistos.has(['t', c.id, ch.id, ini.valor].join('|')))) { avisos.push({ fila: f._fila, msg: c.patente + ' · ' + ch.nombre + ' desde ' + ini.valor + ': ya estaba cargado, se saltea' }); return; }
+      if (fin.valor && (H.some(h => h.choferId === ch.id && (h.desde === ini.valor || (h.hasta && desdeReal(a, h) === ini.valor))) || vistos.has(['t', c.id, ch.id, ini.valor].join('|')))) { avisos.push({ fila: f._fila, msg: c.patente + ' · ' + ch.nombre + ' desde ' + ini.valor + ': ya estaba cargado, se saltea' }); return; }
       vistos.add(['t', c.id, ch.id, ini.valor].join('|'));
       const extra = Object.assign({}, dep.valor ? { deposito: dep.valor, depositoAcordado: dep.valor } : {}, sem.valor ? { semanaAdelantada: sem.valor } : {}, f.observaciones ? { notas: f.observaciones } : {});
       if (!fin.valor) {
@@ -141,7 +143,7 @@ export function planificar(tipo, filasCrudas, ctx) {
       if (!tar.valor) { err(f, 'la tarifa tiene que ser mayor a 0'); return; }
       const a = auto(c);
       const contratoActual = a.tipo === 'alquiler' && a.choferId === ch.id && a.inicio;
-      const tramoCerrado = (a.historialChoferes || []).find(x => x.choferId === ch.id && x.hasta && x.desde <= desde.valor && desde.valor <= x.hasta);
+      const tramoCerrado = (a.historialChoferes || []).find(x => x.choferId === ch.id && x.hasta && tramoContiene(a, x, desde.valor));
       // Una tarifa del chofer actual con fecha anterior al inicio del contrato en la app es la que regía
       // al empezar el contrato: se guarda desde el inicio (si hay varias así, queda la más nueva).
       const antesDelInicio = contratoActual && desde.valor < a.inicio && !tramoCerrado;
@@ -155,7 +157,7 @@ export function planificar(tipo, filasCrudas, ctx) {
         return;
       }
       // Tarifa de un tramo anterior (ya cerrado): se guarda en ese tramo.
-      const h = (a.historialChoferes || []).find(x => x.choferId === ch.id && x.hasta && x.desde <= desde.valor && desde.valor <= x.hasta);
+      const h = tramoCerrado;
       if (!h) { err(f, c.patente + ': ' + ch.nombre + ' no tenía el auto el ' + desde.valor + ' (cargá primero el tramo)'); return; }
       const L = (h.tarifas || []).filter(t => t.desde !== desde.valor);
       if ((h.tarifas || []).some(t => t.desde === desde.valor && +t.monto === tar.valor)) { avisos.push({ fila: f._fila, msg: 'ya estaba, se saltea' }); return; }
@@ -182,12 +184,16 @@ export function planificar(tipo, filasCrudas, ctx) {
       const e = [fecha, monto, conc].find(x => x.error); if (e) { err(f, e.error); return; }
       if (!monto.valor) { err(f, 'el monto tiene que ser mayor a 0'); return; }
       const metodo = leerMedio(f.medio_de_pago), nota = f.observaciones || '';
-      const tipoPago = { semana: c.tipo === 'financiado' ? 'cuota' : 'alquiler', cargo: 'cargo', multa: 'multa' }[conc.valor];
+      const a = auto(c);
+      // Pago de un contrato ya cerrado de ese chofer en ese auto (para imputarlo a su saldo; se resuelve al final).
+      const cerrado = conc.valor === 'semana' ? tramosCerradosEnFecha(a, fecha.valor, ch.id).sort((x, y) => (y.h.saldoFinal ? 1 : 0) - (x.h.saldoFinal ? 1 : 0))[0] : null;
+      const deAlquiler = Boolean(cerrado && cerrado.h.saldoFinal);
+      const tipoPago = { semana: c.tipo === 'financiado' && !deAlquiler ? 'cuota' : 'alquiler', cargo: 'cargo', multa: 'multa' }[conc.valor];
       const tipoDep = { deposito: 'garantia', adelanto: 'semana_adelantada' }[conc.valor];
       // Ya cargado: el mismo auto, chofer, fecha, monto y tipo (si hay varios, se prefiere el del mismo medio).
       // Los depósitos viejos no guardaban el auto: se aceptan sin auto o con el mismo auto.
       const candidatos = tipoPago
-        ? ctx.payments.filter(p => !usados.has('p' + p.id) && p.carId === c.id && p.choferId === ch.id && p.fecha === fecha.valor && +p.monto === monto.valor && p.tipo === tipoPago)
+        ? ctx.payments.filter(p => !usados.has('p' + p.id) && p.carId === c.id && p.choferId === ch.id && p.fecha === fecha.valor && +p.monto === monto.valor && (p.tipo === tipoPago || (tipoPago === 'alquiler' && p.imputadoACargo)))
         : ctx.depositos.filter(x => !usados.has('d' + x.id) && x.driverId === ch.id && (!x.carId || x.carId === c.id) && x.fecha === fecha.valor && +x.monto === monto.valor && (x.tipo || 'garantia') === tipoDep);
       // Repetida dentro del mismo archivo (mismo auto, chofer, fecha, monto y concepto): puede ser un pago
       // real repetido (ej. mismo día, otro medio) o una fila copiada dos veces. No se saltea en silencio:
@@ -198,11 +204,11 @@ export function planificar(tipo, filasCrudas, ctx) {
       const ya = candidatos.find(x => x.metodo === metodo) || candidatos[0];
       if (ya) { usados.add((tipoPago ? 'p' : 'd') + ya.id); aviso(f, c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ' ' + monto.valor + ': ya estaba cargado, se saltea', { ya: true }); return; }
       // Tramo del chofer en ese auto en la fecha del pago (para atar el cobro a su asignación).
-      const a = auto(c);
-      const delChofer = (a.historialChoferes || []).filter(h => h.choferId === ch.id && (h.desde || '') <= fecha.valor && (!h.hasta || fecha.valor <= h.hasta));
+      const delChofer = cerrado ? [cerrado.h] : (a.historialChoferes || []).filter(h => h.choferId === ch.id && (h.desde ? tramoContiene(a, h, fecha.valor) : !h.hasta || fecha.valor <= h.hasta));
       const tramo = delChofer.find(h => h.id);
+      const yaCerro = !delChofer.length && a.choferId !== ch.id && tramosCerrados(a).some(t => t.choferId === ch.id && t.hasta < fecha.valor && (t.h.saldoFinal || {}).alquilerPasadoAOtras);
       if (!tramo && delChofer.length) aviso(f, c.patente + ': el tramo de ' + ch.nombre + ' de esa fecha no tiene id (historial viejo); el cobro se guarda sin asignación. Revisalo en "Revisar tramos del historial".');
-      else if (!delChofer.length && a.choferId !== ch.id) aviso(f, c.patente + ': ' + ch.nombre + ' no figura con el auto el ' + fecha.valor + '; el pago se guarda igual');
+      else if (!delChofer.length && a.choferId !== ch.id) aviso(f, c.patente + ': ' + ch.nombre + ' no figura con el auto el ' + fecha.valor + '; el pago se guarda igual' + (yaCerro && tipoPago === 'alquiler' ? ', sin imputar. Su contrato ya había terminado: si es para el saldo pasado a otras deudas, poné el concepto "cuota de otra deuda"' : ''));
       let accion;
       if (tipoDep) {
         accion = { tipo: 'deposito', fila: f._fila, datos: datosFila(f), deposito: Object.assign({ id: uid(), driverId: ch.id, carId: c.id, fecha: fecha.valor, monto: monto.valor, tipo: tipoDep, nota: nota || 'Importado', metodo, importado: true }, tramo ? { asignacionId: tramo.id } : {}), texto: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ': ' + (tipoDep === 'garantia' ? 'depósito' : 'semana adelantada') + ' ' + monto.valor };
@@ -217,10 +223,26 @@ export function planificar(tipo, filasCrudas, ctx) {
           ids.forEach(id => vistos.add('m|' + id)); pago.multaIds = ids;
         }
         accion = { tipo: 'pago', fila: f._fila, datos: datosFila(f), pago, texto: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ': ' + { alquiler: 'semana', cuota: 'cuota', cargo: 'cuota de otra deuda', multa: 'multa' }[tipoPago] + ' ' + monto.valor };
+        if (cerrado && tipoPago === 'alquiler') accion.cierre = { tramo: cerrado, car: a, fila: f };
       }
       if (repetida) { posiblesDuplicados.push({ fila: f._fila, datos: datosFila(f), accion, msg: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ' ' + monto.valor + ' (' + conc.valor + ', ' + metodo + '): igual a otra fila del archivo' }); return; }
       acciones.push(accion);
     }
+  });
+  // Pagos de contratos cerrados: cada uno baja el saldo que pasó a otras deudas, en el orden del archivo y sin
+  // pasarse (cuentan los cobros guardados y los de las otras filas a otras deudas). Los posibles duplicados van al final.
+  const aOtras = acciones.filter(x => x.pago && x.pago.tipo === 'cargo').map(x => x.pago);
+  acciones.concat(posiblesDuplicados.map(d => d.accion)).filter(x => x.cierre).forEach(x => {
+    const { tramo, car, fila } = x.cierre; delete x.cierre;
+    const driver = ctx.drivers.find(d => d.id === x.pago.choferId);
+    const pl = planImputacion({ driver, payments: ctx.payments.concat(aOtras), c: car, tramo, monto: x.pago.monto, hoy: ctx.hoy });
+    if (pl.estado === 'imputa') {
+      Object.assign(x.pago, camposImputacion(pl, driver.id));
+      aOtras.push(x.pago);
+      x.texto += ' → ' + pl.texto;
+    }
+    // Un tramo del historial importado nunca tuvo un saldo en la app: ahí no hay nada que avisar.
+    if (pl.aviso && !(pl.estado === 'sin-saldo-final' && tramo.h.importada)) { x.motivo = pl.aviso; aviso(fila, car.patente + ' ' + x.pago.fecha + ': ' + pl.aviso); }
   });
   const autosTocados = [...autos.values()].filter(a => acciones.some(x => x.carId === a.id));
   // Solo se proponen los choferes nuevos que usa alguna fila sin error.
@@ -234,7 +256,7 @@ export function destinosDelPlan(plan, acciones) {
   return { payments: n('pago'), depositos: n('deposito'), autos: n('tramo') + n('tramo-activo') + n('tarifa'), deudas: n('deuda') };
 }
 // Firma del plan, para saber si cambió entre la vista previa y el clic en "Cargar".
-export const firmaPlan = plan => JSON.stringify([plan.acciones.map(x => [x.tipo, x.fila]), plan.errores.map(x => x.fila), (plan.posiblesDuplicados || []).map(x => x.fila)]);
+export const firmaPlan = plan => JSON.stringify([plan.acciones.map(x => [x.tipo, x.fila].concat(x.pago && x.pago.imputadoACargo ? [x.pago.imputadoACargo.cargoId, x.pago.imputadoACargo.monto] : [])), plan.errores.map(x => x.fila), (plan.posiblesDuplicados || []).map(x => x.fila)]);
 export const nuevoLote = (ahora = new Date()) => 'imp-' + ahora.getFullYear() + String(ahora.getMonth() + 1).padStart(2, '0') + String(ahora.getDate()).padStart(2, '0') + '-' + String(ahora.getHours()).padStart(2, '0') + String(ahora.getMinutes()).padStart(2, '0') + '-' + Math.random().toString(36).slice(2, 6);
 
 /* Guarda el plan, fila por fila, sin cortar ante el primer error.
@@ -314,7 +336,7 @@ export async function aplicarPlan(plan, opts) {
         if (sinMarcar.length) r = { estado: 'ok', motivo: 'el cobro entró pero no se pudo marcar como pagada la multa ' + sinMarcar.join(', ') };
       }
     }
-    anotar(x, r.estado === 'ok' ? 'cargada' : cortado ? 'no_intentada' : 'fallida', r.motivo);
+    anotar(x, r.estado === 'ok' ? 'cargada' : cortado ? 'no_intentada' : 'fallida', r.motivo || (r.estado === 'ok' ? x.motivo : ''));
     progreso();
   }
   const resultados = acciones.map(x => res.get(x) || { fila: x.fila, accion: x, resultado: 'no_intentada', motivo: '' }).sort((p, q) => (+p.fila || 0) - (+q.fila || 0));
@@ -364,7 +386,7 @@ export function planDeshacerLote(lote, { cars = [], drivers = [], payments = [],
     const o = Object.assign({}, m, { estado: m.estadoAntesCobro || 'pendiente' }); delete o.fechaPago; delete o.pagadaConCobro; delete o.estadoAntesCobro;
     guardar.push({ col: 'multas', obj: o, texto: 'multa ' + (m.numeroActa || m.id) + ' vuelve a ' + o.estado });
   });
-  pagos.forEach(p => borrar.push({ col: 'payments', id: p.id, texto: 'cobro ' + p.fecha + ' ' + p.monto }));
+  pagos.forEach(p => borrar.push({ col: 'payments', id: p.id, texto: 'cobro ' + p.fecha + ' ' + p.monto + (p.imputadoACargo ? ' (vuelve al saldo de otras deudas)' : '') }));
   const deps = depositos.filter(d => deLote(d, lote));
   deps.forEach(d => borrar.push({ col: 'depositos', id: d.id, texto: 'depósito ' + d.fecha + ' ' + d.monto }));
   const carsNuevos = cars.filter(c => (c.historialChoferes || []).some(h => deLote(h, lote))).map(c => Object.assign({}, c, { historialChoferes: c.historialChoferes.filter(h => !deLote(h, lote)) }));

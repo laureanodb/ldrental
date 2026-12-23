@@ -13,7 +13,7 @@ export function camposCambiados(base, nuevo) {
 // Junta lo del servidor con lo mío (solo los campos que cambié yo).
 // Estado, chofer y contrato van juntos: si yo cambié cualquiera de ellos, se guardan todos los míos,
 // así no queda mezclado (por ej. un auto liberado por mí con el chofer nuevo que puso otro).
-const CONTRATO = ['tipo', 'choferId', 'inicio', 'monto', 'historialChoferes', 'valorSemanal', 'disponibleDesde'];
+const CONTRATO = ['tipo', 'choferId', 'inicio', 'monto', 'tarifas', 'tarifasInicio', 'historialChoferes', 'valorSemanal', 'disponibleDesde'];
 export function combinar(servidor, mio, base) {
   const out = Object.assign({}, servidor);
   const cambiados = camposCambiados(base, mio);

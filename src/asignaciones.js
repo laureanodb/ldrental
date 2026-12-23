@@ -8,6 +8,7 @@ import { iso, today, parse } from './utils.js';
 import { de } from './memo.js';
 import { calc, deudaPorTipo, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
 import { tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
+import { desdeReal, camposAlCerrar, tarifasAlCerrar } from './tramos.js';
 import { estadoDepositoTramo, depositosSinAsignarDeChofer, montoAcordadoTramo } from './depositos-contrato.js';
 
 const idTramo = (c, h, i) => h.id || (c.id + ':h' + i);
@@ -20,7 +21,7 @@ export function asignacionesDeAuto(c) {
     const activa = !h.hasta && h.choferId === c.choferId;
     return {
       id: idTramo(c, h, i), carId: c.id, patente: c.patente || '', choferId: h.choferId,
-      desde: activa && c.inicio && c.tipo === 'alquiler' && c.inicio < (h.desde || '9999') ? c.inicio : (h.desde || ''),
+      desde: desdeReal(c, h), // inicio real del contrato, también en los cerrados (ver tramos.js)
       hasta: h.hasta || '', estado: h.hasta ? 'cerrada' : (activa ? 'activa' : 'cerrada'),
       deposito: +h.deposito || 0, depositoAcordado: montoAcordadoTramo(h), semanaAdelantada: +h.semanaAdelantada || 0,
       tarifas: activa ? (c.tipo === 'alquiler' ? tarifasContrato(c) : []) : (h.tarifas || []),
@@ -88,14 +89,13 @@ export function saldoFinalSalida(c) {
 // `saldo` es la foto del saldo final que se mostró al confirmar.
 export function autoConCambioDeChofer(c, { nuevoId, fechaFin, fechaInicio, tarifa, deposito, depositoAcordado, semanaAdelantada, notas, saldo, idTramoNuevo }) {
   const fin = fechaFin || iso(today()), ini = fechaInicio || fin;
-  const tarifasCerradas = c.tipo === 'alquiler' ? tarifasContrato(c) : [];
   let cerrada = false;
   let H = (c.historialChoferes || []).map(h => {
     if (cerrada || h.hasta || h.choferId !== c.choferId) return h;
     cerrada = true;
-    return Object.assign({}, h, { hasta: fin, estado: 'cerrada', tarifas: tarifasCerradas, inicioContrato: c.inicio || '', saldoFinal: saldo || null, ajustesDeuda: (c.ajustesDeuda || []).length ? c.ajustesDeuda : undefined });
+    return Object.assign({}, h, camposAlCerrar(c, h), { hasta: fin, estado: 'cerrada', saldoFinal: saldo || null, ajustesDeuda: (c.ajustesDeuda || []).length ? c.ajustesDeuda : undefined });
   });
-  if (!cerrada && c.choferId) H = H.concat([{ id: c.id + ':' + (c.inicio || 'x'), choferId: c.choferId, desde: c.inicio || fin, hasta: fin, estado: 'cerrada', tarifas: tarifasCerradas, inicioContrato: c.inicio || '', saldoFinal: saldo || null }]);
+  if (!cerrada && c.choferId) H = H.concat([{ id: c.id + ':' + (c.inicio || 'x'), choferId: c.choferId, desde: c.inicio || fin, hasta: fin, estado: 'cerrada', tarifas: c.tipo === 'alquiler' ? tarifasAlCerrar(c) : [], inicioContrato: c.inicio || '', saldoFinal: saldo || null }]);
   if (nuevoId) {
     const acordado = +(depositoAcordado != null ? depositoAcordado : deposito) || 0;
     H = H.concat([Object.assign({ id: idTramoNuevo, choferId: nuevoId, desde: ini, hasta: null, estado: 'activa' }, acordado ? { deposito: acordado, depositoAcordado: acordado } : {}, +semanaAdelantada ? { semanaAdelantada: +semanaAdelantada } : {}, notas ? { notas } : {})]);
