@@ -3,6 +3,7 @@
 // 2) Importar planillas (CSV o Excel) de tramos, cambios de tarifa, otras deudas y pagos.
 import { S, ui } from '../state.js';
 import { esc, uid, iso, today, money, fdate } from '../utils.js';
+import { textoConFechasDMA } from '../fechas.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, guardarImportacion, auditarImportacion, remove } from '../data.js';
 import { isAdmin } from '../roles.js';
@@ -60,7 +61,10 @@ export async function filasDeArchivo(file) {
   if (/\.xlsx?$/i.test(file.name)) {
     const XLSX = await import('xlsx');
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-    const M = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, dateNF: 'dd/mm/yyyy', defval: '' });
+    const hoja = wb.Sheets[wb.SheetNames[0]];
+    const M = XLSX.utils.sheet_to_json(hoja, { header: 1, raw: false, dateNF: 'dd/mm/yyyy', defval: '' });
+    // Las celdas de fecha se toman por su valor: el texto sale con el formato de la celda, que puede ser mes/día.
+    XLSX.utils.sheet_to_json(hoja, { header: 1, raw: true, defval: '' }).forEach((f, i) => f.forEach((v, j) => { if (v instanceof Date && !isNaN(v) && M[i]) M[i][j] = fdate(iso(v)); }));
     const cab = (M[0] || []).map(String);
     return M.slice(1).filter(f => f.some(v => String(v).trim())).map((f, i) => Object.assign({ _fila: i + 2 }, Object.fromEntries(cab.map((h, j) => [h, f[j] == null ? '' : String(f[j])]))));
   }
@@ -88,12 +92,13 @@ function mostrarPlan(aviso) {
   const destTxt = [dest.payments ? plural(dest.payments, 'cobro', 'cobros') + ' (payments)' : '', dest.depositos ? plural(dest.depositos, 'depósito o adelanto', 'depósitos o adelantos') + ' (depositos)' : '', dest.autos ? plural(dest.autos, 'cambio en autos', 'cambios en autos') : '', dest.deudas ? plural(dest.deudas, 'deuda', 'deudas') : ''].filter(Boolean).join(' · ');
   el.innerHTML = '<div class="card">' +
     (aviso ? '<div class="small" style="color:var(--warn);margin-bottom:6px"><b>' + esc(aviso) + '</b></div>' : '') +
+    (p.avisoFechas ? '<div class="small" id="ia_fechas" style="color:var(--warn);margin-bottom:6px"><b>Fechas:</b> ' + esc(p.avisoFechas) + '</div>' : '') +
     '<div class="row between"><b>Vista previa</b><span class="small muted">' + p.acciones.length + ' para cargar · ' + p.avisos.length + ' avisos · ' + p.errores.length + ' con error' + (dup.length ? ' · ' + dup.length + ' posible' + (dup.length === 1 ? '' : 's') + ' duplicado' + (dup.length === 1 ? '' : 's') : '') + '</span></div>' +
     (destTxt ? '<div class="small" style="margin-top:4px">Se guardan: ' + esc(destTxt) + '</div>' : '') +
-    (p.acciones.length ? '<div class="small" style="margin-top:6px;max-height:200px;overflow:auto">' + p.acciones.map(a => '<div style="padding:2px 0">✓ ' + esc(a.texto) + '</div>').join('') + '</div>' : '') +
-    (dup.length ? '<div class="small" style="margin-top:8px"><b>Posibles duplicados</b> (iguales a otra fila del archivo: mismo auto, chofer, fecha, monto y concepto). No se cargan salvo que los tildes:' + dup.map(d => '<label class="chk"><input type="checkbox" class="ia_dup" value="' + esc(String(d.fila)) + '"><span>Fila ' + esc(String(d.fila)) + ': ' + esc(d.msg) + '</span></label>').join('') + '</div>' : '') +
+    (p.acciones.length ? '<div class="small" style="margin-top:6px;max-height:200px;overflow:auto">' + p.acciones.map(a => '<div style="padding:2px 0">✓ ' + esc(textoConFechasDMA(a.texto)) + '</div>').join('') + '</div>' : '') +
+    (dup.length ? '<div class="small" style="margin-top:8px"><b>Posibles duplicados</b> (iguales a otra fila del archivo: mismo auto, chofer, fecha, monto y concepto). No se cargan salvo que los tildes:' + dup.map(d => '<label class="chk"><input type="checkbox" class="ia_dup" value="' + esc(String(d.fila)) + '"><span>Fila ' + esc(String(d.fila)) + ': ' + esc(textoConFechasDMA(d.msg)) + '</span></label>').join('') + '</div>' : '') +
     (p.choferesNuevos.length ? '<div class="small" style="margin-top:8px"><b>Choferes que no existen:</b> ' + p.choferesNuevos.map(d => esc(d.nombre)).join(', ') + '</div><label class="chk"><input type="checkbox" id="ia_crear" checked><span>Crearlos (sin teléfono; se completan después). Si lo destildás, sus filas no se cargan.</span></label>' : '') +
-    (p.avisos.length ? '<div class="small" style="margin-top:8px;color:var(--warn);max-height:180px;overflow:auto">' + p.avisos.map(a => '<div>Fila ' + a.fila + ': ' + esc(a.msg) + '</div>').join('') + '</div>' : '') +
+    (p.avisos.length ? '<div class="small" style="margin-top:8px;color:var(--warn);max-height:180px;overflow:auto">' + p.avisos.map(a => '<div>Fila ' + a.fila + ': ' + esc(textoConFechasDMA(a.msg)) + '</div>').join('') + '</div>' : '') +
     (p.errores.length ? '<div class="small" style="margin-top:8px;color:var(--bad)">' + p.errores.map(a => '<div>Fila ' + a.fila + ': ' + esc(a.msg) + '</div>').join('') + '<div class="muted" style="margin-top:4px">Las filas con error no se cargan. Corregilas en la planilla y volvé a elegirla.</div></div>' : '') +
     (p.acciones.length || dup.length ? '<button id="ia_cargar" class="btn block" style="margin-top:10px" onclick="confirmarImportacionHistorial()">Cargar ' + plural(p.acciones.length, 'fila', 'filas') + '</button><div id="ia_progreso" class="small muted" style="margin-top:6px"></div>' : '') +
     '</div>';

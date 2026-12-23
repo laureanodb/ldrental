@@ -1,4 +1,7 @@
 import './styles.css';
+import { instalarCamposFecha } from './campos-fecha.js';
+
+instalarCamposFecha();
 
 /* Actualizaciones: cuando el service worker nuevo toma el control, se recarga la
    página para no quedarse con la versión vieja guardada en el celular. Si la

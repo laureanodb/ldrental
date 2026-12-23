@@ -7,6 +7,7 @@
 // Los movimientos quedan solo en memoria mientras dure la sesión.
 import { S } from '../state.js';
 import { esc, money, moneyUSD, fdate, iso, today, parse, days } from '../utils.js';
+import { leerFechaTexto, fechaAmbigua, revisarOrdenFechas } from '../fechas.js';
 import { isContract, calc, driverName, badge, seguroPendiente } from '../calc.js';
 import { toast } from '../modal.js';
 import { save } from '../data.js';
@@ -14,7 +15,7 @@ import { render } from '../nav.js';
 import { leerDocumento, archivoADataUrl } from '../ia.js';
 import { payForm, onPayTipo } from './payment.js';
 
-const CR = { nombre: '', filas: null, cols: null, map: null, movimientos: [], origen: 'transferencia', ignorados: new Set(), cargando: '' };
+const CR = { nombre: '', filas: null, cols: null, map: null, movimientos: [], problemas: {}, origen: 'transferencia', ignorados: new Set(), cargando: '' };
 
 /* ---------- Lectura del archivo ---------- */
 const norm = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
@@ -39,12 +40,7 @@ export function leerMonto(v) {
 export function leerFecha(v) {
   if (v instanceof Date && !isNaN(v)) return iso(v);
   if (typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return iso(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }
-  const s = String(v == null ? '' : v).trim();
-  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return m[1] + '-' + m[2] + '-' + m[3];
-  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
-  if (m) { const a = m[3].length === 2 ? '20' + m[3] : m[3]; return a + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); }
-  return '';
+  return leerFechaTexto(v).valor || '';
 }
 // Adivina qué columna es cada cosa mirando los títulos.
 export function detectarColumnas(filas) {
@@ -64,15 +60,24 @@ export function detectarColumnas(filas) {
   const ref = idx(/numero de operacion|n de operacion|operation_id|source_id|reference_id|referencia|comprobante|id de operacion/);
   return { header: hi, titulos: filas[hi].map(x => String(x == null ? '' : x)), fecha: fecha == null ? -1 : fecha, monto: credito >= 0 ? -1 : (monto == null ? -1 : monto), credito, debito, desc, ref };
 }
-export function movimientosDeFilas(filas, map) {
+// En `problemas` quedan los renglones con monto que no entran por la fecha, y el aviso si no se puede saber
+// si el archivo está en día/mes o mes/día.
+export function movimientosDeFilas(filas, map, problemas = {}) {
   const out = [];
+  const orden = revisarOrdenFechas(filas.slice(map.header + 1).map(r => (r || [])[map.fecha]));
+  problemas.aviso = orden.aviso || ''; problemas.fechas = [];
   for (let i = map.header + 1; i < filas.length; i++) {
     const r = filas[i] || [];
-    const fecha = leerFecha(r[map.fecha]);
+    const cruda = r[map.fecha], dudosa = Boolean(orden.error && fechaAmbigua(cruda));
+    const fecha = dudosa ? '' : leerFecha(cruda);
     let monto = NaN;
     if (map.credito >= 0) monto = (leerMonto(r[map.credito]) || 0) - (map.debito >= 0 ? (leerMonto(r[map.debito]) || 0) : 0);
     else if (map.monto >= 0) monto = leerMonto(r[map.monto]);
-    if (!fecha || !monto || isNaN(monto)) continue;
+    if (!monto || isNaN(monto)) continue;
+    if (!fecha) {
+      if (/\d[/.-]\d/.test(String(cruda))) problemas.fechas.push({ fila: i + 1, msg: dudosa ? orden.error(cruda) : leerFechaTexto(cruda).error });
+      continue;
+    }
     const descripcion = map.desc.map(j => String(r[j] == null ? '' : r[j]).trim()).filter(Boolean).join(' · ').slice(0, 200);
     out.push({ fecha, monto: Math.round(monto * 100) / 100, descripcion, referencia: map.ref >= 0 ? String(r[map.ref] == null ? '' : r[map.ref]).trim() : '' });
   }
@@ -82,7 +87,7 @@ export function movimientosDeFilas(filas, map) {
 export async function cruceArchivo() {
   const inp = document.getElementById('cr_file'); const f = inp && inp.files && inp.files[0]; if (!f) return;
   inp.value = '';
-  CR.nombre = f.name || 'archivo'; CR.filas = null; CR.map = null; CR.movimientos = []; CR.ignorados = new Set();
+  CR.nombre = f.name || 'archivo'; CR.filas = null; CR.map = null; CR.movimientos = []; CR.problemas = {}; CR.ignorados = new Set();
   if (/mercado|mp_|settlement|release|account_money/i.test(CR.nombre)) CR.origen = 'mercadopago';
   const esPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
   if (esPdf || (f.type || '').startsWith('image/')) {
@@ -107,7 +112,7 @@ export async function cruceArchivo() {
     CR.filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
     CR.map = detectarColumnas(CR.filas);
     if (CR.map && CR.map.titulos.some(t => /settlement|release|transaction_net/i.test(t))) CR.origen = 'mercadopago';
-    CR.movimientos = CR.map ? movimientosDeFilas(CR.filas, CR.map) : [];
+    CR.movimientos = CR.map ? movimientosDeFilas(CR.filas, CR.map, CR.problemas) : [];
     CR.cargando = '';
     if (!CR.map) toast('No encontré las columnas de fecha y monto: elegilas abajo');
   } catch (e) {
@@ -122,11 +127,11 @@ export function cruceColumna(campo, v) {
   if (campo === 'desc') CR.map.desc = i >= 0 ? [i] : [];
   else if (campo === 'monto') { CR.map.monto = i; CR.map.credito = -1; CR.map.debito = -1; }
   else CR.map[campo] = i;
-  CR.movimientos = movimientosDeFilas(CR.filas, CR.map);
+  CR.movimientos = movimientosDeFilas(CR.filas, CR.map, CR.problemas);
   render();
 }
 export function cruceOrigen(v) { CR.origen = v; render(); }
-export function cruceLimpiar() { Object.assign(CR, { nombre: '', filas: null, map: null, movimientos: [], ignorados: new Set(), cargando: '' }); render(); }
+export function cruceLimpiar() { Object.assign(CR, { nombre: '', filas: null, map: null, movimientos: [], problemas: {}, ignorados: new Set(), cargando: '' }); render(); }
 
 /* ---------- Cruce ---------- */
 function palabras(s) { return norm(s).split(/[^a-z]+/).filter(w => w.length > 3); }
@@ -198,6 +203,10 @@ function colSelect(campo, actual) {
   const tit = (CR.map && CR.map.titulos) || (CR.filas && CR.filas[0] || []).map(x => String(x));
   return '<select onchange="cruceColumna(\'' + campo + '\',this.value)"><option value="-1">—</option>' + tit.map((t, i) => '<option value="' + i + '"' + (i === actual ? ' selected' : '') + '>' + esc(t || 'Columna ' + (i + 1)) + '</option>').join('') + '</select>';
 }
+export function problemasFechaHtml({ aviso, fechas = [] }) {
+  return (aviso ? '<div class="small" style="color:var(--warn);margin-top:8px">' + esc(aviso.charAt(0).toUpperCase() + aviso.slice(1)) + '</div>' : '') +
+    (fechas.length ? '<div class="small" style="color:var(--bad);margin-top:8px"><b>' + fechas.length + (fechas.length === 1 ? ' movimiento quedó' : ' movimientos quedaron') + ' afuera por la fecha:</b>' + fechas.slice(0, 20).map(x => '<div>Fila ' + x.fila + ': ' + esc(x.msg) + '</div>').join('') + (fechas.length > 20 ? '<div>… y ' + (fechas.length - 20) + ' más.</div>' : '') + '</div>' : '');
+}
 export function viewCruce() {
   let h = '<div class="small muted" style="margin-bottom:10px">Subí el resumen de Mercado Pago o del banco y la app te dice qué cobros ya entraron, cuáles faltan registrar y cuáles no aparecen. En Mercado Pago: <b>Tu dinero → Reportes → Descargar</b> (Excel o CSV). Del banco sirve el Excel, o el PDF (se lee con IA).</div>';
   h += '<div class="card"><label class="btn block filebtn">' + (CR.nombre ? 'Cambiar archivo' : 'Elegir archivo (Excel, CSV o PDF)') + '<input id="cr_file" type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf,image/*" onchange="cruceArchivo()"></label>' +
@@ -210,7 +219,7 @@ export function viewCruce() {
       '<div class="two"><label class="f"><span>Fecha</span>' + colSelect('fecha', mp.fecha) + '</label><label class="f"><span>Monto</span>' + colSelect('monto', mp.credito >= 0 ? mp.credito : mp.monto) + '</label></div>' +
       '<div class="two"><label class="f"><span>Descripción</span>' + colSelect('desc', mp.desc[0]) + '</label><label class="f"><span>N° de operación</span>' + colSelect('ref', mp.ref) + '</label></div></details>';
   }
-  h += '</div>';
+  h += problemasFechaHtml(CR.problemas) + '</div>';
   if (!CR.movimientos.length) return h;
 
   const { ok, faltan, sinMov } = cruzar(CR.movimientos, S.payments);
