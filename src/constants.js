@@ -5,6 +5,9 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2026-12-31', items: [
+    'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',
+  ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',
     'Un pago que entra después de cerrar el contrato baja el saldo de alquiler que pasó a "Cuotas / otras deudas" del chofer anterior, desde la importación y desde Registrar cobro. Si sobra plata, avisa.',

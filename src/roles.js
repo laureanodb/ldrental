@@ -29,6 +29,8 @@ export const esSoloLectura = () => Boolean(S.profilesEnabled && S.profile && S.p
 export const isSupervisor = () => Boolean(S.profile && S.profile.rol === 'supervisor' && S.profile.activo);
 export const canDelete = () => isAdmin() || isSupervisor();
 export const canVerFinanzas = () => isAdmin() || isSupervisor();
+// "Revisar datos" es para quien corrige las fichas: administrador y operador.
+export const puedeRevisarDatos = () => isAdmin() || Boolean(S.profile && S.profile.rol === 'empleado' && S.profile.activo);
 export function puedeEditarCobro(p) {
   if (isAdmin()) return true;
   if (!canDelete()) return false;

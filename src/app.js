@@ -164,6 +164,7 @@ Object.assign(window, { historialCambiosView, historialImportarView, confirmarPr
 // Pantallas que se usan menos: se bajan recién la primera vez que se abren, así la app arranca más rápido.
 Object.assign(window,
   perezoso(() => import('./forms/seguros.js'), ['segurosView']),
+  perezoso(() => import('./forms/revisar-datos-ui.js'), ['revisarDatosView']),
   perezoso(() => import('./forms/desglose-deuda.js'), ['desgloseDeudaView']),
   perezoso(() => import('./forms/cargar-deuda.js'), ['cargarDeudaForm', 'guardarDeudaCargada', 'borrarDeudaCargada']),
   perezoso(() => import('./forms/asignar-multas.js'), ['asignarMultasView', 'aplicarAsignacionMultas', 'deshacerAsignacionMultas']),
