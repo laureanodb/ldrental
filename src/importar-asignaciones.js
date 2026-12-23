@@ -9,6 +9,7 @@
 import { normTexto, normPatente } from '../supabase/functions/_shared/multas-csv.js';
 import { agregarTarifa, tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
 import { cerrarTramosViejos } from './asignaciones.js';
+import { leerFechaTexto, fechaAmbigua, revisarOrdenFechas } from './fechas.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { tramosCerrados, tramosCerradosEnFecha, planImputacion, camposImputacion } from './imputacion-cierre.js';
 
@@ -35,17 +36,9 @@ export function normalizarFila(fila, tipo) {
 }
 
 // Fechas: AAAA-MM-DD, DD/MM/AAAA o DD-MM-AAAA (también año de 2 cifras). Vacío → ''.
-export function leerFecha(s) {
-  const t = String(s || '').trim();
-  if (!t) return { valor: '' };
-  let y, m, d, r;
-  if ((r = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t))) [, y, m, d] = r;
-  else if ((r = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(t))) { [, d, m, y] = r; if (y.length === 2) y = '20' + y; }
-  else return { error: 'fecha inválida ("' + t + '"): usá DD/MM/AAAA' };
-  const f = new Date(+y, +m - 1, +d);
-  if (f.getFullYear() !== +y || f.getMonth() !== +m - 1 || f.getDate() !== +d || +y < 2000 || +y > 2100) return { error: 'fecha inválida ("' + t + '")' };
-  return { valor: y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') };
-}
+export const leerFecha = leerFechaTexto;
+const COLUMNAS_FECHA = ['inicio', 'fin', 'tarifa_desde', 'vigente_desde', 'fecha'];
+const fechasDeFila = f => COLUMNAS_FECHA.map(k => f[k]).filter(Boolean);
 // Montos: 350000, 350.000, $ 350.000, 350000,50. Vacío → 0.
 export function leerPlata(s) {
   let t = String(s || '').replace(/[$\s]/g, '');
@@ -93,10 +86,14 @@ export function planificar(tipo, filasCrudas, ctx) {
   // Registros que ya estaban en la base: cada uno cubre una sola fila (dos cobros iguales reales se respetan).
   const usados = new Set();
   const posiblesDuplicados = [];
+  // Fechas que podrían estar en mes/día: lo dice el archivo entero, no una fila suelta.
+  const orden = revisarOrdenFechas(filas.flatMap(fechasDeFila));
 
   filas.forEach(f => {
     const falta = P.obligatorias.filter(k => !f[k]);
     if (falta.length) { err(f, 'falta ' + falta.join(', ').replace(/_/g, ' ')); return; }
+    const dudosa = orden.error && fechasDeFila(f).find(fechaAmbigua);
+    if (dudosa) { err(f, orden.error(dudosa)); return; }
     const c = f.patente ? autoPorPatente.get(normPatente(f.patente)) : null;
     if (f.patente && !c) { err(f, 'no hay ningún auto con la patente ' + f.patente); return; }
     // En cambios de tarifa, sin chofer se entiende el que hoy tiene el auto.
@@ -247,7 +244,7 @@ export function planificar(tipo, filasCrudas, ctx) {
   const autosTocados = [...autos.values()].filter(a => acciones.some(x => x.carId === a.id));
   // Solo se proponen los choferes nuevos que usa alguna fila sin error.
   const usadosCh = new Set(acciones.concat(posiblesDuplicados.map(x => x.accion)).flatMap(x => [x.driverId, x.pago && x.pago.choferId, x.deposito && x.deposito.driverId]).concat(autosTocados.flatMap(a => (a.historialChoferes || []).map(h => h.choferId))).filter(Boolean));
-  return { tipo, acciones, errores, avisos, posiblesDuplicados, choferesNuevos: [...nuevos.values()].filter(d => usadosCh.has(d.id)), autos: autosTocados };
+  return { tipo, acciones, errores, avisos, avisoFechas: orden.aviso || '', posiblesDuplicados, choferesNuevos: [...nuevos.values()].filter(d => usadosCh.has(d.id)), autos: autosTocados };
 }
 
 // Cuántas filas van a cada tabla (para la vista previa).
