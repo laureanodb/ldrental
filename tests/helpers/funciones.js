@@ -41,8 +41,9 @@ function clienteDe(db) {
 /* Opcionales: `ia` (recibe los parámetros del pedido a Claude y devuelve el JSON que "leyó", o tira error),
    `medios` ({ idDeWhatsApp: tipo }), `rol` del usuario del bot y `subidaFalla`. En `subidas` queda lo que fue a Storage.
    `voz` (recibe el formulario del pedido de transcripción y devuelve el texto "escuchado", o tira error) habilita las
-   notas de voz; los pedidos quedan en `pedidosVoz`. `comando` (recibe el texto) devuelve el comando que "entiende" la IA. `secrets` suma o pisa variables de entorno. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {} } = {}) {
+   notas de voz; los pedidos quedan en `pedidosVoz`. `comando` (recibe el texto) devuelve el comando que "entiende" la IA. `secrets` suma o pisa variables de entorno.
+   `envioFalla` (recibe el mensaje que sale por WhatsApp) devuelve el error de Meta si tiene que rechazarlo, o lo tira si se corta la red. */
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla } = {}) {
   const subidas = [], pedidosIA = [], pedidosVoz = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = []; let atender = null;
@@ -61,7 +62,10 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     }
     const medio = String(u).split('/').pop();
     if (medios[medio]) return String(u).startsWith('http://archivo/') ? { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } : { ok: true, json: async () => ({ url: 'http://archivo/' + medio, mime_type: medios[medio] }) };
-    mensajes.push(o && typeof o.body === 'string' ? o.body : ''); return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
+    mensajes.push(o && typeof o.body === 'string' ? o.body : '');
+    const error = envioFalla && o && typeof o.body === 'string' ? envioFalla(JSON.parse(o.body)) : '';
+    if (error) return { ok: false, status: 400, text: async () => JSON.stringify({ error: { message: error } }) };
+    return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
   };
   new Function('Deno', '__dobles', 'fetch', 'Response', codigo(nombre))(Deno, dobles, fetchDoble, class { constructor(b, o) { this.body = b; this.status = (o && o.status) || 200; } });
   const pedir = async (url = 'http://f/', { method = 'GET', body, clave = '' } = {}) => {

@@ -1,6 +1,7 @@
 import { vencimientosAlquiler, esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
 import { cuotasDeCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
 import { pendienteOtras, detalleOtras, atrasoOtras, pagosDelContrato as cobrosDelContrato } from '../supabase/functions/_shared/cobros-contrato.js';
+import { desdeImpago } from '../supabase/functions/_shared/recordatorio.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
@@ -884,12 +885,6 @@ export function otrasSaldoTotal(driverId) {
 // si no desde su fecha límite de pago, y si no tiene, desde la infracción.
 export const desdeMulta = m => m.asignadaPorFecha || m.fechaLimitePago || m.fecha || '';
 const semanasDesde = f => (f ? Math.floor(Math.max(0, days(parse(f), today())) / 7) : 0);
-// Lo pagado cubre primero lo más viejo: devuelve desde cuándo se debe lo que queda sin pagar.
-function desdeImpago(items, pagado) {
-  let resto = pagado;
-  for (const x of items.slice().sort((a, b) => String(a.desde).localeCompare(String(b.desde)))) { resto -= x.monto; if (resto < -0.5) return x.desde; }
-  return '';
-}
 // La deuda separada por tipo, con el atraso (en semanas) de lo más viejo sin pagar de cada tipo.
 // Alquiler en pesos y cuotas de financiados en dólares van aparte. "late" es el atraso más grande
 // entre los tipos que tienen deuda (para el color de la pastilla "Debe").

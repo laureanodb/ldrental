@@ -22,6 +22,14 @@
 //                             clave el bot avisa que no están habilitadas.
 //   TRANSCRIBE_MODEL          opcional: modelo de transcripción de OpenAI
 //                             (gpt-4o-mini-transcribe).
+//   WHATSAPP_TEMPLATE_RECORDATORIO  opcional: nombre de una plantilla aprobada por
+//                             Meta para el botón "Recordatorio" de "atrasados". El
+//                             cuerpo tiene que llevar tres variables: {{1}} nombre,
+//                             {{2}} monto y {{3}} auto. Sin este secret el bot no le
+//                             escribe al chofer: te da un link wa.me con el texto
+//                             listo para mandarlo vos.
+//   WHATSAPP_TEMPLATE_LANG    opcional: idioma de las plantillas (es_AR), el mismo
+//                             que usa whatsapp-resumen.
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY ya vienen cargadas por Supabase.
 // Se despliega con la verificación de JWT desactivada (Meta no manda token de
 // Supabase).
@@ -35,6 +43,8 @@ import { ARCHIVO, limpiarArchivo } from '../_shared/leer-comprobante.js';
 import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
 import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
+import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
+import { normalizarTelAR } from '../_shared/telefono.js';
 import { AUDIOS, MODELO_VOZ, URL_TRANSCRIPCION, limpiarTranscripcion, pedidoTranscripcion } from '../_shared/voz.js';
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
@@ -49,6 +59,8 @@ const IA_KEY = env('ANTHROPIC_API_KEY');
 const IA_MODEL = env('IA_MODEL') || 'claude-opus-5';
 const VOZ_KEY = env('OPENAI_API_KEY');
 const VOZ_MODEL = env('TRANSCRIBE_MODEL') || MODELO_VOZ;
+const PLANTILLA_RECORDATORIO = env('WHATSAPP_TEMPLATE_RECORDATORIO').trim();
+const PLANTILLA_IDIOMA = env('WHATSAPP_TEMPLATE_LANG') || 'es_AR';
 // Una confirmación (botón "Confirmar") vence a las 48 h de enviada.
 const CONFIRMACION_MINUTOS = 48 * 60;
 // Umbrales de aviso: los mismos valores por defecto que usa la app.
@@ -201,6 +213,7 @@ const PERMISOS: Record<string, Rol[]> = {
   cargar: ['admin', 'empleado'],   // km, gastos, stock, service, vencimientos, recordatorios, fotos
   cobrar: ['admin'],               // cobros y pagos a cuenta
   contratos: ['admin'],            // valor semanal y asignación de choferes
+  recordar: ['admin'],             // choferes atrasados y recordatorios de pago
   finanzas: ['admin'],             // rentabilidad, ranking y tablero con neto
 };
 function puede(u: Usuario, permiso: string): boolean { return (PERMISOS[permiso] || []).includes(u.rol); }
@@ -589,11 +602,15 @@ async function llamarGraph(path: string, body: any): Promise<Response> {
     body: JSON.stringify(body),
   });
 }
-async function enviarPayload(to: string, payload: any): Promise<void> {
+// Devuelve '' si WhatsApp aceptó el mensaje, o el motivo del rechazo.
+async function enviarPayload(to: string, payload: any): Promise<string> {
   const cuerpo = (n: string) => Object.assign({ messaging_product: 'whatsapp', recipient_type: 'individual', to: n }, payload);
   let r = await llamarGraph(WA_PHONE_ID + '/messages', cuerpo(to));
   if (!r.ok && to.startsWith('549')) r = await llamarGraph(WA_PHONE_ID + '/messages', cuerpo('54' + to.slice(3)));
-  if (!r.ok) console.log('No se pudo enviar el mensaje:', await r.text());
+  if (r.ok) return '';
+  const detalle = await r.text();
+  console.log('No se pudo enviar el mensaje:', detalle);
+  try { return JSON.parse(detalle).error.message || 'error ' + r.status; } catch (_) { return 'error ' + r.status; }
 }
 async function enviar(to: string, s: Salida): Promise<void> {
   if (s.tipo === 'texto') {
@@ -680,7 +697,7 @@ function menu(u: Usuario): Salida[] {
   ];
   return [{
     tipo: 'lista', boton: 'Ver opciones', filas,
-    texto: '👋 Hola' + (u.nombre ? ' ' + u.nombre : '') + '. Soy el bot de *LD Rental*.\n\nElegí una opción o escribime directamente, por ejemplo:\n• *AB123CD* (ficha de un auto)\n• *deuda Juan*\n• *vencimientos*' + (puede(u, 'cobrar') ? '\n• *cobré 100000 AB123CD*' : ''),
+    texto: '👋 Hola' + (u.nombre ? ' ' + u.nombre : '') + '. Soy el bot de *LD Rental*.\n\nElegí una opción o escribime directamente, por ejemplo:\n• *AB123CD* (ficha de un auto)\n• *deuda Juan*\n• *vencimientos*' + (puede(u, 'recordar') ? '\n• *atrasados* (quién debe, con recordatorio)' : '') + (puede(u, 'cobrar') ? '\n• *cobré 100000 AB123CD*' : ''),
   }];
 }
 function ayudaCargar(u: Usuario): string {
@@ -820,6 +837,102 @@ function topDeudores(D: any, hoy: string): string {
   if (!L.length) return '✅ Ningún chofer debe plata.';
   return ['🔴 *Los que más deben*', '', ...L.map((y: any, i: number) => (i + 1) + '. ' + y.d.nombre + ': ' + lineaPesosDolares(y.x))].join('\n') +
     '\n\nEscribí *cuenta* y el nombre para ver el estado de cuenta.';
+}
+// --- Choferes atrasados (solo administrador) ---
+// Desde cuándo se debe lo más viejo sin pagar de un contrato ('' si no se puede saber).
+function contratoImpagoDesde(c: any, i: any, hoy: string): string {
+  const vencen: { desde: string; monto: number }[] = [];
+  if (c.tipo === 'alquiler') vencimientosAlquiler(c, hoy).forEach((v: any) => vencen.push({ desde: v.fecha, monto: v.monto }));
+  else for (let n = 0; n < i.weeks; n++) {
+    const f = sumarDias(c.inicio, n * 7);
+    if (!c.registrarPagosDesde || f >= c.registrarPagosDesde) vencen.push({ desde: f, monto: +c.monto });
+  }
+  return desdeImpago(vencen, i.due - i.debt);
+}
+function adelantoImpagoDesde(d: any): string {
+  const L = d.adelantos || [];
+  return desdeImpago(L.filter((x: any) => +x.monto > 0).map((x: any) => ({ desde: x.vence || x.fecha || '', monto: +x.monto })),
+    -L.filter((x: any) => +x.monto < 0).reduce((a: number, x: any) => a + +x.monto, 0));
+}
+// Lo que debe un chofer: los montos de siempre (deudaChofer) más los días de atraso y los autos. null si no debe.
+function atrasoChofer(D: any, d: any, hoy: string): any {
+  const total = deudaChofer(D, d.id, hoy);
+  const ars = Math.max(0, total.ars), usd = Math.max(0, total.usd);
+  if (!ars && !usd) return null;
+  const contratos = D.todos.filter((c: any) => c.choferId === d.id && esContrato(c)).map((c: any) => ({ c, i: calc(D, c, hoy) }));
+  const deben = contratos.filter((x: any) => x.i.debt > 0);
+  const adelantos = Math.max(0, saldoAdelantos(D, d.id));
+  const diasDesde = (f: string) => f ? Math.max(0, dias(f, hoy)) : 0;
+  const diasAdelanto = adelantos ? diasDesde(adelantoImpagoDesde(d)) : 0;
+  return {
+    d, ars, usd, contratos, deben, adelantos, semAdelanto: Math.floor(diasAdelanto / 7),
+    dias: Math.max(diasAdelanto, ...deben.map((x: any) => diasDesde(contratoImpagoDesde(x.c, x.i, hoy)))),
+  };
+}
+function autosTexto(L: any[]): string { return L.map((x: any) => x.c.patente || descAuto(x.c)).filter(Boolean).join(' y '); }
+const ATRASADOS_POR_PAGINA = 8;
+// Un mensaje por chofer con su botón. Esto solo le responde a quien preguntó: al chofer no le llega nada.
+function choferesAtrasados(D: any, hoy: string, pagina = 1): Salida[] {
+  const L = choferesActivos(D).map((d: any) => atrasoChofer(D, d, hoy)).filter(Boolean)
+    .sort((a: any, b: any) => (b.dias - a.dias) || (b.ars - a.ars) || (b.usd - a.usd));
+  if (!L.length) return [txt('✅ Ningún chofer debe alquiler, cuotas ni adelantos.')];
+  const paginas = Math.ceil(L.length / ATRASADOS_POR_PAGINA), p = Math.min(Math.max(1, pagina), paginas);
+  const total = L.reduce((a: any, x: any) => ({ ars: a.ars + x.ars, usd: a.usd + x.usd }), { ars: 0, usd: 0 });
+  const salidas: Salida[] = [txt(['⏰ *Choferes atrasados* (' + L.length + ')' + (paginas > 1 ? ' · página ' + p + ' de ' + paginas : ''),
+    'Total: ' + lineaPesosDolares(total), 'Cuenta alquiler, cuotas y adelantos; multas, seguro y otras deudas van aparte.', '',
+    PLANTILLA_RECORDATORIO ? 'Si tocás *Recordatorio*, se lo mando al chofer en ese momento. Si no tocás nada, no le llega nada.' : 'Tocá *Recordatorio* y te paso el mensaje listo para mandárselo vos.'].join('\n'))];
+  for (const x of L.slice((p - 1) * ATRASADOS_POR_PAGINA, p * ATRASADOS_POR_PAGINA)) {
+    const autos = autosTexto(x.contratos);
+    salidas.push(botones('👤 *' + (x.d.nombre || 'Chofer sin nombre') + '*' + (autos ? ' — ' + autos : '') + '\nDebe ' + lineaPesosDolares(x) + ' · ' + (x.dias ? plural(x.dias, 'día') + ' de atraso' : 'sin días de atraso') + (x.d.tel ? '' : '\n📵 Sin teléfono cargado'),
+      [{ id: idAccion({ a: 'recordar', d: x.d.id }), titulo: 'Recordatorio' }]));
+  }
+  if (p < paginas) salidas.push(botones('Hay más choferes atrasados.', [botonCmd('atrasados pagina ' + (p + 1), 'Ver más')]));
+  return salidas;
+}
+// El mismo texto que arma la app, con los montos del bot.
+function mensajeAtraso(x: any): string {
+  const deTipo = (tipo: string) => x.deben.filter((y: any) => y.c.tipo === tipo);
+  const late = (L: any[]) => Math.max(0, ...L.map((y: any) => y.i.late));
+  const alq = deTipo('alquiler'), cuotas = deTipo('financiado');
+  const alquiler = alq.reduce((a: number, y: any) => a + y.i.debt, 0);
+  return textoRecordatorio({
+    nombre: x.d.nombre, patente: autosTexto(cuotas.length ? cuotas : alq.length ? alq : x.contratos), financiado: cuotas.length > 0, registraPagos: true, portal: '',
+    cuota: { debt: x.usd, late: late(cuotas) },
+    t: { alquiler, adelantos: x.adelantos, ars: x.ars, late: Math.max(late(alq), x.semAdelanto), atraso: { alquiler: late(alq), adelantos: x.semAdelanto } },
+  }, { money: pesos, moneyUSD: dolares, num1: (n: number) => (Math.round(n * 10) / 10).toLocaleString('es-AR') });
+}
+// Botones ya usados, para que un doble toque no le mande dos veces lo mismo al chofer.
+const recordados = new Set<string>();
+// El único lugar del bot que le escribe a un chofer. Se llega solo desde ejecutar(), al tocar el botón "Recordatorio".
+async function mandarRecordatorio(D: any, a: any, hoy: string): Promise<Salida[]> {
+  const d = chofer(D, a.d);
+  if (!d) return [txt('No encontré el chofer. Puede que lo hayan borrado.')];
+  const nombre = d.nombre || 'El chofer';
+  const x = atrasoChofer(D, d, hoy);
+  if (!x) return [txt('✅ ' + nombre + ' ya está al día. No le mandé ningún recordatorio.')];
+  if (!String(d.tel || '').trim()) return [txt('📵 ' + nombre + ' no tiene teléfono cargado, así que no hay a dónde mandar el recordatorio. Cargalo en su ficha de la app y volvé a tocar el botón.')];
+  const internacional = normalizarTelAR(d.tel), tel = internacional.replace(/\D/g, '');
+  if (!internacional.startsWith('+') || tel.length < 10) return [txt('📵 El teléfono de ' + nombre + ' (' + d.tel + ') no parece completo. No mandé nada: corregilo en su ficha de la app y volvé a tocar el botón.')];
+  const link = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(mensajeAtraso(x));
+  const debe = lineaPesosDolares(x);
+  if (!PLANTILLA_RECORDATORIO) return [txt('💬 Recordatorio para *' + nombre + '* (debe ' + debe + '). Tocá el link y mandáselo desde tu WhatsApp:\n' + link + '\n\nYo no le mandé nada.')];
+  const toque = d.id + ':' + a.ts;
+  if (recordados.has(toque)) return [txt('Ese recordatorio ya se lo mandé a ' + nombre + ' 👍 Para mandarle otro, escribí *atrasados* de nuevo.')];
+  recordados.add(toque);
+  const auto = autosTexto(x.deben.length ? x.deben : x.contratos) || 'sin auto asignado';
+  let error = '';
+  try { error = await enviarPayload(tel, mensajePlantilla(PLANTILLA_RECORDATORIO, PLANTILLA_IDIOMA, [nombre.split(' ')[0], debe, auto])); }
+  catch (e) {
+    // Se cortó la conexión: pudo haber salido igual, así que se dice en vez de darlo por fallado.
+    console.log('Recordatorio: se cortó la conexión:', String(e));
+    recordados.delete(toque);
+    return [txt('⚠️ Se cortó la conexión con WhatsApp y no sé si le llegó el recordatorio a ' + nombre + '. Fijate antes de mandarle otro.')];
+  }
+  if (error) {
+    recordados.delete(toque);
+    return [txt('⚠️ No se pudo mandar el recordatorio a ' + nombre + '. WhatsApp respondió: ' + recortar(error, 300) + '\n\nSi querés, mandáselo vos:\n' + link)];
+  }
+  return [txt('✅ Le mandé el recordatorio a ' + nombre + ' (' + internacional + '): debe ' + debe + '.\nWhatsApp lo aceptó, pero si ese número no tiene WhatsApp puede no llegarle.')];
 }
 function deudaDeAuto(D: any, c: any, hoy: string): string {
   if (!esContrato(c) || !c.choferId) return c.patente + ' no tiene un contrato activo, así que no genera deuda.';
@@ -1379,12 +1492,13 @@ function prepararVencimiento(u: Usuario, D: any, t: string, hoy: string, venc: [
 async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
   if (!a || !a.a) return [txt('No entendí ese botón. Volvé a mandar el mensaje.')];
   if (a.ts && ahoraMin() - a.ts > CONFIRMACION_MINUTOS) return [txt('⌛ Esa confirmación venció. Mandá el mensaje de nuevo.')];
-  const permiso = ['cobro', 'cc', 'cl'].includes(a.a) ? 'cobrar' : (a.a === 'valor' || a.a === 'asignar') ? 'contratos' : 'cargar';
+  const permiso = ['cobro', 'cc', 'cl'].includes(a.a) ? 'cobrar' : a.a === 'recordar' ? 'recordar' : (a.a === 'valor' || a.a === 'asignar') ? 'contratos' : 'cargar';
   if (!puede(u, permiso)) return [txt(sinPermiso())];
   const D = await cargar();
   const hoy = hoyAR();
   const c = a.c ? D.todos.find((x: any) => x.id === a.c) : null;
   if (a.c && !c) return [txt('No encontré el auto. Puede que lo hayan borrado.')];
+  if (a.a === 'recordar') return await mandarRecordatorio(D, a, hoy);
 
   if (a.a === 'cobro') {
     // Los cobros leídos de un comprobante no llevan id propio: sale del archivo, igual que en los gastos.
@@ -1919,6 +2033,7 @@ Comandos (PATENTE = patente del catálogo; NOMBRE = nombre del chofer como figur
 - cobros hoy | cobros semana | cobros mes
 - quien no pago
 - deudas | top deudores | deuda PATENTE | deuda NOMBRE
+- atrasados   (choferes que deben, con los días de atraso y un botón para recordarles el pago; solo lista, no le manda nada a nadie)
 - cuenta NOMBRE   (estado de cuenta del chofer)
 - esperado | financiados | tablero | flota | libres | puntualidad | multas | taller
 - PATENTE   (ficha del auto)
@@ -2035,6 +2150,8 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
   }
 
   // --- Consultas ---
+  const atrasados = t.match(/^(?:(?:ver|lista de|listar|quienes estan|los|choferes) )*atrasados(?: pagina (\d+))?[.,]*$/);
+  if (atrasados) return puede(u, 'recordar') ? choferesAtrasados(D, hoy, +(atrasados[1] || 1)) : [txt(sinPermiso())];
   const c = buscarAuto(D, t) || autoUnicoPorTexto(D, t);
   const choferesEn = () => buscarChoferes(D, c ? sinPatente(t, c) : t);
   const unChofer = (f: (d: any) => Salida[] | string): Salida[] => {
