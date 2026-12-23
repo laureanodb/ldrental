@@ -10,7 +10,7 @@ import { days, parse, iso, today, fdate, money } from './utils.js';
 import { fechaDudosa, finFinanciado, saludDeDatos } from './calc.js';
 import { asignacionesDeAuto } from './asignaciones.js';
 import { revisarAuto } from './revisar-tramos.js';
-import { revisarDepositos, asignacionDeDeposito, textoEstadoDeposito } from './depositos-contrato.js';
+import { revisarDepositos, asignacionDeDeposito, numerosDeposito, textoEstadoDeposito } from './depositos-contrato.js';
 import { tramosCerrados, planImputacion, cargoDelTramo } from './imputacion-cierre.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
@@ -191,17 +191,16 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
   /* ---------- Depósitos ---------- */
   // Lo pagado de cada tramo, con la misma regla que estadoDepositoTramo (asignacionDeDeposito). Se arma en una
   // sola pasada: pedir el estado tramo por tramo recorre todos los depósitos cada vez y con la flota entera tarda segundos.
-  const pagadoPorTramo = new Map();
+  const porTramo = new Map();
   depositos.forEach(m => {
     const a = asignacionDeDeposito(m); if (!a) return;
-    const k = a.carId + '|' + a.id, x = pagadoPorTramo.get(k) || { a, pagado: 0 };
-    x.pagado += +m.monto || 0; pagadoPorTramo.set(k, x);
+    const k = a.carId + '|' + a.id, x = porTramo.get(k) || { a, movimientos: [] };
+    x.movimientos.push(m); porTramo.set(k, x);
   });
-  pagadoPorTramo.forEach(({ a, pagado }) => {
-    const acordado = a.depositoAcordado, c = autos.get(a.carId);
+  porTramo.forEach(({ a, movimientos }) => {
+    const c = autos.get(a.carId), e = numerosDeposito(a.depositoAcordado, movimientos, a.estado === 'cerrada'), { acordado, pagado } = e;
     if (!c || c.vendido || (pagado >= 0 && pagado <= acordado)) return;
-    const e = { acordado, pagado, falta: Math.max(0, acordado - pagado), pagadoDeMas: Math.max(0, pagado - acordado) };
-    const nota = pagado < 0 ? ' (se devolvió más de lo que se cobró)' : acordado ? '' : ' (hay pagos y no hay monto acordado)';
+    const nota = pagado < 0 ? (e.cerrado ? '' : ' (salió más de lo que se cobró)') : acordado ? '' : ' (hay pagos y no hay monto acordado)';
     poner('depositos', 'media', 'car', c, (c.patente || 'Auto') + ' · ' + nombre(a.choferId), 'Contrato ' + rango(a) + ': ' + textoEstadoDeposito(e) + nota, { carId: c.id, driverId: a.choferId });
   });
   // cars: [] para que no calcule también el estado de cada tramo (ya está arriba).

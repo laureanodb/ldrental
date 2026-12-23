@@ -5,7 +5,7 @@
 import { S } from '../state.js';
 import { esc, val, iso, today, money } from '../utils.js';
 import { openModal, toast } from '../modal.js';
-import { isContract, calc, saldoDeposito } from '../calc.js';
+import { isContract, calc, totalDepositosFlota } from '../calc.js';
 import { settings, saveSettings } from '../settings.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { saldos as saldosCajaChica } from './caja-chica.js';
@@ -25,7 +25,7 @@ export function patrimonio() {
   const saldoFin = cotizacion() ? enPesos(saldoFinUSD) : 0;
   const caja = +settings.patrimonioCaja || 0;
   const cajaChica = saldosCajaChica().reduce((s, x) => s + Math.max(0, x.saldo), 0);
-  const garantias = S.drivers.filter(d => !d.inactivo).reduce((s, d) => s + Math.max(0, saldoDeposito(d.id) || 0), 0);
+  const garantias = totalDepositosFlota();
   const patentes = autos.filter(c => c.consultaPatente && c.consultaPatente.resultado === 'debe').reduce((s, c) => s + (+c.consultaPatente.monto || 0), 0);
   const otrasDeudas = +settings.patrimonioDeudas || 0;
   const activo = valorAutos + deudaAlquileres + saldoFin + caja + cajaChica;
@@ -57,7 +57,7 @@ export function patrimonioView() {
     fila('Plata disponible (cuentas y efectivo)', p.caja, 'La anotás vos abajo.') +
     (p.cajaChica ? fila('En la caja chica del equipo', p.cajaChica) : '') + '</div>';
   h += '<div class="card"><b>Lo que debés</b>' +
-    fila('Garantías de choferes para devolver', p.garantias, '', '−') +
+    fila('Garantías de choferes para devolver', p.garantias, 'Es plata de ellos. Incluye a los inactivos con saldo.', '−') +
     (p.patentes ? fila('Patente adeudada', p.patentes, 'De la consulta de deuda de patente.', '−') : '') +
     fila('Otras deudas (créditos, prendas, proveedores)', p.otrasDeudas, 'La anotás vos abajo.', '−') + '</div>';
   const H = (settings.patrimonioHistorial || []).slice().reverse();

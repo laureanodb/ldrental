@@ -117,7 +117,7 @@ function seccionPasivosChofer() {
   const adelanto = totalSemanaAdelantadaFlota();
   if (!deposito && !adelanto) return '';
   const max = Math.max(deposito, adelanto, 1);
-  return '<h2>Depósitos y semana adelantada</h2><div class="small muted" style="margin:0 2px 8px">Plata que la empresa tiene en su poder o ya cobró por adelantado.</div>' +
+  return '<h2>Depósitos y semana adelantada</h2><div class="small muted" style="margin:0 2px 8px">Los depósitos son plata de los choferes que la empresa guarda (también de los inactivos con saldo): se deben, no son un ingreso.</div>' +
   '<div class="card">' +
   '<div class="row between small"><span class="muted">Depósitos de garantía (pasivo)</span><b>' + money(deposito) + '</b></div>' +
   '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:' + Math.round(deposito / max * 100) + '%;background:var(--teal)"></div></div>' +

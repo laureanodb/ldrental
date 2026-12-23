@@ -27,6 +27,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { pagosDelContrato, pendienteOtras, atrasoOtras } from '../_shared/cobros-contrato.js';
+import { saldoDeDeposito } from '../_shared/depositos.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro' };
@@ -511,8 +512,7 @@ Deno.serve(async (req) => {
     const todosLosPagos = (paymentsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
     const payments = todosLosPagos.filter((p: any) => p.choferId === driverId);
     const depositos = (depositosRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data)).filter((x: any) => x.driverId === driverId);
-    const esGarantia = (x: any) => !x.tipo || x.tipo === 'cuota' || x.tipo === 'garantia';
-    const saldoDeposito = depositos.filter(esGarantia).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+    const saldoDeposito = saldoDeDeposito(depositos);
     const saldoSemanaAdelantadaTotal = depositos.filter((x: any) => x.tipo === 'semana_adelantada').reduce((a: number, x: any) => a + (+x.monto || 0), 0);
     const multas = (multasRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data))
       // Las que ya se sumaron a la deuda del alquiler (descontada) o se cobraron del depósito no se cuentan de nuevo.

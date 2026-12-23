@@ -43,6 +43,7 @@
 // Supabase).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
+import { desgloseDeposito, textoSaldoDeposito } from '../_shared/depositos.js';
 import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { pagosDelContrato } from '../_shared/cobros-contrato.js';
 import { desdeReal, historialConCambio } from '../_shared/tramos.js';
@@ -303,12 +304,8 @@ function descAuto(c: any): string { return [c.marca, c.modelo].filter(Boolean).j
 function tituloAuto(c: any): string { return (c.patente || 'Auto sin patente') + (descAuto(c) ? ' (' + descAuto(c) + ')' : ''); }
 function choferesActivos(D: any): any[] { return D.drivers.filter((d: any) => !d.inactivo && !d.prospecto); }
 
-function esDeTipo(x: any, tipo: string): boolean {
-  if (tipo === 'garantia') return !x.tipo || x.tipo === 'cuota' || x.tipo === 'garantia';
-  return x.tipo === tipo;
-}
-function saldoDeposito(D: any, driverId: string, tipo: string): number {
-  return D.depositos.filter((x: any) => x.driverId === driverId && esDeTipo(x, tipo)).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+function saldoSemanaAdelantada(D: any, driverId: string): number {
+  return D.depositos.filter((x: any) => x.driverId === driverId && x.tipo === 'semana_adelantada').reduce((a: number, x: any) => a + (+x.monto || 0), 0);
 }
 function calc(D: any, c: any, hoy: string): any {
   const r: any = { debt: 0, late: 0, paid: 0, due: 0, weeks: 0, saldo: null, total: 0, ajustes: 0, adelantoAplicado: 0 };
@@ -342,7 +339,7 @@ function calc(D: any, c: any, hoy: string): any {
     due = n * c.monto;
   }
   // En el alquiler la semana adelantada es una garantía: no se descuenta de cada semana.
-  const adelanto = c.choferId && !alq ? saldoDeposito(D, c.choferId, 'semana_adelantada') : 0;
+  const adelanto = c.choferId && !alq ? saldoSemanaAdelantada(D, c.choferId) : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);
   r.weeks = weeks; r.paid = paid; r.due = due; r.ajustes = ajustes;
   r.adelantoAplicado = Math.min(adelanto, debtSinAdelanto);
@@ -370,7 +367,7 @@ function deudaChofer(D: any, driverId: string, hoy: string): { ars: number; usd:
 }
 function semanaAdelantadaDisponible(D: any, driverId: string, hoy: string): number {
   const consumida = D.todos.filter((c: any) => c.choferId === driverId && esContrato(c)).reduce((a: number, c: any) => a + (calc(D, c, hoy).adelantoAplicado || 0), 0);
-  return Math.max(0, saldoDeposito(D, driverId, 'semana_adelantada') - consumida);
+  return Math.max(0, saldoSemanaAdelantada(D, driverId) - consumida);
 }
 function puntualidad(D: any, driverId: string, hoy: string): number | null {
   let total = 0, atrasadas = 0, tiene = false;
@@ -973,7 +970,7 @@ function deudaDeAuto(D: any, c: any, hoy: string): string {
 function estadoDeCuenta(D: any, d: any, hoy: string): string {
   const autos = D.cars.filter((c: any) => c.choferId === d.id);
   const deuda = deudaChofer(D, d.id, hoy);
-  const garantia = saldoDeposito(D, d.id, 'garantia');
+  const garantia = desgloseDeposito(D.depositos.filter((x: any) => x.driverId === d.id));
   const adelantada = semanaAdelantadaDisponible(D, d.id, hoy);
   const pagos = D.payments.filter((p: any) => p.choferId === d.id).sort((a: any, b: any) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 5);
   return [
@@ -982,7 +979,7 @@ function estadoDeCuenta(D: any, d: any, hoy: string): string {
     autos.length ? null : 'No tiene auto asignado.',
     'Deuda: ' + (deuda.ars || deuda.usd ? lineaPesosDolares(deuda) : 'al día ✅'),
     saldoAdelantos(D, d.id) ? 'Incluye adelantos pendientes por ' + pesos(saldoAdelantos(D, d.id)) : null,
-    'Depósito en garantía: ' + pesos(garantia) + (d.depositoObjetivo ? ' de ' + pesos(d.depositoObjetivo) : ''),
+    'Depósito en garantía: ' + textoSaldoDeposito(garantia, pesos) + (d.depositoObjetivo ? (garantia.custodia < 0 ? ' · objetivo ' : ' de ') + pesos(d.depositoObjetivo) : ''),
     'Semana adelantada disponible: ' + pesos(adelantada),
     seguroPendiente(D, d.id) ? '🛡️ Seguro a pagar: ' + pesos(seguroPendiente(D, d.id)) : null,
     '', pagos.length ? 'Últimos pagos:' : 'Sin pagos registrados.',

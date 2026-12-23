@@ -5,7 +5,8 @@
 // app (calc, seguroPendiente, multas, adelantos), así siempre coinciden.
 import { S } from '../state.js';
 import { esc, val, uid, money, moneyUSD, fdate, iso, today, parse } from '../utils.js';
-import { isContract, calc, pagosDelContrato, esSeguroRecuperable, badge, saldosCuenta, estadoPlan } from '../calc.js';
+import { isContract, calc, pagosDelContrato, esSeguroRecuperable, badge, saldosCuenta, estadoPlan, desgloseDepositoChofer } from '../calc.js';
+import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { METODOS_PAGO } from '../constants.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -100,7 +101,7 @@ export function cuentaCorrienteView(driverId, todo) {
     linea('Alquiler', s.alquiler) + linea('Seguro', s.seguro) + linea('Multas', s.multas) + linea(s.adelantos >= 0 ? 'Adelantos' : 'Adelantos (a favor)', Math.abs(s.adelantos)) + linea('Otras deudas', s.otras) +
     (s.usd || de('cars', 'choferId', driverId).some(c => c.choferId === driverId && c.tipo === 'financiado' && c.registrarPagosEnApp) ? '<div class="row between" style="margin-top:6px"><span class="muted">Debe en dólares (cuotas)</span><b style="font-size:18px;color:' + (s.usd > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + moneyUSD(s.usd) + '</b></div>' +
       (s.usd > 0 && cotizacion() ? '<div class="row between small muted"><span>En pesos hoy (' + esc(textoCotizacion()) + ')</span><span>' + money(enPesos(s.usd)) + '</span></div>' : '') : '') +
-    (s.deposito || s.semanaAdelantada ? '<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:6px">' + linea('Depósito de garantía (a favor)', s.deposito, 'ARS', 'var(--ok)') + linea('Semana adelantada sin usar (a favor)', s.semanaAdelantada, 'ARS', 'var(--ok)') + '</div>' : '') +
+    (s.deposito || s.semanaAdelantada ? '<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:6px">' + (s.deposito < 0 ? '<div class="small" style="color:var(--warn)">Depósito de garantía: ' + textoSaldoDeposito(desgloseDepositoChofer(driverId), money) + '</div>' : linea('Depósito de garantía (a favor)', s.deposito, 'ARS', 'var(--ok)')) + linea('Semana adelantada sin usar (a favor)', s.semanaAdelantada, 'ARS', 'var(--ok)') + '</div>' : '') +
     '</div>';
   h += tarjetaPlan(d);
   if (canVerFinanzas()) h += '<button class="btn sec block" style="margin-bottom:10px" onclick="cargarDeudaForm(\'' + d.id + '\')">+ Cargar deuda (adelanto u otra)</button>';
@@ -184,7 +185,7 @@ export async function cuentaCorrientePDF(driverId) {
     doc.setFontSize(11);
     if (s.usd) { doc.text('Debe en dólares (cuotas): ' + moneyUSD(s.usd), mg, y); y += 6; }
     doc.setFontSize(9);
-    if (s.deposito) { doc.text('Depósito de garantía a favor: ' + money(s.deposito), mg, y); y += 5; }
+    if (s.deposito > 0) { doc.text('Depósito de garantía a favor: ' + money(s.deposito), mg, y); y += 5; }
     const e = estadoPlan(d);
     if (e) { y += 2; doc.text('Plan de pagos: ' + e.p.cuotas + ' cuotas semanales de ' + mon(e.p.moneda, e.p.montoCuota) + ' desde el ' + fdate(e.p.inicio) + ' — ' + (e.cumplido ? 'cumplido' : e.alDia ? 'al día' : 'atrasado ' + mon(e.p.moneda, e.atraso)), mg, y); y += 6; }
     y += 4;

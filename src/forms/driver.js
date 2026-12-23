@@ -2,7 +2,7 @@ import { telWa } from '../telefono.js';
 import { $, esc, val, uid, money, moneyUSD, fdate, iso, today } from '../utils.js';
 import { S } from '../state.js';
 import { DOCS, RATINGS, MULTA_ESTADOS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS, CANALES_PROSPECTO, METODOS_PAGO, COMUNICACION_TIPOS } from '../constants.js';
-import { estadoPlan, seguroPendiente, seguroPendienteDesde, plate, driverDebt, deudaPorTipo, textoDesglose, otrasDeudasDetalle, carHistoryForDriver, driverScore, multasDeChofer, estadoMultaCls, badge, saldoDeposito, depositosDeChofer, saldoSemanaAdelantada, semanaAdelantadaDeChofer, semanaAdelantadaDisponible, sugerirAptoFinanciar, driverEnRiesgo, driverCalificaBono, puntosLicencia, metodoPreferidoChofer, estadoGeneralChofer, promedioIngresos3MesesChofer, encuestasDeChofer, promedioNpsChofer, desafiosCumplidos, vs } from '../calc.js';
+import { estadoPlan, seguroPendiente, seguroPendienteDesde, plate, driverDebt, deudaPorTipo, textoDesglose, otrasDeudasDetalle, carHistoryForDriver, driverScore, multasDeChofer, estadoMultaCls, badge, saldoDeposito, desgloseDepositoChofer, gruposDuplicadosLedger, depositosDeChofer, saldoSemanaAdelantada, semanaAdelantadaDeChofer, semanaAdelantadaDisponible, sugerirAptoFinanciar, driverEnRiesgo, driverCalificaBono, puntosLicencia, metodoPreferidoChofer, estadoGeneralChofer, promedioIngresos3MesesChofer, encuestasDeChofer, promedioNpsChofer, desafiosCumplidos, vs } from '../calc.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { renderFiles, purgeFiles } from '../files.js';
@@ -10,7 +10,8 @@ import { hydrateThumbs } from '../storage.js';
 import { canDelete, canVerFinanzas } from '../roles.js';
 import { seccionAdelantos } from './adelanto.js';
 import { valorSemanalRow, actualizarHistorialChoferes } from './car.js';
-import { gruposDuplicadosLedger } from './deposito.js';
+import { movimientosDeSalida } from '../depositos-contrato.js';
+import { aFavorDeposito, textoSaldoDeposito, nombreMovimientoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { settings, featureOculta } from '../settings.js';
 import { de } from '../memo.js';
 import { grupo } from './grupos.js';
@@ -185,14 +186,15 @@ export function driverForm(id) {
     const saldoDep = saldoDeposito(d.id);
     const SEM = semanaAdelantadaDeChofer(d.id);
     const saldoSem = saldoSemanaAdelantada(d.id);
-    if (saldoDep || saldoSem) {
-      financiacion += '<div class="card row between" style="margin-bottom:4px"><span class="muted">Depósito + semana adelantada</span><b>' + money(saldoDep + saldoSem) + '</b></div>';
+    const aFavorDep = aFavorDeposito(saldoDep);
+    if (aFavorDep || saldoSem) {
+      financiacion += '<div class="card row between" style="margin-bottom:4px"><span class="muted">Depósito + semana adelantada</span><b>' + money(aFavorDep + saldoSem) + '</b></div>';
     }
     const medioLabel = m => m === 'cuenta' ? 'en cuenta' : m === 'transferencia' ? 'transferencia' : m === 'efectivo' ? 'efectivo' : '';
     const objVs = d.depositoFechaObjetivo && saldoDep < (+d.depositoObjetivo || 0) ? vs(d.depositoFechaObjetivo) : null;
-    financiacion += '<div class="sec-t row between">Depósito de garantía<span class="small muted">' + money(saldoDep) + (d.depositoObjetivo ? ' de ' + money(d.depositoObjetivo) : '') + '</span></div>' +
+    financiacion += '<div class="sec-t row between">Depósito de garantía<span class="small muted"' + (saldoDep < 0 ? ' style="color:var(--warn)"' : '') + '>' + textoSaldoDeposito(desgloseDepositoChofer(d.id), money) + (d.depositoObjetivo ? (saldoDep < 0 ? ' · objetivo ' : ' de ') + money(d.depositoObjetivo) : '') + '</span></div>' +
     (objVs ? '<div class="small muted" style="margin-bottom:6px">Objetivo para ' + fdate(d.depositoFechaObjetivo) + ' · ' + objVs.t + '</div>' : '');
-    if (DEP.length) financiacion += DEP.map(x => '<div class="card row"><div class="grow"><div>' + (x.monto >= 0 ? '+' + money(x.monto) : '-' + money(-x.monto)) + ' <span class="small muted">' + fdate(x.fecha) + (medioLabel(x.medio) ? ' · ' + medioLabel(x.medio) : '') + '</span></div>' + (x.nota ? '<div class="small muted">' + esc(x.nota) + '</div>' : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delDeposito(\'' + x.id + '\'))">Borrar</button>' : '') + '</div>').join('');
+    if (DEP.length) financiacion += DEP.map(x => '<div class="card row"><div class="grow"><div>' + (x.monto >= 0 ? '+' + money(x.monto) : '-' + money(-x.monto)) + ' <span class="small muted">' + fdate(x.fecha) + (medioLabel(x.medio) ? ' · ' + medioLabel(x.medio) : '') + '</span></div><div class="small muted">' + [nombreMovimientoDeposito(x), esc(x.nota)].filter(Boolean).join(' · ') + '</div></div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delDeposito(\'' + x.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     if (canDelete() && gruposDuplicadosLedger(d.id, 'garantia').length) financiacion += '<div class="card row between small" style="background:#fff8c4;border-color:#e8d47a;margin-bottom:8px"><span>Hay movimientos que parecen duplicados</span><button class="btn sec sm" onclick="fusionarDuplicadosLedger(\'' + d.id + '\',\'garantia\')">Fusionar</button></div>';
     financiacion += depositosPorContratoHtml(d.id);
     financiacion += '<button class="btn sec block" style="margin:8px 0 20px" onclick="depositoForm(\'' + d.id + '\')">+ Registrar movimiento de depósito</button>';
@@ -436,11 +438,13 @@ function conceptoRow(x) {
 export function addConceptoRow() { $('#lq_conceptos').insertAdjacentHTML('beforeend', conceptoRow()); }
 export function liquidacionForm(id) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;
-  const saldoDep = saldoDeposito(d.id);
+  const dep = desgloseDepositoChofer(d.id);
   const saldoSem = semanaAdelantadaDisponible(d.id);
   const deuda = driverDebt(d.id);
   const h = '<h3>Liquidación final — ' + esc(d.nombre) + '</h3>' +
-  '<div class="card"><div class="row between"><span class="muted">Saldo de depósito</span><b>' + money(saldoDep) + '</b></div>' +
+  '<div class="card"><div class="row between"><span class="muted">Saldo de depósito</span><b' + (dep.custodia < 0 ? ' style="color:var(--warn)"' : '') + '>' + textoSaldoDeposito(dep, money) + '</b></div>' +
+  (dep.descontado ? '<div class="small muted">Recibido ' + money(dep.recibido) + ' · ya descontado ' + money(dep.descontado) + '</div>' : '') +
+  (dep.custodia < 0 ? '<div class="small muted">No entra en esta liquidación: revisá los movimientos en la ficha.</div>' : '') +
   (saldoSem ? '<div class="row between"><span class="muted">Semana adelantada sin consumir</span><b>' + money(saldoSem) + '</b></div>' : '') +
   '<div class="row between"><span class="muted">Deuda pendiente</span><b style="color:' + (deuda > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(deuda) + '</b></div></div>' +
   '<div class="sec-t">Descuentos adicionales <small>opcional, ej. daños</small></div><div id="lq_conceptos"></div>' +
@@ -470,7 +474,8 @@ async function comprobanteLiquidacion(d, r) {
 }
 export async function confirmarLiquidacion(id) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;
-  const saldoDep = saldoDeposito(d.id);
+  // Un saldo negativo es un error viejo para revisar: no se corrige solo ni se le cobra acá.
+  const saldoDep = aFavorDeposito(saldoDeposito(d.id));
   const saldoSemTotal = saldoSemanaAdelantada(d.id);
   const saldoSem = semanaAdelantadaDisponible(d.id);
   const deuda = driverDebt(d.id);
@@ -481,7 +486,10 @@ export async function confirmarLiquidacion(id) {
   const totalDescuentos = conceptos.reduce((a, c) => a + c.monto, 0);
   const montoFinal = saldoDep + saldoSem - deuda - totalDescuentos;
   if (saldoDep) {
-    if (!(await save('depositos', { id: uid(), driverId: id, fecha: iso(today()), monto: -saldoDep, tipo: 'garantia', nota: 'Liquidación final' }))) return;
+    // Lo que no cubre la semana adelantada sale del depósito: esa parte se aplica a la deuda y el resto se devuelve.
+    const aplicado = Math.min(saldoDep, Math.max(0, deuda + totalDescuentos - saldoSem));
+    const movs = movimientosDeSalida(id, saldoDep, { fecha: iso(today()), nota: 'Liquidación final' }, { aplicado, grupo: uid(), meta: { usuario: (S.user && S.user.email) || '' } });
+    for (const m of movs) if (!(await save('depositos', Object.assign({ id: uid() }, m)))) return;
   }
   if (saldoSemTotal) {
     if (!(await save('depositos', { id: uid(), driverId: id, fecha: iso(today()), monto: -saldoSemTotal, tipo: 'semana_adelantada', nota: 'Liquidación final' }))) return;

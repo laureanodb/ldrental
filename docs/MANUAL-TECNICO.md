@@ -75,6 +75,10 @@ el mismo campo, pregunta cuál dejar.
 **Mes cerrado:** `settings.mesesCerrados`. Cobros, gastos, depósitos y mantenimientos de un
 mes cerrado solo los toca un administrador, y queda en la auditoría como cambio sensible.
 
+**Depósito de garantía:** qué movimientos de `depositos` lo forman y cuánto queda se define solo en
+`supabase/functions/_shared/depositos.js` (lo usan la app, el portal y el bot). Es una deuda de la
+empresa con el chofer, nunca un ingreso. `src/depositos-contrato.js` reparte esos movimientos por contrato.
+
 ## Funciones de Supabase
 
 | Función | Para qué | Sin usuario |

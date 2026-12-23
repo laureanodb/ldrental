@@ -18,6 +18,7 @@ export const CHANGELOG = [
     'Seguridad: se actualizaron componentes internos de la app que tenían avisos de seguridad. No cambia nada en el uso de todos los días.',
     'WhatsApp: el bot ya puede comprobar que cada mensaje venga de verdad de WhatsApp y rechazar los falsos. Se activa cargando una clave de Meta en la configuración; mientras no esté, el bot sigue andando igual que siempre.',
     'Portal del chofer, avisos y resumen de WhatsApp: con más de 1000 cobros cargados la deuda podía salir mal, porque no se leían todos. Ahora se leen todos y, si algo falla, no se muestra ni se manda una cuenta equivocada. También la caja chica y la actividad de los usuarios cuentan todo.',
+    'Depósito de los choferes: un solo saldo en toda la app, el portal y WhatsApp. Las multas y los siniestros descontados del depósito ahora se restan también en la ficha, la liquidación final, la cuenta corriente y Patrimonio (antes se podía devolver plata de más). Si alguna vez se devolvió de más, la ficha lo avisa para que lo revises, y en los contratos cerrados ves cuánto se recibió, se descontó, se devolvió y queda guardado.',
   ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',

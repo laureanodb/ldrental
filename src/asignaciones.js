@@ -9,7 +9,7 @@ import { de } from './memo.js';
 import { calc, deudaPorTipo, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
 import { tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
 import { desdeReal, camposAlCerrar, tarifasAlCerrar, diaAnterior } from './tramos.js';
-import { estadoDepositoTramo, depositosSinAsignarDeChofer, montoAcordadoTramo } from './depositos-contrato.js';
+import { depositoAFavorAlSalir, depositosSinAsignarDeChofer, montoAcordadoTramo } from './depositos-contrato.js';
 
 const idTramo = (c, h, i) => h.id || (c.id + ':h' + i);
 
@@ -69,17 +69,15 @@ export function saldoFinalSalida(c) {
   const t = deudaPorTipo(c.choferId);
   const alquilerAuto = c.tipo === 'alquiler' ? calc(c).debt : 0;
   const act = c.tipo === 'alquiler' ? asignacionActiva(c) : null;
-  const est = act ? estadoDepositoTramo(act) : null;
   const sinAsignar = c.tipo === 'alquiler' ? depositosSinAsignarDeChofer(c.choferId) : [];
-  // Si el tramo ya tiene movimientos propios, se usa ese saldo; si no, el del chofer como hasta ahora.
-  const deposito = est && est.movimientos.length ? Math.max(0, est.pagado) : Math.max(0, saldoDeposito(c.choferId));
+  const deposito = depositoAFavorAlSalir(c.choferId, act);
   const semanaAdelantada = Math.max(0, semanaAdelantadaDisponible(c.choferId));
   const debe = alquilerAuto + (t.multas || 0) + (t.adelantos || 0) + (t.seguro || 0) + (t.otras || 0);
   const aFavor = deposito + semanaAdelantada;
   return {
     fecha: iso(today()), alquiler: alquilerAuto, multas: t.multas || 0, adelantos: t.adelantos || 0, seguro: t.seguro || 0, otras: t.otras || 0,
     deposito, semanaAdelantada, debe, aFavor,
-    avisoDeposito: sinAsignar.length ? 'hay depósitos sin asignar' : '',
+    avisoDeposito: [saldoDeposito(c.choferId) < 0 ? 'el depósito quedó en negativo: revisalo en la ficha del chofer' : '', sinAsignar.length ? 'hay depósitos sin asignar' : ''].filter(Boolean).join(' · '),
     // Positivo: el chofer todavía debe eso después de descontar depósito y adelanto. Negativo: hay que devolverle.
     neto: debe - aFavor,
   };

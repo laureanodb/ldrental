@@ -13,6 +13,7 @@ import {
   dejarDepositoSinAsignar, deshacerAsignacionDeposito, planImputarParteAlDeposito,
   pagoTrasImputar, pagoTrasDeshacerImputacion, datosAsignacionParaDeposito, textoEstadoDeposito,
 } from '../depositos-contrato.js';
+import { nombreMovimientoDeposito } from '../../supabase/functions/_shared/depositos.js';
 
 const num = id => +String(val(id) || '').replace(/\./g, '').replace(',', '.') || 0;
 const meta = () => ({ usuario: (S.user && S.user.email) || '' });
@@ -22,11 +23,10 @@ let pendiente = null;
 export function htmlDepositoTramo(c, a, opts) {
   if (!c || c.tipo === 'financiado' || !a) return '';
   const e = estadoDepositoTramo(a);
-  const faltaTxt = e.pagadoDeMas > 0 ? 'pagado de más ' + money(e.pagadoDeMas) : 'falta ' + money(e.falta);
   const puedeEditar = canVerFinanzas() && !(opts && opts.soloLectura);
-  let h = '<div class="small" style="margin-top:6px"><b>Depósito:</b> acordado ' + money(e.acordado) + ' · pagado ' + money(e.pagado) + ' · ' + faltaTxt + '</div>';
+  let h = '<div class="small" style="margin-top:6px"><b>Depósito:</b> ' + textoEstadoDeposito(e, money) + '</div>';
   if (e.movimientos.length) {
-    h += e.movimientos.map(m => '<div class="small muted" style="padding:1px 0">' + (m.monto >= 0 ? '+' : '−') + money(Math.abs(m.monto)) + ' · ' + fdate(m.fecha) + (m.nota ? ' · ' + esc(m.nota) : '') + '</div>').join('');
+    h += e.movimientos.map(m => '<div class="small muted" style="padding:1px 0">' + (m.monto >= 0 ? '+' : '−') + money(Math.abs(m.monto)) + ' · ' + nombreMovimientoDeposito(m) + ' · ' + fdate(m.fecha) + (m.nota ? ' · ' + esc(m.nota) : '') + '</div>').join('');
   }
   if (e.sinAsignar.length) h += '<div class="small" style="color:var(--warn)">Hay depósitos de este chofer sin asignar a un contrato.</div>';
   if (puedeEditar) h += '<button class="btn sec sm" style="margin-top:4px" onclick="editarDepositoAcordadoForm(\'' + c.id + '\',\'' + esc(a.id) + '\')">Editar monto acordado</button>';
@@ -36,13 +36,18 @@ export function htmlDepositoTramo(c, a, opts) {
 export function depositosPorContratoHtml(driverId) {
   const L = [];
   S.cars.forEach(c => {
-    if (c.tipo !== 'alquiler') return;
-    asignacionesDeAuto(c).forEach(a => { if (a.choferId === driverId) L.push({ c, a, e: estadoDepositoTramo(a) }); });
+    if (c.tipo === 'financiado') return;
+    // Los cerrados se ven aunque el auto ya no esté alquilado, si tuvieron depósito.
+    asignacionesDeAuto(c).forEach(a => {
+      if (a.choferId !== driverId) return;
+      const e = estadoDepositoTramo(a);
+      if (c.tipo === 'alquiler' || e.acordado || e.movimientos.length) L.push({ c, a, e });
+    });
   });
   if (!L.length) return '';
   return '<div class="sec-t">Depósito por contrato</div>' + L.map(x =>
-    '<div class="card small" style="margin-bottom:6px"><div class="row between"><b>' + esc(x.c.patente || 'Auto') + '</b><span class="muted">' + (x.a.desde ? fdate(x.a.desde) : '¿?') + ' – ' + (x.a.hasta ? fdate(x.a.hasta) : 'actual') + '</span></div>' +
-    '<div>acordado ' + money(x.e.acordado) + ' · pagado ' + money(x.e.pagado) + ' · ' + (x.e.pagadoDeMas > 0 ? 'pagado de más ' + money(x.e.pagadoDeMas) : 'falta ' + money(x.e.falta)) + '</div></div>'
+    '<div class="card small" style="margin-bottom:6px"><div class="row between"><b>' + esc(x.c.patente || 'Auto') + '</b><span class="muted">' + (x.a.desde ? fdate(x.a.desde) : '¿?') + ' – ' + (x.a.hasta ? fdate(x.a.hasta) : x.e.cerrado ? 'cerrado' : 'actual') + '</span></div>' +
+    '<div>' + textoEstadoDeposito(x.e, money) + '</div></div>'
   ).join('');
 }
 
@@ -142,7 +147,7 @@ export function revisarDepositosView() {
   if (R.tramos.length) {
     h += '<div class="sec-t">Contratos con depósito</div>' + R.tramos.map(x =>
       '<div class="card small" style="margin-bottom:6px"><span class="plate">' + esc(x.patente) + '</span> ' + esc(x.nombre) +
-      '<div>acordado ' + money(x.estado.acordado) + ' · pagado ' + money(x.estado.pagado) + ' · ' + (x.estado.pagadoDeMas > 0 ? 'pagado de más ' + money(x.estado.pagadoDeMas) : 'falta ' + money(x.estado.falta)) + '</div></div>'
+      '<div>' + textoEstadoDeposito(x.estado, money) + '</div></div>'
     ).join('');
   }
   if (R.corregidos.length) {

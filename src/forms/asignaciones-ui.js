@@ -11,7 +11,7 @@ import { CONCEPTO_SALDO } from '../imputacion-cierre.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { htmlDepositoTramo } from './depositos-contrato-ui.js';
-import { estadoDepositoTramo } from '../depositos-contrato.js';
+import { estadoDepositoTramo, textoEstadoDeposito } from '../depositos-contrato.js';
 
 const filaSaldo = (l, v, cls) => '<div class="row between small" style="padding:2px 0"><span class="muted">' + l + '</span><b' + (cls ? ' style="color:var(--' + cls + ')"' : '') + '>' + v + '</b></div>';
 const txtTarifas = L => (L || []).map(t => money(t.monto) + (L.length > 1 ? ' desde ' + fdate(t.desde) : '')).join(' → ');
@@ -55,7 +55,7 @@ export function autosQueTuvoHtml(driverId) {
   return L.map(a => {
     const c = S.cars.find(x => x.id === a.carId);
     const dep = c && c.tipo !== 'financiado' ? estadoDepositoTramo(a) : null;
-    const depTxt = dep && (dep.acordado || dep.pagado) ? ' · depósito pagado ' + money(dep.pagado) + (dep.acordado ? ' de ' + money(dep.acordado) : '') : '';
+    const depTxt = !dep ? '' : dep.cerrado ? (dep.movimientos.length ? ' · depósito: ' + textoEstadoDeposito(dep, money) : '') : dep.acordado || dep.pagado ? ' · depósito pagado ' + money(dep.pagado) + (dep.acordado ? ' de ' + money(dep.acordado) : '') : '';
     return '<div class="row between small tap" style="padding:4px 0" onclick="carForm(\'' + a.carId + '\')"><span>' + esc(a.patente || 'Auto eliminado') + ' ' + (a.estado === 'activa' ? badge('ok', 'Actual') : '') + (a.tarifas.length ? ' <span class="muted">' + txtTarifas(a.tarifas) + '</span>' : '') + (depTxt ? '<span class="muted">' + depTxt + '</span>' : '') + '</span><span class="muted">' + (a.desde ? fdate(a.desde) : '¿?') + ' – ' + (a.hasta ? fdate(a.hasta) : 'actual') + '</span></div>';
   }).join('');
 }

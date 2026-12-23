@@ -216,9 +216,9 @@ function renderPortal(app, j) {
       (!p.alDia ? '<div class="small" style="color:var(--bad);margin-top:4px">Para estar al día deberías deber como máximo ' + m(p.deberiaQuedar) + ' (hoy debés ' + m(p.deudaHoy) + ').</div>' : '') +
       '</div>';
   }
-  if (j.deposito || j.semanaAdelantada) {
+  if (j.deposito > 0 || j.semanaAdelantada) {
     h += '<div class="sec-t">Tu cuenta con nosotros</div><div class="card" style="margin-bottom:14px">' +
-    (j.deposito ? '<div class="row between small"><span class="muted">Depósito de garantía</span><b>' + money(j.deposito) + (j.depositoObjetivo ? ' de ' + money(j.depositoObjetivo) : '') + '</b></div>' : '') +
+    (j.deposito > 0 ? '<div class="row between small"><span class="muted">Depósito de garantía</span><b>' + money(j.deposito) + (j.depositoObjetivo ? ' de ' + money(j.depositoObjetivo) : '') + '</b></div>' : '') +
     (j.semanaAdelantada ? '<div class="row between small"><span class="muted">Semana adelantada</span><b style="color:var(--ok)">' + money(j.semanaAdelantada) + '</b></div>' : '') +
     '</div>';
   }

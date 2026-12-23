@@ -1,6 +1,7 @@
 import { vencimientosAlquiler, esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
 import { cuotasDeCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
 import { pendienteOtras, detalleOtras, atrasoOtras, pagosDelContrato as cobrosDelContrato } from '../supabase/functions/_shared/cobros-contrato.js';
+import { esMovimientoDeposito, esPagoODevolucion, desgloseDeposito, aFavorDeposito, textoSaldoDeposito } from '../supabase/functions/_shared/depositos.js';
 import { desdeImpago } from '../supabase/functions/_shared/recordatorio.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { erroresDeTexto } from './textos.js';
@@ -402,15 +403,27 @@ export function gastoMantenimientoDelMes(offsetMeses) {
   const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   return S.mantenimientos.filter(m => (m.fecha || '').slice(0, 7) === key).reduce((a, m) => a + (+m.costo || 0), 0);
 }
-function esDeTipo(x, tipo) {
-  if (tipo === 'garantia') return !x.tipo || x.tipo === 'cuota' || x.tipo === 'garantia';
-  return x.tipo === tipo;
-}
-export function saldoDeposito(driverId, tipo) {
-  return de('depositos', 'driverId', driverId).filter(x => x.driverId === driverId && esDeTipo(x, tipo || 'garantia')).reduce((a, x) => a + (+x.monto || 0), 0);
-}
+// El depósito son los pagos, las devoluciones y los descuentos por multa o siniestro (ver _shared/depositos.js).
+// Con tipo 'semana_adelantada', la semana adelantada.
+const esDeTipo = (x, tipo) => (tipo === 'semana_adelantada' ? x.tipo === tipo : esMovimientoDeposito(x));
 export function depositosDeChofer(driverId, tipo) {
-  return de('depositos', 'driverId', driverId).filter(x => x.driverId === driverId && esDeTipo(x, tipo || 'garantia')).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  return de('depositos', 'driverId', driverId).filter(x => x.driverId === driverId && esDeTipo(x, tipo)).sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+}
+export const desgloseDepositoChofer = driverId => desgloseDeposito(depositosDeChofer(driverId));
+// Puede dar negativo si alguna vez se devolvió de más: para lo que hay a favor, aFavorDeposito().
+export function saldoDeposito(driverId, tipo) {
+  if (tipo === 'semana_adelantada') return depositosDeChofer(driverId, tipo).reduce((a, x) => a + (+x.monto || 0), 0);
+  return desgloseDepositoChofer(driverId).custodia;
+}
+// Movimientos que parecen cargados dos veces. Los descuentos por multa o siniestro no se miran (dos iguales pueden
+// ser dos multas distintas), ni las partes de una misma salida repartida entre contratos.
+export function gruposDuplicadosLedger(driverId, tipo) {
+  const grupos = {};
+  depositosDeChofer(driverId, tipo).filter(x => (tipo === 'semana_adelantada' || esPagoODevolucion(x)) && !x.grupoReparto).forEach(x => {
+    const key = x.fecha + '|' + x.monto + '|' + (x.medio || '');
+    (grupos[key] = grupos[key] || []).push(x);
+  });
+  return Object.values(grupos).filter(g => g.length > 1);
 }
 export function saldoSemanaAdelantada(driverId) {
   return saldoDeposito(driverId, 'semana_adelantada');
@@ -452,19 +465,15 @@ export function saludDeDatos() {
   if (huerfanos) items.push({ tipo: 'sistema', texto: huerfanos + ' cobro' + (huerfanos === 1 ? '' : 's') + ' con un auto que ya no existe' });
   S.drivers.forEach(d => {
     ['garantia', 'semana_adelantada'].forEach(tipo => {
-      const grupos = depositosDeChofer(d.id, tipo).reduce((acc, x) => {
-        const key = x.fecha + '|' + x.monto + '|' + (x.medio || '');
-        (acc[key] = acc[key] || []).push(x);
-        return acc;
-      }, {});
-      const dup = Object.values(grupos).filter(g => g.length > 1);
+      const dup = gruposDuplicadosLedger(d.id, tipo);
       if (dup.length) items.push({ tipo: 'driver', id: d.id, texto: (d.nombre || 'Chofer') + ': ' + dup.length + ' posible' + (dup.length === 1 ? '' : 's') + ' movimiento' + (dup.length === 1 ? '' : 's') + ' duplicado' + (dup.length === 1 ? '' : 's') + ' de ' + (tipo === 'garantia' ? 'depósito' : 'semana adelantada') });
     });
   });
   return items;
 }
+// Lo que la empresa debe en depósitos: también a los choferes inactivos. Un saldo negativo no resta de lo de los demás.
 export function totalDepositosFlota() {
-  return activeDrivers().reduce((a, d) => a + saldoDeposito(d.id), 0);
+  return S.drivers.reduce((a, d) => a + aFavorDeposito(saldoDeposito(d.id)), 0);
 }
 export function totalSemanaAdelantadaFlota() {
   return activeDrivers().reduce((a, d) => a + semanaAdelantadaDisponible(d.id), 0);
@@ -643,7 +652,7 @@ function _alerts() {
     const umbral = objetivo * (settings.depositoAvisoPct / 100);
     if (saldo >= umbral) return;
     const key = 'driver:' + d.id + ':deposito'; if (isSnoozed(key)) return;
-    out.push({ who: d.nombre, sub: 'Depósito de garantía bajo', kind: 'driver', id: d.id, key, d: 0, cls: saldo <= 0 ? 'bad' : 'warn', t: 'Depósito: ' + money(saldo) + ' de ' + money(objetivo) });
+    out.push({ who: d.nombre, sub: 'Depósito de garantía bajo', kind: 'driver', id: d.id, key, d: 0, cls: saldo <= 0 ? 'bad' : 'warn', t: 'Depósito: ' + textoSaldoDeposito(desgloseDepositoChofer(d.id), money) + (saldo < 0 ? ' · objetivo ' : ' de ') + money(objetivo) });
   });
   activeDrivers().forEach(d => {
     const objetivo = +d.depositoObjetivo || 0; if (!objetivo) return;
