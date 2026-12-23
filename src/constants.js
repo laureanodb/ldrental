@@ -1,3 +1,5 @@
+import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO } from '../supabase/functions/_shared/depositos.js';
+
 // 'baja': fuera de servicio (ni disponible ni en contrato), sin venderlo. No cuenta en la flota activa.
 export const TIPOS = { alquiler: 'Alquilado', financiado: 'Financiado', disponible: 'Disponible', taller: 'En taller', baja: 'De baja' };
 export const DOCS = [['dni', 'DNI (frente y dorso)'], ['lic', 'Licencia profesional'], ['dom', 'Comprobante de domicilio'], ['ant', 'Certificado de antecedentes'], ['app', 'Alta en la app (Uber, Cabify, etc.)'], ['contrato', 'Contrato firmado'], ['garante', 'Garante / aval']];
@@ -19,6 +21,7 @@ export const CHANGELOG = [
     'WhatsApp: el bot ya puede comprobar que cada mensaje venga de verdad de WhatsApp y rechazar los falsos. Se activa cargando una clave de Meta en la configuración; mientras no esté, el bot sigue andando igual que siempre.',
     'Portal del chofer, avisos y resumen de WhatsApp: con más de 1000 cobros cargados la deuda podía salir mal, porque no se leían todos. Ahora se leen todos y, si algo falla, no se muestra ni se manda una cuenta equivocada. También la caja chica y la actividad de los usuarios cuentan todo.',
     'Depósito de los choferes: un solo saldo en toda la app, el portal y WhatsApp. Las multas y los siniestros descontados del depósito ahora se restan también en la ficha, la liquidación final, la cuenta corriente y Patrimonio (antes se podía devolver plata de más). Si alguna vez se devolvió de más, la ficha lo avisa para que lo revises, y en los contratos cerrados ves cuánto se recibió, se descontó, se devolvió y queda guardado.',
+    'Cierre de contratos: de cualquier forma que un auto cambie de manos (liquidación final, marcar inactivo, ficha del auto, venta o WhatsApp), el alquiler que se debe queda anotado al chofer que se va y el nuevo arranca en cero. La liquidación final muestra cada deuda, usa el depósito para cubrirlas y dice cuánto devolver o cuánto queda debiendo; esa parte del depósito se ve en Cobros como "Depósito aplicado". Ya no se puede borrar un chofer que debe, tiene contrato o tiene depósito guardado.',
   ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',
@@ -285,6 +288,9 @@ export const ASEGURADORAS =['Allianz', 'Sancor', 'Mercantil', 'Fed. Pat.', 'Zuri
 export const COMBUSTIBLES = [['nafta', 'Nafta'], ['diesel', 'Diésel'], ['gnc', 'GNC'], ['electrico', 'Eléctrico'], ['hibrido', 'Híbrido']];
 export const RATINGS = [['bueno', 'Cumplidor'], ['regular', 'Regular'], ['malo', 'Problemático']];
 export const METODOS_PAGO = [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['mercadopago', 'MercadoPago'], ['credito', 'Tarjeta de crédito'], ['otro', 'Otro']];
+// Con el del depósito aplicado, que no se elige al cobrar: lo pone la liquidación final.
+export const METODOS_COBRO = METODOS_PAGO.concat([[METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO]]);
+export const nombreMetodo = m => (METODOS_COBRO.find(x => x[0] === m) || [])[1] || '';
 export const GASTO_CATS = [['service', 'Service / mantenimiento'], ['siniestro', 'Siniestro / choque'], ['multa', 'Multa'], ['combustible', 'Combustible'], ['seguro', 'Seguro (cuota)'], ['patente', 'Patente / impuesto automotor'], ['repuestos', 'Repuestos y consumibles'], ['otro', 'Otro gasto']];
 /* Pañol: cada categoría trae el tipo que se le asigna por defecto (se puede cambiar en cada ítem). */
 export const PANOL_TIPOS = [

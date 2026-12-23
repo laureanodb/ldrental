@@ -37,7 +37,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('qué forma el depósito', () => {
   it('pagos (también los viejos), devoluciones y descuentos; la semana adelantada no', () => {
-    expect([undefined, '', 'garantia', 'cuota', 'descuento_multa', 'descuento_siniestro', 'semana_adelantada', 'otro'].map(tipo => esMovimientoDeposito({ tipo }))).toEqual([true, true, true, true, true, true, false, false]);
+    expect([undefined, '', 'garantia', 'cuota', 'descuento_multa', 'descuento_siniestro', 'devolucion', 'aplicacion', 'semana_adelantada', 'otro'].map(tipo => esMovimientoDeposito({ tipo }))).toEqual([true, true, true, true, true, true, true, true, false, false]);
     expect(esMovimientoDeposito(null)).toBe(false);
   });
   it('recibido, descontado o aplicado, devuelto y en custodia', () => {
@@ -159,7 +159,8 @@ describe('liquidar y devolver', () => {
     expect(deuda).toBe(100);
     await confirmarLiquidacion('ana');
     const L = S.depositos.filter(x => x.nota === 'Liquidación final');
-    expect(L).toEqual([expect.objectContaining({ monto: -250, aplicado: 100, asignacionId: 't1', carId: 'a1', tipo: 'garantia' })]);
+    expect(L).toEqual([expect.objectContaining({ monto: -100, asignacionId: 't1', carId: 'a1', tipo: 'aplicacion' }), expect.objectContaining({ monto: -150, asignacionId: 't1', carId: 'a1', tipo: 'devolucion' })]);
+    expect(driverDebt('ana')).toBe(0);
     expect(S.drivers[0].inactivo).toBe(true);
     expect(saldoDeposito('ana')).toBe(0);
     expect(estadoDepositoTramo(tramo())).toMatchObject({ recibido: 300, descontado: 150, devuelto: 150, custodia: 0, falta: 0, cerrado: true });

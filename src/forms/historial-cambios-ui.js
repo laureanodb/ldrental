@@ -29,7 +29,7 @@ const NOMBRES = {
   adelantos: 'Adelantos', montoHistorial: 'Historial de montos', ajustesDeuda: 'Ajustes de deuda', corteDeuda: 'Deuda en cero',
   deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
-  total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos',
+  total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
 };
 export const nombreCampo = k => NOMBRES[k] || String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).toLowerCase().replace(/^./, c => c.toUpperCase());
 

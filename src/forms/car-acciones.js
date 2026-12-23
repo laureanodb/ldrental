@@ -11,6 +11,9 @@ import { settings } from '../settings.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { de } from '../memo.js';
 import { actualizarHistorialMonto, actualizarHistorialTaller, carForm, actualizarHistorialChoferes } from './car.js';
+import { cerrarYGuardar, textoSaldoPasado, avisoSaldoAPasar, unaALaVez } from '../cierre.js';
+import { esAlquilerVigente } from '../../supabase/functions/_shared/cierre-contrato.js';
+import { esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 import { tarifasContrato, tarifaEnFecha, agregarTarifa, tieneTramos } from '../../supabase/functions/_shared/tarifas.js';
 
@@ -126,12 +129,20 @@ export async function toggleFavoritoAuto(id) {
 }
 export async function toggleVendido(id) {
   const c = de('cars', 'id', id)[0]; if (!c) return;
-  const cierre = !c.vendido && c.choferId ? { choferId: '', historialChoferes: actualizarHistorialChoferes(c, '') } : {};
-  if (await save('cars', Object.assign({}, c, { vendido: !c.vendido }, cierre))) { closeModal(); toast(c.vendido ? 'Auto restaurado' : 'Auto marcado como vendido'); }
+  const r = await guardarVenta(c, { vendido: !c.vendido });
+  if (r) { closeModal(); toast((c.vendido ? 'Auto restaurado.' : 'Auto marcado como vendido.') + textoSaldoPasado(r), 'ok'); }
 }
+// Al vender un auto alquilado se cierra su contrato (el alquiler adeudado queda como deuda del chofer). El de un
+// financiado conserva los datos del plan: solo queda sin comprador, con el tramo en el historial.
+const guardarVenta = (c, campos) => unaALaVez('contrato' + c.id, async () => {
+  if (campos.vendido && esAlquilerVigente(c)) return cerrarYGuardar(c, { armar: a => Object.assign({}, a, campos) });
+  const cierre = campos.vendido && c.choferId ? { choferId: '', historialChoferes: actualizarHistorialChoferes(c, '') } : {};
+  return (await save('cars', Object.assign({}, c, campos, cierre))) ? {} : null;
+});
 export function venderAutoForm(id) {
   const c = de('cars', 'id', id)[0]; if (!c) return;
   const h = '<h3>Marcar como vendido — ' + esc(c.patente) + '</h3>' +
+  (avisoSaldoAPasar(c) ? '<div class="small" style="color:var(--warn);margin-bottom:10px">Se cierra su contrato. ' + esc(avisoSaldoAPasar(c)) + '</div>' : '') +
   '<label class="f"><span>Precio de venta</span><input id="cv_precio" inputmode="decimal"></label>' +
   '<div class="two"><label class="f"><span>Fecha de venta</span><input id="cv_fecha" type="date" value="' + iso(today()) + '"></label>' +
   '<label class="f"><span>Km al vender</span><input id="cv_km" inputmode="numeric" value="' + esc(c.km || '') + '"></label></div>' +
@@ -145,10 +156,10 @@ export async function confirmarVenta(id) {
   const kmVenta = +val('cv_km') || 0;
   const kmHistorial = kmVenta && kmVenta !== (+c.km || 0) ? (c.kmHistorial || []).concat([{ fecha: fechaVenta, km: kmVenta }]) : c.kmHistorial;
   // Al venderlo se cierra el contrato: sin chofer (queda en el historial) y fuera de cobros.
-  const cierre = c.choferId ? { choferId: '', historialChoferes: actualizarHistorialChoferes(c, '') } : {};
-  if (await save('cars', Object.assign({}, c, { vendido: true, precioVenta, fechaVenta, km: kmVenta || c.km, kmHistorial }, cierre))) {
+  const r = await guardarVenta(c, { vendido: true, precioVenta, fechaVenta, km: kmVenta || c.km, kmHistorial });
+  if (r) {
     await save('recordatorios', { id: uid(), texto: 'Dar de baja el seguro y la patente de ' + (c.patente || 'auto vendido'), fecha: iso(today()), hecho: false });
-    closeModal(); toast('Auto marcado como vendido');
+    closeModal(); toast('Auto marcado como vendido.' + textoSaldoPasado(r), 'ok');
   }
 }
 export function cronogramaCuotasForm(id) {
@@ -173,8 +184,16 @@ export function textoBorrarAuto(id) {
     (nPagos || nMultas ? 'Se borran también ' + [nPagos ? 'los cobros' : '', nMultas ? 'las multas' : ''].filter(Boolean).join(' y ') + ' (quedan 30 días en la papelera). ' : '') +
     (nOtros ? 'Los gastos y mantenimientos quedan sin auto asociado.' : '');
 }
+// Borrar un auto borra sus cobros: con un contrato abierto o depósito aplicado se perderían deudas y depósitos.
+export function noSePuedeBorrarAuto(id) {
+  const c = de('cars', 'id', id)[0]; if (!c) return '';
+  if (c.choferId) return 'No se puede eliminar: lo tiene ' + (driverName(c.choferId) || 'un chofer') + '. Primero cerrá su contrato, así no se pierde lo que debe.';
+  const n = de('payments', 'carId', id).filter(esCobroConDeposito).length;
+  return n ? 'No se puede eliminar: tiene ' + n + (n === 1 ? ' cobro pagado' : ' cobros pagados') + ' con el depósito de un chofer. Si se borraran, el chofer volvería a deber y el depósito no cerraría. Usá "Marcar como vendido".' : '';
+}
 export function eliminarAutoForm(id) {
   const c = de('cars', 'id', id)[0]; if (!c) return;
+  const no = noSePuedeBorrarAuto(id); if (no) { toast(no, 'error'); return; }
   const clave = normPat(c.patente) || 'ELIMINAR';
   openModal('<h3>Eliminar el auto ' + esc(c.patente || '') + '</h3>' +
     '<div class="card" style="border-color:var(--bad)"><div class="small">' + esc(textoBorrarAuto(id)) + '</div>' +
@@ -186,6 +205,7 @@ export async function delCar(id) {
   const c = de('cars', 'id', id)[0]; if (!c) return;
   const inp = document.getElementById('ea_clave');
   if (inp && normPat(inp.value) !== (normPat(c.patente) || 'ELIMINAR')) { toast('Escribí la patente para confirmar', 'error'); return; }
+  const no = noSePuedeBorrarAuto(id); if (no) { toast(no, 'error'); return; }
   await purgeFiles(c);
   for (const p of de('payments', 'carId', id).filter(p => p.carId === id)) await remove('payments', p.id);
   // Las multas del auto también se borran (van a la papelera, como el auto, por si fue un error).

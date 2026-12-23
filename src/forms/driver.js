@@ -2,15 +2,16 @@ import { telWa } from '../telefono.js';
 import { $, esc, val, uid, money, moneyUSD, fdate, iso, today } from '../utils.js';
 import { S } from '../state.js';
 import { DOCS, RATINGS, MULTA_ESTADOS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS, CANALES_PROSPECTO, METODOS_PAGO, COMUNICACION_TIPOS } from '../constants.js';
-import { estadoPlan, seguroPendiente, seguroPendienteDesde, plate, driverDebt, deudaPorTipo, textoDesglose, otrasDeudasDetalle, carHistoryForDriver, driverScore, multasDeChofer, estadoMultaCls, badge, saldoDeposito, desgloseDepositoChofer, gruposDuplicadosLedger, depositosDeChofer, saldoSemanaAdelantada, semanaAdelantadaDeChofer, semanaAdelantadaDisponible, sugerirAptoFinanciar, driverEnRiesgo, driverCalificaBono, puntosLicencia, metodoPreferidoChofer, estadoGeneralChofer, promedioIngresos3MesesChofer, encuestasDeChofer, promedioNpsChofer, desafiosCumplidos, vs } from '../calc.js';
+import { estadoPlan, seguroPendiente, seguroPendienteDesde, plate, driverDebt, deudaPorTipo, textoDesglose, otrasDeudasDetalle, otrasSaldoTotal,carHistoryForDriver, driverScore, multasDeChofer, estadoMultaCls, badge, saldoDeposito, desgloseDepositoChofer, gruposDuplicadosLedger, depositosDeChofer, saldoSemanaAdelantada, semanaAdelantadaDeChofer, sugerirAptoFinanciar, driverEnRiesgo, driverCalificaBono, puntosLicencia, metodoPreferidoChofer, estadoGeneralChofer, promedioIngresos3MesesChofer, encuestasDeChofer, promedioNpsChofer, desafiosCumplidos, vs } from '../calc.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { renderFiles, purgeFiles } from '../files.js';
 import { hydrateThumbs } from '../storage.js';
 import { canDelete, canVerFinanzas } from '../roles.js';
 import { seccionAdelantos } from './adelanto.js';
-import { valorSemanalRow, actualizarHistorialChoferes } from './car.js';
-import { movimientosDeSalida } from '../depositos-contrato.js';
+import { valorSemanalRow } from './car.js';
+import { cerrarYGuardar, avisoSaldoAPasar, textoSaldoPasado, unaALaVez } from '../cierre.js';
+import { liquidar, liquidacionSinTerminar, planLiquidacion, resultadoLiquidacion } from '../liquidacion.js';
 import { aFavorDeposito, textoSaldoDeposito, nombreMovimientoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { settings, featureOculta } from '../settings.js';
 import { de } from '../memo.js';
@@ -209,8 +210,9 @@ export function driverForm(id) {
     if (canVerFinanzas() && autoCobro) financiacion += '<button class="btn sec block" style="margin-bottom:8px" onclick="cobroRepartidoForm(\'' + autoCobro.id + '\')">Cobro repartido (semana, depósito, adelanto, otras deudas…)</button>';
     if (canVerFinanzas()) financiacion += '<button class="btn sec block" style="margin-bottom:20px" onclick="estadoCuentaPDF(\'' + d.id + '\')">Estado de cuenta del mes (PDF)</button>';
     if (!featureOculta('adelantos')) financiacion += seccionAdelantos(d);
-    if (!d.inactivo && !d.prospecto) {
-      financiacion += '<div class="sec-t">Baja del chofer</div><button class="btn danger block" style="margin-bottom:20px" onclick="liquidacionForm(\'' + d.id + '\')">Dar de baja / Liquidación final</button>';
+    const cortada = liquidacionSinTerminar(d);
+    if (cortada || (!d.inactivo && !d.prospecto)) {
+      financiacion += '<div class="sec-t">Baja del chofer</div><button class="btn danger block" style="margin-bottom:20px" onclick="liquidacionForm(\'' + d.id + '\')">' + (cortada ? 'Continuar la liquidación que quedó por la mitad' : 'Dar de baja / Liquidación final') + '</button>';
     }
   }
 
@@ -409,64 +411,128 @@ export async function toggleInactivo(id, liberar) {
   const autos = de('cars', 'choferId', id).filter(c => c.choferId === id && !c.vendido);
   // Al marcarlo inactivo con autos asignados, se pregunta si se liberan (igual que en la liquidación).
   if (!d.inactivo && autos.length && liberar === undefined) {
-    openModal('<h3>Marcar inactivo a ' + esc(d.nombre) + '</h3><div class="small muted" style="margin-bottom:12px">Tiene asignado' + (autos.length === 1 ? ' el auto ' : 's los autos ') + esc(autos.map(c => c.patente).join(', ')) + '. Si lo liberás, el auto queda Disponible y su contrato se cierra (queda en el historial). Las deudas no se borran.</div>' +
+    openModal('<h3>Marcar inactivo a ' + esc(d.nombre) + '</h3><div class="small muted" style="margin-bottom:12px">Tiene asignado' + (autos.length === 1 ? ' el auto ' : 's los autos ') + esc(autos.map(c => c.patente).join(', ')) + '. Si lo liberás, el auto queda Disponible y su contrato se cierra (queda en el historial). Las deudas no se borran.' + autos.map(avisoSaldoAPasar).filter(Boolean).map(t => '<div style="margin-top:6px">' + esc(t) + '</div>').join('') + '</div>' +
       '<button class="btn block" style="margin-bottom:8px" onclick="toggleInactivo(\'' + d.id + '\', true)">Marcar inactivo y liberar ' + (autos.length === 1 ? 'el auto' : 'los autos') + '</button>' +
       '<button class="btn sec block" style="margin-bottom:8px" onclick="toggleInactivo(\'' + d.id + '\', false)">Solo marcarlo inactivo</button>' +
       '<button class="btn sec block" onclick="driverForm(\'' + d.id + '\')">Cancelar</button>');
     return;
   }
-  if (!(await save('drivers', Object.assign({}, d, { inactivo: !d.inactivo })))) return;
-  if (!d.inactivo && liberar) {
-    for (const c of autos) await save('cars', Object.assign({}, c, { choferId: '', tipo: 'disponible', disponibleDesde: iso(today()), historialChoferes: actualizarHistorialChoferes(c, '') }));
-  }
-  closeModal(); toast(d.inactivo ? 'Chofer reactivado' : 'Chofer marcado como inactivo' + (liberar && autos.length ? ' y ' + (autos.length === 1 ? 'auto liberado' : 'autos liberados') : ''), 'ok');
+  await unaALaVez('inactivo' + id, async () => {
+    // Primero se cierran los contratos: si algo falla, el chofer sigue activo y repetirlo sigue desde ahí.
+    let hecho = '';
+    if (!d.inactivo && liberar) {
+      for (const c of autos) {
+        const r = await cerrarYGuardar(c);
+        if (!r) { if (hecho) toast('No se marcó inactivo a ' + d.nombre + ': no se pudo cerrar el contrato de ' + (c.patente || 'un auto') + '. Ya quedó hecho:' + hecho + ' Probá de nuevo.', 'error'); return; }
+        hecho += ' ' + (c.patente || 'El auto') + ' quedó Disponible.' + textoSaldoPasado(r);
+      }
+    }
+    if (!(await save('drivers', Object.assign({}, de('drivers', 'id', id)[0], { inactivo: !d.inactivo })))) {
+      if (hecho) toast('No se pudo marcar inactivo a ' + d.nombre + '. Ya quedó hecho:' + hecho + ' Probá de nuevo.', 'error');
+      return;
+    }
+    closeModal(); toast(d.inactivo ? 'Chofer reactivado' : 'Chofer marcado como inactivo.' + hecho, 'ok');
+  });
 }
 export async function aprobarProspecto(id) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;
   if (await save('drivers', Object.assign({}, d, { prospecto: false, etapaProspecto: 'aprobado' }))) { toast('Chofer dado de alta'); driverForm(id); }
 }
+// Por qué no se puede borrar un chofer (o '' si se puede): borrarlo se llevaría su deuda o la plata que se le guarda.
+export function motivoNoBorrarChofer(id) {
+  const d = de('drivers', 'id', id)[0]; if (!d) return '';
+  const autos = de('cars', 'choferId', id).filter(c => c.choferId === id && !c.vendido), t = deudaPorTipo(id), dep = saldoDeposito(id), sem = saldoSemanaAdelantada(id);
+  const otras = Math.max(t.otras, otrasSaldoTotal(id)), debe = t.ars - t.otras + otras;
+  const P = [
+    autos.length ? 'tiene contrato activo (' + autos.map(c => c.patente || 'un auto').join(', ') + ')' : '',
+    debe > 0 ? 'debe ' + money(debe) : '', t.cuotas > 0 ? 'debe ' + moneyUSD(t.cuotas) + ' de cuotas' : '',
+    dep > 0 ? 'tiene ' + money(dep) + ' de depósito en custodia' : '', sem > 0 ? 'tiene ' + money(sem) + ' de semana adelantada' : '',
+    liquidacionSinTerminar(d) ? 'tiene una liquidación sin terminar' : '',
+  ].filter(Boolean);
+  return P.length ? 'No se puede borrar a ' + d.nombre + ': ' + P.join(', ') + '. Primero se cierra el contrato y se marca inactivo ("Dar de baja / Liquidación final" hace las dos cosas); mientras deba algo o haya plata suya, queda como inactivo.' : '';
+}
 export async function delDriver(id) {
+  const motivo = motivoNoBorrarChofer(id);
+  if (motivo) { toast(motivo, 'error'); return; }
   await purgeFiles(de('drivers', 'id', id)[0]);
-  for (const c of de('cars', 'choferId', id).filter(c => c.choferId === id)) await save('cars', Object.assign({}, c, { choferId: '', tipo: 'disponible' }));
+  // Acá solo pueden quedar autos vendidos que todavía lo nombran.
+  for (const c of de('cars', 'choferId', id).filter(c => c.choferId === id)) if (!(await save('cars', Object.assign({}, c, { choferId: '', tipo: 'disponible' })))) return;
   if (await remove('drivers', id)) { closeModal(); toast('Chofer eliminado'); }
 }
 function conceptoRow(x) {
   x = x || {};
-  return '<div class="two d-concepto"><input class="d-concepto-motivo" placeholder="Motivo (ej: daño en el paragolpes)" value="' + esc(x.motivo) + '">' +
-  '<div class="row"><input class="d-concepto-monto grow" inputmode="decimal" placeholder="Monto a descontar" value="' + esc(x.monto || '') + '"><button class="btn danger sm" onclick="this.closest(\'.d-concepto\').remove()">✕</button></div></div>';
+  return '<div class="two d-concepto"><input class="d-concepto-motivo" placeholder="Motivo (ej: daño en el paragolpes)" value="' + esc(x.motivo) + '" oninput="actualizarLiquidacion()">' +
+  '<div class="row"><input class="d-concepto-monto grow" inputmode="decimal" placeholder="Monto" value="' + esc(x.monto || '') + '" oninput="actualizarLiquidacion()"><button class="btn danger sm" onclick="this.closest(\'.d-concepto\').remove();actualizarLiquidacion()">✕</button></div></div>';
 }
 export function addConceptoRow() { $('#lq_conceptos').insertAdjacentHTML('beforeend', conceptoRow()); }
+// Daños cargados en la pantalla: [{ motivo, monto, texto }]. "1.500" son mil quinientos.
+const danosDelFormulario = () => [...document.querySelectorAll('.d-concepto')].map(row => {
+  const texto = row.querySelector('.d-concepto-monto').value.trim();
+  return { motivo: row.querySelector('.d-concepto-motivo').value.trim(), monto: +texto.replace(/[$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.') || 0, texto };
+});
+const GRUPOS_LIQUIDACION = [['alquiler', 'Alquiler'], ['multas', 'Multas'], ['adelantos', 'Adelantos'], ['seguro', 'Seguro'], ['otras', 'Otras deudas'], ['danos', 'Daños agregados']];
+const comoSeCubre = l => [l.deposito > 0 ? money(l.deposito) + ' con el depósito' : '', l.semana > 0 ? money(l.semana) + ' con la semana adelantada' : '', l.monto > l.cubre ? 'queda debiendo ' + money(l.monto - l.cubre) : ''].filter(Boolean).join(' · ');
+function detalleLiquidacionHtml(p) {
+  const fila = (t, v, sub) => '<div class="row between"><span class="muted">' + t + '</span><b>' + v + '</b></div>' + (sub || '');
+  return '<div class="sec-t">Qué debe</div><div class="card">' +
+    GRUPOS_LIQUIDACION.map(([k, nombre]) => {
+      const L = p.lineas.filter(l => l.kind === k);
+      return fila(nombre, money(L.reduce((a, l) => a + l.monto, 0)), L.map(l => '<div class="small muted" style="margin:0 0 4px 10px">' + esc(l.texto) + ' ' + money(l.monto) + ': ' + comoSeCubre(l) + '</div>').join(''));
+    }).join('') + fila('Total que debe', money(p.debe)) + '</div>' +
+    '<div class="sec-t">Con qué se cubre</div><div class="card">' + fila('Depósito', money(p.deposito)) + fila('Semana adelantada', money(p.semana)) +
+    fila('Depósito aplicado a la deuda', money(p.aplicado)) + (p.semana ? fila('Semana adelantada usada', money(p.semana - p.semanaDevuelta)) : '') + '</div>' +
+    '<div class="card row between"><b>' + (p.quedaDebiendo > 0 ? 'Queda debiendo' : 'Monto a devolver') + '</b><b style="color:' + (p.quedaDebiendo > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(p.quedaDebiendo > 0 ? p.quedaDebiendo : p.devolver) + '</b></div>' +
+    (p.cuotasUSD > 0 ? '<div class="small muted" style="margin-bottom:10px">Aparte tiene ' + moneyUSD(p.cuotasUSD) + ' de cuotas atrasadas de un financiado: van en dólares y no entran en esta liquidación.</div>' : '');
+}
+// Rehace el detalle mientras se cargan los daños.
+export function actualizarLiquidacion() {
+  const el = document.getElementById('lq_detalle'), d = el && de('drivers', 'id', el.dataset.chofer)[0];
+  if (d && !liquidacionSinTerminar(d)) el.innerHTML = detalleLiquidacionHtml(planLiquidacion(d, danosDelFormulario().filter(x => x.monto > 0)));
+}
 export function liquidacionForm(id) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;
-  const dep = desgloseDepositoChofer(d.id);
-  const saldoSem = semanaAdelantadaDisponible(d.id);
-  const deuda = driverDebt(d.id);
+  const dep = desgloseDepositoChofer(d.id), pendiente = liquidacionSinTerminar(d);
+  if (pendiente) {
+    openModal('<h3>Liquidación final — ' + esc(d.nombre) + '</h3>' +
+      '<div class="card" style="background:#fff8c4;border-color:#e8d47a">Esta liquidación empezó el ' + fdate(pendiente.fecha) + ' y quedó por la mitad. Al continuar se guarda solo lo que falta: no se duplica nada.</div>' +
+      detalleLiquidacionHtml(pendiente.plan) +
+      '<div class="row"><button class="btn grow" onclick="confirmarLiquidacion(\'' + d.id + '\')">Continuar liquidación</button><button class="btn sec" onclick="driverForm(\'' + d.id + '\')">Cancelar</button></div>');
+    return;
+  }
   const h = '<h3>Liquidación final — ' + esc(d.nombre) + '</h3>' +
   '<div class="card"><div class="row between"><span class="muted">Saldo de depósito</span><b' + (dep.custodia < 0 ? ' style="color:var(--warn)"' : '') + '>' + textoSaldoDeposito(dep, money) + '</b></div>' +
   (dep.descontado ? '<div class="small muted">Recibido ' + money(dep.recibido) + ' · ya descontado ' + money(dep.descontado) + '</div>' : '') +
   (dep.custodia < 0 ? '<div class="small muted">No entra en esta liquidación: revisá los movimientos en la ficha.</div>' : '') +
-  (saldoSem ? '<div class="row between"><span class="muted">Semana adelantada sin consumir</span><b>' + money(saldoSem) + '</b></div>' : '') +
-  '<div class="row between"><span class="muted">Deuda pendiente</span><b style="color:' + (deuda > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(deuda) + '</b></div></div>' +
-  '<div class="sec-t">Descuentos adicionales <small>opcional, ej. daños</small></div><div id="lq_conceptos"></div>' +
-  '<button class="btn sec sm" style="margin-bottom:14px" onclick="addConceptoRow()">+ Agregar descuento</button>' +
-  '<div class="small muted" style="margin-bottom:14px">Al confirmar: se calcula el monto final a devolver, se descarga un comprobante en PDF, el chofer queda inactivo y el auto que tenía asignado (si tiene) vuelve a estar disponible.</div>' +
+  '</div>' +
+  '<div class="sec-t">Daños para agregar <small>opcional</small></div><div id="lq_conceptos"></div>' +
+  '<button class="btn sec sm" style="margin-bottom:14px" onclick="addConceptoRow()">+ Agregar daño</button>' +
+  '<div id="lq_detalle" data-chofer="' + esc(d.id) + '">' + detalleLiquidacionHtml(planLiquidacion(d)) + '</div>' +
+  '<div class="small muted" style="margin-bottom:14px">Al confirmar: se cierra su contrato y el auto queda Disponible, los daños se anotan como deuda, el depósito se aplica a lo que debe y se registra la devolución de lo que sobra. Si no alcanza, lo que falta queda como deuda del chofer. El chofer pasa a inactivo y se descarga el comprobante en PDF.</div>' +
   '<div class="row"><button class="btn grow" onclick="confirmarLiquidacion(\'' + d.id + '\')">Confirmar liquidación</button><button class="btn sec" onclick="driverForm(\'' + d.id + '\')">Cancelar</button></div>';
   openModal(h);
 }
-async function comprobanteLiquidacion(d, r) {
+async function comprobanteLiquidacion(d, p) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a5' });
   const numero = proximoNumero('liquidacion');
   let y = membrete(doc, { titulo: 'Liquidación final', numero });
-  const linea = (label, val) => { doc.text(label, 12, y); doc.text(String(val), 70, y); y += 7; };
+  const lugar = alto => { if (y + alto > 195) { doc.addPage(); y = 20; } };
+  const linea = (label, val) => { lugar(7); doc.text(label, 12, y); doc.text(String(val), 136, y, { align: 'right' }); y += 6; };
   linea('Chofer:', d.nombre || '—');
   linea('Fecha:', fdate(iso(today())));
-  linea('Saldo de depósito:', money(r.saldoDep));
-  if (r.saldoSem) linea('Saldo de semana adelantada:', money(r.saldoSem));
-  linea('Deuda pendiente:', '-' + money(r.deuda));
-  r.conceptos.forEach(c => linea((c.motivo || 'Descuento') + ':', '-' + money(c.monto)));
-  y += 4;
-  doc.setFontSize(13); doc.text('Monto a devolver: ' + money(r.montoFinal), 12, y);
+  y += 2;
+  p.lineas.forEach(l => {
+    lugar(12); linea(String(l.texto).slice(0, 55), money(l.monto));
+    doc.setFontSize(8); doc.setTextColor(110); doc.text(comoSeCubre(l), 16, y - 1.5); doc.setFontSize(10); doc.setTextColor(0); y += 4;
+  });
+  linea('Total de la deuda:', money(p.debe));
+  y += 2;
+  linea('Depósito:', money(p.deposito));
+  if (p.semana) linea('Semana adelantada:', money(p.semana));
+  if (p.aplicado) linea('Depósito aplicado a la deuda:', money(p.aplicado));
+  if (p.cuotasUSD) linea('Aparte, cuotas en dólares atrasadas:', moneyUSD(p.cuotasUSD));
+  y += 4; lugar(20);
+  doc.setFontSize(13); doc.text(resultadoLiquidacion(p), 12, y);
   y += 14;
   doc.setFontSize(8); doc.setTextColor(140); doc.text('Comprobante generado por ' + (settings.companyName || 'LD Rental'), 12, y);
   pies(doc, numero);
@@ -474,30 +540,12 @@ async function comprobanteLiquidacion(d, r) {
 }
 export async function confirmarLiquidacion(id) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;
-  // Un saldo negativo es un error viejo para revisar: no se corrige solo ni se le cobra acá.
-  const saldoDep = aFavorDeposito(saldoDeposito(d.id));
-  const saldoSemTotal = saldoSemanaAdelantada(d.id);
-  const saldoSem = semanaAdelantadaDisponible(d.id);
-  const deuda = driverDebt(d.id);
-  const conceptos = [...document.querySelectorAll('.d-concepto')].map(row => ({
-    motivo: row.querySelector('.d-concepto-motivo').value.trim(),
-    monto: +row.querySelector('.d-concepto-monto').value || 0,
-  })).filter(c => c.monto > 0);
-  const totalDescuentos = conceptos.reduce((a, c) => a + c.monto, 0);
-  const montoFinal = saldoDep + saldoSem - deuda - totalDescuentos;
-  if (saldoDep) {
-    // Lo que no cubre la semana adelantada sale del depósito: esa parte se aplica a la deuda y el resto se devuelve.
-    const aplicado = Math.min(saldoDep, Math.max(0, deuda + totalDescuentos - saldoSem));
-    const movs = movimientosDeSalida(id, saldoDep, { fecha: iso(today()), nota: 'Liquidación final' }, { aplicado, grupo: uid(), meta: { usuario: (S.user && S.user.email) || '' } });
-    for (const m of movs) if (!(await save('depositos', Object.assign({ id: uid() }, m)))) return;
-  }
-  if (saldoSemTotal) {
-    if (!(await save('depositos', { id: uid(), driverId: id, fecha: iso(today()), monto: -saldoSemTotal, tipo: 'semana_adelantada', nota: 'Liquidación final' }))) return;
-  }
-  for (const c of de('cars', 'choferId', id).filter(c => c.choferId === id)) {
-    await save('cars', Object.assign({}, c, { choferId: '', tipo: 'disponible' }));
-  }
-  if (!(await save('drivers', Object.assign({}, d, { inactivo: true })))) return;
-  await comprobanteLiquidacion(d, { saldoDep, saldoSem, deuda, conceptos, montoFinal });
-  closeModal(); toast('Chofer dado de baja. Liquidación registrada.');
+  const pendiente = liquidacionSinTerminar(d);
+  if (d.inactivo && !pendiente) { toast(d.nombre + ' ya está dado de baja: no se registró otra liquidación.', 'error'); return; }
+  const danos = pendiente ? [] : danosDelFormulario().filter(x => x.motivo || x.texto);
+  if (danos.some(x => !(x.monto > 0))) { toast('Revisá los daños: falta el monto o no se entiende.', 'error'); return; }
+  const r = await liquidar(id, danos.map(({ motivo, monto }) => ({ motivo, monto })));
+  if (!r) { if (liquidacionSinTerminar(de('drivers', 'id', id)[0])) liquidacionForm(id); return; }
+  closeModal(); toast('Chofer dado de baja. ' + resultadoLiquidacion(r.plan) + '.', 'ok');
+  try { await comprobanteLiquidacion(d, r.plan); } catch (e) { toast('La liquidación quedó registrada, pero no se pudo generar el PDF.', 'error'); }
 }

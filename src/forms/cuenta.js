@@ -7,18 +7,18 @@ import { S } from '../state.js';
 import { esc, val, uid, money, moneyUSD, fdate, iso, today, parse } from '../utils.js';
 import { isContract, calc, pagosDelContrato, esSeguroRecuperable, badge, saldosCuenta, estadoPlan, desgloseDepositoChofer } from '../calc.js';
 import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
-import { METODOS_PAGO } from '../constants.js';
+import { nombreMetodo } from '../constants.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { canVerFinanzas } from '../roles.js';
 import { settings } from '../settings.js';
-import { esImputado, abonoOtras } from '../imputacion-cierre.js';
+import { esImputado, pagaSaldoAlquiler, abonoOtras } from '../imputacion-cierre.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
 import { membrete, pies, proximoNumero } from '../membrete.js';
 import { vencimientosAlquiler } from '../../supabase/functions/_shared/tarifas.js';
 
-const metodoLabel = m => (METODOS_PAGO.find(x => x[0] === m) || [0, ''])[1];
+const metodoLabel = nombreMetodo;
 const mon = (m, n) => (m === 'USD' ? moneyUSD(n) : money(n));
 
 export function movimientosCuenta(driverId) {
@@ -60,7 +60,7 @@ export function movimientosCuenta(driverId) {
   const d = de('drivers', 'id', driverId)[0];
   // Otras deudas cargadas a mano y lo cobrado como "Otras deudas".
   ((d && d.cargosOtros) || []).forEach(x => M.push({ fecha: x.fecha, concepto: x.concepto || 'Otra deuda', detalle: x.nota || '', cargo: +x.monto || 0, abono: 0, moneda: 'ARS' }));
-  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').forEach(p => M.push({ fecha: p.fecha, concepto: esImputado(p) ? 'Pago de alquiler (saldo del contrato cerrado)' : 'Pago de otras deudas', detalle: [metodoLabel(p.metodo), esImputado(p) && p.imputadoACargo.excedente ? 'pagó ' + money(p.monto) + ', ' + money(p.imputadoACargo.excedente) + ' sin imputar' : ''].filter(Boolean).join(' · '), cargo: 0, abono: abonoOtras((d && d.cargosOtros) || [], p), moneda: 'ARS' }));
+  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').forEach(p => M.push({ fecha: p.fecha, concepto: pagaSaldoAlquiler(p) ? 'Pago de alquiler (saldo del contrato cerrado)' : 'Pago de otras deudas', detalle: [metodoLabel(p.metodo), esImputado(p) && p.imputadoACargo.excedente ? 'pagó ' + money(p.monto) + ', ' + money(p.imputadoACargo.excedente) + ' sin imputar' : ''].filter(Boolean).join(' · '), cargo: 0, abono: abonoOtras((d && d.cargosOtros) || [], p), moneda: 'ARS' }));
   ((d && d.adelantos) || []).forEach(a => {
     const m = +a.monto || 0; if (!m) return;
     M.push({ fecha: a.fecha, concepto: m > 0 ? 'Adelanto' : 'Devolución de adelanto', detalle: a.motivo || '', cargo: m > 0 ? m : 0, abono: m < 0 ? -m : 0, moneda: 'ARS' });

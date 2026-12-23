@@ -43,6 +43,8 @@ import { historialChoferesHtml } from './asignaciones-ui.js';
 import { aplicarDepositoAcordadoActivo, montoAcordadoTramo } from '../depositos-contrato.js';
 import { desgloseCobradoPorChofer } from '../asignaciones.js';
 import { historialConCambio, desdeReal, reanclarTarifas } from '../tramos.js';
+import { cerrarYGuardar, avisoSaldoAPasar, textoSaldoPasado, unaALaVez } from '../cierre.js';
+import { abrirTramo, errorInicioNuevo, esAlquilerVigente, sinContratoAnterior } from '../../supabase/functions/_shared/cierre-contrato.js';
 import { camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
@@ -585,7 +587,8 @@ function contratoSinChoferDelFormulario(tipo) {
   }, datosFinanciado());
 }
 let saveCarAvisoArmed = null;
-export async function saveCar(btn, id) {
+export function saveCar(btn, id) { return unaALaVez('contrato' + (id || ''), () => guardarFichaAuto(btn, id)); }
+async function guardarFichaAuto(btn, id) {
   const patente = val('c_patente').toUpperCase();
   if (!patente) { toast('Falta la patente'); return; }
   if (!patenteValida(patente) && avisarUnaVez('pat' + id, 'La patente no tiene el formato de siempre (AB 123 CD o ABC 123).', toast)) return;
@@ -611,10 +614,17 @@ export async function saveCar(btn, id) {
       pasoADisponible = true; tipo = 'disponible'; con = false;
     }
   }
-  // Pasar a Disponible o En taller un auto con chofer libera al chofer y cierra su contrato: se confirma una vez.
-  if (ex && ex.choferId && !con && !pasoADisponible && avisarUnaVez('liberar' + id, 'Al pasar el auto a ' + (TIPOS[tipo] || tipo) + ' se libera a ' + driverName(ex.choferId) + ' y se cierra su contrato (queda en el historial).', toast)) return;
   const hoy = iso(today());
+  const choferId = con ? val('c_chofer') : '';
+  // Cambiar o sacar el chofer (o pasar su alquiler a financiado) cierra el contrato que tenía.
+  const cierra = Boolean(ex && ex.choferId && (choferId !== ex.choferId || (esAlquilerVigente(ex) && tipo !== 'alquiler')));
+  const saldoQuePasa = cierra ? avisoSaldoAPasar(ex) : '';
+  const malInicio = cierra && choferId && choferId !== ex.choferId ? errorInicioNuevo(ex, val('c_inicio'), hoy) : '';
+  if (malInicio) { toast(malInicio, 'error'); return; }
+  // Pasar a Disponible o En taller un auto con chofer libera al chofer y cierra su contrato: se confirma una vez.
+  if (cierra && !con && !pasoADisponible && avisarUnaVez('liberar' + id, 'Al pasar el auto a ' + (TIPOS[tipo] || tipo) + ' se libera a ' + driverName(ex.choferId) + ' y se cierra su contrato (queda en el historial).' + (saldoQuePasa ? ' ' + saldoQuePasa : ''), toast)) return;
   const avisos = [];
+  if (saldoQuePasa && (con || pasoADisponible)) avisos.push('se cierra el contrato de ' + saldoQuePasa.replace(/\.$/, ''));
   if (con && val('c_inicio') && val('c_inicio') > hoy) avisos.push('el inicio del contrato es una fecha futura');
   VENC.forEach(v => {
     const nv = val('v_' + v[0]);
@@ -639,7 +649,6 @@ export async function saveCar(btn, id) {
     return;
   }
   saveCarAvisoArmed = null;
-  const choferId = con ? val('c_chofer') : '';
   const kmNuevo = +val('c_km') || 0;
   const kmViejo = ex ? (+ex.km || 0) : null;
   const kmHistorial = (ex && ex.kmHistorial) || [];
@@ -707,7 +716,20 @@ export async function saveCar(btn, id) {
   const anclado = mismoContrato ? reanclarTarifas(ex, o.inicio) : {};
   Object.assign(o, anclado);
   Object.assign(o, camposPorMontoEditado(anclado.tarifas ? Object.assign({}, ex, anclado, { inicio: o.inicio }) : ex, o, iso(today())));
-  if (tipo === 'alquiler' && choferId && document.getElementById('c_depositoAcordado')) Object.assign(o, aplicarDepositoAcordadoActivo(o, +val('c_depositoAcordado') || 0, uid()));
+  // Un contrato nuevo no hereda ajustes, corte de deuda ni tarifas del anterior (la deuda inicial es la que se cargó acá).
+  const { deudaInicial: _d, deudaInicialNota: _n, ...sinLoAnterior } = sinContratoAnterior();
+  if (ex && choferId && !ex.choferId) Object.assign(o, sinLoAnterior);
+  const conDeposito = () => { if (tipo === 'alquiler' && choferId && document.getElementById('c_depositoAcordado')) Object.assign(o, aplicarDepositoAcordadoActivo(o, depositoAcordado, uid())); };
+  const depositoAcordado = +val('c_depositoAcordado') || 0;
+  if (!cierra) conDeposito();
+  // Si se cierra un contrato, el auto que se guarda parte del historial ya cerrado y sin nada del chofer que se va.
+  const idTramo = uid();
+  const armar = limpio => {
+    Object.assign(o, sinLoAnterior, { historialChoferes: choferId ? abrirTramo(limpio, { id: idTramo, choferId, desde: o.inicio }) : limpio.historialChoferes });
+    ['tipoPrevioTaller', 'esReemplazoTemporalDe', 'reemplazoTemporalActivo', 'reemplazoTemporalCarId', 'reemplazoTemporalChoferId', 'reemplazoTemporalDesde'].forEach(k => { if (k in limpio) o[k] = limpio[k]; });
+    conDeposito();
+    return o;
+  };
   VENC.forEach(v => { o[v[0]] = val('v_' + v[0]); });
   o.vencHistorial = actualizarHistorialVenc(ex, o);
   completarAuto(ex, o);
@@ -717,12 +739,15 @@ export async function saveCar(btn, id) {
     const bajoAlq = avisoAlquilerBajo(tipo, o.monto); if (bajoAlq) { toast(bajoAlq); return; }
     if (tipo === 'financiado' && !o.cuotas) { toast('Completá la cantidad de cuotas'); return; }
   }
-  if (!(await save('cars', o))) return;
+  let cerrado = null;
+  if (cierra) { cerrado = await cerrarYGuardar(ex, { inicioNuevo: o.inicio, armar }); if (!cerrado) return; }
+  else if (!(await save('cars', o))) return;
+  const listo = 'Auto guardado' + (textoSaldoPasado(cerrado) ? '.' + textoSaldoPasado(cerrado) : '');
   if (o.seguroPaga === 'recupera' && seguroPaga(ex) !== 'recupera') await pasarSeguroDelMesAlChofer(o);
   if (o.gpsAlerta && !(ex && ex.gpsAlerta)) await marcarEnTaller(o.id);
   await adjuntarTituloPendiente(o);
   if (con && o.choferId) await aplicarCasillaComprador('c', o.choferId, o.tipo);
   // Chofer nuevo en el contrato: ofrecer el mensaje de bienvenida.
-  if (con && o.choferId && (!ex || ex.choferId !== o.choferId)) { toast('Auto guardado'); bienvenidaForm(o.id); return; }
-  closeModal(); toast('Auto guardado');
+  if (con && o.choferId && (!ex || ex.choferId !== o.choferId)) { toast(listo); bienvenidaForm(o.id); return; }
+  closeModal(); toast(listo);
 }

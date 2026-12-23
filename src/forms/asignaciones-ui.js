@@ -6,8 +6,9 @@ import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
 import { driverName, badge } from '../calc.js';
-import { asignacionesDeAuto, asignacionesDeChofer, pagosDeAsignacion, saldoFinalSalida, autoConCambioDeChofer, asignacionActiva } from '../asignaciones.js';
-import { CONCEPTO_SALDO } from '../imputacion-cierre.js';
+import { asignacionesDeAuto, asignacionesDeChofer, pagosDeAsignacion, saldoFinalSalida, idAsignacionActiva } from '../asignaciones.js';
+import { cerrarYGuardar, textoSaldoPasado, unaALaVez } from '../cierre.js';
+import { abrirContratoAlquiler, errorInicioNuevo } from '../../supabase/functions/_shared/cierre-contrato.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { htmlDepositoTramo } from './depositos-contrato-ui.js';
@@ -26,6 +27,7 @@ export function saldoFinalHtml(s) {
     (s.deposito ? filaSaldo('Depósito a favor', money(s.deposito), 'ok') : '') +
     (s.avisoDeposito ? '<div class="small" style="color:var(--warn);padding:2px 0">' + s.avisoDeposito + '</div>' : '') +
     (s.semanaAdelantada ? filaSaldo('Semana adelantada sin usar', money(s.semanaAdelantada), 'ok') : '') +
+    (s.alquilerNoPasado ? '<div class="small" style="color:var(--warn);padding:2px 0">El alquiler adeudado no se pasó a las deudas del chofer: ' + esc(s.alquilerNoPasado.motivo) + ' (' + fdate(s.alquilerNoPasado.fecha) + (s.alquilerNoPasado.usuario ? ', ' + esc(s.alquilerNoPasado.usuario) : '') + ')</div>' : '') +
     '<div class="row between" style="padding-top:6px;margin-top:4px;border-top:1px solid var(--line)"><b>' + (s.neto > 0 ? 'Saldo a cobrar' : s.neto < 0 ? 'Saldo a devolver' : 'Saldo') + '</b><b style="color:var(--' + (s.neto > 0 ? 'bad' : 'ok') + ')">' + money(Math.abs(s.neto)) + '</b></div>';
 }
 
@@ -64,6 +66,7 @@ export function autosQueTuvoHtml(driverId) {
 export function cerrarYAsignarForm(carId) {
   const c = de('cars', 'id', carId)[0]; if (!c) return;
   if (c.tipo !== 'alquiler' || !c.choferId) { toast('Esta acción es para autos alquilados con chofer. Para asignar uno nuevo usá "Asignar chofer".', 'error'); return; }
+  sinTerminar = null;
   const s = saldoFinalSalida(c);
   const choferes = S.drivers.filter(d => d.id !== c.choferId && !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const hoy = iso(today());
@@ -84,8 +87,12 @@ export function cerrarYAsignarForm(carId) {
     '<div class="row"><button class="btn grow" onclick="confirmarCerrarYAsignar(\'' + c.id + '\')">Confirmar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
 }
 const num = id => +String(val(id) || '').replace(/\./g, '').replace(',', '.') || 0;
-export async function confirmarCerrarYAsignar(carId) {
+// Si el auto ya se guardó pero falló el depósito o la semana del chofer nuevo, "Confirmar" retoma desde ahí.
+let sinTerminar = null;
+export const confirmarCerrarYAsignar = carId => unaALaVez('contrato' + carId, () => cerrarYAsignar(carId));
+async function cerrarYAsignar(carId) {
   const c = de('cars', 'id', carId)[0]; if (!c || !c.choferId) return;
+  if (sinTerminar && idAsignacionActiva(c) === sinTerminar.idTramo) { await guardarIngreso(c); return; }
   const nuevoId = val('cya_chofer') === '__nuevo' ? '' : val('cya_chofer');
   const fechaFin = val('cya_fin') || iso(today());
   const fechaInicio = val('cya_inicio') || fechaFin;
@@ -97,30 +104,32 @@ export async function confirmarCerrarYAsignar(carId) {
     const bajo = avisoAlquilerBajo('alquiler', tarifa); if (bajo) { toast(bajo, 'error'); return; }
     const otro = S.cars.find(x => x.choferId === nuevoId && !x.vendido && x.id !== c.id);
     if (otro) { toast(driverName(nuevoId) + ' ya tiene asignado ' + (otro.patente || 'otro auto') + '. Cerrá esa asignación primero.', 'error'); return; }
+    const mal = errorInicioNuevo(c, fechaInicio, iso(today())); if (mal) { toast(mal, 'error'); return; }
   }
-  const saliente = c.choferId;
-  const saldo = saldoFinalSalida(c);
-  // 1) El alquiler adeudado pasa a "otras deudas" del chofer que se va (si se eligió), así no se pierde.
-  const pasar = document.getElementById('cya_pasar');
-  if (pasar && pasar.checked && saldo.alquiler > 0) {
-    const d = de('drivers', 'id', saliente)[0];
-    // El cargo guarda de qué tramo es y qué cobros ya estaban descontados: así un pago que entre después se
-    // puede imputar a este saldo, y uno de antes no se descuenta dos veces.
-    const cargo = {
-      id: uid(), fecha: fechaFin, monto: saldo.alquiler, concepto: CONCEPTO_SALDO, nota: 'Al cerrar ' + (c.patente || 'el auto') + ' (contrato desde ' + fdate(c.inicio) + ')',
-      carId: c.id, asignacionId: (asignacionActiva(c) || {}).id || '',
-      pagosIncluidos: de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.choferId === saliente && p.tipo === 'alquiler').map(p => p.id),
-    };
-    if (d && !(await save('drivers', Object.assign({}, d, { cargosOtros: (d.cargosOtros || []).concat([cargo]) })))) return;
-    saldo.alquilerPasadoAOtras = true; saldo.cargoId = cargo.id;
-  }
+  const saliente = c.choferId, pasar = document.getElementById('cya_pasar'), idTramo = uid(), notas = val('cya_notas');
+  // 1) El alquiler adeudado pasa a "otras deudas" del chofer que se va; si se eligió que no, queda anotado quién lo eligió.
   // 2) Se cierra el tramo y se abre el nuevo en el mismo auto.
-  const idTramoNuevo = uid();
-  const o = autoConCambioDeChofer(c, { nuevoId, fechaFin, fechaInicio, tarifa, depositoAcordado, semanaAdelantada: semana, notas: val('cya_notas'), saldo, idTramoNuevo });
-  if (!(await save('cars', o))) return;
-  // 3) Solo el depósito ya cobrado genera un movimiento, atado al auto y al tramo nuevo.
-  if (nuevoId && deposito > 0) await save('depositos', { id: uid(), driverId: nuevoId, carId: c.id, asignacionId: idTramoNuevo, fecha: fechaInicio, monto: deposito, tipo: 'garantia', nota: 'Al asignar ' + (c.patente || '') });
-  if (nuevoId && semana > 0) await save('depositos', { id: uid(), driverId: nuevoId, carId: c.id, asignacionId: idTramoNuevo, fecha: fechaInicio, monto: semana, tipo: 'semana_adelantada', nota: 'Al asignar ' + (c.patente || '') });
-  toast('Asignación de ' + driverName(saliente) + ' cerrada' + (nuevoId ? ' y abierta la de ' + driverName(nuevoId) : '; el auto quedó Disponible'), 'ok');
-  window.carForm(carId);
+  const r = await cerrarYGuardar(c, {
+    fin: fechaFin, pasar: !pasar || pasar.checked,
+    armar: libre => (nuevoId ? abrirContratoAlquiler(libre, { nuevoId, inicio: fechaInicio, tarifa, depositoAcordado, semanaAdelantada: semana, notas, idTramo }) : Object.assign({}, libre, tarifa ? { valorSemanal: tarifa } : {})),
+  });
+  if (!r) return;
+  // 3) Solo el depósito ya cobrado genera un movimiento, atado al auto y al tramo nuevo. El id sale del tramo: no se duplica.
+  const base = { driverId: nuevoId, carId: c.id, asignacionId: idTramo, fecha: fechaInicio, nota: 'Al asignar ' + (c.patente || '') };
+  sinTerminar = {
+    idTramo, texto: 'Asignación de ' + driverName(saliente) + ' cerrada' + (nuevoId ? ' y abierta la de ' + driverName(nuevoId) : '; el auto quedó Disponible') + '.' + textoSaldoPasado(r),
+    movimientos: nuevoId ? [Object.assign({ id: 'dep-' + idTramo, monto: deposito, tipo: 'garantia' }, base), Object.assign({ id: 'sem-' + idTramo, monto: semana, tipo: 'semana_adelantada' }, base)].filter(m => m.monto > 0) : [],
+  };
+  await guardarIngreso(c);
+}
+async function guardarIngreso(c) {
+  const { movimientos, texto } = sinTerminar;
+  for (const m of movimientos) {
+    if (S.depositos.some(x => x.id === m.id) || (await save('depositos', m))) continue;
+    toast(texto + ' Falta registrar ' + (m.tipo === 'garantia' ? 'el depósito' : 'la semana adelantada') + ' de ' + money(m.monto) + ': tocá Confirmar de nuevo (no se duplica nada).', 'error');
+    return;
+  }
+  sinTerminar = null;
+  toast(texto, 'ok');
+  window.carForm(c.id);
 }

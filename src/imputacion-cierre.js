@@ -9,15 +9,19 @@
 //
 // Sin DOM ni base de datos: todo recibe los datos que usa.
 import { detalleOtras } from '../supabase/functions/_shared/cobros-contrato.js';
+import { CONCEPTO_SALDO } from '../supabase/functions/_shared/cierre-contrato.js';
+import { esCobroConDeposito } from '../supabase/functions/_shared/depositos.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { money } from './utils.js';
 
+export { CONCEPTO_SALDO };
 export { pendienteOtras, detalleOtras, atrasoOtras, abonoOtras, esDeContratoCerrado } from '../supabase/functions/_shared/cobros-contrato.js';
 export const esImputado = p => Boolean(p && p.imputadoACargo);
+// Imputado al alquiler que quedó de un contrato cerrado (los que se pagan con el depósito pueden ir a otra deuda).
+export const pagaSaldoAlquiler = p => esImputado(p) && (p.imputadoACargo.tipoAntes || 'alquiler') === 'alquiler';
 
 /* ---------- Encontrar el tramo y el cargo ---------- */
 const refTramo = (c, h, i) => h.id || (c.id + ':h' + i);
-export const CONCEPTO_SALDO = 'Saldo de alquiler';
 // Tramos cerrados del auto: { ref, id (solo si es propio), h, choferId, desde (real), hasta }.
 export function tramosCerrados(c) {
   return ((c && c.historialChoferes) || []).map((h, i) => ({ h, i })).filter(x => x.h && x.h.choferId && x.h.hasta)
@@ -105,6 +109,7 @@ export function imputarPagoExistente(p, x, meta) {
 }
 export function deshacerImputacion(p) {
   if (!esImputado(p)) throw new Error('ese cobro no está imputado');
+  if (esCobroConDeposito(p)) throw new Error('ese cobro se pagó con el depósito: para deshacerlo, borralo y la plata vuelve al depósito');
   const o = Object.assign({}, p, { tipo: p.imputadoACargo.tipoAntes || 'alquiler' });
   if (p.imputadoACargo.manual) { if (p.imputadoACargo.asignacionAntes) o.asignacionId = p.imputadoACargo.asignacionAntes; else delete o.asignacionId; }
   delete o.imputadoACargo;

@@ -77,7 +77,16 @@ mes cerrado solo los toca un administrador, y queda en la auditoría como cambio
 
 **Depósito de garantía:** qué movimientos de `depositos` lo forman y cuánto queda se define solo en
 `supabase/functions/_shared/depositos.js` (lo usan la app, el portal y el bot). Es una deuda de la
-empresa con el chofer, nunca un ingreso. `src/depositos-contrato.js` reparte esos movimientos por contrato.
+empresa con el chofer; pasa a ser ingreso recién cuando se aplica a una deuda: un movimiento `aplicacion`
+(negativo, con `paymentId`) más un cobro con `metodo: 'deposito'`, que no es plata nueva (no va a la caja ni al
+cruce con el banco). Los dos se borran juntos (`src/deposito-aplicado.js`). Lo que se devuelve es un movimiento
+`devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato.
+
+**Cierre de contrato:** hay una sola lógica, `supabase/functions/_shared/cierre-contrato.js` (app y bot). Cierra
+el tramo con su `saldoFinal`, pasa el alquiler adeudado a `cargosOtros` del chofer que se va (id fijo
+`saldo-<tramo>`, así repetir no duplica) y deja el auto limpio. En la app se guarda con `src/cierre.js`: primero la
+deuda del chofer, después el auto. La liquidación final (`src/liquidacion.js`) usa ese cierre, aplica el depósito
+con ids fijos y guarda su avance en `driver.liquidacion` para poder continuarla si se corta.
 
 ## Funciones de Supabase
 

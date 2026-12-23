@@ -5,14 +5,14 @@ import { S } from '../state.js';
 import { iso, today } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings } from '../settings.js';
-import { GASTO_CATS, METODOS_PAGO } from '../constants.js';
+import { GASTO_CATS, nombreMetodo } from '../constants.js';
 import { de } from '../memo.js';
 import { canVerFinanzas } from '../roles.js';
 import { saveFile } from '../backup.js';
 
 const TIPO_COBRO = { alquiler: 'Alquiler semanal', cuota: 'Cuota de financiación', seguro: 'Seguro', otro: 'Otro' };
 const cat = k => (GASTO_CATS.find(x => x[0] === k) || [0, k || 'Otro'])[1];
-const metodo = k => (METODOS_PAGO.find(x => x[0] === k) || [0, k || ''])[1];
+const metodo = k => nombreMetodo(k) || k || '';
 const r2 = n => Math.round((+n || 0) * 100) / 100;
 
 function mesAnterior() { const h = today(); return iso(new Date(h.getFullYear(), h.getMonth() - 1, 1)).slice(0, 7); }

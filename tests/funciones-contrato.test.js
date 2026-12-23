@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { S } from '../src/state.js';
 import { tocarDatos } from '../src/memo.js';
 import { calc, deudaPorTipo, otrasPendiente } from '../src/calc.js';
-import { asignacionesDeAuto } from '../src/asignaciones.js';
+import { asignacionesDeAuto, autoConCambioDeChofer, saldoFinalSalida } from '../src/asignaciones.js';
 import { actualizarHistorialChoferes } from '../src/forms/car.js';
 import { cargarFuncion, whatsapp } from './helpers/funciones.js';
 
@@ -138,12 +138,16 @@ describe('cambio de chofer desde WhatsApp', () => {
   it('guarda el inicio real y los dos escalones, igual que la app', async () => {
     const c = activoRonny();
     poner({ cars: [c], drivers: [ronny([]), jesus()] });
-    const app = actualizarHistorialChoferes(c, 'jesus', { desde: '2026-12-22' });
+    const saldo = saldoFinalSalida(c), debia = deudaPorTipo('ronny').alquiler;
+    const app = autoConCambioDeChofer(c, { nuevoId: 'jesus', fechaFin: '2026-12-21', fechaInicio: '2026-12-22', tarifa: 380000, saldo: { ...saldo, alquilerPasadoAOtras: true, cargoId: 'saldo-t-ronny' } });
     expect(await asignar()).toContain('asignado a Jesus');
     const H = db.cars[0].historialChoferes, sinId = L => L.map(h => ({ ...h, id: h.choferId === 'jesus' ? 'nuevo' : h.id }));
-    expect(sinId(H)).toEqual(sinId(app));
+    expect(sinId(H)).toEqual(sinId(app.historialChoferes));
     expect(H[0]).toMatchObject({ desde: '2026-07-28', hasta: '2026-12-21', inicioContrato: '2026-07-28', tarifas: [T350, T380] });
-    expect(H[0].saldoFinal).toBeUndefined(); // WhatsApp no pasa el saldo a otras deudas: no se marca como pasado
+    // WhatsApp ahora pasa el alquiler adeudado a otras deudas del que se va, igual que la app.
+    expect(debia).toBeGreaterThan(0);
+    expect(H[0].saldoFinal).toMatchObject({ alquiler: debia, alquilerPasadoAOtras: true });
+    expect(db.drivers[0].cargosOtros).toEqual([expect.objectContaining({ id: 'saldo-t-ronny', monto: debia, asignacionId: 't-ronny', carId: 'aa' })]);
     expect(H[1].id).toBeTruthy();
     expect(asignacionesDeAuto(db.cars[0]).map(a => [a.choferId, a.desde, a.hasta])).toEqual([['ronny', '2026-07-28', '2026-12-21'], ['jesus', '2026-12-22', '']]);
     expect(await whatsapp(cargarFuncion('whatsapp-webhook', db), { texto: 'historial AA199WE' })).toContain('28/07/2026 → 21/12/2026');

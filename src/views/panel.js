@@ -2,7 +2,7 @@ import { S, ui } from '../state.js';
 import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
 import { sinPersonaTexto } from '../personas.js';
 import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
-import { METODOS_PAGO, TIPOS } from '../constants.js';
+import { nombreMetodo, TIPOS } from '../constants.js';
 import { settings } from '../settings.js';
 import { alertRow } from './shared.js';
 import { isSnoozed, snooze } from '../snooze.js';
@@ -82,7 +82,7 @@ export function viewPanel() {
   h += filaExtras('solo-compu-flex');
   if (ui.showDesgloseCobrado) {
     const porMetodo = cobradoDelMesPorMetodo(0);
-    const metodoLabel = m => m === 'sin_especificar' ? 'Sin especificar' : ((METODOS_PAGO.find(x => x[0] === m) || [0, m])[1]);
+    const metodoLabel = m => m === 'sin_especificar' ? 'Sin especificar' : nombreMetodo(m) || m;
     h += '<div class="card" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:6px">Cobrado este mes por método de pago</div>' +
     (Object.keys(porMetodo).length ? Object.entries(porMetodo).sort((a, b) => b[1] - a[1]).map(([m, monto]) => '<div class="row between small" style="padding:2px 0"><span>' + esc(metodoLabel(m)) + '</span><b>' + money(monto) + '</b></div>').join('') : '<div class="small muted">Sin cobros este mes.</div>') + '</div>';
   }

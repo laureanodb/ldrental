@@ -27,10 +27,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { pagosDelContrato, pendienteOtras, atrasoOtras } from '../_shared/cobros-contrato.js';
-import { saldoDeDeposito } from '../_shared/depositos.js';
+import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO, saldoDeDeposito } from '../_shared/depositos.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
 
-const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro' };
+const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro', [METODO_DEPOSITO]: NOMBRE_METODO_DEPOSITO };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 const BUCKET = Deno.env.get('DOCUMENTOS_BUCKET') || 'documentos';
 const MAX_FOTO_BYTES = 8 * 1024 * 1024;

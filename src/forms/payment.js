@@ -1,6 +1,7 @@
 import { telWa } from '../telefono.js';
 import { TIPOS_APLICAR, planAplicacion, textoPlan, registrarCobroAplicado, deshacerAplicacion } from '../cobro-aplicar.js';
 const APLICA = ['auto', 'multa', 'adelanto', 'cargo']; // los mismos de TIPOS_APLICAR (cobro-aplicar.js)
+import { aplicacionDe, borrarAplicacion } from '../deposito-aplicado.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, money, moneyUSD, num1, fdate } from '../utils.js';
 import { isContract, calc, carById, driverName, metodoPreferidoChofer, montoSugeridoCobro, seguroPendiente, deudaPorTipo, textoDesglose } from '../calc.js';
@@ -351,10 +352,12 @@ export function cobrarComprobantePortal(driverId, compId) {
   payForm(carId, Object.assign({ driverId }, comp));
 }
 export async function delPay(id) {
-  const p = de('payments', 'id', id)[0];
+  const p = de('payments', 'id', id)[0], aplicacion = aplicacionDe('payments', p);
+  if (aplicacion) { await borrarAplicacion(aplicacion); return; } // va junto con su movimiento de depósito
   if (await remove('payments', id)) { await deshacerAplicacion(p); toast('Cobro borrado'); }
 }
 export async function toggleDepositado(id) {
   const p = de('payments', 'id', id)[0]; if (!p) return;
+  if (aplicacionDe('payments', p)) { toast('Ese cobro se pagó con el depósito que ya estaba guardado: no hay plata para depositar.', 'error'); return; }
   await save('payments', Object.assign({}, p, { depositado: !p.depositado }));
 }

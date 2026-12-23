@@ -6,9 +6,10 @@
 import { S } from './state.js';
 import { iso, today } from './utils.js';
 import { de } from './memo.js';
-import { calc, deudaPorTipo, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
+import { deudaPorTipo, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
 import { tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
-import { desdeReal, camposAlCerrar, tarifasAlCerrar, diaAnterior } from './tramos.js';
+import { armarSaldo, contratoVigente, deudaAlquiler, esAlquilerVigente, otrasSinEsteCierre, autoConCambioDeChofer as cambiarChofer } from '../supabase/functions/_shared/cierre-contrato.js';
+import { desdeReal, diaAnterior } from './tramos.js';
 import { depositoAFavorAlSalir, depositosSinAsignarDeChofer, montoAcordadoTramo } from './depositos-contrato.js';
 
 const idTramo = (c, h, i) => h.id || (c.id + ':h' + i);
@@ -66,52 +67,19 @@ export function idAsignacionActiva(c) {
 // seguro y otras deudas) y lo que hay a su favor (depósito y semana adelantada sin usar).
 export function saldoFinalSalida(c) {
   if (!c || !c.choferId) return null;
-  const t = deudaPorTipo(c.choferId);
-  const alquilerAuto = c.tipo === 'alquiler' ? calc(c).debt : 0;
-  const act = c.tipo === 'alquiler' ? asignacionActiva(c) : null;
-  const sinAsignar = c.tipo === 'alquiler' ? depositosSinAsignarDeChofer(c.choferId) : [];
-  const deposito = depositoAFavorAlSalir(c.choferId, act);
-  const semanaAdelantada = Math.max(0, semanaAdelantadaDisponible(c.choferId));
-  const debe = alquilerAuto + (t.multas || 0) + (t.adelantos || 0) + (t.seguro || 0) + (t.otras || 0);
-  const aFavor = deposito + semanaAdelantada;
-  return {
-    fecha: iso(today()), alquiler: alquilerAuto, multas: t.multas || 0, adelantos: t.adelantos || 0, seguro: t.seguro || 0, otras: t.otras || 0,
-    deposito, semanaAdelantada, debe, aFavor,
+  const hoy = iso(today()), t = deudaPorTipo(c.choferId), alq = esAlquilerVigente(c);
+  const sinAsignar = alq ? depositosSinAsignarDeChofer(c.choferId) : [];
+  return armarSaldo({
+    fecha: hoy, alquiler: alq ? deudaAlquiler(contratoVigente(c), de('payments', 'carId', c.id), hoy).debt : 0,
+    multas: t.multas, adelantos: t.adelantos, seguro: t.seguro,
+    otras: otrasSinEsteCierre(c, de('drivers', 'id', c.choferId)[0], de('payments', 'choferId', c.choferId), hoy),
+    deposito: depositoAFavorAlSalir(c.choferId, alq ? asignacionActiva(c) : null), semanaAdelantada: semanaAdelantadaDisponible(c.choferId),
     avisoDeposito: [saldoDeposito(c.choferId) < 0 ? 'el depósito quedó en negativo: revisalo en la ficha del chofer' : '', sinAsignar.length ? 'hay depósitos sin asignar' : ''].filter(Boolean).join(' · '),
-    // Positivo: el chofer todavía debe eso después de descontar depósito y adelanto. Negativo: hay que devolverle.
-    neto: debe - aFavor,
-  };
+  });
 }
 
 // Cierra la asignación activa y abre la del chofer nuevo (devuelve el auto con los cambios; no guarda).
-// `saldo` es la foto del saldo final que se mostró al confirmar.
-export function autoConCambioDeChofer(c, { nuevoId, fechaFin, fechaInicio, tarifa, deposito, depositoAcordado, semanaAdelantada, notas, saldo, idTramoNuevo }) {
-  const fin = fechaFin || iso(today()), ini = fechaInicio || fin;
-  let cerrada = false;
-  let H = (c.historialChoferes || []).map(h => {
-    if (cerrada || h.hasta || h.choferId !== c.choferId) return h;
-    cerrada = true;
-    return Object.assign({}, h, camposAlCerrar(c, h), { hasta: fin, estado: 'cerrada', saldoFinal: saldo || null, ajustesDeuda: (c.ajustesDeuda || []).length ? c.ajustesDeuda : undefined });
-  });
-  if (!cerrada && c.choferId) H = H.concat([{ id: c.id + ':' + (c.inicio || 'x'), choferId: c.choferId, desde: c.inicio || fin, hasta: fin, estado: 'cerrada', tarifas: c.tipo === 'alquiler' ? tarifasAlCerrar(c) : [], inicioContrato: c.inicio || '', saldoFinal: saldo || null }]);
-  if (nuevoId) {
-    const acordado = +(depositoAcordado != null ? depositoAcordado : deposito) || 0;
-    H = H.concat([Object.assign({ id: idTramoNuevo, choferId: nuevoId, desde: ini, hasta: null, estado: 'activa' }, acordado ? { deposito: acordado, depositoAcordado: acordado } : {}, +semanaAdelantada ? { semanaAdelantada: +semanaAdelantada } : {}, notas ? { notas } : {})]);
-  }
-  return Object.assign({}, c, {
-    historialChoferes: H,
-    choferId: nuevoId || '',
-    tipo: nuevoId ? 'alquiler' : 'disponible',
-    inicio: nuevoId ? ini : '',
-    monto: nuevoId ? +tarifa : 0,
-    tarifas: nuevoId ? [{ desde: ini, monto: +tarifa }] : [],
-    tarifasInicio: nuevoId ? ini : '',
-    valorSemanal: +tarifa || +c.valorSemanal || +c.monto || 0,
-    // Lo del contrato anterior queda en su tramo: el chofer nuevo arranca sin deuda inicial ni ajustes.
-    deudaInicial: 0, deudaInicialNota: '', ajustesDeuda: [], corteDeuda: null,
-    disponibleDesde: nuevoId ? '' : fin,
-  });
-}
+export const autoConCambioDeChofer = (c, o) => cambiarChofer(c, Object.assign({ hoy: iso(today()) }, o));
 
 /* ---------- Tramos viejos sin cerrar ----------
    El historial viejo (cambios de chofer hechos desde la ficha antes de las asignaciones) puede dejar

@@ -1,7 +1,8 @@
-import { vencimientosAlquiler, esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
+import { vencimientosAlquiler } from '../supabase/functions/_shared/tarifas.js';
+import { deudaAlquiler, esMultaConDeuda } from '../supabase/functions/_shared/cierre-contrato.js';
 import { cuotasDeCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
 import { pendienteOtras, detalleOtras, atrasoOtras, pagosDelContrato as cobrosDelContrato } from '../supabase/functions/_shared/cobros-contrato.js';
-import { esMovimientoDeposito, esPagoODevolucion, desgloseDeposito, aFavorDeposito, textoSaldoDeposito } from '../supabase/functions/_shared/depositos.js';
+import { esMovimientoDeposito, esPagoODevolucion, esCobroConDeposito, desgloseDeposito, aFavorDeposito, textoSaldoDeposito } from '../supabase/functions/_shared/depositos.js';
 import { desdeImpago } from '../supabase/functions/_shared/recordatorio.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { erroresDeTexto } from './textos.js';
@@ -51,14 +52,20 @@ export function calc(c) {
   if (!isContract(c) || !c.inicio || !c.monto) return r;
   const d = days(parse(c.inicio), today());
   if (d < 0) return r;
+  // Alquiler: se paga los miércoles la semana que pasó. La cuenta es la misma para la app, el bot y el cierre.
+  // La semana adelantada es una garantía: no se descuenta de cada semana (se usa al devolver el auto).
+  if (c.tipo === 'alquiler') {
+    const a = deudaAlquiler(c, de('payments', 'carId', c.id), iso(today()));
+    return Object.assign(r, a, { adelantoAplicado: 0, late: a.debt / c.monto });
+  }
   let weeks = Math.floor(d / 7) + 1;
-  if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
+  if (c.cuotas) weeks = Math.min(weeks, +c.cuotas);
   const pagos = pagosDelContrato(c);
   const paidTodo = pagos.reduce((a, p) => a + (+p.monto || 0), 0);
   const inicial = Math.max(0, +c.deudaInicial || 0);
   // Financiado sin seguimiento en esta app: se ven los datos del contrato, no la deuda.
   // Los cobros ya cargados no se tocan; simplemente no se usan para calcular atraso.
-  if (c.tipo === 'financiado' && !registraPagosEnApp(c)) {
+  if (!registraPagosEnApp(c)) {
     r.weeks = weeks; r.paid = paidTodo; r.due = 0; r.debt = 0; r.late = 0;
     r.ajustes = 0; r.adelantoAplicado = 0;
     r.total = totalPlan(c) + totalCargos(c) + inicial;
@@ -68,30 +75,24 @@ export function calc(c) {
   // Corte de deuda ("poner en cero"): lo esperado hasta esa fecha no se cuenta, y desde ahí
   // solo cuentan los cobros y ajustes posteriores. Vale mientras el contrato sea el mismo (mismo inicio).
   const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
-  const desdeTrack = c.tipo === 'financiado' ? pagosDesdeFinanciado(c) : '';
+  const desdeTrack = pagosDesdeFinanciado(c);
   const usarDesdeTrack = Boolean(desdeTrack && desdeTrack > c.inicio && (!corte || desdeTrack > corte.fecha));
   const desde = usarDesdeTrack ? desdeTrack : (corte ? corte.fecha : c.inicio);
   const paid = (corte || usarDesdeTrack) ? pagos.filter(p => p.fecha >= desde).reduce((a, p) => a + (+p.monto || 0), 0) : paidTodo;
   const ajustes = (c.ajustesDeuda || []).filter(x => !(corte || usarDesdeTrack) || String(x.fecha || '') >= desde).reduce((a, x) => a + (+x.monto || 0), 0);
   // Plan mensual: se cuentan los meses empezados; los arreglos financiados suman sus cuotas.
   // La deuda inicial (lo que ya debía al arrancar) se suma desde el primer día.
-  // Alquiler: se paga los miércoles la semana que pasó (ver vencimientosAlquiler).
-  const alq = c.tipo === 'alquiler' && !esMensual(c);
-  if (alq) weeks = vencimientosAlquiler(c, iso(today())).length;
   const dueTotal = usarDesdeTrack
     ? vencidoDesde(c, desdeTrack) + cargosVencidosDesde(c, desdeTrack)
-    : (esMensual(c) ? vencidoMensual(c) : alq ? esperadoAlquiler(c, iso(today())) : weeks * c.monto) + cargosVencidos(c) + inicial;
-  // Con corte, lo esperado hasta ese día se calcula con la misma regla (para el alquiler, los miércoles vencidos hasta el corte).
-  const esperadoCorte = corte ? (alq ? esperadoAlquiler(c, corte.fecha) + inicial : +corte.esperado || 0) : 0;
-  const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - esperadoCorte) : dueTotal;
-  // La semana adelantada del alquiler es una garantía: no se descuenta de cada semana (se usa al devolver el auto).
-  const adelantoDisponible = c.choferId && !alq ? saldoSemanaAdelantada(c.choferId) : 0;
+    : (esMensual(c) ? vencidoMensual(c) : weeks * c.monto) + cargosVencidos(c) + inicial;
+  const due = (!usarDesdeTrack && corte) ? Math.max(0, dueTotal - (+corte.esperado || 0)) : dueTotal;
+  const adelantoDisponible = c.choferId ? saldoSemanaAdelantada(c.choferId) : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);
   r.weeks = weeks; r.paid = paid; r.due = due; r.ajustes = ajustes;
   r.adelantoAplicado = Math.min(adelantoDisponible, debtSinAdelanto);
   r.debt = Math.max(0, debtSinAdelanto - adelantoDisponible); r.late = c.monto ? r.debt / c.monto : 0;
   r.corte = corte;
-  if (c.tipo === 'financiado') { r.total = totalPlan(c) + totalCargos(c) + inicial; r.saldo = Math.max(0, r.total - paidTodo); }
+  r.total = totalPlan(c) + totalCargos(c) + inicial; r.saldo = Math.max(0, r.total - paidTodo);
   return r;
 }
 
@@ -419,7 +420,7 @@ export function saldoDeposito(driverId, tipo) {
 // ser dos multas distintas), ni las partes de una misma salida repartida entre contratos.
 export function gruposDuplicadosLedger(driverId, tipo) {
   const grupos = {};
-  depositosDeChofer(driverId, tipo).filter(x => (tipo === 'semana_adelantada' || esPagoODevolucion(x)) && !x.grupoReparto).forEach(x => {
+  depositosDeChofer(driverId, tipo).filter(x => (tipo === 'semana_adelantada' ? !x.paymentId : esPagoODevolucion(x)) && !x.grupoReparto).forEach(x => {
     const key = x.fecha + '|' + x.monto + '|' + (x.medio || '');
     (grupos[key] = grupos[key] || []).push(x);
   });
@@ -486,7 +487,7 @@ export function comprobantesPortalPendientes(d) {
 }
 export function multasPendientesChofer(driverId) {
   // Las que ya se sumaron a la deuda del alquiler (descontada) o se cobraron del depósito no se cuentan de nuevo.
-  return de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito).reduce((a, m) => a + (+m.monto || 0), 0);
+  return de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && esMultaConDeuda(m)).reduce((a, m) => a + (+m.monto || 0), 0);
 }
 export function puntosLicencia(driverId) {
   const desde = new Date(); desde.setMonth(desde.getMonth() - (settings.puntosVigenciaMeses || 24));
@@ -903,7 +904,7 @@ export function deudaPorTipo(driverId) {
   let alquiler = 0, cuotas = 0, lateAlq = 0, lateCuotas = 0;
   autos.forEach(c => { const i = calc(c); if (c.tipo === 'financiado') { cuotas += i.debt; lateCuotas = Math.max(lateCuotas, i.late || 0); } else { alquiler += i.debt; lateAlq = Math.max(lateAlq, i.late || 0); } });
   const multas = multasPendientesChofer(driverId), adelantos = Math.max(0, saldoAdelantos(driverId)), seguro = seguroPendiente(driverId), otras = otrasPendiente(driverId);
-  const mp = de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito);
+  const mp = de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && esMultaConDeuda(m));
   const adelSi = ((d && d.adelantos) || []).filter(x => +x.monto > 0).map(x => ({ desde: x.vence || x.fecha, monto: +x.monto }));
   const adelPagado = -((d && d.adelantos) || []).filter(x => +x.monto < 0).reduce((a, x) => a + (+x.monto || 0), 0);
   const otrasAtraso = atrasoOtras(cargosDe(driverId), cobrosDe(driverId), iso(today()));
@@ -1229,13 +1230,15 @@ export function gastosPorCategoria(meses) {
   });
   return out;
 }
+// Plata que entró de verdad: el depósito aplicado a una deuda cuenta como cobrado, pero esa plata ya estaba.
+export const cobrosEnPlata = () => S.payments.filter(p => !esCobroConDeposito(p));
 export function flujoCajaReal(nMeses) {
   const t = today();
   const out = [];
   for (let i = nMeses - 1; i >= 0; i--) {
     const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
     const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    const cobrado = S.payments.filter(p => (p.fecha || '').slice(0, 7) === key && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
+    const cobrado = cobrosEnPlata().filter(p => (p.fecha || '').slice(0, 7) === key && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
     const gastos = S.gastos.filter(g => (g.fecha || '').slice(0, 7) === key).reduce((a, g) => a + (+g.costo || 0), 0) +
       S.mantenimientos.filter(m => (m.fecha || '').slice(0, 7) === key).reduce((a, m) => a + (+m.costo || 0), 0);
     out.push({ label: d.toLocaleDateString('es-AR', { month: 'short' }), cobrado, gastos, neto: cobrado - gastos });
@@ -1452,7 +1455,7 @@ export function cobradoDelMesPorMetodo(offsetMeses) {
 }
 export function metodoPreferidoChofer(driverId) {
   const conteo = {};
-  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.metodo).forEach(p => { conteo[p.metodo] = (conteo[p.metodo] || 0) + 1; });
+  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.metodo && !esCobroConDeposito(p)).forEach(p => { conteo[p.metodo] = (conteo[p.metodo] || 0) + 1; });
   let mejor = '', max = 0;
   Object.entries(conteo).forEach(([m, n]) => { if (n > max) { max = n; mejor = m; } });
   return mejor;

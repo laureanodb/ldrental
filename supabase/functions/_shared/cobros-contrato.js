@@ -55,6 +55,7 @@ export function abonoOtras(cargos, p) {
    Un tramo es de otro contrato si se cerró con su saldo final, o si terminó antes de que empezara el actual
    (o ese mismo día), y no tiene guardado el mismo inicio. Ante la duda (tramo abierto, superpuesto), cuenta. */
 function deOtroContrato(c, h) {
+  if (h.hasta && h.contratoCerrado) return true; // cerrado con cierre-contrato.js: el que sigue es otro contrato
   if (!h.hasta || h.inicioContrato === c.inicio) return false;
   return Boolean(h.saldoFinal) || h.hasta < c.inicio || (h.hasta === c.inicio && c.tipo === 'alquiler');
 }

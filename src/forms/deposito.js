@@ -6,6 +6,7 @@ import { desgloseDepositoChofer, saldoSemanaAdelantada, gruposDuplicadosLedger }
 import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { driverForm } from './driver.js';
 import { de } from '../memo.js';
+import { aplicacionDe, borrarAplicacion } from '../deposito-aplicado.js';
 import { datosAsignacionParaDeposito, tramosAlquilerVigentes, movimientosDeSalida } from '../depositos-contrato.js';
 
 export function depositoForm(driverId) {
@@ -36,8 +37,15 @@ export async function saveDeposito(driverId) {
   for (const m of movs) if (!(await save('depositos', Object.assign({ id: uid() }, m)))) return;
   closeModal(); toast('Registrado'); driverForm(driverId);
 }
+// Si el movimiento pagó una deuda, se borra junto con su cobro. true si era de esos (se haya podido o no).
+async function borrarConSuCobro(dep) {
+  const aplicacion = aplicacionDe('depositos', dep);
+  if (aplicacion && await borrarAplicacion(aplicacion)) driverForm(dep.driverId);
+  return Boolean(aplicacion);
+}
 export async function delDeposito(id) {
   const dep = de('depositos', 'id', id)[0];
+  if (await borrarConSuCobro(dep)) return;
   if (await remove('depositos', id)) { toast('Pago borrado'); if (dep) driverForm(dep.driverId); }
 }
 export function semanaAdelantadaForm(driverId) {
@@ -68,6 +76,7 @@ export function confirmarBorrarSemanaAdelantada(id) {
 }
 export async function delSemanaAdelantada(id) {
   const dep = de('depositos', 'id', id)[0];
+  if (await borrarConSuCobro(dep)) return;
   if (await remove('depositos', id)) { toast('Borrado'); if (dep) driverForm(dep.driverId); }
 }
 export async function fusionarDuplicadosLedger(driverId, tipo) {

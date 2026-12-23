@@ -5,14 +5,15 @@ import { esc, money, moneyUSD, fdate, num1, parse, today, days, iso } from '../u
 import { isContract, calc, carById, badge, plate, driverName, proyeccionFlujoCaja, badgeDeuda, badgeEstadoPago, estadoPlan, siguePagosEnApp } from '../calc.js';
 import { avatarChofer } from '../avatar.js';
 import { linkRecordatorio } from '../recordatorio-wa.js';
-import { METODOS_PAGO } from '../constants.js';
+import { METODOS_COBRO, nombreMetodo } from '../constants.js';
 import { canDelete, canVerFinanzas, puedeEditarCobro } from '../roles.js';
 import { de } from '../memo.js';
-import { esImputado } from '../imputacion-cierre.js';
+import { pagaSaldoAlquiler } from '../imputacion-cierre.js';
+import { esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { botonFactura } from '../forms/arca.js';
 import { proximoCobro } from '../../supabase/functions/_shared/tarifas.js';
 
-const metodoLabel = m => (METODOS_PAGO.find(x => x[0] === m) || [])[1];
+const metodoLabel = nombreMetodo;
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const ORDEN_SEMANA = [1, 2, 3, 4, 5, 6, 0];
 
@@ -57,7 +58,7 @@ function seccionProyeccion() {
     '</div>').join('') + '</div>';
 }
 function seccionSinDepositar() {
-  const P = S.payments.filter(p => !p.depositado);
+  const P = S.payments.filter(p => !p.depositado && !esCobroConDeposito(p));
   if (!P.length) return '';
   const ars = P.filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
   const usd = P.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
@@ -92,14 +93,14 @@ export function viewCobros() {
     '<div class="row" style="margin-top:8px"><button class="btn sm" onclick="payForm(\'' + c.id + '\')">Cobrar</button>' + (r ? r.link.replace('class="btn sec sm"', 'class="btn sm wa"') : '') + plan + '</div></div>';
   });
   h += '<h2>Historial</h2><div class="bar"><select onchange="ui.filterCar=this.value;render()"><option value="">Todos los autos</option>' + S.cars.map(c => '<option value="' + c.id + '"' + (ui.filterCar === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select>' +
-  '<select onchange="ui.filtroCobrosMetodo=this.value;render()"><option value="">Todos los métodos</option>' + METODOS_PAGO.map(m => '<option value="' + m[0] + '"' + (ui.filtroCobrosMetodo === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select></div>';
+  '<select onchange="ui.filtroCobrosMetodo=this.value;render()"><option value="">Todos los métodos</option>' + METODOS_COBRO.map(m => '<option value="' + m[0] + '"' + (ui.filtroCobrosMetodo === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select></div>';
   h += botonCambiosCobros(); // historial de cambios de los cobros (admin y operador)
   const P = S.payments.filter(p => (!ui.filterCar || p.carId === ui.filterCar) && (!ui.filtroCobrosMetodo || p.metodo === ui.filtroCobrosMetodo)).sort((a, b) => (a.fecha === b.fecha ? (b.id > a.id ? 1 : b.id < a.id ? -1 : 0) : b.fecha > a.fecha ? 1 : -1));
   if (!P.length) h += '<div class="card muted">Todavía no hay cobros registrados' + (ui.filterCar || ui.filtroCobrosMetodo ? ' con estos filtros' : '') + '.' + (!S.payments.length && act.some(x => x.i.debt > 0) ? ' Por eso la deuda de cada auto (arriba y en el Panel) es todo el alquiler esperado desde el inicio de su contrato. Si los contratos no empezaron en esa fecha, corregila en Más → Cobros y facturación → Inicio de los contratos.' : '') + '</div>';
   P.slice(0, 40).forEach(p => {
     const c = carById(p.carId);
     const editable = puedeEditarCobro(p);
-    h += '<div class="card row"><div class="grow"><div>' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(p.monto)) + ' <span class="small muted">' + esc(({ alquiler: 'alquiler', cuota: 'cuota', seguro: 'seguro', multa: 'multas', adelanto: 'devolución de adelanto', cargo: 'otras deudas' })[p.tipo] || 'otro') + '</span>' + (p.parcial ? ' ' + badge('warn', 'Parcial') : '') + (p.aCuenta ? ' ' + badge('info', 'A cuenta') : '') + (p.montoDistinto && !p.parcial && !p.aCuenta ? ' ' + badge('warn', 'Correspondía ' + (p.tipo === 'cuota' ? moneyUSD(p.montoEsperado) : money(p.montoEsperado))) : '') + (p.depositado ? ' ' + badge('ok', 'Depositado') : '') + (p.conciliado ? ' ' + badge('ok', '✓ Banco') : '') + (p.imputacionDeposito ? ' ' + badge('info', 'Parte al depósito') : '') + (esImputado(p) ? ' ' + badge('info', 'Al saldo de alquiler del contrato cerrado') + (p.imputadoACargo.excedente ? ' ' + badge('warn', money(p.imputadoACargo.excedente) + ' sin imputar: revisar') : '') : '') + '</div><div class="small muted">' + fdate(p.fecha) + ' · ' + esc(c ? c.patente : 'auto eliminado') + (p.choferId && driverName(p.choferId) ? ' · ' + esc(driverName(p.choferId)) : '') + (metodoLabel(p.metodo) ? ' · ' + esc(metodoLabel(p.metodo)) : '') + (p.nota ? ' · ' + esc(p.nota) : '') + (p.files || []).filter(f => f.cat === 'comprobante').map(f => ' · <a class="tap" style="text-decoration:underline" onclick="viewFile(\'' + esc(f.id) + '\',\'' + esc(f.name || 'comprobante') + '\')">ver comprobante</a>').join('') + (!editable ? '<div class="small muted">Cobro antiguo: solo un admin puede editarlo o borrarlo</div>' : '') + '</div></div>' + (canVerFinanzas() ? (editable ? '<button class="btn sec sm" onclick="toggleDepositado(\'' + p.id + '\')">' + (p.depositado ? 'Sin depositar' : 'Depositado') + '</button>' : '') + (p.tipo === 'alquiler' && (!c || c.tipo !== 'financiado') && editable ? (p.imputacionDeposito ? '<button class="btn sec sm" onclick="deshacerImputarDeposito(\'' + p.id + '\')">Deshacer depósito</button>' : '<button class="btn sec sm" onclick="imputarDepositoForm(\'' + p.id + '\')">Imputar parte al depósito</button>') : '') + '<button class="btn sec sm" onclick="reciboPDF(\'' + p.id + '\')">Recibo</button><button class="btn sec sm" onclick="reciboCompartir(\'' + p.id + '\')">Compartir</button>' + botonFactura(p) : '') + (canDelete() && editable ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delPay(\'' + p.id + '\'))">Borrar</button>' : '') + '</div>';
+    h += '<div class="card row"><div class="grow"><div>' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(p.monto)) + ' <span class="small muted">' + esc(({ alquiler: 'alquiler', cuota: 'cuota', seguro: 'seguro', multa: 'multas', adelanto: 'devolución de adelanto', cargo: 'otras deudas' })[p.tipo] || 'otro') + '</span>' + (p.parcial ? ' ' + badge('warn', 'Parcial') : '') + (p.aCuenta ? ' ' + badge('info', 'A cuenta') : '') + (p.montoDistinto && !p.parcial && !p.aCuenta ? ' ' + badge('warn', 'Correspondía ' + (p.tipo === 'cuota' ? moneyUSD(p.montoEsperado) : money(p.montoEsperado))) : '') + (esCobroConDeposito(p) ? ' ' + badge('info', nombreMetodo(p.metodo)) : p.depositado ? ' ' + badge('ok', 'Depositado') : '') + (p.conciliado ? ' ' + badge('ok', '✓ Banco') : '') + (p.imputacionDeposito ? ' ' + badge('info', 'Parte al depósito') : '') + (pagaSaldoAlquiler(p) ? ' ' + badge('info', 'Al saldo de alquiler del contrato cerrado') + (p.imputadoACargo.excedente ? ' ' + badge('warn', money(p.imputadoACargo.excedente) + ' sin imputar: revisar') : '') : '') + '</div><div class="small muted">' + fdate(p.fecha) + ' · ' + esc(c ? c.patente : 'auto eliminado') + (p.choferId && driverName(p.choferId) ? ' · ' + esc(driverName(p.choferId)) : '') + (metodoLabel(p.metodo) && !esCobroConDeposito(p) ? ' · ' + esc(metodoLabel(p.metodo)) : '') + (p.nota ? ' · ' + esc(p.nota) : '') + (p.files || []).filter(f => f.cat === 'comprobante').map(f => ' · <a class="tap" style="text-decoration:underline" onclick="viewFile(\'' + esc(f.id) + '\',\'' + esc(f.name || 'comprobante') + '\')">ver comprobante</a>').join('') + (!editable ? '<div class="small muted">Cobro antiguo: solo un admin puede editarlo o borrarlo</div>' : '') + '</div></div>' + (canVerFinanzas() ? (editable && !esCobroConDeposito(p) ? '<button class="btn sec sm" onclick="toggleDepositado(\'' + p.id + '\')">' + (p.depositado ? 'Sin depositar' : 'Depositado') + '</button>' : '') + (p.tipo === 'alquiler' && (!c || c.tipo !== 'financiado') && editable ? (p.imputacionDeposito ? '<button class="btn sec sm" onclick="deshacerImputarDeposito(\'' + p.id + '\')">Deshacer depósito</button>' : '<button class="btn sec sm" onclick="imputarDepositoForm(\'' + p.id + '\')">Imputar parte al depósito</button>') : '') + '<button class="btn sec sm" onclick="reciboPDF(\'' + p.id + '\')">Recibo</button><button class="btn sec sm" onclick="reciboCompartir(\'' + p.id + '\')">Compartir</button>' + botonFactura(p) : '') + (canDelete() && editable ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delPay(\'' + p.id + '\'))">Borrar</button>' : '') + '</div>';
   });
   if (P.length > 40) h += '<div class="small muted" style="text-align:center">Se muestran los últimos 40. Exportá para ver todos.</div>';
   return h;
