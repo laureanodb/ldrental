@@ -21,7 +21,7 @@ jobs:
       # El bot de WhatsApp (whatsapp-webhook y whatsapp-resumen) no se publica desde acá.
       FUNCIONES: portal-chofer leer-documento postulacion usuarios-admin facturar-arca importar-multas gps-webhook push-diario push-semanal backup-semanal
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Revisar la clave
         id: clave
         run: |
@@ -31,7 +31,7 @@ jobs:
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         if: steps.clave.outputs.ok == 'true'
         with:
           version: latest
