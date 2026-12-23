@@ -20,13 +20,12 @@
 // Necesita el secreto ANTHROPIC_API_KEY (el mismo que usa el bot).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
+import { FACTURA, IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA, fechaOk, limpiarFactura, numOk, txtOk } from '../_shared/leer-factura.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 const BUCKET = Deno.env.get('DOCUMENTOS_BUCKET') || 'documentos';
 const IA_KEY = Deno.env.get('ANTHROPIC_API_KEY') || '';
 const IA_MODEL = Deno.env.get('IA_MODEL') || 'claude-opus-5-5';
-const MAX_BYTES = 15 * 1024 * 1024;
-const IMAGENES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -35,20 +34,6 @@ function tipoPorExtension(path: string): string {
   const ext = (path.split('.').pop() || '').toLowerCase();
   return ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf' } as Record<string, string>)[ext] || '';
 }
-function aBase64(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-const fechaOk = (f: unknown) => (typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : '');
-const numOk = (n: unknown) => (typeof n === 'number' && isFinite(n) ? Math.round(n * 100) / 100 : 0);
-const txtOk = (t: unknown, max = 200) => (typeof t === 'string' ? t.trim().slice(0, max) : '');
-
-const REGLAS = `Sos un asistente de una empresa argentina que alquila y financia autos a choferes de aplicaciones.
-Leés documentos (fotos o PDF) y devolvés solo lo que se ve en el documento, sin inventar.
-- Fechas en formato AAAA-MM-DD. En Argentina las fechas se escriben día/mes/año (05/03/2026 es 5 de marzo).
-- Montos como número, sin símbolos ni separadores de miles: "$ 150.000,50" es 150000.5.
-- Si un dato no aparece o no se lee bien, dejá "" en los textos y 0 en los números.`;
 
 const REGLAS_CHEQUEO = `Sos un asesor de negocios para el dueño de una flota chica de autos en Argentina que alquila y financia autos a choferes de aplicaciones (Uber, DiDi, Cabify).
 Te pasan los números de la empresa y las respuestas del dueño a 5 preguntas. Respondé en español rioplatense, claro y directo, sin tecnicismos ni frases hechas.
@@ -167,29 +152,7 @@ const ESQUEMAS: Record<string, { instruccion: string; schema: any; maxTokens: nu
       additionalProperties: false,
     },
   },
-  factura: {
-    instruccion: 'Es una factura, ticket o recibo de un gasto de un auto (taller, repuestos, combustible, gomería, seguro, patente, etc.). Sacá el proveedor, su CUIT, la fecha, el número de comprobante, el total pagado, un concepto corto (qué se compró o qué trabajo se hizo, en pocas palabras), la categoría del gasto, la patente y el kilometraje si figuran, y el tipo de comprobante. Categorías: service (mano de obra, service, alineación, gomería, chapa y pintura), repuestos (repuestos, lubricantes, cubiertas, baterías), combustible, seguro, patente (patente o impuesto automotor), multa, siniestro, otro. Si no es un comprobante de un gasto, poné es_factura en false.',
-    maxTokens: 4000,
-    schema: {
-      type: 'object',
-      properties: {
-        es_factura: { type: 'boolean' },
-        proveedor: { type: 'string' },
-        cuit: { type: 'string' },
-        fecha: { type: 'string', description: 'AAAA-MM-DD o ""' },
-        numero: { type: 'string' },
-        total: { type: 'number' },
-        concepto: { type: 'string' },
-        categoria: { type: 'string', enum: ['service', 'repuestos', 'combustible', 'seguro', 'patente', 'multa', 'siniestro', 'otro'] },
-        patente: { type: 'string' },
-        km: { type: 'number' },
-        tipo_comprobante: { type: 'string', enum: ['factura_a', 'factura_b', 'factura_c', 'ticket', 'recibo', 'presupuesto', 'otro'] },
-        observaciones: { type: 'string', description: 'Algo que convenga revisar, o ""' },
-      },
-      required: ['es_factura', 'proveedor', 'cuit', 'fecha', 'numero', 'total', 'concepto', 'categoria', 'patente', 'km', 'tipo_comprobante', 'observaciones'],
-      additionalProperties: false,
-    },
-  },
+  factura: FACTURA,
   tablero: {
     instruccion: 'Es una foto del tablero (cuadro de instrumentos) de un auto. Leé el kilometraje TOTAL del odómetro (no el parcial ni el "trip"), el nivel de combustible en porcentaje (0 a 100; si no se ve, -1) y listá las luces de advertencia encendidas (por ejemplo: check engine / motor, aceite, batería, temperatura, ABS, airbag, frenos, presión de cubiertas). Si no es un tablero de auto, poné es_tablero en false.',
     maxTokens: 2000,
@@ -299,11 +262,7 @@ function limpiar(tipo: string, d: any) {
     };
   }
   if (tipo === 'factura') {
-    return {
-      esFactura: Boolean(d.es_factura), proveedor: txtOk(d.proveedor, 80), cuit: txtOk(d.cuit, 20).replace(/\D/g, ''), fecha: fechaOk(d.fecha), numero: txtOk(d.numero, 40),
-      total: numOk(d.total), concepto: txtOk(d.concepto, 120), categoria: ['service', 'repuestos', 'combustible', 'seguro', 'patente', 'multa', 'siniestro'].includes(d.categoria) ? d.categoria : 'otro',
-      patente: txtOk(d.patente, 12).toUpperCase().replace(/[\s-]/g, ''), km: Math.round(numOk(d.km)), tipoComprobante: txtOk(d.tipo_comprobante, 20), observaciones: txtOk(d.observaciones, 300),
-    };
+    return limpiarFactura(d);
   }
   if (tipo === 'tablero') {
     const pct = numOk(d.combustible_pct);
@@ -368,9 +327,7 @@ Deno.serve(async (req) => {
     }
     if (!esChequeo && !IMAGENES.includes(mediaType) && mediaType !== 'application/pdf') return json({ ok: false, error: 'Solo se pueden leer fotos (JPG, PNG, WEBP) o PDF' }, 400);
 
-    const adjunto = esChequeo ? { type: 'text', text: 'Datos del negocio:\n' + txtOk(body.texto, 20000) } : mediaType === 'application/pdf'
-      ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: datos } }
-      : { type: 'image', source: { type: 'base64', media_type: mediaType, data: datos } };
+    const adjunto = esChequeo ? { type: 'text', text: 'Datos del negocio:\n' + txtOk(body.texto, 20000) } : adjuntoIA(mediaType, datos);
     const usaFallback = /^claude-(opus-5|fable-5|sonnet-5-5)/.test(IA_MODEL);
     const params: any = {
       model: IA_MODEL,
