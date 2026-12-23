@@ -29,6 +29,7 @@ import { esComprador } from '../personas.js';
 import { autosQueTuvoHtml } from './asignaciones-ui.js';
 import { depositosPorContratoHtml } from './depositos-contrato-ui.js';
 import { selectorTipoPersona } from './personas-ui.js';
+import { botonHistorialCambios } from './historial-cambios-ui.js';
 
 function telRow(t) {
   t = t || {};
@@ -237,6 +238,7 @@ export function driverForm(id) {
     hist += '<div class="sec-t">Historial de autos</div>';
     hist += H.length || S.cars.some(c => c.choferId === d.id) ? autosQueTuvoHtml(d.id) : '<div class="small muted" style="margin-bottom:20px">Sin autos asignados todavía.</div>';
     const COM = (d.comunicaciones || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
+    hist += botonHistorialCambios('drivers', d.id, d.nombre);
     hist += seccionReclamos(d);
     hist += '<div class="sec-t row between">Llamados y comunicaciones' + (d.tel ? '<button class="btn sec sm" onclick="llamarYAnotar(\'' + d.id + '\')">Llamar y anotar</button>' : '') + '</div>' +
     '<div class="two"><label class="f"><span>Tipo</span><select id="cm_tipo">' + COMUNICACION_TIPOS.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
