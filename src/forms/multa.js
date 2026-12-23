@@ -9,6 +9,7 @@ import { carForm } from './car.js';
 import { renderFiles } from '../files.js';
 import { de } from '../memo.js';
 import { linkActaValido } from '../../supabase/functions/_shared/multas-csv.js';
+import { botonHistorialCambios } from './historial-cambios-ui.js';
 
 export function multaForm(carId, editId) {
   const ex = editId ? de('multas', 'id', editId)[0] : null;
@@ -41,6 +42,7 @@ export function multaForm(carId, editId) {
   (isContract(c) ? '<label class="chk"><input type="checkbox" id="mu_descontar"' + (ex && ex.descontada ? ' checked disabled' : '') + '><span>' + (ex && ex.descontada ? 'Ya sumada a la deuda del chofer' : 'Sumar el monto a la deuda del chofer responsable al guardar') + '</span></label>' : '') +
   '<label class="f"><span>Notas</span><textarea id="mu_notas">' + esc(ex ? ex.notas : '') + '</textarea></label>' +
   '<div class="sec-t">Archivos</div><div id="files"></div><div id="fstatus" class="small" style="margin:-4px 0 12px;overflow-wrap:anywhere"></div>' +
+  (ex ? botonHistorialCambios('multas', ex.id, 'Multa' + (ex.numeroActa ? ' ' + ex.numeroActa : '')) : '') +
   '<div class="row"><button class="btn grow" onclick="saveMulta(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
   openModal(h);
   renderFiles('multas', ex ? ex.id : null);

@@ -42,6 +42,7 @@ import { historialChoferesHtml } from './asignaciones-ui.js';
 import { aplicarDepositoAcordadoActivo, montoAcordadoTramo } from '../depositos-contrato.js';
 import { desgloseCobradoPorChofer, diaAnterior } from '../asignaciones.js';
 import { tarifasContrato, camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
+import { botonHistorialCambios } from './historial-cambios-ui.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
 
@@ -481,6 +482,7 @@ export function carForm(id) {
       hist += '<div class="sec-t">Historial de fechas de vencimiento</div>' + HV.map(x => '<div class="row between small" style="padding:4px 0"><span>' + esc(vencLabel(x.tipo)) + (x.fechaAnterior ? ': ' + fdate(x.fechaAnterior) + ' → ' + fdate(x.fechaNueva) : ': fecha cargada ' + fdate(x.fechaNueva)) + '</span><span class="muted">' + fdate(x.cambiado) + '</span></div>').join('');
     }
     if (isAdmin()) hist += '<button class="btn sec block" style="margin-top:12px" onclick="historialAutoView(\'' + c.id + '\',\'' + esc(c.patente) + '\')">Ver historial completo de cambios</button>';
+    hist += botonHistorialCambios('cars', c.id, c.patente); // historial de cambios por campo (admin y operador)
   }
 
   const saveCancelRow = '<div class="row stickysave"><button class="btn grow" onclick="saveCar(this' + (ex ? ",'" + c.id + "'" : ',null') + ')">Guardar</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>';
