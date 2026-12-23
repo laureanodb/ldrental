@@ -1,3 +1,4 @@
+import { botonHistorialCambios } from './historial-cambios-ui.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
@@ -42,7 +43,6 @@ import { historialChoferesHtml } from './asignaciones-ui.js';
 import { aplicarDepositoAcordadoActivo, montoAcordadoTramo } from '../depositos-contrato.js';
 import { desgloseCobradoPorChofer, diaAnterior } from '../asignaciones.js';
 import { tarifasContrato, camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
-import { botonHistorialCambios } from './historial-cambios-ui.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
 

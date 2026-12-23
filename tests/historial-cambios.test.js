@@ -151,6 +151,17 @@ describe('la vista', () => {
     expect(t).toContain('22/12/2026, 12:30'); // 15:30 UTC = 12:30 en Argentina
   });
 
+  it('cambios en los cobros: la lista general dice de qué cobro es cada cambio', async () => {
+    S.cars = [{ id: 'ook', patente: 'OOK915', tipo: 'alquiler' }]; tocarDatos();
+    await save('payments', { id: 'p1', carId: 'ook', monto: 330000, fecha: '2026-12-16', tipo: 'alquiler' });
+    await save('payments', { id: 'p1', carId: 'ook', monto: 300000, fecha: '2026-12-16', tipo: 'alquiler' });
+    await esperar();
+    await historialCambiosView('payments', '', 'Cobros');
+    const t = document.getElementById('hc_lista').textContent;
+    expect(t).toContain('16/12/2026 · OOK915 · $ 300.000');
+    expect(t).toContain('Cambió · Monto');
+  });
+
   it('nombres y valores legibles', () => {
     expect(nombreCampo('numeroActa')).toBe('N° de acta');
     expect(nombreCampo('fechaUltimoService')).toBe('Fecha ultimo service');

@@ -63,6 +63,15 @@ export function horaArgentina(iso) {
 const ACCION = { creado: 'Creado', modificado: 'Cambió', eliminado: 'Eliminado' };
 const ORIGEN = { importacion: ' · importación', sin_conexion: ' · cargado sin conexión', restauracion: ' · restauración' };
 
+// "Cambios en los cobros": los últimos cambios de todos los cobros, cada uno con su fecha, auto y monto.
+export const botonCambiosCobros = () => (puedeVerHistorialCambios()
+  ? '<button class="btn sec sm" style="margin:0 0 10px" onclick="historialCambiosView(\'payments\',\'\',\'Cobros\')">Cambios en los cobros (quién cambió qué)</button>' : '');
+// Cómo se llama un registro en la lista general: "16/12/2026 · OOK915 · $ 330.000".
+function describirCobro(f) {
+  const p = de('payments', 'id', f.registro_id)[0] || f.valor_anterior || f.valor_nuevo || {};
+  return [p.fecha && dmy(p.fecha), p.carId && patente(p.carId), p.monto != null && money(+p.monto)].filter(Boolean).join(' · ') || 'Cobro ' + f.registro_id;
+}
+
 export async function historialCambiosView(tabla, id, titulo) {
   if (!puedeVerHistorialCambios()) return;
   openModal('<h3>Historial de cambios' + (titulo ? ' — ' + esc(titulo) : '') + '</h3><div id="hc_lista" class="small muted">Cargando…</div>' +
@@ -71,11 +80,11 @@ export async function historialCambiosView(tabla, id, titulo) {
   const el = document.getElementById('hc_lista'); if (!el) return;
   if (r.estado === 'sin_tabla') { el.innerHTML = 'El historial de cambios todavía no está habilitado.'; return; }
   if (r.estado === 'error') { el.innerHTML = 'No se pudo cargar el historial (' + esc(r.motivo) + ').'; return; }
-  if (!r.filas.length) { el.innerHTML = 'Todavía no hay cambios registrados para este registro. Se anotan desde que se habilitó el historial.'; return; }
+  if (!r.filas.length) { el.innerHTML = 'Todavía no hay cambios registrados' + (id ? ' para este registro' : '') + '. Se anotan desde que se habilitó el historial.'; return; }
   el.classList.remove('muted');
   el.innerHTML = r.filas.map(f => '<div style="padding:8px 0;border-top:1px solid var(--line)">' +
     '<div class="row between"><b>' + (ACCION[f.accion] || esc(f.accion)) + (f.campo ? ' · ' + esc(nombreCampo(f.campo)) : '') + '</b><span class="muted">' + esc(horaArgentina(f.created_at)) + '</span></div>' +
-    '<div class="muted">' + esc(f.user_email || 'usuario desconocido') + esc(ORIGEN[f.origen] || '') + '</div>' +
+    '<div class="muted">' + (!id && tabla === 'payments' ? esc(describirCobro(f)) + ' · ' : '') + esc(f.user_email || 'usuario desconocido') + esc(ORIGEN[f.origen] || '') + '</div>' +
     (f.accion === 'modificado' ? '<div style="margin-top:2px"><span class="muted">Antes:</span> ' + esc(valorLegible(f.campo, f.valor_anterior)) + '<br><span class="muted">Después:</span> ' + esc(valorLegible(f.campo, f.valor_nuevo)) + '</div>' : '') +
     '</div>').join('');
 }

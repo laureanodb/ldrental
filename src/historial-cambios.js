@@ -67,12 +67,14 @@ export function anotarCambios(tabla, antes, despues, origen) {
   } catch (e) { /* el historial nunca frena un guardado */ }
 }
 
-// Lee el historial de un registro. Devuelve { estado: 'ok', filas } | { estado: 'sin_tabla' } | { estado: 'error', motivo }.
+// Lee el historial de un registro (o, sin registroId, los últimos cambios de toda la tabla). Devuelve { estado: 'ok', filas } | { estado: 'sin_tabla' } | { estado: 'error', motivo }.
 export async function leerHistorial(tabla, registroId) {
   if (tablaFalta(TABLA_HISTORIAL)) return { estado: 'sin_tabla' };
   if (!sb) return { estado: 'error', motivo: 'sin conexión con la base' };
   try {
-    const r = await sb.from(TABLA_HISTORIAL).select('*').eq('tabla', tabla).eq('registro_id', String(registroId)).order('created_at', { ascending: false }).limit(300);
+    let q = sb.from(TABLA_HISTORIAL).select('*').eq('tabla', tabla);
+    if (registroId) q = q.eq('registro_id', String(registroId));
+    const r = await q.order('created_at', { ascending: false }).limit(300);
     if (r.error) {
       if (esTablaFaltante(r.error)) { marcarTabla(TABLA_HISTORIAL, true); return { estado: 'sin_tabla' }; }
       return { estado: 'error', motivo: r.error.message || 'error del servidor' };
