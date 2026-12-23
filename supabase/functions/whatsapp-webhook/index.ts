@@ -34,6 +34,7 @@ import { IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA } from '../_shared/leer
 import { ARCHIVO, limpiarArchivo } from '../_shared/leer-comprobante.js';
 import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
 import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
+import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { AUDIOS, MODELO_VOZ, URL_TRANSCRIPCION, limpiarTranscripcion, pedidoTranscripcion } from '../_shared/voz.js';
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
@@ -242,9 +243,30 @@ async function guardar(u: Usuario, col: string, obj: any): Promise<void> {
   const data = Object.assign({}, obj); delete data.id;
   const { error } = await sb.from(col).upsert({ id: obj.id, data, updated_at: new Date().toISOString() });
   if (error) throw new Error('No se pudo guardar en ' + col + ': ' + error.message);
+  await auditar(u, col, obj.id);
+}
+async function auditar(u: Usuario, col: string, id: string): Promise<void> {
   try {
-    await sb.from('audit_log').insert({ user_id: null, user_email: etiquetaUsuario(u), accion: 'guardado', tabla: col, registro_id: obj.id });
+    await sb.from('audit_log').insert({ user_id: null, user_email: etiquetaUsuario(u), accion: 'guardado', tabla: col, registro_id: id });
   } catch (e) { console.log('No se pudo auditar:', String(e)); }
+}
+// Cambia un registro sin pisar lo que se guardó mientras tanto (las fotos de un álbum llegan todas juntas): solo
+// escribe si sigue en la versión leída, igual que la app; si no, lo vuelve a leer y prueba de nuevo.
+// `cambio` recibe los datos y devuelve los nuevos, o null para no tocar nada. Devuelve si escribió.
+async function modificar(col: string, id: string, cambio: (data: any) => any): Promise<boolean> {
+  for (let intento = 0; intento < 40; intento++) {
+    const { data: fila, error } = await sb.from(col).select('id,data,updated_at').eq('id', id).maybeSingle();
+    if (error) throw new Error('No se pudo leer ' + col + ': ' + error.message);
+    if (!fila) return false;
+    const data = cambio(fila.data || {});
+    if (!data) return false;
+    const q = sb.from(col).update({ data, updated_at: new Date().toISOString() }).eq('id', id);
+    const r = await (fila.updated_at ? q.eq('updated_at', fila.updated_at) : q.is('updated_at', null)).select('id');
+    if (r.error) throw new Error('No se pudo guardar en ' + col + ': ' + r.error.message);
+    if (r.data && r.data.length) return true;
+    await new Promise(ok => setTimeout(ok, 20 + Math.random() * 150));
+  }
+  throw new Error('No se pudo guardar en ' + col + ': se está modificando desde otro lado');
 }
 
 /* ======================================================================
@@ -623,11 +645,12 @@ async function bajarMediaWhatsApp(mediaId: string, formatos: Record<string, stri
   if (!r2.ok) throw new Error('No se pudo descargar el archivo de WhatsApp');
   return { bytes: new Uint8Array(await r2.arrayBuffer()), tipo };
 }
-async function subirMediaWhatsApp(mediaId: string): Promise<{ id: string; type: string; size: number }> {
+// Con `nombre` la ruta es fija: si ese archivo ya se había subido, se usa el que está.
+async function subirMediaWhatsApp(mediaId: string, nombre = ''): Promise<{ id: string; type: string; size: number }> {
   const { bytes, tipo } = await bajarMediaWhatsApp(mediaId);
-  const path = new Date().getFullYear() + '/whatsapp-' + crypto.randomUUID() + '.' + EXT[tipo];
+  const path = new Date().getFullYear() + '/' + (nombre || 'whatsapp-' + crypto.randomUUID()) + '.' + EXT[tipo];
   const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: tipo, upsert: false });
-  if (up.error) throw new Error('No se pudo guardar el archivo: ' + up.error.message);
+  if (up.error && !(nombre && /already exists|duplicate/i.test(up.error.message))) throw new Error('No se pudo guardar el archivo: ' + up.error.message);
   return { id: path, type: tipo, size: bytes.byteLength };
 }
 async function linkFirmado(path: string): Promise<string> {
@@ -682,6 +705,7 @@ function ayudaCargar(u: Usuario): string {
   L.push('', '📷 *Fotos:* mandá una foto con la patente escrita abajo y queda en la bitácora del auto.');
   if (puede(u, 'cobrar')) L.push('   Con "comprobante AB123CD" se guarda en el último cobro de ese auto, y con "cobré 100000 AB123CD" se registra el cobro con la foto.');
   L.push('   Con "poliza AB123CD", "credencial AB123CD", "certificado AB123CD", "vtv AB123CD" o "cédula AB123CD" se guarda como ese documento.');
+  L.push('📸 *Fotos de entrega o devolución:* escribí *entrega AB123CD* (o *devolución AB123CD*), mandá las fotos y cerrá con *listo*.', '   Para verlas: *fotos entrega AB123CD*.');
   L.push('📄 *Pedir un documento:* doc AB123CD');
   if (VOZ_KEY) L.push('🎤 *Notas de voz:* también podés mandarme cualquiera de estos mensajes hablando.');
   return L.join('\n');
@@ -1097,6 +1121,12 @@ function linkPortal(d: any): string {
   const msg = 'Hola ' + (d.nombre || '').split(' ')[0] + ', acá podés ver tu estado de cuenta: ' + url;
   return '🔗 *Portal de ' + d.nombre + '*\n' + url + (d.tel ? '\n\nMandáselo con un toque:\n' + waLink(d.tel, msg) : '');
 }
+async function salidaArchivo(f: any, titulo: string, nombre: string): Promise<Salida> {
+  if (f.link) return txt(titulo + ': ' + f.link);
+  const link = await linkFirmado(f.id);
+  const esImagen = String(f.type || '').startsWith('image/');
+  return { tipo: 'media', clase: esImagen ? 'image' : 'document', link, caption: titulo + (f.fecha ? ' · ' + fecha(f.fecha) : ''), nombre: f.name || nombre };
+}
 async function mandarDocumento(D: any, c: any, t: string): Promise<Salida[]> {
   const files = (c.files || []).slice();
   const cat = buscarCat(sinPatente(t, c), DOC_CATS);
@@ -1113,12 +1143,7 @@ async function mandarDocumento(D: any, c: any, t: string): Promise<Salida[]> {
   if (!deCat.length) return [txt(c.patente + ' no tiene ' + cat[1].toLowerCase() + ' cargado' + (cat[0] === 'fotos' ? 's' : '') + '.')];
   const elegidos = cat[0] === 'fotos' ? deCat.slice(0, 3) : deCat.slice(0, 1);
   const out: Salida[] = [];
-  for (const f of elegidos) {
-    if (f.link) { out.push(txt(cat[1] + ' de ' + c.patente + ': ' + f.link)); continue; }
-    const link = await linkFirmado(f.id);
-    const esImagen = String(f.type || '').startsWith('image/');
-    out.push({ tipo: 'media', clase: esImagen ? 'image' : 'document', link, caption: cat[1] + ' de ' + c.patente + (f.fecha ? ' · ' + fecha(f.fecha) : ''), nombre: f.name || (cat[0] + '-' + c.patente + '.pdf') });
-  }
+  for (const f of elegidos) out.push(await salidaArchivo(f, cat[1] + ' de ' + c.patente, cat[0] + '-' + c.patente + '.pdf'));
   if (cat[0] === 'fotos' && deCat.length > 3) out.push(txt('Te mandé las 3 más recientes de ' + deCat.length + '. El resto está en la ficha del auto en la app.'));
   return out;
 }
@@ -1687,6 +1712,136 @@ function cobroDesdeArchivo(D: any, leido: any, t: string, c: any, mediaId: strin
   return [listaChoferesCobro(D, x, mediaId, 0, e.posibles.flatMap(autosDe), A, dePago)];
 }
 
+/* ---------- Fotos de entrega y devolución ---------- */
+
+type TipoFoto = 'entrega' | 'devolucion';
+const MAX_FOTOS_ENVIO = 10;
+function nombreTipo(s: any): string { return NOMBRE_TIPO[s.tipo as TipoFoto]; }
+function autoDe(D: any, s: any): any { return D.todos.find((x: any) => x.id === s.carId); }
+function tituloSesion(D: any, s: any): string {
+  const c = autoDe(D, s);
+  return nombreTipo(s) + ' de ' + (c ? c.patente || tituloAuto(c) : 'un auto que ya no está');
+}
+function cuantasFotos(D: any, s: any): number { return fotosDeSesion((autoDe(D, s) || {}).files, s.sid).length; }
+function textoFotos(n: number): string { return n ? (n === 1 ? 'se guardó ' : 'se guardaron ') + plural(n, 'foto') : 'no se guardó ninguna foto'; }
+async function leerSesion(u: Usuario): Promise<any> {
+  const { data, error } = await sb.from('app_settings').select('data').eq('id', idSesion(u.tel)).maybeSingle();
+  if (error) throw new Error('No se pudo leer la sesión de fotos: ' + error.message);
+  return (data && data.data) || null;
+}
+// El auto puede venir por patente, por modelo ("el Onix blanco") o por el chofer que lo tiene.
+function autoDeSesion(D: any, t: string): any {
+  const c = buscarAuto(D, t);
+  if (c || patenteEscrita(t)) return c;
+  const resto = t.replace(/\b(entregas?|devoluci(on|ones)|ultimas?|fotos?)\b/g, ' ');
+  const porTexto = autoUnicoPorTexto(D, resto);
+  if (porTexto) return porTexto;
+  const ch = buscarChoferes(D, resto);
+  return ch.length === 1 ? autoDeChofer(D, ch[0]) : null;
+}
+function faltaAuto(t: string, ejemplo: string): Salida {
+  const p = patenteEscrita(t);
+  return txt((p ? 'No encontré ' + p + ' en la flota.' : '¿De qué auto?') + ' Escribilo con la patente, por ejemplo: *' + ejemplo + ' AB123CD*');
+}
+async function abrirSesion(u: Usuario, D: any, tipo: string, c: any): Promise<{ sesion: any; salidas: Salida[] }> {
+  const ahora = Date.now();
+  const previa = await leerSesion(u);
+  const abierta = estadoSesion(previa, ahora) === 'abierta' && !previa.cerrada;
+  const sigue = abierta && previa.tipo === tipo && previa.carId === c.id;
+  const sesion = { sid: sigue ? previa.sid : uid(), tipo, carId: c.id, ultima: ahora };
+  const { error } = await sb.from('app_settings').upsert({ id: idSesion(u.tel), data: sesion, updated_at: new Date().toISOString() });
+  if (error) throw new Error('No se pudo abrir la sesión de fotos: ' + error.message);
+  const llevadas = sigue ? cuantasFotos(D, sesion) : 0;
+  const texto = [
+    abierta && !sigue ? 'Cerré la sesión anterior (' + tituloSesion(D, previa) + '): ' + textoFotos(cuantasFotos(D, previa)) + '.\n' : '',
+    '📸 *' + capital(tituloSesion(D, sesion)) + '*' + (sigue ? ' (ya estaba abierta' + (llevadas ? ', con ' + plural(llevadas, 'foto') : '') + ')' : ''),
+    '👤 ' + (nombreChofer(D, c.choferId) || 'Sin chofer asignado'),
+    '\nMandame las fotos: las próximas quedan guardadas en ese auto. Cuando termines, escribí *listo*.',
+    'Si pasan ' + MINUTOS_SESION + ' minutos sin fotos, se cierra sola.',
+  ].filter(Boolean).join('\n');
+  return { sesion, salidas: [botones(texto, [botonCmd('listo', 'Listo')])] };
+}
+async function cerrarSesion(u: Usuario): Promise<Salida[]> {
+  let s: any = null, estado = '';
+  await modificar('app_settings', idSesion(u.tel), (x: any) => {
+    s = x; estado = estadoSesion(x, Date.now());
+    return x.cerrada || !estado ? null : Object.assign({}, x, { cerrada: Date.now() });
+  });
+  if (!s || !estado || s.cerrada) return [txt('No hay ninguna sesión de fotos abierta. Para empezar una escribí *entrega AB123CD* o *devolución AB123CD*.')];
+  // Los autos se leen después de cerrar, para contar también las últimas fotos.
+  const D = await cargar();
+  const n = cuantasFotos(D, s), c = autoDe(D, s);
+  return [txt((n ? '✅ ' : '') + capital(tituloSesion(D, s)) + ': ' + textoFotos(n) + '.' + (estado === 'vencida' ? ' La sesión ya se había cerrado sola.' : '') +
+    (n && c.patente ? '\nPara verlas: *fotos ' + nombreTipo(s) + ' ' + c.patente + '*' : ''))];
+}
+async function guardarFotoSesion(u: Usuario, D: any, s: any, mediaId: string, caption: string): Promise<Salida[]> {
+  const f = await subirMediaWhatsApp(mediaId, rutaFoto(s.sid, mediaId));
+  const hoy = hoyAR();
+  let n = 0, repetida = false, patente = '';
+  const guardada = await modificar('cars', s.carId, (data: any) => {
+    const files = data.files || [];
+    patente = data.patente || 'auto sin patente';
+    repetida = files.some((x: any) => x.id === f.id);
+    if (repetida) return null;
+    n = fotosDeSesion(files, s.sid).length + 1;
+    const nombre = nombreChofer(D, data.choferId);
+    const escrito = limpiarEspacios(sinPatente(caption, data)).replace(/^(fotos?\s+)?(de\s+)?(la\s+)?(entrega|devoluci[oó]n)(?=\s|$)/i, '').trim();
+    const nota = ['Chofer: ' + (nombre || 'sin asignar'), recortar(escrito, 150)].filter(Boolean).join(' · ');
+    return Object.assign({}, data, { files: files.concat([{ id: f.id, name: nombreFoto({ tipo: s.tipo, fecha: hoy, patente: data.patente, chofer: nombre, numero: n, ext: EXT[f.type] }), cat: 'fotos', type: f.type, size: f.size, fecha: hoy, nota }]) });
+  });
+  if (repetida) return [];
+  if (!guardada) return [txt('No encontré el auto de la sesión. Puede que lo hayan borrado: no guardé la foto.')];
+  await auditar(u, 'cars', s.carId);
+  // Cada foto estira la sesión, salvo que mientras tanto la hayan cerrado o abierto otra.
+  let abierta = false;
+  try { abierta = await modificar('app_settings', idSesion(u.tel), (x: any) => x.sid === s.sid && !x.cerrada ? Object.assign({}, x, { ultima: Math.max(x.ultima, Date.now()) }) : null); }
+  catch (e) { console.log('No se pudo extender la sesión de fotos:', String(e)); }
+  return [txt('📸 Foto ' + n + ' guardada (' + nombreTipo(s) + ' de ' + patente + ').' + (abierta ? ' Al terminar, escribí *listo*.' : ''))];
+}
+async function verFotos(c: any, tipo: string): Promise<Salida[]> {
+  const nombre = nombreTipo({ tipo });
+  const L = fotosDeTipo(c.files, tipo);
+  if (!L.length) return [txt(c.patente + ' no tiene fotos de ' + nombre + '. Para cargarlas escribí *' + nombre + ' ' + c.patente + '*.')];
+  const out: Salida[] = []; let fallaron = 0;
+  for (const f of L.slice(0, MAX_FOTOS_ENVIO)) {
+    try {
+      const x = await salidaArchivo(f, capital(nombre) + ' de ' + c.patente, f.name);
+      if (x.tipo === 'media' && f.nota) x.caption += ' · ' + f.nota;
+      out.push(x);
+    } catch (e) { fallaron++; console.log('No se pudo mandar la foto:', String(e)); }
+  }
+  if (fallaron) out.push(txt('⚠️ No pude abrir ' + plural(fallaron, 'foto') + '.'));
+  if (L.length > MAX_FOTOS_ENVIO) out.push(txt('Son las ' + MAX_FOTOS_ENVIO + ' más recientes de ' + L.length + '. El resto está en la ficha del auto en la app.'));
+  return out;
+}
+// La foto va a la sesión si hay una abierta (o si el texto la abre). Si no, sigue el camino de siempre y
+// `previas` lleva el aviso de que la sesión venció.
+async function fotoDeSesion(u: Usuario, D: any, m: any, t: string, c: any, caption: string): Promise<{ salidas?: Salida[]; previas: Salida[] }> {
+  const media = m.image || m.document;
+  if (!m.image && !String(media.mime_type || '').startsWith('image/')) return { previas: [] };
+  const tipo = pideSesion(t) || pideVerFotos(t);
+  if (tipo && c) {
+    const { sesion, salidas } = await abrirSesion(u, D, tipo, c);
+    return { salidas: salidas.concat(await guardarFotoSesion(u, D, sesion, media.id, caption)), previas: [] };
+  }
+  let s: any = null;
+  // Si no se puede leer la sesión, las fotos siguen funcionando como siempre.
+  try { s = await leerSesion(u); } catch (e) { console.log(String(e)); return { previas: [] }; }
+  const estado = estadoSesion(s, (+m.timestamp || 0) * 1000 || Date.now());
+  if (estado !== 'abierta' && estado !== 'vencida') return { previas: [] };
+  // Un pedido explícito gana: "gasto 25000 aceite", otra patente o "poliza AB123CD".
+  const documento = c && buscarCat(limpiarEspacios(sinPatente(t, c)).split(' ')[0], DOC_CATS.filter(x => x[0] !== 'fotos' && x[0] !== 'patente'));
+  if (esOtroComando(t) || documento || (c && c.id !== s.carId)) return { previas: [] };
+  if (estado === 'abierta') return { salidas: await guardarFotoSesion(u, D, s, media.id, caption), previas: [] };
+  // Avisa una sola vez, aunque lleguen varias fotos juntas.
+  let aviso = false;
+  try { aviso = await modificar('app_settings', idSesion(u.tel), (x: any) => x.sid === s.sid && !x.avisada && !x.cerrada ? Object.assign({}, x, { avisada: true }) : null); }
+  catch (e) { console.log(String(e)); }
+  if (!aviso) return { previas: [] };
+  return { previas: [txt('⌛ La sesión de fotos (' + tituloSesion(D, s) + ') se cerró sola por pasar ' + MINUTOS_SESION + ' minutos sin fotos: ' + textoFotos(cuantasFotos(D, s)) +
+    '.\nEsta foto no quedó ahí. Si era de la ' + nombreTipo(s) + ', abrí la sesión de nuevo y volvé a mandarla.')] };
+}
+
 async function recibirArchivo(u: Usuario, m: any): Promise<Salida[]> {
   const media = m.image || m.document;
   if (!media || !media.id) return [txt('No pude leer el archivo.')];
@@ -1694,8 +1849,14 @@ async function recibirArchivo(u: Usuario, m: any): Promise<Salida[]> {
   const caption = String(media.caption || '');
   const t = sinAcentos(caption).trim();
   const D = await cargar();
-  const hoy = hoyAR();
   const c = buscarAuto(D, t);
+  const { salidas, previas } = await fotoDeSesion(u, D, m, t, c, caption);
+  return salidas || previas.concat(await archivoSuelto(u, D, m, caption, t, c));
+}
+// Un archivo fuera de una sesión de fotos: gasto, cobro, comprobante, documento o bitácora.
+async function archivoSuelto(u: Usuario, D: any, m: any, caption: string, t: string, c: any): Promise<Salida[]> {
+  const media = m.image || m.document;
+  const hoy = hoyAR();
   const esCobro = /^(cobre|cobro|cobramos|me pago|me pagaron|pago|pagaron|a cuenta)\b/.test(t);
   if (c && esCobro && leerNumeros(sinPatente(t, c)).length) return prepararCobro(u, D, t, hoy, media.id);
   // Sin un comando conocido en el texto (o si dice que es un gasto), se fija si es un ticket.
@@ -1769,6 +1930,9 @@ Comandos (PATENTE = patente del catálogo; NOMBRE = nombre del chofer como figur
 - gastos mes | gastos PATENTE | rentabilidad PATENTE | ranking rentabilidad
 - stock | lista de compra
 - doc PATENTE | doc PATENTE CATEGORIA   (CATEGORIA: cedula, titulo, poliza, credencial, certificado, vtv, patente, contrato, manual, fotos)
+- entrega PATENTE | devolucion PATENTE   (empieza a guardar las fotos que se manden de la entrega o la devolución del auto)
+- listo   (terminó de mandar las fotos de la entrega o la devolución)
+- fotos entrega PATENTE | fotos devolucion PATENTE   (muestra las últimas fotos guardadas de ese tipo)
 - buscar TEXTO   (marca, modelo, color o número de flota)
 - cobre MONTO PATENTE [efectivo|transferencia|mp] [FECHA]   (registra un cobro; agregá "a cuenta" o "parcial" si corresponde)
 - cobre seguro MONTO PATENTE   (el chofer pagó el seguro del auto, que se cobra aparte en pesos)
@@ -1838,6 +2002,17 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
   if (!t || /^(hola|holis|buenas|buen dia|buenos dias|buenas tardes|buenas noches|menu|inicio|opciones|help|comandos|start)\b/.test(t)) return menu(u);
   if (/^ayuda\b/.test(t)) return /cargar|carga/.test(t) ? [txt(ayudaCargar(u))] : menu(u);
   if (/^(como cargo|cargar datos|ayuda cargar|como cargar)\b/.test(t)) return [txt(ayudaCargar(u))];
+
+  // --- Fotos de entrega y devolución ---
+  const tipoVer = pideVerFotos(t);
+  if (tipoVer) { const c = autoDeSesion(D, t); return c ? await verFotos(c, tipoVer) : [faltaAuto(t, 'fotos ' + nombreTipo({ tipo: tipoVer }))]; }
+  const tipoSesion = pideSesion(t);
+  if (tipoSesion) {
+    if (!puede(u, 'cargar')) return [txt(sinPermiso())];
+    const c = autoDeSesion(D, t);
+    return c ? (await abrirSesion(u, D, tipoSesion, c)).salidas : [faltaAuto(t, nombreTipo({ tipo: tipoSesion }))];
+  }
+  if (diceListo(t)) return puede(u, 'cargar') ? await cerrarSesion(u) : [txt(sinPermiso())];
 
   // --- Cargas (empiezan con un verbo) ---
   if (/^(registra(r)?\s+)?(un\s+)?(cobre|cobro|cobramos|cobrar|me pago|me pagaron|pago|pagaron|abono|a cuenta|pago a cuenta)\b/.test(t) && leerNumeros(t).length) return prepararCobro(u, D, t, hoy);
@@ -1931,6 +2106,19 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
     const r = unChofer(d => d.tel ? 'Chat con ' + d.nombre + ': ' + waLink(d.tel) : d.nombre + ' no tiene teléfono cargado.'); if (r.length) return r;
   }
 
+  const conIA = async (): Promise<Salida[] | null> => {
+    if (desdeIA || !ia) return null;
+    const r = await interpretarConIA(D, texto, hoy);
+    if (r && r.comando) {
+      const salida = await responder(u, D, r.comando, true);
+      if (salida.length) return salida;
+    }
+    return r && r.respuesta ? [txt(r.respuesta)] : null;
+  };
+  // "Voy a sacar las fotos de la entrega del AB123CD": con la patente sola se iría a la ficha.
+  const deEntrega = hablaDeEntrega(t);
+  if (deEntrega) { const salida = await conIA(); if (salida) return salida; }
+
   // --- Fichas ---
   if (c) return fichaAuto(D, c, hoy);
   const ch = choferesEn();
@@ -1943,14 +2131,8 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
   }
 
   // --- Lenguaje libre ---
-  if (!desdeIA && ia) {
-    const r = await interpretarConIA(D, texto, hoy);
-    if (r && r.comando) {
-      const salida = await responder(u, D, r.comando, true);
-      if (salida.length) return salida;
-    }
-    if (r && r.respuesta) return [txt(r.respuesta)];
-  }
+  const salida = deEntrega ? null : await conIA();
+  if (salida) return salida;
   return [txt('No te entendí 🤔\nEscribí *menú* para ver las opciones' + (puede(u, 'cargar') ? ' o *ayuda cargar* para ver cómo cargar datos.' : '.'))];
 }
 
