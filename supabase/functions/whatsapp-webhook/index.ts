@@ -405,6 +405,21 @@ function servicePendiente(c: any, hoy: string): any[] {
     .map((p: any) => ({ p, e: estadoPlanItem(c, p, hoy) })).filter((x: any) => x.e.cls !== 'ok')
     .sort((a: any, b: any) => ORDEN_CLS[a.e.cls] - ORDEN_CLS[b.e.cls]);
 }
+// Aviso al actualizar los km: cada service del plan que está cerca o vencido (mismos umbrales que "service"),
+// con los km que faltan o los que se pasó. Vacío si está todo al día.
+function avisoServiceKm(c: any, hoy: string): string {
+  const L = servicePendiente(c, hoy).sort((a, b) => ORDEN_CLS[a.e.cls] - ORDEN_CLS[b.e.cls] || (a.e.restanteKm ?? 1e9) - (b.e.restanteKm ?? 1e9));
+  if (!L.length) return '';
+  const icono: Record<string, string> = { bad: '🔴', warn: '🟡', soft: '⚪' };
+  const detalle = (e: any) => {
+    if (e.restanteKm != null && e.restanteKm < 0) return 'se pasó por ' + num(-e.restanteKm) + ' km';
+    if (e.restanteKm === 0) return 'le toca justo ahora (faltan 0 km)';
+    if (e.cls === 'bad') return 'vencido por fecha' + (e.restanteKm != null ? ' (por km le faltan ' + num(e.restanteKm) + ')' : '');
+    return textoRestante(e).replace(/^en /, 'faltan ');
+  };
+  return ['\n\n🔧 *Ojo con el service:*', ...L.slice(0, 5).map((x: any) => icono[x.e.cls] + ' ' + (x.p.label || x.p.item) + ': ' + detalle(x.e)),
+    ...(L.length > 5 ? ['… y ' + (L.length - 5) + ' más. Escribí *service ' + c.patente + '* para verlos.'] : [])].join('\n');
+}
 function vencimientosDe(cars: any[], hoy: string, horizonte: number): any[] {
   const out: any[] = [];
   for (const c of cars) for (const [k, label] of VENC) {
@@ -1552,8 +1567,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
   if (a.a === 'km') {
     if ((+c.km || 0) >= a.k) return [txt(c.patente + ' ya tiene ' + num(+c.km) + ' km. No hice cambios.')];
     await guardar(u, 'cars', Object.assign({}, c, { km: a.k, kmHistorial: (c.kmHistorial || []).concat([{ fecha: hoy, km: a.k }]) }));
-    const serv = servicePendiente(Object.assign({}, c, { km: a.k }), hoy)[0];
-    return [txt('✅ ' + c.patente + ': ' + num(a.k) + ' km.' + (serv ? '\n🔧 Ojo: ' + (serv.p.label || serv.p.item) + ' ' + textoRestante(serv.e) + '.' : ''))];
+    return [txt('✅ ' + c.patente + ': ' + num(a.k) + ' km.' + avisoServiceKm(Object.assign({}, c, { km: a.k }), hoy))];
   }
   if (a.a === 'rec') {
     if (D.recordatorios.some((r: any) => r.id === a.i)) return [txt('Ese recordatorio ya estaba anotado 👍')];
