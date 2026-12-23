@@ -198,7 +198,6 @@ describe('recorrido completo en el bot', () => {
     expect(await whatsapp(f, foto('foto AB123CD'))).toContain('bitácora de fotos');
     expect(await whatsapp(f, foto('comprobante AB123CD'))).toContain('no tiene cobros');
     expect(await whatsapp(f, foto('cobré 100000 AB123CD'))).toContain('no tiene un contrato activo');
-    expect(await whatsapp(f, foto('comprobante'))).toContain('no sé de qué auto es');
     expect(f.pedidosIA).toEqual([]);
   });
   it.each([['sin clave', undefined], ['con error', new Error('caída')]])('IA %s: pide mandarlo escrito y no rompe lo demás', async (_n, ticket) => {

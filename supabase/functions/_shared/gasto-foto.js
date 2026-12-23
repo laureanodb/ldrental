@@ -8,7 +8,7 @@ const capital = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 const recortar = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const CATEGORIAS = ['service', 'siniestro', 'multa', 'combustible', 'seguro', 'patente', 'repuestos', 'otro'];
 
-function fechaReal(f) {
+export function fechaReal(f) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f || '')) return false;
   const ms = Date.parse(f + 'T00:00:00Z');
   return !isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === f;
