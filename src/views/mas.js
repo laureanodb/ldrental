@@ -2,7 +2,7 @@ import { salirDeAjustes } from '../ajustes-cambios.js';
 import { S, ui } from '../state.js';
 import { esc } from '../utils.js';
 import { render } from '../nav.js';
-import { isAdmin, canVerFinanzas, puedeVer } from '../roles.js';
+import { isAdmin, canVerFinanzas, puedeVer, puedeRevisarDatos } from '../roles.js';
 import { proveedoresView } from '../forms/proveedor.js';
 import { recordatoriosView } from '../forms/recordatorio.js';
 import { gastosGeneralesView } from '../forms/gastos-generales.js';
@@ -108,6 +108,7 @@ export function viewMas() {
     ['Choferes y compradores', "go('choferes')", null, 'solo-celu'],
     ...(isAdmin() ? [['Marcar compradores de autos financiados (vista previa antes de cambiar)', 'reclasificarCompradoresView()']] : []),
     ...(isAdmin() ? [['Historial de choferes: preparar asignaciones e importar planillas', 'historialImportarView()'], ['Revisar tramos del historial', 'revisarTramosView()'], ['Revisar depósitos', 'revisarDepositosView()']] : []),
+    ...(puedeRevisarDatos() ? [['Revisar datos', 'revisarDatosView()']] : []),
     ['Datos que faltan cargar (ficha completa)', 'datosFaltantesView()'],
     ['Ficha técnica por modelo', 'fichasModeloView()'],
     ['Mantenimiento', "goMas('mantenimiento')", 'mantenimiento'],
