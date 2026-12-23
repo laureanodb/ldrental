@@ -32,10 +32,12 @@ function clienteDe(db) {
 /* Devuelve { pedir(url, opciones), mensajes, pushes }: `pedir` llama a la función; `mensajes` son los textos
    mandados por WhatsApp y `pushes` los avisos. */
 /* Opcionales: `ia` (recibe los parámetros del pedido a Claude y devuelve el JSON que "leyó", o tira error),
-   `medios` ({ idDeWhatsApp: tipo }), `rol` del usuario del bot y `subidaFalla`. En `subidas` queda lo que fue a Storage. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false } = {}) {
-  const subidas = [], pedidosIA = [];
-  const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia ? { ANTHROPIC_API_KEY: 'x' } : {}) };
+   `medios` ({ idDeWhatsApp: tipo }), `rol` del usuario del bot y `subidaFalla`. En `subidas` queda lo que fue a Storage.
+   `voz` (recibe el formulario del pedido de transcripción y devuelve el texto "escuchado", o tira error) habilita las
+   notas de voz; los pedidos quedan en `pedidosVoz`. `secrets` suma o pisa variables de entorno. */
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, secrets = {} } = {}) {
+  const subidas = [], pedidosIA = [], pedidosVoz = [];
+  const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = []; let atender = null;
   const Deno = { env: { get: k => env[k] }, serve: h => { atender = h; } };
   const responderIA = async p => { pedidosIA.push(p); return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(await ia(p)) }] }; };
@@ -45,6 +47,11 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
   const libreria = Object.assign(function () { this.messages = mensajesIA; this.beta = { messages: mensajesIA }; }, { AuthenticationError: class extends ErrorIA {}, RateLimitError: class extends ErrorIA {}, APIError: ErrorIA, setVapidDetails() {}, sendNotification: async (_s, b) => { pushes.push(JSON.parse(b).body); } });
   const dobles = { createClient: () => Object.assign(clienteDe(db), { storage }), libreria };
   const fetchDoble = async (u, o) => {
+    if (String(u).startsWith('https://api.openai.com/')) {
+      pedidosVoz.push({ url: String(u), clave: o.headers.Authorization, datos: o.body });
+      const text = await voz(o.body);
+      return { ok: true, status: 200, json: async () => ({ text }) };
+    }
     const medio = String(u).split('/').pop();
     if (medios[medio]) return String(u).startsWith('http://archivo/') ? { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } : { ok: true, json: async () => ({ url: 'http://archivo/' + medio, mime_type: medios[medio] }) };
     mensajes.push(o && typeof o.body === 'string' ? o.body : ''); return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
@@ -54,10 +61,10 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     const r = await atender({ url, method, headers: { get: k => (k === 'Authorization' ? clave : '') }, json: async () => body });
     try { return JSON.parse(r.body); } catch (e) { return r.body; }
   };
-  return { pedir, mensajes, pushes, subidas, pedidosIA };
+  return { pedir, mensajes, pushes, subidas, pedidosIA, pedidosVoz };
 }
 let n = 0;
-// Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document }), o el botón "Confirmar" de una acción.
+// Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document | audio }), o el botón "Confirmar" de una acción.
 export async function whatsapp(f, { texto, accion, foto }) {
   const m = { id: 'm' + (++n), from: '5491100000000', ...(foto ? { type: Object.keys(foto)[0], ...foto } : texto ? { type: 'text', text: { body: texto } } : { type: 'interactive', interactive: { button_reply: { id: 'ok:' + JSON.stringify(accion) } } }) };
   const antes = f.mensajes.length;

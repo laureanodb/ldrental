@@ -10,6 +10,7 @@ export const CHANGELOG = [
     'Debajo de cada campo de fecha se ve la fecha en día/mes/año, aunque el celular o la computadora estén en inglés y el campo la muestre como mes/día.',
     'Al importar pagos o historial y al cruzar con el banco, las fechas en mes/día/año o que no existen ya no pasan en silencio: la vista previa avisa.',
     'WhatsApp (administrador): mandá la foto o el PDF de una transferencia y el bot lee el pago, busca al chofer y propone el cobro para confirmar con un botón, con el comprobante adjunto. Si no lo encuentra te deja elegirlo, y avisa si parece duplicado.',
+    'WhatsApp: el bot entiende notas de voz. Te muestra lo que entendió y sigue igual que con un mensaje escrito, con los mismos permisos y botones para confirmar. Hay que habilitarlo con una clave de OpenAI; sin ella, avisa que todavía no está disponible.',
   ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',

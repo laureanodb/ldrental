@@ -17,6 +17,11 @@
 //                             escritos en lenguaje libre y la lectura de tickets
 //                             y comprobantes de pago.
 //   IA_MODEL                  opcional: modelo de Claude a usar (claude-opus-5).
+//   OPENAI_API_KEY            opcional: activa las notas de voz (se transcriben con
+//                             OpenAI y siguen como un mensaje escrito). Sin esta
+//                             clave el bot avisa que no están habilitadas.
+//   TRANSCRIBE_MODEL          opcional: modelo de transcripción de OpenAI
+//                             (gpt-4o-mini-transcribe).
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY ya vienen cargadas por Supabase.
 // Se despliega con la verificación de JWT desactivada (Meta no manda token de
 // Supabase).
@@ -29,6 +34,7 @@ import { IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA } from '../_shared/leer
 import { ARCHIVO, limpiarArchivo } from '../_shared/leer-comprobante.js';
 import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
 import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
+import { AUDIOS, MODELO_VOZ, URL_TRANSCRIPCION, limpiarTranscripcion, pedidoTranscripcion } from '../_shared/voz.js';
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
 
@@ -40,6 +46,8 @@ const BUCKET = env('DOCUMENTOS_BUCKET') || 'documentos';
 const APP_URL = (env('APP_URL') || 'https://app.ldrental.com.ar/').replace(/\/*$/, '/');
 const IA_KEY = env('ANTHROPIC_API_KEY');
 const IA_MODEL = env('IA_MODEL') || 'claude-opus-5';
+const VOZ_KEY = env('OPENAI_API_KEY');
+const VOZ_MODEL = env('TRANSCRIBE_MODEL') || MODELO_VOZ;
 // Una confirmación (botón "Confirmar") vence a las 48 h de enviada.
 const CONFIRMACION_MINUTOS = 48 * 60;
 // Umbrales de aviso: los mismos valores por defecto que usa la app.
@@ -605,12 +613,12 @@ async function marcarLeido(id: string): Promise<void> {
    ====================================================================== */
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
-async function bajarMediaWhatsApp(mediaId: string): Promise<{ bytes: Uint8Array; tipo: string }> {
+async function bajarMediaWhatsApp(mediaId: string, formatos: Record<string, string> = EXT, sugerencia = 'Mandá una foto o un PDF.'): Promise<{ bytes: Uint8Array; tipo: string }> {
   const r = await fetch(GRAPH + mediaId, { headers: { 'Authorization': 'Bearer ' + WA_TOKEN } });
   const info = await r.json();
   if (!r.ok || !info.url) throw new Error('No se pudo obtener el archivo de WhatsApp');
   const tipo = String(info.mime_type || 'image/jpeg').split(';')[0];
-  if (!EXT[tipo]) throw new Error('Formato no admitido (' + tipo + '). Mandá una foto o un PDF.');
+  if (!formatos[tipo]) throw new Error('Formato no admitido (' + tipo + '). ' + sugerencia);
   const r2 = await fetch(info.url, { headers: { 'Authorization': 'Bearer ' + WA_TOKEN } });
   if (!r2.ok) throw new Error('No se pudo descargar el archivo de WhatsApp');
   return { bytes: new Uint8Array(await r2.arrayBuffer()), tipo };
@@ -675,6 +683,7 @@ function ayudaCargar(u: Usuario): string {
   if (puede(u, 'cobrar')) L.push('   Con "comprobante AB123CD" se guarda en el último cobro de ese auto, y con "cobré 100000 AB123CD" se registra el cobro con la foto.');
   L.push('   Con "poliza AB123CD", "credencial AB123CD", "certificado AB123CD", "vtv AB123CD" o "cédula AB123CD" se guarda como ese documento.');
   L.push('📄 *Pedir un documento:* doc AB123CD');
+  if (VOZ_KEY) L.push('🎤 *Notas de voz:* también podés mandarme cualquiera de estos mensajes hablando.');
   return L.join('\n');
 }
 
@@ -1946,6 +1955,37 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
 }
 
 /* ======================================================================
+   Notas de voz (opcional)
+   ====================================================================== */
+
+// Pasa el audio a texto con OpenAI. Devuelve '' si no se escucha nada o si la API falla.
+async function transcribir(mediaId: string): Promise<string> {
+  const { bytes, tipo } = await bajarMediaWhatsApp(mediaId, AUDIOS, 'Mandá una nota de voz o escribime el mensaje.');
+  try {
+    const r = await fetch(URL_TRANSCRIPCION, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + VOZ_KEY },
+      body: pedidoTranscripcion(bytes, tipo, VOZ_MODEL),
+      signal: AbortSignal.timeout(50000),
+    });
+    if (!r.ok) { console.log('Voz: error ' + r.status + ':', await r.text()); return ''; }
+    return limpiarTranscripcion(await r.json());
+  } catch (e) {
+    console.log('Voz: no se pudo transcribir:', String(e));
+    return '';
+  }
+}
+async function recibirAudio(u: Usuario, m: any): Promise<Salida[]> {
+  if (!VOZ_KEY) return [txt('🎧 Las notas de voz todavía no están habilitadas, perdón. Escribime el mensaje y te ayudo, o mandá *menú* para ver las opciones.')];
+  if (!m.audio?.id) return [txt('No pude leer el audio.')];
+  const texto = await transcribir(m.audio.id);
+  if (!texto) return [txt('🎧 No pude entender el audio. Probá de nuevo o escribime el mensaje.')];
+  // Se manda antes de procesar: si después algo falla, igual se ve qué se entendió.
+  await enviar(m.from, txt('Entendí: ' + texto));
+  return await responder(u, await cargar(), texto);
+}
+
+/* ======================================================================
    Webhook
    ====================================================================== */
 
@@ -1980,9 +2020,9 @@ async function procesar(m: any): Promise<void> {
     } else if (m.type === 'image' || m.type === 'document') {
       salidas = await recibirArchivo(u, m);
     } else if (m.type === 'audio') {
-      salidas = [txt('Todavía no entiendo audios 🎧 Escribime el mensaje, o *menú* para ver las opciones.')];
+      salidas = await recibirAudio(u, m);
     } else {
-      salidas = [txt('Por ahora entiendo texto, fotos y PDF. Escribí *menú* para ver las opciones.')];
+      salidas = [txt('Por ahora entiendo texto, ' + (VOZ_KEY ? 'notas de voz, ' : '') + 'fotos y PDF. Escribí *menú* para ver las opciones.')];
     }
   } catch (err) {
     console.log('Error respondiendo:', String(err));
