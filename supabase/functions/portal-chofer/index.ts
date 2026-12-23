@@ -26,7 +26,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
-import { vencidoDeCargo, itemsAtrasoCargo } from '../_shared/cuotas-deuda.js';
+import { pagosDelContrato, pendienteOtras, atrasoOtras } from '../_shared/cobros-contrato.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
@@ -145,11 +145,10 @@ function sumarUso(d: any, accion: string) {
 const fechaValida = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 // Semanas seguidas (de la más reciente para atrás) en que lo pagado cubrió todo lo que correspondía.
 function rachaAuto(c: any, payments: any[], hoy: Date): number {
-  const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
   const monto = +c.monto || 0, inicial = Math.max(0, +c.deudaInicial || 0);
   const transcurridos = diasEntre(c.inicio, hoy);
   if (transcurridos < 0 || !monto) return 0;
-  const movs = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio).map((p: any) => [p.fecha, +p.monto || 0])
+  const movs = pagosDelContrato(c, payments).map((p: any) => [p.fecha, +p.monto || 0])
     .concat((c.ajustesDeuda || []).map((a: any) => [a.fecha || c.inicio, +a.monto || 0]));
   const pagadoHasta = (f: string) => movs.reduce((s: number, m: any) => (m[0] <= f ? s + m[1] : s), 0);
   let completas = Math.floor(transcurridos / 7);
@@ -505,7 +504,10 @@ Deno.serve(async (req) => {
     const misAutos = (carsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data)).filter((c: any) => c.choferId === driverId && !c.vendido);
     const cars = (carsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data))
       .filter((c: any) => c.choferId === driverId && !c.vendido && (c.tipo === 'alquiler' || c.tipo === 'financiado'));
-    const payments = (paymentsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data)).filter((p: any) => p.choferId === driverId);
+    // Todos los cobros, solo para calcular la deuda de su contrato igual que la app (por ejemplo, después de un
+    // traspaso cuentan los del chofer anterior). Al chofer se le muestran nada más que los suyos (payments).
+    const todosLosPagos = (paymentsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
+    const payments = todosLosPagos.filter((p: any) => p.choferId === driverId);
     const depositos = (depositosRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data)).filter((x: any) => x.driverId === driverId);
     const esGarantia = (x: any) => !x.tipo || x.tipo === 'cuota' || x.tipo === 'garantia';
     const saldoDeposito = depositos.filter(esGarantia).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
@@ -535,14 +537,13 @@ Deno.serve(async (req) => {
           let weeks = Math.floor(dias / 7) + 1;
           cuotaActual = weeks;
           if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
-          const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
           // Corte de deuda ("poner en cero" en la app): lo esperado hasta esa fecha no se cuenta y desde ahí
           // solo cuentan los cobros y ajustes posteriores. Mismas cuentas que calc() de la app.
           const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
           const desdeTrack = seguimientoPagos && c.tipo === 'financiado' && c.registrarPagosDesde && c.registrarPagosDesde > c.inicio ? String(c.registrarPagosDesde) : '';
           const usarDesdeTrack = Boolean(desdeTrack && (!corte || desdeTrack > String(corte.fecha)));
           const desdeCorte = usarDesdeTrack ? desdeTrack : (corte ? String(corte.fecha) : c.inicio);
-          const pagosAuto = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio);
+          const pagosAuto = pagosDelContrato(c, todosLosPagos);
           const paidTodo = pagosAuto.reduce((a: number, p: any) => a + (+p.monto || 0), 0);
           const paid = (corte || usarDesdeTrack) ? pagosAuto.filter((p: any) => p.fecha >= desdeCorte).reduce((a: number, p: any) => a + (+p.monto || 0), 0) : paidTodo;
           const ajustes = (c.ajustesDeuda || []).filter((x: any) => !(corte || usarDesdeTrack) || String(x.fecha || '') >= desdeCorte).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
@@ -610,8 +611,10 @@ Deno.serve(async (req) => {
     const seguroPend = Math.max(0, seguroCargado - seguroPagado);
     const multasTotal = multas.reduce((a: number, m: any) => a + m.monto, 0);
     const adelantos = (d.adelantos || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-    // Otras deudas cargadas a mano (daños, franquicia…) menos lo cobrado como "Otras deudas" (tipo cargo).
-    const otras = Math.max(0, (d.cargosOtros || []).reduce((a: number, x: any) => a + vencidoDeCargo(x, hoyIso()), 0) - payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0));
+    // Otras deudas cargadas a mano (daños, franquicia…) menos lo cobrado como "Otras deudas" (tipo cargo). Un cobro
+    // imputado al saldo de un contrato cerrado cuenta solo por lo imputado, no por el excedente.
+    const otras = pendienteOtras(d.cargosOtros, payments, hoyIso());
+    const otrasAtraso = atrasoOtras(d.cargosOtros, payments, hoyIso());
     const alquilerARS = autos.filter((a: any) => a.moneda === 'ARS').reduce((s: number, a: any) => s + a.debt, 0);
     const deudaARS = Math.max(0, alquilerARS + seguroPend + multasTotal + adelantos + otras);
     // Atraso (semanas enteras) de lo más viejo sin pagar de cada tipo, con las mismas reglas que la app:
@@ -624,7 +627,7 @@ Deno.serve(async (req) => {
       multas: multasTotal > 0 ? semanas(multas.map((m: any) => m.desde).filter(Boolean).sort()[0] || '') : 0,
       adelantos: adelantos > 0 ? semanas(desdeImpago((d.adelantos || []).filter((x: any) => +x.monto > 0).map((x: any) => ({ desde: x.vence || x.fecha, monto: +x.monto })), -(d.adelantos || []).filter((x: any) => +x.monto < 0).reduce((a: number, x: any) => a + (+x.monto || 0), 0))) : 0,
       seguro: seguroPend > 0 ? semanas(desdeImpago((gastosRaw || []).map((r: any) => r.data || {}).filter((g: any) => g.categoria === 'seguro' && g.recuperaDe === driverId).map((g: any) => ({ desde: g.fecha, monto: +g.costo || 0 })), seguroPagado)) : 0,
-      otras: otras > 0 ? semanas(desdeImpago((d.cargosOtros || []).flatMap((x: any) => itemsAtrasoCargo(x, hoyIso())), payments.filter((p: any) => p.tipo === 'cargo').reduce((a: number, p: any) => a + (+p.monto || 0), 0))) : 0,
+      otras: otras > 0 ? semanas(desdeImpago(otrasAtraso.items, otrasAtraso.pagado)) : 0,
     };
     const deudaUSD = autos.filter((a: any) => a.moneda === 'USD').reduce((s: number, a: any) => s + a.debt, 0);
     let plan: any = null;
@@ -658,7 +661,7 @@ Deno.serve(async (req) => {
 
     return json({
       ok: true, nombre: d.nombre || '', autos, pagos, multas, taller, arreglos, misAutos: extra,
-      racha: cars.filter((c: any) => c.inicio && +c.monto > 0).length ? Math.min(...cars.filter((c: any) => c.inicio && +c.monto > 0).map((c: any) => rachaAuto(c, payments, hoy))) : 0,
+      racha: cars.filter((c: any) => c.inicio && +c.monto > 0).length ? Math.min(...cars.filter((c: any) => c.inicio && +c.monto > 0).map((c: any) => rachaAuto(c, todosLosPagos, hoy))) : 0,
       gastosChofer: (d.gastosChofer || []).slice(-5).reverse().map((g: any) => ({ fecha: g.fecha, concepto: g.concepto, monto: g.monto, estado: g.estado, nota: g.nota || '' })),
       avisoAtraso: (() => { const a = (d.avisosAtraso || []).slice(-1)[0]; return a ? { fecha: a.fecha, pagaEl: a.pagaEl, estado: a.estado } : null; })(),
       devolucion: d.devolucion ? { fechaDevolucion: d.devolucion.fechaDevolucion, estado: d.devolucion.estado } : null,

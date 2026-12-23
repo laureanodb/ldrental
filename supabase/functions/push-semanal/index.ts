@@ -8,6 +8,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { esperadoAlquiler } from '../_shared/tarifas.js';
+import { pagosDelContrato } from '../_shared/cobros-contrato.js';
 
 const AVISO_DIAS = 15;
 // Los mismos vencimientos que la app (VENC en src/constants.js): el GNC son dos campos, oblea y prueba hidráulica.
@@ -57,12 +58,11 @@ Deno.serve(async () => {
       if (dias < 0) continue;
       let weeks = Math.floor(dias / 7) + 1;
       if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
-      const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
       // Corte de deuda ("poner en cero" en la app): mismas cuentas que calc() de la app.
       const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio && c.corteDeuda.fecha ? c.corteDeuda : null;
       const desdeTrack = c.tipo === 'financiado' && c.registrarPagosDesde && c.registrarPagosDesde > c.inicio && (!corte || c.registrarPagosDesde > corte.fecha) ? String(c.registrarPagosDesde) : '';
       const desde = desdeTrack || (corte ? String(corte.fecha) : c.inicio);
-      const paid = payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio && p.fecha >= desde)
+      const paid = pagosDelContrato(c, payments).filter((p: any) => p.fecha >= desde)
         .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
       const ajustes = (c.ajustesDeuda || []).filter((x: any) => !(corte || desdeTrack) || String(x.fecha || '') >= desde).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
       let weeksDue = weeks;

@@ -22,6 +22,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
+import { pagosDelContrato } from '../_shared/cobros-contrato.js';
+import { desdeReal, historialConCambio } from '../_shared/tramos.js';
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
 
@@ -257,16 +259,16 @@ function calc(D: any, c: any, hoy: string): any {
   const d = dias(c.inicio, hoy);
   if (d < 0) return r;
   let weeks = Math.floor(d / 7) + 1;
-  const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
   if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
-  const paidTodo = D.payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
+  const pagos = pagosDelContrato(c, D.payments); // sin los de un chofer anterior con el contrato terminado, igual que la app
+  const paidTodo = pagos.reduce((a: number, p: any) => a + (+p.monto || 0), 0);
   if (c.tipo === 'financiado' && !c.registrarPagosEnApp) {
     r.weeks = weeks; r.paid = paidTodo; r.total = +c.total || c.monto * (+c.cuotas || 0); r.saldo = null; r.sinSeguimientoPagos = true;
     return r;
   }
   const desdeTrack = c.tipo === 'financiado' && c.registrarPagosDesde && c.registrarPagosDesde > c.inicio ? String(c.registrarPagosDesde) : '';
   const paid = desdeTrack
-    ? D.payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= desdeTrack).reduce((a: number, p: any) => a + (+p.monto || 0), 0)
+    ? pagos.filter((p: any) => p.fecha >= desdeTrack).reduce((a: number, p: any) => a + (+p.monto || 0), 0)
     : paidTodo;
   const ajustes = (c.ajustesDeuda || []).filter((x: any) => !desdeTrack || String(x.fecha || '') >= desdeTrack).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
   // Alquiler: se paga los miércoles la semana que pasó (misma regla que la app).
@@ -408,14 +410,6 @@ function unidad(r: any, n: number): string {
   const u = UNIDADES[r.unidad] || 'unidad';
   if (n === 1) return u;
   return u === 'unidad' ? 'unidades' : u === 'kg' ? 'kg' : u + 's';
-}
-function actualizarHistorialChoferes(c: any, nuevo: string, hoy: string): any[] {
-  const previo = c ? c.choferId || '' : '';
-  let h = (c && c.historialChoferes) || [];
-  if (previo === nuevo) return h;
-  h = h.map((x: any) => (!x.hasta && x.choferId === previo) ? Object.assign({}, x, { hasta: hoy }) : x);
-  if (nuevo) h = h.concat([{ choferId: nuevo, desde: hoy, hasta: null }]);
-  return h;
 }
 function actualizarHistorialMonto(c: any, monto: number, hoy: string): any[] {
   const h = (c && c.montoHistorial) || [];
@@ -756,9 +750,8 @@ function quienNoPago(D: any, hoy: string): string {
   for (const c of D.cars.filter((x: any) => esContrato(x) && x.choferId)) {
     const i = calc(D, c, hoy);
     if (i.debt <= 0) continue;
-    const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
     const desde = inicioCiclo(D, c, hoy);
-    const pagos = D.payments.filter((p: any) => p.carId === c.id && p.tipo === kind && p.fecha >= desde);
+    const pagos = pagosDelContrato(c, D.payments).filter((p: any) => p.fecha >= desde);
     (pagos.length ? parcial : sinPago).push({ c, i, desde });
   }
   const seguros = choferesActivos(D).map((d: any) => ({ d, s: seguroPendiente(D, d.id) })).filter((x: any) => x.s > 0);
@@ -889,7 +882,7 @@ function libres(D: any, hoy: string): string {
   })].join('\n');
 }
 function historialAuto(D: any, c: any, hoy: string): string {
-  const H = (c.historialChoferes || []).slice().reverse();
+  const H = (c.historialChoferes || []).map((h: any) => Object.assign({}, h, { desde: desdeReal(c, h) })).reverse(); // con el inicio real del contrato
   if (!H.length) return c.patente + ' no tiene historial de choferes cargado.';
   return ['🕓 *Choferes de ' + c.patente + '*', '', ...H.map((h: any) =>
     '• ' + (nombreChofer(D, h.choferId) || 'Chofer eliminado') + ': ' + fecha(h.desde) + ' → ' + (h.hasta ? fecha(h.hasta) : 'hoy') + ' (' + plural(dias(h.desde, h.hasta || hoy), 'día') + ')',
@@ -1418,11 +1411,11 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     const anterior = D.cars.find((x: any) => x.choferId === d.id && x.id !== c.id);
     if (anterior) {
       const valorSemanal = anterior.tipo === 'alquiler' ? (+anterior.monto || +anterior.valorSemanal || 0) : (+anterior.valorSemanal || 0);
-      await guardar(u, 'cars', Object.assign({}, anterior, { choferId: '', tipo: 'disponible', valorSemanal, historialChoferes: actualizarHistorialChoferes(anterior, '', hoy) }));
+      await guardar(u, 'cars', Object.assign({}, anterior, { choferId: '', tipo: 'disponible', valorSemanal, historialChoferes: historialConCambio(anterior, '', { hoy }) }));
     }
     await guardar(u, 'cars', Object.assign({}, c, {
       choferId: d.id, tipo: 'alquiler', monto: a.m, inicio: a.f || hoy, total: c.total || 0, cuotas: c.cuotas || 0,
-      historialChoferes: actualizarHistorialChoferes(c, d.id, hoy), montoHistorial: actualizarHistorialMonto(c, a.m, hoy), valorSemanal: a.m,
+      historialChoferes: historialConCambio(c, d.id, { hoy, desde: a.f || hoy, id: uid() }), montoHistorial: actualizarHistorialMonto(c, a.m, hoy), valorSemanal: a.m,
     }));
     return [txt('✅ ' + c.patente + ' asignado a ' + d.nombre + ' por ' + pesos(a.m) + ' por semana. Paga ' + losDias(a.f || hoy) + '.' + (anterior ? '\n' + anterior.patente + ' quedó disponible.' : ''))];
   }

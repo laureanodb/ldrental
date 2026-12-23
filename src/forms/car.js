@@ -41,8 +41,8 @@ import { motivoKmRaro, ultimaLecturaKm } from '../km.js';
 import { anotarFicha } from '../rutas.js';
 import { historialChoferesHtml } from './asignaciones-ui.js';
 import { aplicarDepositoAcordadoActivo, montoAcordadoTramo } from '../depositos-contrato.js';
-import { desgloseCobradoPorChofer, diaAnterior } from '../asignaciones.js';
-import { camposAlCerrar, desdeReal, reanclarTarifas } from '../tramos.js';
+import { desgloseCobradoPorChofer } from '../asignaciones.js';
+import { historialConCambio, desdeReal, reanclarTarifas } from '../tramos.js';
 import { camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
@@ -55,21 +55,7 @@ const unidadLabel = k => (STOCK_UNIDADES.find(x => x[0] === k) || [0, 'Unidad'])
 // antes de ese inicio (o hoy, si el inicio es futuro o no hay). Si cerrarlo así lo dejaría al revés,
 // se cierra hoy y queda marcado para revisar en "Revisar tramos del historial".
 export function actualizarHistorialChoferes(ex, newChoferId, opts) {
-  const prevChoferId = ex ? ex.choferId : '';
-  let historial = (ex && ex.historialChoferes) || [];
-  if (prevChoferId === newChoferId) return historial;
-  const hoy = iso(today());
-  const desde = (opts && opts.desde) || hoy;
-  const hastaPedido = (opts && opts.hasta) || (newChoferId && desde <= hoy ? diaAnterior(desde) : hoy);
-  // El tramo que se cierra guarda sus tarifas, para que el historial muestre cómo fue cambiando.
-  historial = historial.map(h => {
-    if (h.hasta || h.choferId !== prevChoferId) return h;
-    const campos = camposAlCerrar(ex, h); // inicio real del contrato y todos sus cambios de tarifa
-    const alReves = campos.desde && hastaPedido < campos.desde;
-    return Object.assign({}, h, campos, { hasta: alReves ? hoy : hastaPedido, estado: 'cerrada' }, alReves ? { revisar: true } : {});
-  });
-  if (newChoferId) historial = historial.concat([{ id: uid(), choferId: newChoferId, desde, hasta: null, estado: 'activa' }]);
-  return historial;
+  return historialConCambio(ex, newChoferId, { hoy: iso(today()), desde: opts && opts.desde, hasta: opts && opts.hasta, id: uid() });
 }
 export function actualizarHistorialMonto(ex, monto) {
   const historial = (ex && ex.montoHistorial) || [];

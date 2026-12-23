@@ -1,6 +1,6 @@
 import { vencimientosAlquiler, esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
 import { cuotasDeCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
-import { pendienteOtras, detalleOtras, atrasoOtras, esDeContratoCerrado } from './imputacion-cierre.js';
+import { pendienteOtras, detalleOtras, atrasoOtras, pagosDelContrato as cobrosDelContrato } from '../supabase/functions/_shared/cobros-contrato.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
@@ -40,10 +40,9 @@ export function finFinanciado(c) {
 }
 
 // Cobros de alquiler (o cuotas) que cuentan para el contrato actual del auto: desde su inicio, sin los de un
-// chofer anterior cuyo contrato ya se cerró con su saldo (ver imputacion-cierre.js).
+// chofer anterior cuyo contrato ya terminó (misma regla que las funciones de Supabase).
 export function pagosDelContrato(c) {
-  const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
-  return de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio && !esDeContratoCerrado(c, p));
+  return cobrosDelContrato(c, de('payments', 'carId', c.id));
 }
 export function calc(c) {
   const r = { debt: 0, late: 0, paid: 0, due: 0, weeks: 0, saldo: null, total: 0 };
