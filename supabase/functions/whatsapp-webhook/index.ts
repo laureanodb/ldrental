@@ -14,7 +14,7 @@
 //                             ni rentabilidad) y consulta (solo consultas, sin
 //                             rentabilidad).
 //   ANTHROPIC_API_KEY         opcional: activa la interpretación de mensajes
-//                             escritos en lenguaje libre.
+//                             escritos en lenguaje libre y la lectura de tickets.
 //   IA_MODEL                  opcional: modelo de Claude a usar (claude-opus-5).
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY ya vienen cargadas por Supabase.
 // Se despliega con la verificación de JWT desactivada (Meta no manda token de
@@ -24,6 +24,8 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { pagosDelContrato } from '../_shared/cobros-contrato.js';
 import { desdeReal, historialConCambio } from '../_shared/tramos.js';
+import { FACTURA, IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA, limpiarFactura } from '../_shared/leer-factura.js';
+import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
 
@@ -531,14 +533,7 @@ function botonCmd(comando: string, titulo: string) { return { id: 'cmd:' + coman
 // Las acciones a confirmar viajan dentro del id del botón (máx. 256 caracteres,
 // 200 en las filas de una lista): así no hace falta guardar nada pendiente.
 function idAccion(a: any, max = 256): string {
-  const x = Object.assign({}, a, { ts: ahoraMin() });
-  let s = 'ok:' + JSON.stringify(x);
-  while (s.length > max && typeof x.n === 'string' && x.n.length > 12) {
-    x.n = x.n.slice(0, Math.max(12, x.n.length - (s.length - max) - 1));
-    s = 'ok:' + JSON.stringify(x);
-  }
-  if (s.length > max) throw new Error('Acción demasiado larga para un botón');
-  return s;
+  return armarIdAccion(a, max, ahoraMin());
 }
 function pedirConfirmacion(texto: string, a: any, ok = 'Confirmar'): Salida {
   return botones(texto, [{ id: idAccion(a), titulo: ok }, { id: 'no', titulo: 'Cancelar' }]);
@@ -607,7 +602,7 @@ async function marcarLeido(id: string): Promise<void> {
    ====================================================================== */
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
-async function subirMediaWhatsApp(mediaId: string): Promise<{ id: string; type: string; size: number }> {
+async function bajarMediaWhatsApp(mediaId: string): Promise<{ bytes: Uint8Array; tipo: string }> {
   const r = await fetch(GRAPH + mediaId, { headers: { 'Authorization': 'Bearer ' + WA_TOKEN } });
   const info = await r.json();
   if (!r.ok || !info.url) throw new Error('No se pudo obtener el archivo de WhatsApp');
@@ -615,7 +610,10 @@ async function subirMediaWhatsApp(mediaId: string): Promise<{ id: string; type: 
   if (!EXT[tipo]) throw new Error('Formato no admitido (' + tipo + '). Mandá una foto o un PDF.');
   const r2 = await fetch(info.url, { headers: { 'Authorization': 'Bearer ' + WA_TOKEN } });
   if (!r2.ok) throw new Error('No se pudo descargar el archivo de WhatsApp');
-  const bytes = new Uint8Array(await r2.arrayBuffer());
+  return { bytes: new Uint8Array(await r2.arrayBuffer()), tipo };
+}
+async function subirMediaWhatsApp(mediaId: string): Promise<{ id: string; type: string; size: number }> {
+  const { bytes, tipo } = await bajarMediaWhatsApp(mediaId);
   const path = new Date().getFullYear() + '/whatsapp-' + crypto.randomUUID() + '.' + EXT[tipo];
   const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: tipo, upsert: false });
   if (up.error) throw new Error('No se pudo guardar el archivo: ' + up.error.message);
@@ -659,7 +657,7 @@ function ayudaCargar(u: Usuario): string {
     L.push('💵 *Pago a cuenta:* a cuenta 50000 AB123CD', '   O "parcial" si es parte de la semana.');
     L.push('🛡️ *Pago de seguro:* cobré seguro 45000 AB123CD');
   }
-  L.push('🧾 *Gasto:* gasto 25000 aceite AB123CD', '   Sin patente queda como gasto general.');
+  L.push('🧾 *Gasto:* gasto 25000 aceite AB123CD', '   Sin patente queda como gasto general.', '   🧾 También podés mandar la foto del ticket (o el PDF) y lo cargo solo.');
   L.push('🛣️ *Kilometraje:* km AB123CD 123456');
   L.push('🔧 *Service hecho:* service AB123CD aceite km 123456 45000');
   L.push('📅 *Vencimiento renovado:* vtv AB123CD 15/03/2027', '   También: seguro, impuesto, cédula, oblea, hidráulica, habilitación.');
@@ -1163,6 +1161,11 @@ function prepararCobro(u: Usuario, D: any, t: string, hoy: string, mediaId?: str
   if (aCuenta) a.ac = 1; if (parcial) a.p = 1; if (mediaId) a.md = mediaId;
   return [pedirConfirmacion(texto, a, 'Registrar')];
 }
+// Saca del texto original (con acentos) la fecha que encontró leerFecha en el texto sin acentos.
+function quitarFecha(s: string, f: { texto: string } | null): string {
+  if (!f) return s;
+  return s.replace(new RegExp(f.texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/manana/g, 'ma(?:ñ|n)ana').replace(/miercoles/g, 'mi(?:é|e)rcoles').replace(/sabado/g, 's(?:á|a)bado'), 'i'), ' ');
+}
 function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy: string): Salida[] {
   if (!puede(u, 'cargar')) return [txt(sinPermiso())];
   const c = buscarAuto(D, t);
@@ -1176,7 +1179,7 @@ function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy
   // La descripción es lo que queda del mensaje original sin el verbo, el monto, la patente ni la fecha.
   let desc = textoOriginal.replace(/^\s*(gasto|gasté|gaste|gastamos|pagué|pague|pagamos|compré|compre|compramos)(?=[\s:,]|$)[:,\s]*/i, '');
   if (c) desc = sinPatente(desc, c);
-  if (f) desc = desc.replace(new RegExp(f.texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/manana/g, 'ma(?:ñ|n)ana').replace(/miercoles/g, 'mi(?:é|e)rcoles').replace(/sabado/g, 's(?:á|a)bado'), 'i'), ' ');
+  desc = quitarFecha(desc, f);
   desc = desc.replace(/\$?\s*\d[\d.,]*\s*(k|mil|millones?)?\b/i, ' ').replace(/^\s*(de|en|por|para)\s+/i, '');
   desc = capital(limpiarEspacios(desc.replace(/\s+(de|en|por|para|al|del)\s*$/i, '')));
   if (f && f.fecha > hoy) return [txt('La fecha del gasto no puede ser futura.')];
@@ -1361,11 +1364,24 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     return [txt('✅ Cobro registrado: ' + mon(a.m) + ' de ' + (d ? d.nombre : 'el chofer') + ' (' + c.patente + ').\n' + (deuda > 0 ? 'Ahora debe ' + mon(deuda) + '.' : 'Quedó al día ✅') + (files.length ? '\n📎 Comprobante guardado.' : '') + avisoFoto + aviso)];
   }
   if (a.a === 'gasto') {
-    if (D.gastos.some((g: any) => g.id === a.i)) return [txt('Ese gasto ya estaba registrado 👍')];
-    const g = { id: a.i, carId: a.c || '', categoria: a.k || 'otro', fecha: a.f, costo: a.m, km: '', proveedor: '', descripcion: a.n || '', sinFactura: false, reclamoSeguro: false, reclamoEstado: '', origen: 'whatsapp' };
+    const id = idDeGasto(a);
+    if (D.gastos.some((g: any) => g.id === id)) return [txt('Ese gasto ya estaba registrado 👍')];
+    const g: any = { id, carId: a.c || '', categoria: a.k || 'otro', fecha: a.f, costo: a.m, km: a.q || '', proveedor: a.p || '', descripcion: a.n || '', sinFactura: false, reclamoSeguro: false, reclamoEstado: '', origen: 'whatsapp' };
+    let avisoFoto = '';
+    if (a.md) {
+      try { const f = await subirMediaWhatsApp(a.md); g.files = [{ id: f.id, name: 'factura-' + (c && c.patente ? c.patente + '-' : '') + a.f + '.' + EXT[f.type], cat: 'factura', type: f.type, size: f.size, fecha: hoy }]; avisoFoto = '\n📎 Ticket guardado.'; }
+      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; }
+    }
     await guardar(u, 'gastos', g);
-    return [txt('✅ Gasto registrado: ' + pesos(a.m) + ' (' + (GASTO_LABEL[g.categoria] || 'Otro gasto') + ')' + (c ? ' en ' + c.patente : ' como gasto general') + '.')];
+    const listo = '✅ Gasto registrado: ' + pesos(a.m) + ' (' + (GASTO_LABEL[g.categoria] || 'Otro gasto') + ')' + (c ? ' en ' + (c.patente || tituloAuto(c)) : ' como gasto general') + '.' + avisoFoto;
+    const kmActual = c ? +c.km || 0 : 0;
+    if (!c || !a.q || a.q <= kmActual) return [txt(listo)];
+    return [botones(listo + '\n\n🛣️ ¿Actualizo también el kilometraje? ' + (kmActual ? num(kmActual) + ' km → ' : '') + '*' + num(a.q) + ' km*' +
+      (kmActual && a.q - kmActual > 5000 ? '\n⚠️ Son ' + num(a.q - kmActual) + ' km más que lo último cargado. Revisá que esté bien.' : ''), [{ id: idAccion({ a: 'km', c: c.id, k: a.q }), titulo: 'Actualizar km' }])];
   }
+  // Foto de un ticket sin patente: eligió el auto en la lista, o pidió ver más autos.
+  if (a.a === 'ga') return [confirmarGastoFoto(D, gastoDeAccion(a), c, a.md)];
+  if (a.a === 'gl') return [listaAutosGasto(D, gastoDeAccion(a), a.md, a.o || 0)];
   if (a.a === 'km') {
     if ((+c.km || 0) >= a.k) return [txt(c.patente + ' ya tiene ' + num(+c.km) + ' km. No hice cambios.')];
     await guardar(u, 'cars', Object.assign({}, c, { km: a.k, kmHistorial: (c.kmHistorial || []).concat([{ fecha: hoy, km: a.k }]) }));
@@ -1448,6 +1464,106 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
    Fotos y PDF que manda el usuario
    ====================================================================== */
 
+// Lee la foto o el PDF con el mismo esquema "factura" que usa la app. Devuelve null si no se pudo.
+async function leerTicket(mediaId: string): Promise<any> {
+  if (!ia) return null;
+  try {
+    const { bytes, tipo } = await bajarMediaWhatsApp(mediaId);
+    if (bytes.byteLength > MAX_BYTES || (!IMAGENES.includes(tipo) && tipo !== 'application/pdf')) return null;
+    const usaFallback = /^claude-(opus-5|fable-5)/.test(IA_MODEL);
+    const params: any = {
+      model: IA_MODEL,
+      max_tokens: FACTURA.maxTokens,
+      system: REGLAS,
+      messages: [{ role: 'user', content: [adjuntoIA(tipo, aBase64(bytes)), { type: 'text', text: FACTURA.instruccion }] }],
+      output_config: { format: { type: 'json_schema', schema: FACTURA.schema } },
+    };
+    if (!IA_MODEL.includes('haiku')) params.output_config.effort = 'low';
+    if (usaFallback) { params.betas = ['server-side-fallback-2026-07-01']; params.fallbacks = 'default'; }
+    // Leer una imagen tarda más que interpretar un texto.
+    const opciones = { timeout: 50000 };
+    const r: any = usaFallback ? await ia.beta.messages.create(params, opciones) : await ia.messages.create(params, opciones);
+    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') { console.log('IA: no pudo leer el ticket:', r.stop_reason); return null; }
+    return limpiarFactura(JSON.parse((r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')));
+  } catch (e) {
+    console.log('IA: no se pudo leer el ticket:', String(e));
+    return null;
+  }
+}
+// Lo que el usuario escribió junto a la foto: pisa lo que dice el ticket.
+function leerTextoGasto(t: string, caption: string, c: any, hoy: string, totalLeido: number): any {
+  // "patente AB123CD" señala el auto, no la categoría "Patente / impuesto".
+  const sinAuto = (s: string) => {
+    let x = c ? sinPatente(s, c) : s;
+    const p = patenteEscrita(x);
+    if (p) x = x.replace(new RegExp(p, 'i'), ' ');
+    return x === s ? s : x.replace(/\bpatente\b/i, ' ');
+  };
+  const f = leerFecha(sinAuto(t), hoy);
+  const resto = quitar(sinAuto(t), f?.texto).replace(/\b\d{4,5}-\d{6,8}\b/g, ' ');
+  const nums = leerNumeros(resto);
+  const cat = buscarCat(resto, GASTO_CATS);
+  return {
+    monto: montoDeTexto(nums.filter(n => !n.km).map(n => n.valor), totalLeido),
+    km: (nums.find(n => n.km) || { valor: 0 }).valor,
+    fecha: f ? f.fecha : '',
+    categoria: cat ? cat[0] : '',
+    descripcion: descripcionDeTexto(quitarFecha(sinAuto(caption), f)),
+  };
+}
+function textoGasto(g: any): string[] {
+  return ['🧾 ' + pesos(g.monto) + ' · ' + (GASTO_LABEL[g.categoria] || 'Otro gasto'), g.proveedor ? '🏪 ' + g.proveedor : '', g.descripcion ? '📝 ' + g.descripcion : ''];
+}
+function confirmarGastoFoto(D: any, leido: any, c: any, mediaId: string, avisos: string[] = [], delTicket = false): Salida {
+  const id = idAccion(accionGasto('gasto', leido, c ? c.id : '', mediaId));
+  // Se muestra lo que realmente va a quedar guardado (el botón pudo acortar proveedor y descripción).
+  const g = gastoDeAccion(JSON.parse(id.slice(3)));
+  const A = avisos.slice();
+  const kmActual = c ? +c.km || 0 : 0;
+  if (g.km && kmActual && g.km < kmActual) A.push('Los km del ticket son menos que los ' + num(kmActual) + ' que ya tiene el auto.');
+  const dup = buscarDuplicado(D.gastos, { ...g, carId: c ? c.id : '' });
+  if (dup) A.push('*Posible duplicado:* ya hay un gasto de ' + pesos(+dup.costo) + ' del ' + fecha(String(dup.fecha).slice(0, 10)) + [dup.proveedor, dup.descripcion].filter(Boolean).map((x: string) => ' · ' + recortar(x, 60)).join('') + '.');
+  const texto = ['¿Registro este gasto?\n', ...textoGasto(g),
+    '🚗 ' + (c ? tituloAuto(c) : 'Gasto general (sin auto)') + (delTicket ? ' · patente leída del ticket' : ''),
+    '📅 ' + fecha(g.fecha), g.km ? '🛣️ ' + num(g.km) + ' km' : '', '📎 Con el ticket adjunto',
+    A.length ? '\n' + A.map(x => '⚠️ ' + x).join('\n') : ''].filter(Boolean).join('\n');
+  return botones(texto, [{ id, titulo: 'Registrar' }, { id: 'no', titulo: 'Cancelar' }]);
+}
+function listaAutosGasto(D: any, g: any, mediaId: string, desde = 0, avisos: string[] = []): Salida {
+  const pag = paginaDeAutos(D.cars, desde);
+  const fila = (paso: string, carId: string, extra: any = {}) => idAccion({ ...accionGasto(paso, g, carId, mediaId), ...extra }, 200);
+  const filas: { id: string; titulo: string; desc?: string }[] = pag.autos.map((c: any) => ({
+    id: fila('ga', c.id), titulo: c.patente || descAuto(c) || 'Auto sin patente',
+    desc: [descAuto(c), c.color, c.choferId ? nombreChofer(D, c.choferId) : 'sin chofer'].filter(Boolean).join(' · '),
+  }));
+  if (pag.siguiente) filas.push({ id: fila('gl', '', { o: pag.siguiente }), titulo: 'Más autos…', desc: 'Ver el resto de la flota' });
+  filas.push({ id: fila('ga', ''), titulo: 'Gasto general (sin auto)' });
+  const texto = ['¿De qué auto es este gasto?\n', ...textoGasto(g), '📅 ' + fecha(g.fecha), g.km ? '🛣️ ' + num(g.km) + ' km' : '',
+    avisos.length ? '\n' + avisos.map(x => '⚠️ ' + x).join('\n') : ''].filter(Boolean).join('\n');
+  return { tipo: 'lista', boton: 'Elegir auto', texto, filas };
+}
+// Intenta armar el gasto con el archivo. Sin `salidas`, el archivo sigue el camino de siempre
+// (bitácora, documento o ayuda); `fallo` dice que la IA está configurada pero no lo pudo leer.
+async function gastoDesdeArchivo(D: any, t: string, caption: string, c: any, mediaId: string, hoy: string, comandoConAuto: boolean): Promise<{ salidas?: Salida[]; fallo?: boolean }> {
+  const dice = diceGasto(t);
+  const leido = await leerTicket(mediaId);
+  const texto = leerTextoGasto(t, caption, c, hoy, leido ? leido.total : 0);
+  const gastoEscrito = dice && texto.monto > 0;
+  if (!leido && !gastoEscrito) {
+    if (c && (!dice || comandoConAuto)) return { fallo: Boolean(ia) };
+    return { salidas: [txt('🧾 No pude leer el archivo. Si es un ticket, mandalo escrito: *gasto MONTO concepto PATENTE*, por ejemplo *gasto 25000 aceite AB123CD*.\n\nSi es otra cosa, mandá el archivo de nuevo con la patente escrita abajo.')] };
+  }
+  if (leido && !leido.esFactura && !gastoEscrito) return {};
+  const { gasto, avisos } = armarGasto(leido, texto, hoy);
+  if (!gasto.monto) return { salidas: [txt('🧾 Leí el ticket pero no encontré el total. Mandá la foto de nuevo con el monto escrito abajo, por ejemplo: *gasto 25000 ' + (c ? c.patente : 'AB123CD') + '*')] };
+  const A: string[] = avisos.map((x: any) => x.tipo === 'monto' ? 'El ticket dice ' + pesos(x.leido) + ': uso el monto que escribiste.' : x.texto);
+  const e = elegirAuto({ autos: D.cars, autoTexto: c, general: /\bgasto general\b|\bsin auto\b/.test(t), patenteTexto: patenteEscrita(t), patenteTicket: leido ? leido.patente : '' });
+  if (e.desconocida) A.push('La patente ' + e.desconocida + ' no está en la flota.');
+  if (e.origen === 'texto' && leido && leido.patente && plano(leido.patente) !== plano(c.patente)) A.push('El ticket dice patente ' + leido.patente + ': uso la que escribiste.');
+  if (e.origen === 'lista' && D.cars.length) return { salidas: [listaAutosGasto(D, gasto, mediaId, 0, A)] };
+  return { salidas: [confirmarGastoFoto(D, gasto, e.auto, mediaId, A, e.origen === 'ticket')] };
+}
+
 async function recibirArchivo(u: Usuario, m: any): Promise<Salida[]> {
   const media = m.image || m.document;
   if (!media || !media.id) return [txt('No pude leer el archivo.')];
@@ -1457,10 +1573,19 @@ async function recibirArchivo(u: Usuario, m: any): Promise<Salida[]> {
   const D = await cargar();
   const hoy = hoyAR();
   const c = buscarAuto(D, t);
+  const esCobro = /^(cobre|cobro|cobramos|me pago|me pagaron|pago|pagaron|a cuenta)\b/.test(t);
+  if (c && esCobro && leerNumeros(sinPatente(t, c)).length) return prepararCobro(u, D, t, hoy, media.id);
+  // Sin un comando conocido en el texto (o si dice que es un gasto), se fija si es un ticket.
+  const conComando = esCobro || /\b(comprobante|transferencia|recibo)\b/.test(t) || Boolean(buscarCat(c ? sinPatente(t, c) : t, DOC_CATS));
+  let nota = '';
+  if (diceGasto(t) || !conComando) {
+    const r = await gastoDesdeArchivo(D, t, caption, c, media.id, hoy, conComando);
+    if (r.salidas) return r.salidas;
+    if (r.fallo) nota = '\n(No pude fijarme si era un ticket. Si lo era, mandalo escrito: *gasto MONTO concepto ' + c.patente + '*)';
+  }
   if (!c) {
     return [txt('📷 Recibí el archivo, pero no sé de qué auto es. Mandalo de nuevo con la patente escrita abajo, por ejemplo:\n• *AB123CD* (fotos del auto)\n• *comprobante AB123CD* (se guarda en el último cobro)\n• *cobré 100000 AB123CD* (registra el cobro con la foto)\n• *seguro AB123CD* (póliza del seguro)')];
   }
-  if (/^(cobre|cobro|cobramos|me pago|me pagaron|pago|pagaron|a cuenta)\b/.test(t) && leerNumeros(sinPatente(t, c)).length) return prepararCobro(u, D, t, hoy, media.id);
   if (/\b(comprobante|transferencia|recibo)\b/.test(t)) {
     if (!puede(u, 'cobrar')) return [txt(sinPermiso())];
     const p = D.payments.filter((x: any) => x.carId === c.id).sort((a: any, b: any) => (String(b.fecha) + b.id).localeCompare(String(a.fecha) + a.id))[0];
@@ -1479,7 +1604,7 @@ async function recibirArchivo(u: Usuario, m: any): Promise<Salida[]> {
   const nombre = (m.document && m.document.filename) || ((categoria === 'fotos' ? 'foto' : categoria) + '-' + c.patente + '-' + hoy + '.' + EXT[f.type]);
   const files = (c.files || []).concat([{ id: f.id, name: nombre, cat: categoria, type: f.type, size: f.size, fecha: hoy }]);
   await guardar(u, 'cars', Object.assign({}, c, { files }));
-  return [txt(categoria === 'fotos' ? '📷 Guardada en la bitácora de fotos de ' + c.patente + '.' : '📄 Guardado como ' + cat[1].toLowerCase() + ' de ' + c.patente + '.')];
+  return [txt((categoria === 'fotos' ? '📷 Guardada en la bitácora de fotos de ' + c.patente + '.' : '📄 Guardado como ' + cat[1].toLowerCase() + ' de ' + c.patente + '.') + nota)];
 }
 
 /* ======================================================================
