@@ -12,6 +12,7 @@
 //   Respuesta: { ok, creadas, actualizadas, errores: [{ fila, patente, acta, motivo }], avisos, descontadas }
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { filasDesdeJSON, planificarImportacion } from '../_shared/multas-csv.js';
+import { leerTabla } from '../_shared/leer-tabla.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-api-key', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -26,16 +27,7 @@ function igualSeguro(a: string, b: string) {
   for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] || 0) ^ (y[i] || 0);
   return d === 0;
 }
-async function todas(sb: any, col: string) {
-  const out: any[] = [];
-  for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await sb.from(col).select('id,data').order('id').range(desde, desde + 999);
-    if (error) throw new Error(col + ': ' + error.message);
-    out.push(...(data || []));
-    if (!data || data.length < 1000) break;
-  }
-  return out.map((x: any) => Object.assign({ id: x.id }, x.data || {}));
-}
+const todas = async (sb: any, col: string) => (await leerTabla(sb, col)).map((x: any) => Object.assign({ id: x.id }, x.data || {}));
 const fila = (o: any) => { const d = { ...o }; delete d.id; return { id: o.id, data: d, updated_at: ahora() }; };
 
 Deno.serve(async req => {

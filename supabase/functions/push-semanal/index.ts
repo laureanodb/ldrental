@@ -9,6 +9,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { esperadoAlquiler } from '../_shared/tarifas.js';
 import { pagosDelContrato } from '../_shared/cobros-contrato.js';
+import { leerTabla } from '../_shared/leer-tabla.js';
 
 const AVISO_DIAS = 15;
 // Los mismos vencimientos que la app (VENC en src/constants.js): el GNC son dos campos, oblea y prueba hidráulica.
@@ -38,12 +39,9 @@ Deno.serve(async () => {
     const haceSieteDias = new Date(hoy); haceSieteDias.setDate(haceSieteDias.getDate() - 7);
     const haceSieteDiasIso = haceSieteDias.toISOString().slice(0, 10);
 
-    const [{ data: carsRaw }, { data: paymentsRaw }] = await Promise.all([
-      sb.from('cars').select('id,data'),
-      sb.from('payments').select('id,data'),
-    ]);
-    const cars = (carsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
-    const payments = (paymentsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
+    const [carsRaw, paymentsRaw] = await Promise.all([leerTabla(sb, 'cars'), leerTabla(sb, 'payments')]);
+    const cars = carsRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
+    const payments = paymentsRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
 
     const cobradoSemana = payments.filter((p: any) => p.tipo !== 'cuota' && p.fecha >= haceSieteDiasIso)
       .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
@@ -95,9 +93,10 @@ Deno.serve(async () => {
     if (vencProximos) partes.push(vencProximos + ' vencimiento' + (vencProximos === 1 ? '' : 's') + ' próximo' + (vencProximos === 1 ? '' : 's'));
     const body = partes.join(' · ');
 
-    const { data: subs } = await sb.from('push_subscriptions').select('id,endpoint,p256dh,auth');
+    // Si no se pueden leer los dispositivos no se manda nada, como siempre.
+    const subs = await leerTabla(sb, 'push_subscriptions', { columnas: 'id,endpoint,p256dh,auth' }).catch((e: any) => { console.log(String(e)); return [] as any[]; });
     let enviados = 0, fallidos = 0;
-    for (const s of subs || []) {
+    for (const s of subs) {
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

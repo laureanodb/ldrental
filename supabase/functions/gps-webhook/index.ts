@@ -12,6 +12,7 @@
 // Se crea con "Verify JWT" desactivado (la seguridad es la clave del link).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { leerTabla } from '../_shared/leer-tabla.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -55,8 +56,8 @@ async function avisarPush(sb: any, title: string, body: string) {
     const pub = Deno.env.get('VAPID_PUBLIC_KEY'), priv = Deno.env.get('VAPID_PRIVATE_KEY');
     if (!pub || !priv) return;
     webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@example.com', pub, priv);
-    const { data: subs } = await sb.from('push_subscriptions').select('id,endpoint,p256dh,auth');
-    for (const s of subs || []) {
+    const subs = await leerTabla(sb, 'push_subscriptions', { columnas: 'id,endpoint,p256dh,auth' });
+    for (const s of subs) {
       try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title, body, url: './' })); }
       catch (e: any) { if (e && (e.statusCode === 404 || e.statusCode === 410)) await sb.from('push_subscriptions').delete().eq('id', s.id); }
     }
@@ -76,8 +77,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => null);
     const lista = Array.isArray(body) ? body : body && Array.isArray(body.positions) ? body.positions.map((p: any) => ({ position: p, device: (body.devices || []).find((d: any) => d.id === p.deviceId) })) : [body];
-    const { data: carRows } = await sb.from('cars').select('id,data');
-    const autos = (carRows || []).filter((r: any) => r.data && !r.data.vendido);
+    const autos = (await leerTabla(sb, 'cars')).filter((r: any) => r.data && !r.data.vendido);
     const velMax = +cfg.velocidadMax || 120, batMin = +cfg.bateriaMinV || 11.8;
     const zonas = (cfgAll.gpsZonas || []).filter((z: any) => num(z.lat) != null && num(z.lng) != null && +z.radioKm > 0);
     let procesados = 0;

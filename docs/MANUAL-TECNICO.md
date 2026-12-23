@@ -94,6 +94,10 @@ Se publican solas al cambiar en `main` (`.github/workflows/funciones.yml`) si es
 secreto `SUPABASE_ACCESS_TOKEN` en GitHub. La configuración de cada una está en
 `supabase/config.toml`.
 
+**Leer una tabla entera:** Supabase corta cada pedido en 1000 filas sin avisar, también con
+`limit(5000)`. Usar siempre `leerTabla` (`supabase/functions/_shared/leer-tabla.js`), que lee
+de a páginas y tira error si falla alguna.
+
 **Secretos del webhook de WhatsApp** (Supabase → Edge Functions → Secrets):
 
 - `WHATSAPP_APP_SECRET` (recomendado): se saca de Meta → la app → Configuración → Básica →

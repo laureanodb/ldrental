@@ -52,6 +52,7 @@ import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, elegirCho
 import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
+import { leerTabla } from '../_shared/leer-tabla.js';
 import { normalizarTelAR } from '../_shared/telefono.js';
 import { AUDIOS, MODELO_VOZ, URL_TRANSCRIPCION, limpiarTranscripcion, pedidoTranscripcion } from '../_shared/voz.js';
 
@@ -238,14 +239,13 @@ const TABLAS_OBLIGATORIAS = ['cars', 'drivers', 'payments'];
 const TABLAS_OPCIONALES = ['gastos', 'mantenimientos', 'multas', 'depositos', 'repuestos', 'proveedores', 'recordatorios'];
 
 async function tabla(nombre: string, opcional: boolean): Promise<any[]> {
-  const out: any[] = [];
-  for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await sb.from(nombre).select('id,data').order('id').range(desde, desde + 999);
-    if (error) { if (opcional) { console.log('No se pudo leer ' + nombre + ':', error.message); return []; } throw error; }
-    out.push(...(data || []).map((r: any) => Object.assign({ id: r.id }, r.data)));
-    if (!data || data.length < 1000) break;
+  try {
+    return (await leerTabla(sb, nombre)).map((r: any) => Object.assign({ id: r.id }, r.data));
+  } catch (e) {
+    if (!opcional) throw e;
+    console.log((e as Error).message);
+    return [];
   }
-  return out;
 }
 // Corrige autos guardados con un bug viejo de la app: la patente quedó con una fecha.
 function normCar(c: any): any {

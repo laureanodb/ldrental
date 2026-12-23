@@ -27,6 +27,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { pagosDelContrato, pendienteOtras, atrasoOtras } from '../_shared/cobros-contrato.js';
+import { leerTabla } from '../_shared/leer-tabla.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro' };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
@@ -84,8 +85,7 @@ async function autoDelChofer(sb: any, driverId: string, carId: string, patente?:
   let row: any = null;
   if (carId) { const { data } = await sb.from('cars').select('id,data').eq('id', carId).maybeSingle(); row = data; }
   else if (patente) {
-    const { data } = await sb.from('cars').select('id,data');
-    row = (data || []).find((r: any) => r.data && r.data.choferId === driverId && String(r.data.patente || '').toUpperCase() === patente.toUpperCase()) || null;
+    row = (await leerTabla(sb, 'cars')).find((r: any) => r.data && r.data.choferId === driverId && String(r.data.patente || '').toUpperCase() === patente.toUpperCase()) || null;
   }
   if (!row || !row.data || row.data.choferId !== driverId) return null;
   return row;
@@ -201,8 +201,8 @@ async function avisarPush(sb: any, title: string, body: string) {
     if (!vapidPublic || !vapidPrivate) return;
     const vapidSubject = Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@example.com';
     webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
-    const { data: subs } = await sb.from('push_subscriptions').select('id,endpoint,p256dh,auth');
-    for (const s of subs || []) {
+    const subs = await leerTabla(sb, 'push_subscriptions', { columnas: 'id,endpoint,p256dh,auth' });
+    for (const s of subs) {
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
@@ -263,8 +263,8 @@ Deno.serve(async (req) => {
           if (r.error) return json({ ok: false, error: r.error }, 400);
           fotos.push({ id: r.path, name: 'falla-' + hoyIso() + '.jpg', type: r.type, fecha: hoyIso() });
         }
-        const { data: todos } = await sb.from('cars').select('data');
-        const numero = (todos || []).reduce((m: number, r: any) => Math.max(m, ...((r.data && r.data.ordenes) || []).map((o: any) => +o.numero || 0)), 0) + 1;
+        const todos = await leerTabla(sb, 'cars');
+        const numero = todos.reduce((m: number, r: any) => Math.max(m, ...((r.data && r.data.ordenes) || []).map((o: any) => +o.numero || 0)), 0) + 1;
         const ot = { id: nuevoId(), numero, fecha: hoyIso(), estado: 'reportada', origen: 'portal', reportadoPor: d.nombre || 'Chofer', urgente, tipo: 'correctivo', titulo: descripcion.split(/[.\n]/)[0].slice(0, 80), descripcion, km: +row.data.km || 0, tareas: [], repuestos: [], horas: [], fotosAntes: fotos, fotosDespues: [] };
         const err = await guardarAuto(sb, row, (c: any) => ({ ordenes: (c.ordenes || []).concat([ot]) }));
         if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
@@ -491,14 +491,16 @@ Deno.serve(async (req) => {
       await guardarChofer(sb, driverId, (x: any) => ({ portalVisto: new Date().toISOString(), portalVisitas: (+x.portalVisitas || 0) + 1 })).catch(() => '');
     }
 
-    const [{ data: carsRaw }, { data: paymentsRaw }, { data: multasRaw }, { data: settingsRow }, { data: depositosRaw }, { data: gastosRaw }, { data: mantRaw }] = await Promise.all([
-      sb.from('cars').select('id,data'),
-      sb.from('payments').select('id,data'),
-      sb.from('multas').select('id,data'),
+    // Si falla algo que entra en la cuenta se corta acá: mejor un error que mostrarle al chofer una deuda equivocada.
+    const [carsRaw, paymentsRaw, multasRaw, { data: settingsRow }, depositosRaw, gastosRaw, mantRaw] = await Promise.all([
+      leerTabla(sb, 'cars'),
+      leerTabla(sb, 'payments'),
+      leerTabla(sb, 'multas', { opcional: true }),
       sb.from('app_settings').select('data').eq('id', 'main').maybeSingle(),
-      sb.from('depositos').select('id,data'),
-      sb.from('gastos').select('id,data'),
-      sb.from('mantenimientos').select('id,data'),
+      leerTabla(sb, 'depositos', { opcional: true }),
+      leerTabla(sb, 'gastos', { opcional: true }),
+      // Los arreglos no entran en la cuenta: si falla, el portal se ve igual, sin ellos.
+      leerTabla(sb, 'mantenimientos').catch((e: any) => { console.log(String(e)); return [] as any[]; }),
     ]);
     // Todos los autos que maneja (también el que está en el taller), para el estado del taller y el plan de service.
     const misAutos = (carsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data)).filter((c: any) => c.choferId === driverId && !c.vendido);

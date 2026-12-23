@@ -9,6 +9,7 @@
 // dispositivos suscriptos avisando del prospecto nuevo.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { leerTabla } from '../_shared/leer-tabla.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 
@@ -78,8 +79,8 @@ Deno.serve(async (req) => {
       if (vapidPublic && vapidPrivate) {
         const vapidSubject = Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@example.com';
         webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
-        const { data: subs } = await sb.from('push_subscriptions').select('id,endpoint,p256dh,auth');
-        for (const s of subs || []) {
+        const subs = await leerTabla(sb, 'push_subscriptions', { columnas: 'id,endpoint,p256dh,auth' });
+        for (const s of subs) {
           try {
             await webpush.sendNotification(
               { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

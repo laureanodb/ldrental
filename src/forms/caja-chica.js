@@ -12,6 +12,7 @@ import { settings, saveSettings } from '../settings.js';
 import { GASTO_CATS } from '../constants.js';
 import { subirArchivoSuelto } from '../files.js';
 import { isAdmin, isSupervisor } from '../roles.js';
+import { leerTabla } from '../../supabase/functions/_shared/leer-tabla.js';
 
 // Los movimientos van en su propia tabla (cajachica) si ya está creada en Supabase;
 // si no, siguen en los ajustes como antes. Al encontrar la tabla, se pasan solos.
@@ -20,10 +21,10 @@ const movs = () => (Array.isArray(tabla) ? tabla : settings.cajaChica || []);
 export async function cargarCajaChica() {
   if (!sb) return;
   if (tablaFalta('cajachica')) { tabla = false; return; }
-  const r = await sb.from('cajachica').select('id,data').order('id').limit(5000);
-  if (r.error) { tabla = false; if (esTablaFaltante(r.error)) marcarTabla('cajachica', true); return; }
+  let leidas;
+  try { leidas = await leerTabla(sb, 'cajachica'); } catch (e) { tabla = false; if (esTablaFaltante(e)) marcarTabla('cajachica', true); return; }
   marcarTabla('cajachica', false);
-  const filas = (r.data || []).map(x => Object.assign({ id: x.id }, x.data || {}));
+  const filas = leidas.map(x => Object.assign({ id: x.id }, x.data || {}));
   const viejos = (settings.cajaChica || []).filter(m => m && m.id && !filas.some(f => f.id === m.id));
   if (viejos.length) {
     const up = await sb.from('cajachica').upsert(viejos.map(m => ({ id: m.id, data: m, updated_at: new Date().toISOString() })));

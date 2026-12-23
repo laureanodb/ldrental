@@ -10,16 +10,17 @@ function codigo(nombre) {
 // Doble de supabase-js con lo que usan estas funciones. `db`: { tabla: [registro plano] }.
 // La versión (updated_at) de cada registro va aparte, para no ensuciar los datos; los filtros se aplican al
 // ejecutar el pedido, como en la base, así sirve para probar guardados simultáneos.
-function clienteDe(db) {
+// Como Supabase, nunca devuelve más de 1000 filas por pedido y no avisa que cortó.
+function clienteDe(db, errorAlLeer) {
   const versiones = new WeakMap();
   const valor = (x, k) => (k === 'updated_at' && !(k in x) ? versiones.get(x) ?? null : x[k]);
   const tabla = t => db[t] || (db[t] = []);
   const fila = o => { const data = JSON.parse(JSON.stringify(o)); delete data.id; return { ...o, id: o.id, data, updated_at: valor(o, 'updated_at') }; };
   return { from: t => {
-    let uno = false, rango = null, cambio = null;
+    let uno = false, rango = null, cambio = null, orden = null;
     const filtros = [];
     const q = {
-      select: () => q, order: () => q, delete: () => { throw new Error('la función intentó borrar en ' + t); },
+      select: () => q, order: k => { orden = k; return q; }, delete: () => { throw new Error('la función intentó borrar en ' + t); },
       eq: (k, v) => { filtros.push(x => valor(x, k) === v); return q; },
       is: (k, v) => { filtros.push(x => (valor(x, k) ?? null) === v); return q; },
       range: (a, b) => { rango = [a, b]; return q; }, maybeSingle: () => { uno = true; return q; },
@@ -29,7 +30,11 @@ function clienteDe(db) {
       then: (ok, mal) => Promise.resolve().then(() => {
         const filas = tabla(t).filter(x => filtros.every(f => f(x)));
         if (cambio) filas.forEach(x => { Object.assign(x, cambio.data || cambio); if (cambio.data) versiones.set(x, cambio.updated_at); });
-        const r = (rango ? filas.slice(rango[0], rango[1] + 1) : filas).map(fila);
+        const error = !cambio && errorAlLeer && errorAlLeer(t, rango ? rango[0] : 0);
+        if (error) return { data: null, error };
+        if (orden) filas.sort((a, b) => (valor(a, orden) < valor(b, orden) ? -1 : valor(a, orden) > valor(b, orden) ? 1 : 0));
+        const [a, b] = rango || [0, Infinity];
+        const r = filas.slice(a, Math.min(b + 1, a + 1000)).map(fila);
         return { data: uno ? r[0] || null : r, error: null };
       }).then(ok, mal),
     };
@@ -43,8 +48,9 @@ function clienteDe(db) {
    `medios` ({ idDeWhatsApp: tipo }), `rol` del usuario del bot y `subidaFalla`. En `subidas` queda lo que fue a Storage.
    `voz` (recibe el formulario del pedido de transcripción y devuelve el texto "escuchado", o tira error) habilita las
    notas de voz; los pedidos quedan en `pedidosVoz`. `comando` (recibe el texto) devuelve el comando que "entiende" la IA. `secrets` suma o pisa variables de entorno.
-   `envioFalla` (recibe el mensaje que sale por WhatsApp) devuelve el error de Meta si tiene que rechazarlo, o lo tira si se corta la red. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla } = {}) {
+   `envioFalla` (recibe el mensaje que sale por WhatsApp) devuelve el error de Meta si tiene que rechazarlo, o lo tira si se corta la red.
+   `errorAlLeer` (recibe la tabla y desde qué fila se pide) devuelve el error de la base ({ message, code }) si esa lectura tiene que fallar. */
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer } = {}) {
   const subidas = [], pedidosIA = [], pedidosVoz = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = [], estados = []; let atender = null;
@@ -54,7 +60,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
   const storage = { from: () => ({ createSignedUrl: async path => ({ data: { signedUrl: 'http://firmado/' + path }, error: null }), upload: async (path, bytes, o) => { if (subidaFalla) return { error: { message: 'sin espacio' } }; if (subidas.some(x => x.path === path)) return { error: { message: 'The resource already exists' } }; subidas.push({ path, size: bytes.byteLength, type: o.contentType }); return { error: null }; } }) };
   class ErrorIA extends Error {}
   const libreria = Object.assign(function () { this.messages = mensajesIA; this.beta = { messages: mensajesIA }; }, { AuthenticationError: class extends ErrorIA {}, RateLimitError: class extends ErrorIA {}, APIError: ErrorIA, setVapidDetails() {}, sendNotification: async (_s, b) => { pushes.push(JSON.parse(b).body); } });
-  const dobles = { createClient: () => Object.assign(clienteDe(db), { storage }), libreria };
+  const dobles = { createClient: () => Object.assign(clienteDe(db, errorAlLeer), { storage }), libreria };
   const fetchDoble = async (u, o) => {
     if (String(u).startsWith('https://api.openai.com/')) {
       pedidosVoz.push({ url: String(u), clave: o.headers.Authorization, datos: o.body });

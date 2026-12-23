@@ -90,6 +90,48 @@ describe('un pago del chofer anterior no baja la deuda del actual', () => {
   });
 });
 
+describe('más de 1000 cobros (Supabase corta cada pedido en 1000)', () => {
+  // Cobros viejos de otro auto que ocupan la primera página; el de Jesus queda último.
+  const relleno = n => Array.from({ length: n }, (_, i) => pago({ id: 'a' + String(i).padStart(5, '0'), carId: 'otro', choferId: 'otro', fecha: '2025-01-01', monto: 1 }));
+  const conCobros = n => poner({ cars: [deJesus(tramoRonny())], drivers: [ronny([]), jesus()], payments: [...relleno(n - 1), pago({ id: 'z', choferId: 'jesus', fecha: '2026-12-30' })] });
+  const cortado = { errorAlLeer: (t, desde) => (t === 'payments' && desde >= 1000 ? { message: 'se cortó' } : null) };
+
+  Object.entries({ 'el que importa está en la segunda página': 1001, 'son exactamente 1000': 1000, 'son exactamente 2000': 2000, 'ocupan tres páginas': 2500 }).forEach(([nombre, n]) => it(nombre, async () => {
+    conCobros(n);
+    const deuda = await mismaDeudaEnTodos('jesus');
+    expect(calc(db.cars[0]).paid).toBe(380000);
+    expect(deuda).toBe(calc(db.cars[0]).due - 380000);
+    expect((await portal('jesus')).pagos).toHaveLength(1);
+  }));
+  it('si falla la segunda página, el portal da error y no muestra ninguna deuda', async () => {
+    conCobros(1001);
+    const f = cargarFuncion('portal-chofer', db, cortado), r = await f.pedir('http://f/?id=jesus&t=tok');
+    expect(f.estados).toEqual([500]);
+    expect(r).toEqual({ ok: false, error: 'Error: No se pudo leer payments: se cortó' });
+  });
+  ['push-diario', 'push-semanal', 'whatsapp-resumen'].forEach(nombre => it('si falla la segunda página, ' + nombre + ' da error y no manda nada', async () => {
+    conCobros(1001);
+    const f = cargarFuncion(nombre, db, cortado), r = await f.pedir();
+    expect(f.estados).toEqual([500]);
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('se cortó') });
+    expect([...f.pushes, ...f.mensajes]).toEqual([]);
+  }));
+  it('si falla la segunda página, el bot avisa que tuvo un problema', async () => {
+    conCobros(1001);
+    const r = await whatsapp(cargarFuncion('whatsapp-webhook', db, cortado), { texto: 'deuda AA199WE' });
+    expect(r).toContain('Tuve un problema');
+    expect(r).not.toContain('$');
+  });
+  it('una tabla opcional sin crear no rompe el portal; un error en una que entra en la cuenta, sí', async () => {
+    conCobros(3);
+    const con = (tabla, error) => cargarFuncion('portal-chofer', db, { errorAlLeer: t => (t === tabla ? error : null) }).pedir('http://f/?id=jesus&t=tok');
+    const bien = await con('', null);
+    expect(await con('gastos', { code: 'PGRST205', message: 'no existe' })).toEqual(bien);
+    expect(await con('mantenimientos', { message: 'se cortó' })).toEqual(bien);
+    expect(await con('gastos', { message: 'se cortó' })).toMatchObject({ ok: false });
+  });
+});
+
 describe('cambio de chofer desde WhatsApp', () => {
   beforeEach(() => vi.setSystemTime(new Date('2026-12-22T15:00:00Z')));
   const asignar = async () => { const f = cargarFuncion('whatsapp-webhook', db); return whatsapp(f, { accion: { a: 'asignar', c: 'aa', d: 'jesus', m: 380000, f: '2026-12-22' } }); };

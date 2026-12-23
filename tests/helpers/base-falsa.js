@@ -1,6 +1,7 @@
 // Base de datos falsa para los tests: imita lo que la app le pide a Supabase
 // (from(tabla).select/insert/upsert/update/delete con eq, in, order, range, maybeSingle, single)
 // y guarda todo en memoria. Nunca toca la red: los tests que guardan tienen que usarla.
+// Como Supabase, nunca devuelve más de 1000 filas por pedido (aunque se pidan más con limit) y no avisa que cortó.
 //
 //   const base = usarBaseFalsa({ cars: [...] });   // la conecta a la app (setSb)
 //   base.filas('payments')                          // lo que quedó guardado
@@ -44,7 +45,7 @@ export function crearBaseFalsa(inicial = {}) {
       if (errores.has(this.t)) return { data: null, error: { message: errores.get(this.t) } };
       const L = tabla(this.t);
       const coinciden = () => L.filter(r => this.filtros.every(f => f(r)));
-      let out;
+      let out, total = null;
       if (this.op === 'insert' || this.op === 'upsert') {
         const filas = (Array.isArray(this.payload) ? this.payload : [this.payload]).map(r => Object.assign({ updated_at: ahora() }, copia(r)));
         filas.forEach(r => {
@@ -58,13 +59,14 @@ export function crearBaseFalsa(inicial = {}) {
       } else if (this.op === 'delete') {
         out = coinciden(); out.forEach(r => L.splice(L.indexOf(r), 1));
       } else {
-        out = coinciden();
-        if (this.rango) out = out.slice(this.rango[0], this.rango[1] + 1);
+        out = coinciden(); total = out.length;
+        const [a, b] = this.rango || [0, Infinity];
+        out = out.slice(a, Math.min(b + 1, a + 1000));
       }
       out = copia(out);
       if (this.modo === 'maybe') return { data: out[0] || null, error: null };
       if (this.modo === 'single') return out.length === 1 ? { data: out[0], error: null } : { data: null, error: { message: 'no hay una sola fila' } };
-      return { data: this.op === 'select' || this.devolver ? out : null, error: null, count: out.length };
+      return { data: this.op === 'select' || this.devolver ? out : null, error: null, count: total ?? out.length };
     }
   }
   const campo = (r, k) => (k in r ? r[k] : r.data ? r.data[k] : undefined);

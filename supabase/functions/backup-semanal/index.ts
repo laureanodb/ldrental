@@ -7,6 +7,7 @@
 // Para que nadie la use para llenar el espacio, si ya hay una copia de hoy (fecha de Argentina) no
 // hace otra; un administrador con sesión puede forzarla ("Hacer una copia ahora" en la app).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { leerTabla } from '../_shared/leer-tabla.js';
 
 const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos',
   'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
@@ -15,17 +16,7 @@ const KEEP = 35; // copias que se conservan (un mes de diarias, más un margen)
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-async function fetchAll(sb: ReturnType<typeof createClient>, col: string) {
-  const out: any[] = [];
-  const step = 1000;
-  for (let from = 0; ; from += step) {
-    const { data, error } = await sb.from(col).select('id,data').order('id').range(from, from + step - 1);
-    if (error) throw error;
-    out.push(...(data || []));
-    if (!data || data.length < step) break;
-  }
-  return out.map((x: any) => Object.assign({ id: x.id }, x.data || {}));
-}
+const fetchAll = async (sb: any, col: string) => (await leerTabla(sb, col)).map((x: any) => Object.assign({ id: x.id }, x.data || {}));
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
