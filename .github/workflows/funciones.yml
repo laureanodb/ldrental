@@ -18,7 +18,8 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_PROJECT_REF: hnwibidwnqzmxixaivkw
-      # El bot de WhatsApp (whatsapp-webhook y whatsapp-resumen) no se publica desde acá.
+      # El bot de WhatsApp (whatsapp-webhook) no se publica desde acá: se publica a mano con whatsapp.yml.
+      # whatsapp-resumen tampoco se publica desde acá (ni con whatsapp.yml).
       FUNCIONES: portal-chofer leer-documento postulacion usuarios-admin facturar-arca importar-multas gps-webhook push-diario push-semanal backup-semanal
     steps:
       - uses: actions/checkout@v7
