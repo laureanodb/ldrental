@@ -21,6 +21,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { FACTURA, IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA, fechaOk, limpiarFactura, numOk, txtOk } from '../_shared/leer-factura.js';
+import { COMPROBANTE, limpiarComprobante } from '../_shared/leer-comprobante.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 const BUCKET = Deno.env.get('DOCUMENTOS_BUCKET') || 'documentos';
@@ -111,26 +112,7 @@ const ESQUEMAS: Record<string, { instruccion: string; schema: any; maxTokens: nu
       additionalProperties: false,
     },
   },
-  comprobante: {
-    instruccion: 'Es un comprobante de pago (transferencia, Mercado Pago, depósito o recibo). Sacá el monto pagado, la fecha del pago, el medio, quién pagó, a quién y el número de operación. Si no es un comprobante de pago, poné es_comprobante en false.',
-    maxTokens: 4000,
-    schema: {
-      type: 'object',
-      properties: {
-        es_comprobante: { type: 'boolean' },
-        monto: { type: 'number' },
-        moneda: { type: 'string', enum: ['ARS', 'USD'] },
-        fecha: { type: 'string', description: 'AAAA-MM-DD o ""' },
-        metodo: { type: 'string', enum: ['transferencia', 'mercadopago', 'efectivo', 'otro'] },
-        pagador: { type: 'string', description: 'Nombre de quien paga' },
-        destinatario: { type: 'string', description: 'Nombre de quien recibe' },
-        referencia: { type: 'string', description: 'Número de operación o comprobante' },
-        observaciones: { type: 'string', description: 'Algo raro que convenga revisar, o ""' },
-      },
-      required: ['es_comprobante', 'monto', 'moneda', 'fecha', 'metodo', 'pagador', 'destinatario', 'referencia', 'observaciones'],
-      additionalProperties: false,
-    },
-  },
+  comprobante: COMPROBANTE,
   poliza: {
     instruccion: 'Es un documento de seguro de auto: póliza, certificado de cobertura o credencial / tarjeta de circulación. Sacá la aseguradora, el número de póliza, la patente, la cobertura, la franquicia, la vigencia y el premio (lo que se paga) por mes. Si el premio figura por un período más largo o en cuotas, calculá cuánto es por mes. Cobertura: todo_riesgo (todo riesgo, con o sin franquicia), terceros_completo (terceros completo / premium, incluye robo, incendio, granizo o cristales), terceros_basico (solo responsabilidad civil), o desconocida.',
     maxTokens: 4000,
@@ -245,13 +227,7 @@ function limpiar(tipo: string, d: any) {
       prioridad: txtOk(d.prioridad, 300),
     };
   }
-  if (tipo === 'comprobante') {
-    return {
-      esComprobante: Boolean(d.es_comprobante), monto: numOk(d.monto), moneda: d.moneda === 'USD' ? 'USD' : 'ARS', fecha: fechaOk(d.fecha),
-      metodo: ['transferencia', 'mercadopago', 'efectivo'].includes(d.metodo) ? d.metodo : 'otro',
-      pagador: txtOk(d.pagador), destinatario: txtOk(d.destinatario), referencia: txtOk(d.referencia, 80), observaciones: txtOk(d.observaciones, 300),
-    };
-  }
+  if (tipo === 'comprobante') return limpiarComprobante(d);
   if (tipo === 'poliza') {
     return {
       tipoDocumento: ['poliza', 'certificado', 'credencial'].includes(d.tipo_documento) ? d.tipo_documento : 'otro',

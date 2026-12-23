@@ -14,8 +14,14 @@
 //                             ni rentabilidad) y consulta (solo consultas, sin
 //                             rentabilidad).
 //   ANTHROPIC_API_KEY         opcional: activa la interpretación de mensajes
-//                             escritos en lenguaje libre y la lectura de tickets.
+//                             escritos en lenguaje libre y la lectura de tickets
+//                             y comprobantes de pago.
 //   IA_MODEL                  opcional: modelo de Claude a usar (claude-opus-5).
+//   OPENAI_API_KEY            opcional: activa las notas de voz (se transcriben con
+//                             OpenAI y siguen como un mensaje escrito). Sin esta
+//                             clave el bot avisa que no están habilitadas.
+//   TRANSCRIBE_MODEL          opcional: modelo de transcripción de OpenAI
+//                             (gpt-4o-mini-transcribe).
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY ya vienen cargadas por Supabase.
 // Se despliega con la verificación de JWT desactivada (Meta no manda token de
 // Supabase).
@@ -24,8 +30,12 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { pagosDelContrato } from '../_shared/cobros-contrato.js';
 import { desdeReal, historialConCambio } from '../_shared/tramos.js';
-import { FACTURA, IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA, limpiarFactura } from '../_shared/leer-factura.js';
+import { IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA } from '../_shared/leer-factura.js';
+import { ARCHIVO, limpiarArchivo } from '../_shared/leer-comprobante.js';
+import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
 import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
+import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
+import { AUDIOS, MODELO_VOZ, URL_TRANSCRIPCION, limpiarTranscripcion, pedidoTranscripcion } from '../_shared/voz.js';
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
 
@@ -37,6 +47,8 @@ const BUCKET = env('DOCUMENTOS_BUCKET') || 'documentos';
 const APP_URL = (env('APP_URL') || 'https://app.ldrental.com.ar/').replace(/\/*$/, '/');
 const IA_KEY = env('ANTHROPIC_API_KEY');
 const IA_MODEL = env('IA_MODEL') || 'claude-opus-5';
+const VOZ_KEY = env('OPENAI_API_KEY');
+const VOZ_MODEL = env('TRANSCRIBE_MODEL') || MODELO_VOZ;
 // Una confirmación (botón "Confirmar") vence a las 48 h de enviada.
 const CONFIRMACION_MINUTOS = 48 * 60;
 // Umbrales de aviso: los mismos valores por defecto que usa la app.
@@ -231,9 +243,30 @@ async function guardar(u: Usuario, col: string, obj: any): Promise<void> {
   const data = Object.assign({}, obj); delete data.id;
   const { error } = await sb.from(col).upsert({ id: obj.id, data, updated_at: new Date().toISOString() });
   if (error) throw new Error('No se pudo guardar en ' + col + ': ' + error.message);
+  await auditar(u, col, obj.id);
+}
+async function auditar(u: Usuario, col: string, id: string): Promise<void> {
   try {
-    await sb.from('audit_log').insert({ user_id: null, user_email: etiquetaUsuario(u), accion: 'guardado', tabla: col, registro_id: obj.id });
+    await sb.from('audit_log').insert({ user_id: null, user_email: etiquetaUsuario(u), accion: 'guardado', tabla: col, registro_id: id });
   } catch (e) { console.log('No se pudo auditar:', String(e)); }
+}
+// Cambia un registro sin pisar lo que se guardó mientras tanto (las fotos de un álbum llegan todas juntas): solo
+// escribe si sigue en la versión leída, igual que la app; si no, lo vuelve a leer y prueba de nuevo.
+// `cambio` recibe los datos y devuelve los nuevos, o null para no tocar nada. Devuelve si escribió.
+async function modificar(col: string, id: string, cambio: (data: any) => any): Promise<boolean> {
+  for (let intento = 0; intento < 40; intento++) {
+    const { data: fila, error } = await sb.from(col).select('id,data,updated_at').eq('id', id).maybeSingle();
+    if (error) throw new Error('No se pudo leer ' + col + ': ' + error.message);
+    if (!fila) return false;
+    const data = cambio(fila.data || {});
+    if (!data) return false;
+    const q = sb.from(col).update({ data, updated_at: new Date().toISOString() }).eq('id', id);
+    const r = await (fila.updated_at ? q.eq('updated_at', fila.updated_at) : q.is('updated_at', null)).select('id');
+    if (r.error) throw new Error('No se pudo guardar en ' + col + ': ' + r.error.message);
+    if (r.data && r.data.length) return true;
+    await new Promise(ok => setTimeout(ok, 20 + Math.random() * 150));
+  }
+  throw new Error('No se pudo guardar en ' + col + ': se está modificando desde otro lado');
 }
 
 /* ======================================================================
@@ -602,21 +635,22 @@ async function marcarLeido(id: string): Promise<void> {
    ====================================================================== */
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
-async function bajarMediaWhatsApp(mediaId: string): Promise<{ bytes: Uint8Array; tipo: string }> {
+async function bajarMediaWhatsApp(mediaId: string, formatos: Record<string, string> = EXT, sugerencia = 'Mandá una foto o un PDF.'): Promise<{ bytes: Uint8Array; tipo: string }> {
   const r = await fetch(GRAPH + mediaId, { headers: { 'Authorization': 'Bearer ' + WA_TOKEN } });
   const info = await r.json();
   if (!r.ok || !info.url) throw new Error('No se pudo obtener el archivo de WhatsApp');
   const tipo = String(info.mime_type || 'image/jpeg').split(';')[0];
-  if (!EXT[tipo]) throw new Error('Formato no admitido (' + tipo + '). Mandá una foto o un PDF.');
+  if (!formatos[tipo]) throw new Error('Formato no admitido (' + tipo + '). ' + sugerencia);
   const r2 = await fetch(info.url, { headers: { 'Authorization': 'Bearer ' + WA_TOKEN } });
   if (!r2.ok) throw new Error('No se pudo descargar el archivo de WhatsApp');
   return { bytes: new Uint8Array(await r2.arrayBuffer()), tipo };
 }
-async function subirMediaWhatsApp(mediaId: string): Promise<{ id: string; type: string; size: number }> {
+// Con `nombre` la ruta es fija: si ese archivo ya se había subido, se usa el que está.
+async function subirMediaWhatsApp(mediaId: string, nombre = ''): Promise<{ id: string; type: string; size: number }> {
   const { bytes, tipo } = await bajarMediaWhatsApp(mediaId);
-  const path = new Date().getFullYear() + '/whatsapp-' + crypto.randomUUID() + '.' + EXT[tipo];
+  const path = new Date().getFullYear() + '/' + (nombre || 'whatsapp-' + crypto.randomUUID()) + '.' + EXT[tipo];
   const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: tipo, upsert: false });
-  if (up.error) throw new Error('No se pudo guardar el archivo: ' + up.error.message);
+  if (up.error && !(nombre && /already exists|duplicate/i.test(up.error.message))) throw new Error('No se pudo guardar el archivo: ' + up.error.message);
   return { id: path, type: tipo, size: bytes.byteLength };
 }
 async function linkFirmado(path: string): Promise<string> {
@@ -657,6 +691,7 @@ function ayudaCargar(u: Usuario): string {
     L.push('💵 *Pago a cuenta:* a cuenta 50000 AB123CD', '   O "parcial" si es parte de la semana.');
     L.push('🛡️ *Pago de seguro:* cobré seguro 45000 AB123CD');
   }
+  if (puede(u, 'cobrar')) L.push('   📎 También podés mandar la foto o el PDF de la transferencia: leo los datos y busco al chofer. Si escribís abajo el chofer, la patente o el monto, uso eso.');
   L.push('🧾 *Gasto:* gasto 25000 aceite AB123CD', '   Sin patente queda como gasto general.', '   🧾 También podés mandar la foto del ticket (o el PDF) y lo cargo solo.');
   L.push('🛣️ *Kilometraje:* km AB123CD 123456');
   L.push('🔧 *Service hecho:* service AB123CD aceite km 123456 45000');
@@ -670,7 +705,9 @@ function ayudaCargar(u: Usuario): string {
   L.push('', '📷 *Fotos:* mandá una foto con la patente escrita abajo y queda en la bitácora del auto.');
   if (puede(u, 'cobrar')) L.push('   Con "comprobante AB123CD" se guarda en el último cobro de ese auto, y con "cobré 100000 AB123CD" se registra el cobro con la foto.');
   L.push('   Con "poliza AB123CD", "credencial AB123CD", "certificado AB123CD", "vtv AB123CD" o "cédula AB123CD" se guarda como ese documento.');
+  L.push('📸 *Fotos de entrega o devolución:* escribí *entrega AB123CD* (o *devolución AB123CD*), mandá las fotos y cerrá con *listo*.', '   Para verlas: *fotos entrega AB123CD*.');
   L.push('📄 *Pedir un documento:* doc AB123CD');
+  if (VOZ_KEY) L.push('🎤 *Notas de voz:* también podés mandarme cualquiera de estos mensajes hablando.');
   return L.join('\n');
 }
 
@@ -1084,6 +1121,12 @@ function linkPortal(d: any): string {
   const msg = 'Hola ' + (d.nombre || '').split(' ')[0] + ', acá podés ver tu estado de cuenta: ' + url;
   return '🔗 *Portal de ' + d.nombre + '*\n' + url + (d.tel ? '\n\nMandáselo con un toque:\n' + waLink(d.tel, msg) : '');
 }
+async function salidaArchivo(f: any, titulo: string, nombre: string): Promise<Salida> {
+  if (f.link) return txt(titulo + ': ' + f.link);
+  const link = await linkFirmado(f.id);
+  const esImagen = String(f.type || '').startsWith('image/');
+  return { tipo: 'media', clase: esImagen ? 'image' : 'document', link, caption: titulo + (f.fecha ? ' · ' + fecha(f.fecha) : ''), nombre: f.name || nombre };
+}
 async function mandarDocumento(D: any, c: any, t: string): Promise<Salida[]> {
   const files = (c.files || []).slice();
   const cat = buscarCat(sinPatente(t, c), DOC_CATS);
@@ -1100,12 +1143,7 @@ async function mandarDocumento(D: any, c: any, t: string): Promise<Salida[]> {
   if (!deCat.length) return [txt(c.patente + ' no tiene ' + cat[1].toLowerCase() + ' cargado' + (cat[0] === 'fotos' ? 's' : '') + '.')];
   const elegidos = cat[0] === 'fotos' ? deCat.slice(0, 3) : deCat.slice(0, 1);
   const out: Salida[] = [];
-  for (const f of elegidos) {
-    if (f.link) { out.push(txt(cat[1] + ' de ' + c.patente + ': ' + f.link)); continue; }
-    const link = await linkFirmado(f.id);
-    const esImagen = String(f.type || '').startsWith('image/');
-    out.push({ tipo: 'media', clase: esImagen ? 'image' : 'document', link, caption: cat[1] + ' de ' + c.patente + (f.fecha ? ' · ' + fecha(f.fecha) : ''), nombre: f.name || (cat[0] + '-' + c.patente + '.pdf') });
-  }
+  for (const f of elegidos) out.push(await salidaArchivo(f, cat[1] + ' de ' + c.patente, cat[0] + '-' + c.patente + '.pdf'));
   if (cat[0] === 'fotos' && deCat.length > 3) out.push(txt('Te mandé las 3 más recientes de ' + deCat.length + '. El resto está en la ficha del auto en la app.'));
   return out;
 }
@@ -1136,30 +1174,37 @@ function prepararCobro(u: Usuario, D: any, t: string, hoy: string, mediaId?: str
   if (fechaPago > hoy) return [txt('La fecha del cobro no puede ser futura (' + fecha(fechaPago) + ').')];
   const metodo = detectarMetodo(resto) || metodoPreferido(D, c.choferId) || 'efectivo';
   const aCuenta = /\ba cuenta\b/.test(t), parcial = /\bparcial\b/.test(t);
-  if (esSeguro) {
+  const x = { monto, fecha: fechaPago, metodo, seguro: esSeguro, aCuenta, parcial };
+  return [confirmarCobro(D, c, x, hoy, { i: uid(), ...(mediaId ? { md: mediaId } : {}) })];
+}
+// La confirmación de un cobro, escrito o leído de un comprobante. `campos` se suma a la acción del botón;
+// `lineas` y `avisos`, al mensaje.
+function confirmarCobro(D: any, c: any, x: any, hoy: string, campos: any, lineas: string[] = [], avisos: string[] = []): Salida {
+  const adjunto = (campos.md ? ['📎 Con la foto como comprobante'] : []).concat(lineas);
+  const alPie = avisos.length ? '\n' + avisos.map(y => '⚠️ ' + y).join('\n') : '';
+  if (x.seguro) {
     const pend = seguroPendiente(D, c.choferId);
     const textoSeg = ['¿Registro este pago de seguro?\n', '🚗 ' + c.patente + ' — ' + nombreChofer(D, c.choferId),
-      '🛡️ ' + pesos(monto) + ' · ' + metodoLabel(metodo) + ' · ' + fecha(fechaPago), mediaId ? '📎 Con la foto como comprobante' : '',
-      'Seguro pendiente: ' + pesos(pend) + ' → quedaría en ' + pesos(Math.max(0, pend - monto))].filter(Boolean).join('\n');
-    const as: any = { a: 'cobro', t: 'seguro', c: c.id, m: monto, f: fechaPago, me: metodo, i: uid() };
-    if (mediaId) as.md = mediaId;
-    return [pedirConfirmacion(textoSeg, as, 'Registrar')];
+      '🛡️ ' + pesos(x.monto) + ' · ' + metodoLabel(x.metodo) + ' · ' + fecha(x.fecha), ...adjunto,
+      'Seguro pendiente: ' + pesos(pend) + ' → quedaría en ' + pesos(Math.max(0, pend - x.monto)), alPie].filter(Boolean).join('\n');
+    return pedirConfirmacion(textoSeg, { a: 'cobro', t: 'seguro', c: c.id, m: x.monto, f: x.fecha, me: x.metodo, ...campos }, 'Registrar');
   }
   const mon = monedaDe(c);
   const i = calc(D, c, hoy);
   const esperado = +c.monto || 0;
-  const raro = !parcial && !aCuenta && esperado && (monto > esperado * 1.5 || monto < esperado * 0.5);
+  const raro = !x.parcial && !x.aCuenta && esperado && (x.monto > esperado * 1.5 || x.monto < esperado * 0.5);
   const texto = [
     '¿Registro este cobro?\n',
     '🚗 ' + c.patente + ' — ' + nombreChofer(D, c.choferId),
-    '💵 ' + mon(monto) + ' · ' + metodoLabel(metodo) + ' · ' + fecha(fechaPago) + (aCuenta ? ' · a cuenta' : '') + (parcial ? ' · parcial' : ''),
-    mediaId ? '📎 Con la foto como comprobante' : '',
-    i.debt > 0 ? 'Debe hoy: ' + mon(i.debt) + ' → quedaría en ' + mon(Math.max(0, i.debt - monto)) : 'Ya está al día: este pago cubre las semanas que vienen.',
+    '💵 ' + mon(x.monto) + ' · ' + metodoLabel(x.metodo) + ' · ' + fecha(x.fecha) + (x.aCuenta ? ' · a cuenta' : '') + (x.parcial ? ' · parcial' : ''),
+    ...adjunto,
+    i.debt > 0 ? 'Debe hoy: ' + mon(i.debt) + ' → quedaría en ' + mon(Math.max(0, i.debt - x.monto)) : 'Ya está al día: este pago cubre las semanas que vienen.',
     raro ? '\n⚠️ Es muy distinto a lo habitual (' + mon(esperado) + ' por semana). Si es a cuenta, mandalo con "a cuenta".' : '',
+    alPie,
   ].filter(Boolean).join('\n');
-  const a: any = { a: 'cobro', c: c.id, m: monto, f: fechaPago, me: metodo, i: uid() };
-  if (aCuenta) a.ac = 1; if (parcial) a.p = 1; if (mediaId) a.md = mediaId;
-  return [pedirConfirmacion(texto, a, 'Registrar')];
+  const a: any = { a: 'cobro', c: c.id, m: x.monto, f: x.fecha, me: x.metodo, ...campos };
+  if (x.aCuenta) a.ac = 1; if (x.parcial) a.p = 1;
+  return pedirConfirmacion(texto, a, 'Registrar');
 }
 // Saca del texto original (con acentos) la fecha que encontró leerFecha en el texto sin acentos.
 function quitarFecha(s: string, f: { texto: string } | null): string {
@@ -1334,7 +1379,7 @@ function prepararVencimiento(u: Usuario, D: any, t: string, hoy: string, venc: [
 async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
   if (!a || !a.a) return [txt('No entendí ese botón. Volvé a mandar el mensaje.')];
   if (a.ts && ahoraMin() - a.ts > CONFIRMACION_MINUTOS) return [txt('⌛ Esa confirmación venció. Mandá el mensaje de nuevo.')];
-  const permiso = a.a === 'cobro' ? 'cobrar' : (a.a === 'valor' || a.a === 'asignar') ? 'contratos' : 'cargar';
+  const permiso = ['cobro', 'cc', 'cl'].includes(a.a) ? 'cobrar' : (a.a === 'valor' || a.a === 'asignar') ? 'contratos' : 'cargar';
   if (!puede(u, permiso)) return [txt(sinPermiso())];
   const D = await cargar();
   const hoy = hoyAR();
@@ -1342,15 +1387,20 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
   if (a.c && !c) return [txt('No encontré el auto. Puede que lo hayan borrado.')];
 
   if (a.a === 'cobro') {
-    if (D.payments.some((p: any) => p.id === a.i)) return [txt('Ese cobro ya estaba registrado 👍')];
+    // Los cobros leídos de un comprobante no llevan id propio: sale del archivo, igual que en los gastos.
+    const id = idDeGasto(a);
+    if (D.payments.some((p: any) => p.id === id)) return [txt('Ese cobro ya estaba registrado 👍')];
     if (!c.choferId || !esContrato(c)) return [txt(c.patente + ' ya no tiene contrato activo. No registré el cobro.')];
+    // Si mientras tanto se cargó otro igual (por ejemplo, el mismo comprobante mandado dos veces), avisa y vuelve a preguntar.
+    if (!a.i && !a.du && buscarCobroDuplicado(D.payments, { monto: a.m, fecha: a.f, choferId: c.choferId, ref: a.r })) return [confirmarComprobante(D, cobroDeAccion(a), c, a.md, hoy)];
     const files: any[] = [];
     let avisoFoto = '';
     if (a.md) {
       try { const f = await subirMediaWhatsApp(a.md); files.push({ id: f.id, name: 'comprobante-' + c.patente + '-' + a.f + '.' + EXT[f.type], cat: 'comprobante', type: f.type, size: f.size, fecha: hoy }); }
       catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; }
     }
-    const pago: any = { id: a.i, carId: c.id, choferId: c.choferId, fecha: a.f, monto: a.m, tipo: a.t === 'seguro' ? 'seguro' : c.tipo === 'alquiler' ? 'alquiler' : 'cuota', metodo: a.me || 'efectivo', parcial: Boolean(a.p), aCuenta: Boolean(a.ac), nota: 'Cargado por WhatsApp', depositado: false, origen: 'whatsapp' };
+    const pago: any = { id, carId: c.id, choferId: c.choferId, fecha: a.f, monto: a.m, tipo: a.t === 'seguro' ? 'seguro' : c.tipo === 'alquiler' ? 'alquiler' : 'cuota', metodo: a.me || 'efectivo', parcial: Boolean(a.p), aCuenta: Boolean(a.ac), nota: ['Cargado por WhatsApp', a.r ? 'Op. ' + a.r : '', a.n ? 'de ' + a.n : ''].filter(Boolean).join(' · '), depositado: false, origen: 'whatsapp' };
+    if (a.r) pago.comprobanteRef = a.r;
     if (files.length) pago.files = files;
     await guardar(u, 'payments', pago);
     D.payments.push(pago);
@@ -1363,6 +1413,9 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     const aviso = d && d.tel ? '\n\nAvisale a ' + d.nombre.split(' ')[0] + ':\n' + waLink(d.tel, 'Hola ' + d.nombre.split(' ')[0] + ', te confirmamos que registramos tu pago de ' + mon(a.m) + ' del ' + fecha(a.f) + '. ¡Gracias!') : '';
     return [txt('✅ Cobro registrado: ' + mon(a.m) + ' de ' + (d ? d.nombre : 'el chofer') + ' (' + c.patente + ').\n' + (deuda > 0 ? 'Ahora debe ' + mon(deuda) + '.' : 'Quedó al día ✅') + (files.length ? '\n📎 Comprobante guardado.' : '') + avisoFoto + aviso)];
   }
+  // Comprobante sin chofer claro: lo eligió en la lista, o pidió ver más.
+  if (a.a === 'cc' && c) return [confirmarComprobante(D, cobroDeAccion(a), c, a.md, hoy)];
+  if (a.a === 'cl') return [listaChoferesCobro(D, cobroDeAccion(a), a.md, a.o || 0)];
   if (a.a === 'gasto') {
     const id = idDeGasto(a);
     if (D.gastos.some((g: any) => g.id === id)) return [txt('Ese gasto ya estaba registrado 👍')];
@@ -1464,8 +1517,9 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
    Fotos y PDF que manda el usuario
    ====================================================================== */
 
-// Lee la foto o el PDF con el mismo esquema "factura" que usa la app. Devuelve null si no se pudo.
-async function leerTicket(mediaId: string): Promise<any> {
+// Lee la foto o el PDF: el esquema "factura" que usa la app y, si es una transferencia, además `comprobante`.
+// Devuelve null si no se pudo.
+async function leerArchivo(mediaId: string): Promise<any> {
   if (!ia) return null;
   try {
     const { bytes, tipo } = await bajarMediaWhatsApp(mediaId);
@@ -1473,20 +1527,20 @@ async function leerTicket(mediaId: string): Promise<any> {
     const usaFallback = /^claude-(opus-5|fable-5)/.test(IA_MODEL);
     const params: any = {
       model: IA_MODEL,
-      max_tokens: FACTURA.maxTokens,
+      max_tokens: ARCHIVO.maxTokens,
       system: REGLAS,
-      messages: [{ role: 'user', content: [adjuntoIA(tipo, aBase64(bytes)), { type: 'text', text: FACTURA.instruccion }] }],
-      output_config: { format: { type: 'json_schema', schema: FACTURA.schema } },
+      messages: [{ role: 'user', content: [adjuntoIA(tipo, aBase64(bytes)), { type: 'text', text: ARCHIVO.instruccion }] }],
+      output_config: { format: { type: 'json_schema', schema: ARCHIVO.schema } },
     };
     if (!IA_MODEL.includes('haiku')) params.output_config.effort = 'low';
     if (usaFallback) { params.betas = ['server-side-fallback-2026-07-01']; params.fallbacks = 'default'; }
     // Leer una imagen tarda más que interpretar un texto.
     const opciones = { timeout: 50000 };
     const r: any = usaFallback ? await ia.beta.messages.create(params, opciones) : await ia.messages.create(params, opciones);
-    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') { console.log('IA: no pudo leer el ticket:', r.stop_reason); return null; }
-    return limpiarFactura(JSON.parse((r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')));
+    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') { console.log('IA: no pudo leer el archivo:', r.stop_reason); return null; }
+    return limpiarArchivo(JSON.parse((r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')));
   } catch (e) {
-    console.log('IA: no se pudo leer el ticket:', String(e));
+    console.log('IA: no se pudo leer el archivo:', String(e));
     return null;
   }
 }
@@ -1544,9 +1598,8 @@ function listaAutosGasto(D: any, g: any, mediaId: string, desde = 0, avisos: str
 }
 // Intenta armar el gasto con el archivo. Sin `salidas`, el archivo sigue el camino de siempre
 // (bitácora, documento o ayuda); `fallo` dice que la IA está configurada pero no lo pudo leer.
-async function gastoDesdeArchivo(D: any, t: string, caption: string, c: any, mediaId: string, hoy: string, comandoConAuto: boolean): Promise<{ salidas?: Salida[]; fallo?: boolean }> {
+function gastoDesdeArchivo(D: any, leido: any, t: string, caption: string, c: any, mediaId: string, hoy: string, comandoConAuto: boolean): { salidas?: Salida[]; fallo?: boolean } {
   const dice = diceGasto(t);
-  const leido = await leerTicket(mediaId);
   const texto = leerTextoGasto(t, caption, c, hoy, leido ? leido.total : 0);
   const gastoEscrito = dice && texto.monto > 0;
   if (!leido && !gastoEscrito) {
@@ -1564,6 +1617,231 @@ async function gastoDesdeArchivo(D: any, t: string, caption: string, c: any, med
   return { salidas: [confirmarGastoFoto(D, gasto, e.auto, mediaId, A, e.origen === 'ticket')] };
 }
 
+/* ---------- Comprobantes de transferencia ---------- */
+
+const PALABRAS_COBRO = new Set(['cobramos', 'pagaron', 'comprobante', 'transferencia', 'transfirio', 'transf', 'recibo', 'mercado', 'mercadopago', 'efectivo', 'tarjeta', 'credito', 'alias', 'cbu', 'seguro', 'parcial', 'foto', 'patente', 'alquiler', 'cuota', 'cuotas', 'semanas', 'mil', 'pesos', 'dolares', 'gracias', 'hola', 'paso', 'mando', 'operacion']);
+// Lo que el usuario escribió junto al comprobante: pisa lo que leyó la IA.
+function leerTextoCobro(t: string, c: any, hoy: string, montoLeido: number): any {
+  const p = patenteEscrita(t);
+  const limpio = c ? sinPatente(t, c) : p ? t.replace(new RegExp(p, 'i'), ' ') : t;
+  const f = leerFecha(limpio, hoy);
+  // Los números muy largos son de operación, CUIT o CBU, no montos.
+  const resto = limpiarEspacios(quitar(limpio, f?.texto).replace(/\b\d{9,}\b/g, ' '));
+  const nums = leerNumeros(resto).filter(n => !n.km).map(n => n.valor);
+  return {
+    monto: montoExplicito(resto) ? nums[0] || 0 : montoDeTexto(nums, montoLeido),
+    fecha: f ? f.fecha : '',
+    metodo: detectarMetodo(resto),
+    seguro: /\bseguro\b/.test(t), aCuenta: /\ba cuenta\b/.test(t), parcial: /\bparcial\b/.test(t),
+    palabras: palabrasDeNombre(resto).filter((w: string) => w.length >= 3 && !PALABRAS_VACIAS.has(w) && !PALABRAS_COBRO.has(w)),
+  };
+}
+function contratosConChofer(D: any): any[] {
+  return D.cars.filter((c: any) => esContrato(c) && chofer(D, c.choferId))
+    .sort((a: any, b: any) => nombreChofer(D, a.choferId).localeCompare(nombreChofer(D, b.choferId)) || String(a.patente || '').localeCompare(String(b.patente || '')));
+}
+function lineasPago(x: any, dePago?: string): string[] {
+  return [dePago || (x.pagador ? '👤 Lo pagó ' + x.pagador : ''), x.ref ? '🔢 Op. ' + x.ref : ''].filter(Boolean);
+}
+// Confirma con el flujo de siempre, sumando quién pagó, el número de operación y si parece repetido.
+function confirmarComprobante(D: any, x: any, c: any, mediaId: string, hoy: string, avisos: string[] = [], dePago?: string): Salida {
+  if (!esContrato(c) || !c.choferId) return txt(c.patente + ' no tiene un contrato activo con chofer, así que no puedo registrarle un cobro.');
+  // Lo leído está en la moneda del comprobante: no se registra como si fuera la del contrato.
+  const enDolares = c.tipo === 'financiado' && !x.seguro;
+  if (x.moneda && (x.moneda === 'USD') !== enDolares) {
+    const moneda = enDolares ? 'dólares' : 'pesos';
+    return txt('💱 El comprobante es por ' + (enDolares ? pesos(x.monto) : dolares(x.monto)) + ', pero ' + (x.seguro ? 'el seguro' : 'el contrato') + ' de ' + c.patente + ' (' + nombreChofer(D, c.choferId) + ') se cobra en ' + moneda +
+      '. No registré nada.\n\nMandá el archivo de nuevo con el monto en ' + moneda + ' escrito abajo: *cobré ' + (x.seguro ? 'seguro ' : '') + 'MONTO ' + c.patente + '*');
+  }
+  const A = avisos.slice();
+  const pend = enDolares || x.seguro ? 0 : seguroPendiente(D, c.choferId);
+  if (pend > 0 && Math.abs(x.monto - pend) < 1 && Math.abs(x.monto - (+c.monto || 0)) >= 1) A.push('Es justo lo que debe de seguro. Si es eso, cancelá y mandá el archivo con *cobré seguro ' + num(x.monto) + ' ' + c.patente + '*.');
+  const dup = buscarCobroDuplicado(D.payments, { monto: x.monto, fecha: x.fecha, choferId: c.choferId, ref: x.ref });
+  if (dup) {
+    const p: any = dup.pago, de = nombreChofer(D, p.choferId);
+    A.push('*Posible duplicado:* ya hay un cobro ' + (dup.porRef ? 'con ese número de operación: ' : 'igual: ') + (p.tipo === 'cuota' ? dolares(+p.monto) : pesos(+p.monto)) + ' del ' + fecha(String(p.fecha || '').slice(0, 10)) + (de ? ' de ' + de : '') + '.');
+  }
+  const campos: any = { md: mediaId };
+  if (x.ref) campos.r = x.ref;
+  if (x.pagador) campos.n = recortar(x.pagador, 40);
+  if (dup) campos.du = 1;
+  return confirmarCobro(D, c, x, hoy, campos, lineasPago(x, dePago), A);
+}
+// Una fila por contrato (chofer y auto). `sugeridos`: los más probables; con ellos, la última fila muestra a todos.
+function listaChoferesCobro(D: any, x: any, mediaId: string, desde = 0, sugeridos: any[] = [], avisos: string[] = [], dePago?: string): Salida {
+  const todos = contratosConChofer(D);
+  if (!todos.length) return txt('No hay ningún chofer con contrato activo, así que no puedo registrar el cobro.');
+  const id = (paso: string, carId: string, extra: any = {}) => idAccion({ ...accionCobro(paso, x, carId, mediaId), ...extra }, 200);
+  const pag = sugeridos.length ? { filas: sugeridos.slice(0, 9), siguiente: 0 } : paginaDeFilas(todos, desde);
+  const filas: { id: string; titulo: string; desc?: string }[] = pag.filas.map((c: any) => ({ id: id('cc', c.id), titulo: nombreChofer(D, c.choferId) || 'Chofer sin nombre', desc: tituloAuto(c) }));
+  if (sugeridos.length && pag.filas.length < todos.length) filas.push({ id: id('cl', '', { o: 0 }), titulo: 'Otro chofer…', desc: 'Ver todos los choferes' });
+  else if (pag.siguiente) filas.push({ id: id('cl', '', { o: pag.siguiente }), titulo: 'Más choferes…', desc: 'Ver el resto' });
+  const texto = ['¿De qué chofer es este pago?\n', '💵 ' + (x.moneda === 'USD' ? dolares(x.monto) : x.moneda ? pesos(x.monto) : num(x.monto)) + ' · ' + metodoLabel(x.metodo) + ' · ' + fecha(x.fecha), ...lineasPago(x, dePago),
+    avisos.length ? '\n' + avisos.map(y => '⚠️ ' + y).join('\n') : ''].filter(Boolean).join('\n');
+  return { tipo: 'lista', boton: 'Elegir chofer', texto, filas };
+}
+function cobroDesdeArchivo(D: any, leido: any, t: string, c: any, mediaId: string, hoy: string): Salida[] {
+  // Dijo que es un cobro pero la IA no vio una transferencia: vale lo que escribió y el total que se lea.
+  const pago = leido.comprobante || { monto: leido.total, moneda: 'ARS', fecha: leido.fecha };
+  const texto = leerTextoCobro(t, c, hoy, pago.monto);
+  const { cobro, avisos } = armarCobro(pago, texto, hoy);
+  if (!cobro.monto) return [txt('💵 No encontré el monto en el archivo. Mandalo de nuevo con el monto escrito abajo, por ejemplo: *cobré 100000 ' + (c ? c.patente : 'AB123CD') + '*')];
+  const x = { ...cobro, seguro: texto.seguro, aCuenta: texto.aCuenta, parcial: texto.parcial };
+  const A: string[] = avisos.map((y: any) => y.tipo === 'monto' ? 'El comprobante dice ' + (y.moneda === 'USD' ? dolares : pesos)(y.leido) + ': uso el monto que escribiste.' : y.texto);
+  if (!leido.comprobante) A.unshift('El archivo no parece un comprobante de transferencia.');
+  const quien = [pago.pagador, pago.cuit ? 'CUIT/DNI ' + pago.cuit : '', pago.cuenta].filter(Boolean).join(' · ');
+  const dePago = [quien ? '👤 Lo pagó ' + quien : '', pago.destinatario ? '🏦 A ' + pago.destinatario : ''].filter(Boolean).join('\n');
+  const confirmar = (auto: any) => {
+    const d = chofer(D, auto.choferId);
+    const otro = d && (pago.pagador || pago.cuit) && !esElPagador(d, pago);
+    return [confirmarComprobante(D, x, auto, mediaId, hoy, otro ? A.concat('No parece haberlo pagado ' + d.nombre + ': revisá que sea de ese chofer.') : A, dePago)];
+  };
+  if (c) return confirmar(c);
+  const desconocida = patenteEscrita(t);
+  if (desconocida) A.push('La patente ' + desconocida + ' no está en la flota.');
+  const e = elegirChofer({ choferes: choferesActivos(D), palabras: texto.palabras, pago });
+  const contratos = contratosConChofer(D);
+  const autosDe = (d: any) => contratos.filter((y: any) => y.choferId === d.id);
+  if (e.chofer) {
+    const suyos = autosDe(e.chofer);
+    // Con una patente mal escrita no se adivina: se pregunta, con ese chofer primero.
+    if (suyos.length === 1 && !desconocida) return confirmar(suyos[0]);
+    if (!suyos.length) A.push(e.chofer.nombre + ' no tiene un contrato activo.');
+    return [listaChoferesCobro(D, x, mediaId, 0, suyos, A, dePago)];
+  }
+  return [listaChoferesCobro(D, x, mediaId, 0, e.posibles.flatMap(autosDe), A, dePago)];
+}
+
+/* ---------- Fotos de entrega y devolución ---------- */
+
+type TipoFoto = 'entrega' | 'devolucion';
+const MAX_FOTOS_ENVIO = 10;
+function nombreTipo(s: any): string { return NOMBRE_TIPO[s.tipo as TipoFoto]; }
+function autoDe(D: any, s: any): any { return D.todos.find((x: any) => x.id === s.carId); }
+function tituloSesion(D: any, s: any): string {
+  const c = autoDe(D, s);
+  return nombreTipo(s) + ' de ' + (c ? c.patente || tituloAuto(c) : 'un auto que ya no está');
+}
+function cuantasFotos(D: any, s: any): number { return fotosDeSesion((autoDe(D, s) || {}).files, s.sid).length; }
+function textoFotos(n: number): string { return n ? (n === 1 ? 'se guardó ' : 'se guardaron ') + plural(n, 'foto') : 'no se guardó ninguna foto'; }
+async function leerSesion(u: Usuario): Promise<any> {
+  const { data, error } = await sb.from('app_settings').select('data').eq('id', idSesion(u.tel)).maybeSingle();
+  if (error) throw new Error('No se pudo leer la sesión de fotos: ' + error.message);
+  return (data && data.data) || null;
+}
+// El auto puede venir por patente, por modelo ("el Onix blanco") o por el chofer que lo tiene.
+function autoDeSesion(D: any, t: string): any {
+  const c = buscarAuto(D, t);
+  if (c || patenteEscrita(t)) return c;
+  const resto = t.replace(/\b(entregas?|devoluci(on|ones)|ultimas?|fotos?)\b/g, ' ');
+  const porTexto = autoUnicoPorTexto(D, resto);
+  if (porTexto) return porTexto;
+  const ch = buscarChoferes(D, resto);
+  return ch.length === 1 ? autoDeChofer(D, ch[0]) : null;
+}
+function faltaAuto(t: string, ejemplo: string): Salida {
+  const p = patenteEscrita(t);
+  return txt((p ? 'No encontré ' + p + ' en la flota.' : '¿De qué auto?') + ' Escribilo con la patente, por ejemplo: *' + ejemplo + ' AB123CD*');
+}
+async function abrirSesion(u: Usuario, D: any, tipo: string, c: any): Promise<{ sesion: any; salidas: Salida[] }> {
+  const ahora = Date.now();
+  const previa = await leerSesion(u);
+  const abierta = estadoSesion(previa, ahora) === 'abierta' && !previa.cerrada;
+  const sigue = abierta && previa.tipo === tipo && previa.carId === c.id;
+  const sesion = { sid: sigue ? previa.sid : uid(), tipo, carId: c.id, ultima: ahora };
+  const { error } = await sb.from('app_settings').upsert({ id: idSesion(u.tel), data: sesion, updated_at: new Date().toISOString() });
+  if (error) throw new Error('No se pudo abrir la sesión de fotos: ' + error.message);
+  const llevadas = sigue ? cuantasFotos(D, sesion) : 0;
+  const texto = [
+    abierta && !sigue ? 'Cerré la sesión anterior (' + tituloSesion(D, previa) + '): ' + textoFotos(cuantasFotos(D, previa)) + '.\n' : '',
+    '📸 *' + capital(tituloSesion(D, sesion)) + '*' + (sigue ? ' (ya estaba abierta' + (llevadas ? ', con ' + plural(llevadas, 'foto') : '') + ')' : ''),
+    '👤 ' + (nombreChofer(D, c.choferId) || 'Sin chofer asignado'),
+    '\nMandame las fotos: las próximas quedan guardadas en ese auto. Cuando termines, escribí *listo*.',
+    'Si pasan ' + MINUTOS_SESION + ' minutos sin fotos, se cierra sola.',
+  ].filter(Boolean).join('\n');
+  return { sesion, salidas: [botones(texto, [botonCmd('listo', 'Listo')])] };
+}
+async function cerrarSesion(u: Usuario): Promise<Salida[]> {
+  let s: any = null, estado = '';
+  await modificar('app_settings', idSesion(u.tel), (x: any) => {
+    s = x; estado = estadoSesion(x, Date.now());
+    return x.cerrada || !estado ? null : Object.assign({}, x, { cerrada: Date.now() });
+  });
+  if (!s || !estado || s.cerrada) return [txt('No hay ninguna sesión de fotos abierta. Para empezar una escribí *entrega AB123CD* o *devolución AB123CD*.')];
+  // Los autos se leen después de cerrar, para contar también las últimas fotos.
+  const D = await cargar();
+  const n = cuantasFotos(D, s), c = autoDe(D, s);
+  return [txt((n ? '✅ ' : '') + capital(tituloSesion(D, s)) + ': ' + textoFotos(n) + '.' + (estado === 'vencida' ? ' La sesión ya se había cerrado sola.' : '') +
+    (n && c.patente ? '\nPara verlas: *fotos ' + nombreTipo(s) + ' ' + c.patente + '*' : ''))];
+}
+async function guardarFotoSesion(u: Usuario, D: any, s: any, mediaId: string, caption: string): Promise<Salida[]> {
+  const f = await subirMediaWhatsApp(mediaId, rutaFoto(s.sid, mediaId));
+  const hoy = hoyAR();
+  let n = 0, repetida = false, patente = '';
+  const guardada = await modificar('cars', s.carId, (data: any) => {
+    const files = data.files || [];
+    patente = data.patente || 'auto sin patente';
+    repetida = files.some((x: any) => x.id === f.id);
+    if (repetida) return null;
+    n = fotosDeSesion(files, s.sid).length + 1;
+    const nombre = nombreChofer(D, data.choferId);
+    const escrito = limpiarEspacios(sinPatente(caption, data)).replace(/^(fotos?\s+)?(de\s+)?(la\s+)?(entrega|devoluci[oó]n)(?=\s|$)/i, '').trim();
+    const nota = ['Chofer: ' + (nombre || 'sin asignar'), recortar(escrito, 150)].filter(Boolean).join(' · ');
+    return Object.assign({}, data, { files: files.concat([{ id: f.id, name: nombreFoto({ tipo: s.tipo, fecha: hoy, patente: data.patente, chofer: nombre, numero: n, ext: EXT[f.type] }), cat: 'fotos', type: f.type, size: f.size, fecha: hoy, nota }]) });
+  });
+  if (repetida) return [];
+  if (!guardada) return [txt('No encontré el auto de la sesión. Puede que lo hayan borrado: no guardé la foto.')];
+  await auditar(u, 'cars', s.carId);
+  // Cada foto estira la sesión, salvo que mientras tanto la hayan cerrado o abierto otra.
+  let abierta = false;
+  try { abierta = await modificar('app_settings', idSesion(u.tel), (x: any) => x.sid === s.sid && !x.cerrada ? Object.assign({}, x, { ultima: Math.max(x.ultima, Date.now()) }) : null); }
+  catch (e) { console.log('No se pudo extender la sesión de fotos:', String(e)); }
+  return [txt('📸 Foto ' + n + ' guardada (' + nombreTipo(s) + ' de ' + patente + ').' + (abierta ? ' Al terminar, escribí *listo*.' : ''))];
+}
+async function verFotos(c: any, tipo: string): Promise<Salida[]> {
+  const nombre = nombreTipo({ tipo });
+  const L = fotosDeTipo(c.files, tipo);
+  if (!L.length) return [txt(c.patente + ' no tiene fotos de ' + nombre + '. Para cargarlas escribí *' + nombre + ' ' + c.patente + '*.')];
+  const out: Salida[] = []; let fallaron = 0;
+  for (const f of L.slice(0, MAX_FOTOS_ENVIO)) {
+    try {
+      const x = await salidaArchivo(f, capital(nombre) + ' de ' + c.patente, f.name);
+      if (x.tipo === 'media' && f.nota) x.caption += ' · ' + f.nota;
+      out.push(x);
+    } catch (e) { fallaron++; console.log('No se pudo mandar la foto:', String(e)); }
+  }
+  if (fallaron) out.push(txt('⚠️ No pude abrir ' + plural(fallaron, 'foto') + '.'));
+  if (L.length > MAX_FOTOS_ENVIO) out.push(txt('Son las ' + MAX_FOTOS_ENVIO + ' más recientes de ' + L.length + '. El resto está en la ficha del auto en la app.'));
+  return out;
+}
+// La foto va a la sesión si hay una abierta (o si el texto la abre). Si no, sigue el camino de siempre y
+// `previas` lleva el aviso de que la sesión venció.
+async function fotoDeSesion(u: Usuario, D: any, m: any, t: string, c: any, caption: string): Promise<{ salidas?: Salida[]; previas: Salida[] }> {
+  const media = m.image || m.document;
+  if (!m.image && !String(media.mime_type || '').startsWith('image/')) return { previas: [] };
+  const tipo = pideSesion(t) || pideVerFotos(t);
+  if (tipo && c) {
+    const { sesion, salidas } = await abrirSesion(u, D, tipo, c);
+    return { salidas: salidas.concat(await guardarFotoSesion(u, D, sesion, media.id, caption)), previas: [] };
+  }
+  let s: any = null;
+  // Si no se puede leer la sesión, las fotos siguen funcionando como siempre.
+  try { s = await leerSesion(u); } catch (e) { console.log(String(e)); return { previas: [] }; }
+  const estado = estadoSesion(s, (+m.timestamp || 0) * 1000 || Date.now());
+  if (estado !== 'abierta' && estado !== 'vencida') return { previas: [] };
+  // Un pedido explícito gana: "gasto 25000 aceite", otra patente o "poliza AB123CD".
+  const documento = c && buscarCat(limpiarEspacios(sinPatente(t, c)).split(' ')[0], DOC_CATS.filter(x => x[0] !== 'fotos' && x[0] !== 'patente'));
+  if (esOtroComando(t) || documento || (c && c.id !== s.carId)) return { previas: [] };
+  if (estado === 'abierta') return { salidas: await guardarFotoSesion(u, D, s, media.id, caption), previas: [] };
+  // Avisa una sola vez, aunque lleguen varias fotos juntas.
+  let aviso = false;
+  try { aviso = await modificar('app_settings', idSesion(u.tel), (x: any) => x.sid === s.sid && !x.avisada && !x.cerrada ? Object.assign({}, x, { avisada: true }) : null); }
+  catch (e) { console.log(String(e)); }
+  if (!aviso) return { previas: [] };
+  return { previas: [txt('⌛ La sesión de fotos (' + tituloSesion(D, s) + ') se cerró sola por pasar ' + MINUTOS_SESION + ' minutos sin fotos: ' + textoFotos(cuantasFotos(D, s)) +
+    '.\nEsta foto no quedó ahí. Si era de la ' + nombreTipo(s) + ', abrí la sesión de nuevo y volvé a mandarla.')] };
+}
+
 async function recibirArchivo(u: Usuario, m: any): Promise<Salida[]> {
   const media = m.image || m.document;
   if (!media || !media.id) return [txt('No pude leer el archivo.')];
@@ -1571,15 +1849,32 @@ async function recibirArchivo(u: Usuario, m: any): Promise<Salida[]> {
   const caption = String(media.caption || '');
   const t = sinAcentos(caption).trim();
   const D = await cargar();
-  const hoy = hoyAR();
   const c = buscarAuto(D, t);
+  const { salidas, previas } = await fotoDeSesion(u, D, m, t, c, caption);
+  return salidas || previas.concat(await archivoSuelto(u, D, m, caption, t, c));
+}
+// Un archivo fuera de una sesión de fotos: gasto, cobro, comprobante, documento o bitácora.
+async function archivoSuelto(u: Usuario, D: any, m: any, caption: string, t: string, c: any): Promise<Salida[]> {
+  const media = m.image || m.document;
+  const hoy = hoyAR();
   const esCobro = /^(cobre|cobro|cobramos|me pago|me pagaron|pago|pagaron|a cuenta)\b/.test(t);
   if (c && esCobro && leerNumeros(sinPatente(t, c)).length) return prepararCobro(u, D, t, hoy, media.id);
   // Sin un comando conocido en el texto (o si dice que es un gasto), se fija si es un ticket.
   const conComando = esCobro || /\b(comprobante|transferencia|recibo)\b/.test(t) || Boolean(buscarCat(c ? sinPatente(t, c) : t, DOC_CATS));
+  // Habla de un pago pero no alcanza con lo escrito (falta el monto o el auto): se lee el comprobante.
+  // "pago seguro AB123CD" sigue guardando la póliza, como siempre; "cobré seguro AB123CD" es un cobro.
+  const esDocumento = Boolean(buscarCat(c ? sinPatente(t, c) : t, c && !/^(cobr|me pag)/.test(t) ? DOC_CATS : DOC_CATS.filter(x => x[0] !== 'fotos' && x[0] !== 'seguro')));
+  const pideCobro = Boolean(ia) && !diceGasto(t) && !esDocumento && (esCobro || (!c && /\b(comprobante|transferencia|recibo)\b/.test(t)));
+  if (pideCobro && esCobro && !puede(u, 'cobrar')) return [txt(sinPermiso())];
   let nota = '';
-  if (diceGasto(t) || !conComando) {
-    const r = await gastoDesdeArchivo(D, t, caption, c, media.id, hoy, conComando);
+  if (diceGasto(t) || !conComando || pideCobro) {
+    const leido = await leerArchivo(media.id);
+    if (pideCobro && !leido) return [txt('💵 No pude leer el comprobante. Mandá el archivo de nuevo con el monto y la patente escritos abajo, por ejemplo: *cobré 100000 ' + (c ? c.patente : 'AB123CD') + '*')];
+    if (leido && !diceGasto(t) && (leido.comprobante || (pideCobro && esCobro))) return puede(u, 'cobrar') ? cobroDesdeArchivo(D, leido, t, c, media.id, hoy) : [txt(sinPermiso())];
+    // Dijo que es un gasto y mandó la transferencia con la que lo pagó: los datos salen de ahí.
+    const p = leido && leido.comprobante;
+    if (p && p.moneda === 'ARS' && !leido.esFactura) Object.assign(leido, { esFactura: true, total: leido.total || p.monto, fecha: leido.fecha || p.fecha, proveedor: leido.proveedor || p.destinatario });
+    const r = gastoDesdeArchivo(D, leido, t, caption, c, media.id, hoy, conComando);
     if (r.salidas) return r.salidas;
     if (r.fallo) nota = '\n(No pude fijarme si era un ticket. Si lo era, mandalo escrito: *gasto MONTO concepto ' + c.patente + '*)';
   }
@@ -1635,6 +1930,9 @@ Comandos (PATENTE = patente del catálogo; NOMBRE = nombre del chofer como figur
 - gastos mes | gastos PATENTE | rentabilidad PATENTE | ranking rentabilidad
 - stock | lista de compra
 - doc PATENTE | doc PATENTE CATEGORIA   (CATEGORIA: cedula, titulo, poliza, credencial, certificado, vtv, patente, contrato, manual, fotos)
+- entrega PATENTE | devolucion PATENTE   (empieza a guardar las fotos que se manden de la entrega o la devolución del auto)
+- listo   (terminó de mandar las fotos de la entrega o la devolución)
+- fotos entrega PATENTE | fotos devolucion PATENTE   (muestra las últimas fotos guardadas de ese tipo)
 - buscar TEXTO   (marca, modelo, color o número de flota)
 - cobre MONTO PATENTE [efectivo|transferencia|mp] [FECHA]   (registra un cobro; agregá "a cuenta" o "parcial" si corresponde)
 - cobre seguro MONTO PATENTE   (el chofer pagó el seguro del auto, que se cobra aparte en pesos)
@@ -1704,6 +2002,17 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
   if (!t || /^(hola|holis|buenas|buen dia|buenos dias|buenas tardes|buenas noches|menu|inicio|opciones|help|comandos|start)\b/.test(t)) return menu(u);
   if (/^ayuda\b/.test(t)) return /cargar|carga/.test(t) ? [txt(ayudaCargar(u))] : menu(u);
   if (/^(como cargo|cargar datos|ayuda cargar|como cargar)\b/.test(t)) return [txt(ayudaCargar(u))];
+
+  // --- Fotos de entrega y devolución ---
+  const tipoVer = pideVerFotos(t);
+  if (tipoVer) { const c = autoDeSesion(D, t); return c ? await verFotos(c, tipoVer) : [faltaAuto(t, 'fotos ' + nombreTipo({ tipo: tipoVer }))]; }
+  const tipoSesion = pideSesion(t);
+  if (tipoSesion) {
+    if (!puede(u, 'cargar')) return [txt(sinPermiso())];
+    const c = autoDeSesion(D, t);
+    return c ? (await abrirSesion(u, D, tipoSesion, c)).salidas : [faltaAuto(t, nombreTipo({ tipo: tipoSesion }))];
+  }
+  if (diceListo(t)) return puede(u, 'cargar') ? await cerrarSesion(u) : [txt(sinPermiso())];
 
   // --- Cargas (empiezan con un verbo) ---
   if (/^(registra(r)?\s+)?(un\s+)?(cobre|cobro|cobramos|cobrar|me pago|me pagaron|pago|pagaron|abono|a cuenta|pago a cuenta)\b/.test(t) && leerNumeros(t).length) return prepararCobro(u, D, t, hoy);
@@ -1797,6 +2106,19 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
     const r = unChofer(d => d.tel ? 'Chat con ' + d.nombre + ': ' + waLink(d.tel) : d.nombre + ' no tiene teléfono cargado.'); if (r.length) return r;
   }
 
+  const conIA = async (): Promise<Salida[] | null> => {
+    if (desdeIA || !ia) return null;
+    const r = await interpretarConIA(D, texto, hoy);
+    if (r && r.comando) {
+      const salida = await responder(u, D, r.comando, true);
+      if (salida.length) return salida;
+    }
+    return r && r.respuesta ? [txt(r.respuesta)] : null;
+  };
+  // "Voy a sacar las fotos de la entrega del AB123CD": con la patente sola se iría a la ficha.
+  const deEntrega = hablaDeEntrega(t);
+  if (deEntrega) { const salida = await conIA(); if (salida) return salida; }
+
   // --- Fichas ---
   if (c) return fichaAuto(D, c, hoy);
   const ch = choferesEn();
@@ -1809,15 +2131,40 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
   }
 
   // --- Lenguaje libre ---
-  if (!desdeIA && ia) {
-    const r = await interpretarConIA(D, texto, hoy);
-    if (r && r.comando) {
-      const salida = await responder(u, D, r.comando, true);
-      if (salida.length) return salida;
-    }
-    if (r && r.respuesta) return [txt(r.respuesta)];
-  }
+  const salida = deEntrega ? null : await conIA();
+  if (salida) return salida;
   return [txt('No te entendí 🤔\nEscribí *menú* para ver las opciones' + (puede(u, 'cargar') ? ' o *ayuda cargar* para ver cómo cargar datos.' : '.'))];
+}
+
+/* ======================================================================
+   Notas de voz (opcional)
+   ====================================================================== */
+
+// Pasa el audio a texto con OpenAI. Devuelve '' si no se escucha nada o si la API falla.
+async function transcribir(mediaId: string): Promise<string> {
+  const { bytes, tipo } = await bajarMediaWhatsApp(mediaId, AUDIOS, 'Mandá una nota de voz o escribime el mensaje.');
+  try {
+    const r = await fetch(URL_TRANSCRIPCION, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + VOZ_KEY },
+      body: pedidoTranscripcion(bytes, tipo, VOZ_MODEL),
+      signal: AbortSignal.timeout(50000),
+    });
+    if (!r.ok) { console.log('Voz: error ' + r.status + ':', await r.text()); return ''; }
+    return limpiarTranscripcion(await r.json());
+  } catch (e) {
+    console.log('Voz: no se pudo transcribir:', String(e));
+    return '';
+  }
+}
+async function recibirAudio(u: Usuario, m: any): Promise<Salida[]> {
+  if (!VOZ_KEY) return [txt('🎧 Las notas de voz todavía no están habilitadas, perdón. Escribime el mensaje y te ayudo, o mandá *menú* para ver las opciones.')];
+  if (!m.audio?.id) return [txt('No pude leer el audio.')];
+  const texto = await transcribir(m.audio.id);
+  if (!texto) return [txt('🎧 No pude entender el audio. Probá de nuevo o escribime el mensaje.')];
+  // Se manda antes de procesar: si después algo falla, igual se ve qué se entendió.
+  await enviar(m.from, txt('Entendí: ' + texto));
+  return await responder(u, await cargar(), texto);
 }
 
 /* ======================================================================
@@ -1855,9 +2202,9 @@ async function procesar(m: any): Promise<void> {
     } else if (m.type === 'image' || m.type === 'document') {
       salidas = await recibirArchivo(u, m);
     } else if (m.type === 'audio') {
-      salidas = [txt('Todavía no entiendo audios 🎧 Escribime el mensaje, o *menú* para ver las opciones.')];
+      salidas = await recibirAudio(u, m);
     } else {
-      salidas = [txt('Por ahora entiendo texto, fotos y PDF. Escribí *menú* para ver las opciones.')];
+      salidas = [txt('Por ahora entiendo texto, ' + (VOZ_KEY ? 'notas de voz, ' : '') + 'fotos y PDF. Escribí *menú* para ver las opciones.')];
     }
   } catch (err) {
     console.log('Error respondiendo:', String(err));
