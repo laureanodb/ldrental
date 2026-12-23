@@ -1,5 +1,7 @@
 import { vencimientosAlquiler, esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
-import { cuotasDeCargo, vencidoDeCargo as vencidoDeCargoHoy, itemsAtrasoCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
+import { cuotasDeCargo } from '../supabase/functions/_shared/cuotas-deuda.js';
+import { pendienteOtras, detalleOtras, atrasoOtras, esDeContratoCerrado } from './imputacion-cierre.js';
+import { desdeReal, tramoContiene } from './tramos.js';
 import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
 import { VENC, TIPOS, MANTENIMIENTO_ITEMS, COLS } from './constants.js';
@@ -37,15 +39,20 @@ export function finFinanciado(c) {
   return d;
 }
 
+// Cobros de alquiler (o cuotas) que cuentan para el contrato actual del auto: desde su inicio, sin los de un
+// chofer anterior cuyo contrato ya se cerró con su saldo (ver imputacion-cierre.js).
+export function pagosDelContrato(c) {
+  const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
+  return de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio && !esDeContratoCerrado(c, p));
+}
 export function calc(c) {
   const r = { debt: 0, late: 0, paid: 0, due: 0, weeks: 0, saldo: null, total: 0 };
   if (!isContract(c) || !c.inicio || !c.monto) return r;
   const d = days(parse(c.inicio), today());
   if (d < 0) return r;
   let weeks = Math.floor(d / 7) + 1;
-  const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
   if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
-  const pagos = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio);
+  const pagos = pagosDelContrato(c);
   const paidTodo = pagos.reduce((a, p) => a + (+p.monto || 0), 0);
   const inicial = Math.max(0, +c.deudaInicial || 0);
   // Financiado sin seguimiento en esta app: se ven los datos del contrato, no la deuda.
@@ -174,7 +181,7 @@ export function desafiosCumplidos(driverId) {
 export function utilizacionAuto(c, dias) {
   const hasta = today(); const desdeVentana = new Date(hasta); desdeVentana.setDate(desdeVentana.getDate() - dias);
   const desdeVentanaIso = iso(desdeVentana), hastaIso = iso(hasta);
-  const periodos = (c.historialChoferes || []).map(h => ({ desde: h.desde > desdeVentanaIso ? h.desde : desdeVentanaIso, hasta: (h.hasta && h.hasta < hastaIso) ? h.hasta : hastaIso }))
+  const periodos = (c.historialChoferes || []).map(h => ({ h, d: desdeReal(c, h) })).map(({ h, d }) => ({ desde: d > desdeVentanaIso ? d : desdeVentanaIso, hasta: (h.hasta && h.hasta < hastaIso) ? h.hasta : hastaIso }))
     .filter(p => p.desde <= p.hasta);
   if (!periodos.length && c.choferId && c.inicio) periodos.push({ desde: c.inicio > desdeVentanaIso ? c.inicio : desdeVentanaIso, hasta: hastaIso });
   let diasOcupado = 0;
@@ -861,23 +868,15 @@ export function driverDebt(id) {
    Sin cuotas, se debe todo desde la fecha (o desde "vence"). Con cuotas, solo lo de las cuotas ya vencidas.
    Se pagan con cobros de tipo 'cargo' (no tocan el alquiler ni al revés), lo más viejo primero. */
 export { cuotasDeCargo };
-const vencidoDeCargo = x => vencidoDeCargoHoy(x, iso(today()));
-const pagadoCargos = driverId => de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').reduce((a, p) => a + (+p.monto || 0), 0);
+// Un cobro imputado al saldo de un contrato cerrado solo baja ese cargo (ver imputacion-cierre.js).
+const cargosDe = driverId => (de('drivers', 'id', driverId)[0] || {}).cargosOtros || [];
+const cobrosDe = driverId => de('payments', 'choferId', driverId).filter(p => p.choferId === driverId);
 export function otrasPendiente(driverId) {
-  const d = de('drivers', 'id', driverId)[0];
-  const vencido = ((d && d.cargosOtros) || []).reduce((a, x) => a + vencidoDeCargo(x), 0);
-  return Math.max(0, vencido - pagadoCargos(driverId));
+  return pendienteOtras(cargosDe(driverId), cobrosDe(driverId), iso(today()));
 }
 // Detalle de cada deuda con lo pagado (lo más viejo primero), las cuotas vencidas y el saldo total.
 export function otrasDeudasDetalle(driverId) {
-  const d = de('drivers', 'id', driverId)[0];
-  let resto = pagadoCargos(driverId);
-  return ((d && d.cargosOtros) || []).slice().sort((a, b) => String(a.vence || a.fecha || '').localeCompare(String(b.vence || b.fecha || ''))).map(x => {
-    const total = +x.monto || 0, Q = cuotasDeCargo(x);
-    const pagado = Math.min(total, resto); resto -= pagado;
-    const vencido = vencidoDeCargo(x);
-    return { x, total, pagado, saldo: Math.max(0, total - pagado), vencido, debeHoy: Math.max(0, vencido - pagado), cuotas: Q.length > 1 ? Q.length : 0, cuotasVencidas: Q.filter(q => !q.fecha || q.fecha <= iso(today())).length, valorCuota: Q.length > 1 ? Q[0].monto : 0 };
-  });
+  return detalleOtras(cargosDe(driverId), cobrosDe(driverId), iso(today()));
 }
 export function otrasSaldoTotal(driverId) {
   return otrasDeudasDetalle(driverId).reduce((a, r) => a + r.saldo, 0);
@@ -904,14 +903,13 @@ export function deudaPorTipo(driverId) {
   const mp = de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito);
   const adelSi = ((d && d.adelantos) || []).filter(x => +x.monto > 0).map(x => ({ desde: x.vence || x.fecha, monto: +x.monto }));
   const adelPagado = -((d && d.adelantos) || []).filter(x => +x.monto < 0).reduce((a, x) => a + (+x.monto || 0), 0);
-  const otrasItems = ((d && d.cargosOtros) || []).flatMap(x => itemsAtrasoCargo(x, iso(today())));
-  const otrasPagado = de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').reduce((a, p) => a + (+p.monto || 0), 0);
+  const otrasAtraso = atrasoOtras(cargosDe(driverId), cobrosDe(driverId), iso(today()));
   const atraso = {
     alquiler: alquiler > 0 ? lateAlq : 0, cuotas: cuotas > 0 ? lateCuotas : 0,
     multas: multas > 0 ? semanasDesde(mp.map(desdeMulta).filter(Boolean).sort()[0]) : 0,
     adelantos: adelantos > 0 ? semanasDesde(desdeImpago(adelSi, adelPagado)) : 0,
     seguro: seguro > 0 ? semanasDesde(seguroPendienteDesde(driverId)) : 0,
-    otras: otras > 0 ? semanasDesde(desdeImpago(otrasItems, otrasPagado)) : 0,
+    otras: otras > 0 ? semanasDesde(desdeImpago(otrasAtraso.items, otrasAtraso.pagado)) : 0,
   };
   const late = Math.max(0, ...Object.values(atraso));
   return { alquiler, cuotas, multas, adelantos, seguro, otras, atraso, late, ars: alquiler + multas + adelantos + seguro + otras };
@@ -934,14 +932,16 @@ export function textoDesglose(t, conAtraso) {
     .concat(t.cuotas > 0 ? ['Cuotas ' + moneyUSD(t.cuotas) + at('cuotas')] : []).join(' · ');
 }
 export function choferEnFecha(c, fecha) {
-  const h = (c.historialChoferes || []).find(x => x.desde <= fecha && (!x.hasta || fecha <= x.hasta));
+  // Primero el tramo que contiene la fecha tal como está guardado; si no hay, con el inicio real del contrato.
+  const H = (c.historialChoferes || []).filter(Boolean);
+  const h = H.find(x => x.desde <= fecha && (!x.hasta || fecha <= x.hasta)) || H.find(x => tramoContiene(c, x, fecha));
   if (h) return h.choferId;
   if (c.choferId && (!c.inicio || fecha >= c.inicio)) return c.choferId;
   return '';
 }
 export function carHistoryForDriver(driverId) {
   const out = [];
-  S.cars.forEach(c => (c.historialChoferes || []).forEach(h => { if (h.choferId === driverId) out.push({ patente: c.patente, desde: h.desde, hasta: h.hasta }); }));
+  S.cars.forEach(c => (c.historialChoferes || []).forEach(h => { if (h.choferId === driverId) out.push({ patente: c.patente, desde: desdeReal(c, h), hasta: h.hasta }); }));
   return out.sort((a, b) => b.desde.localeCompare(a.desde));
 }
 export function diasEnTaller(c) {
@@ -1152,7 +1152,7 @@ export function gastoMantenimientoAuto(c) {
 export function lineaDeTiempoAuto(c) {
   const out = [];
   (c.historialChoferes || []).forEach(x => {
-    out.push({ fecha: x.desde, texto: 'Asignado a ' + (de('drivers', 'id', x.choferId)[0] || {}).nombre || 'chofer eliminado' });
+    out.push({ fecha: desdeReal(c, x), texto: 'Asignado a ' + (de('drivers', 'id', x.choferId)[0] || {}).nombre || 'chofer eliminado' });
     if (x.hasta) out.push({ fecha: x.hasta, texto: 'Desasignado de ' + ((de('drivers', 'id', x.choferId)[0] || {}).nombre || 'chofer eliminado') });
   });
   montosHistorialVisibles(c.montoHistorial).forEach(x => out.push({ fecha: x.fecha, texto: 'Monto actualizado a ' + (c.tipo === 'financiado' ? moneyUSD(x.monto) : money(x.monto)) }));

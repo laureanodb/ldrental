@@ -3,11 +3,11 @@
 // actual guardado con otra fecha que el contrato, y los cobros que quedan del lado de otro chofer.
 // Cada arreglo se confirma, no borra nada, queda en la auditoría y se puede deshacer.
 import { S } from '../state.js';
-import { esc, fdate, money } from '../utils.js';
+import { esc, fdate, money, iso, today } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save, auditarImportacion } from '../data.js';
 import { isAdmin } from '../roles.js';
-import { revisarTramos, corregirTramo, marcarTramoRevisado, deshacerTramo, corregirInicioActivo, reasignarCobro, deshacerCobro } from '../revisar-tramos.js';
+import { revisarTramos, corregirTramo, marcarTramoRevisado, deshacerTramo, corregirInicioActivo, corregirInicioCerrado, imputarCobro, deshacerImputacionCobro, hayPendientes, reasignarCobro, deshacerCobro } from '../revisar-tramos.js';
 import { diaAnterior } from '../asignaciones.js';
 
 const soloAdmin = () => { if (isAdmin()) return true; toast('Solo un administrador puede hacer esto', 'error'); return false; };
@@ -19,8 +19,8 @@ let pendiente = null;
 
 export function revisarTramosView() {
   if (!soloAdmin()) return;
-  const L = revisarTramos({ cars: S.cars, payments: S.payments, drivers: S.drivers });
-  const pend = L.filter(r => r.tramos.length || r.inicioDistinto || r.cobros.length);
+  const L = revisarTramos({ cars: S.cars, payments: S.payments, drivers: S.drivers, hoy: iso(today()) });
+  const pend = L.filter(hayPendientes);
   let h = '<h3>Revisar tramos del historial</h3>' +
     '<div class="small muted" style="margin-bottom:8px">Tramos que vienen del historial viejo (cambios de chofer cargados desde la ficha, con la fecha en que se cargó el cambio), superpuestos o abiertos, y cobros que quedan del lado de otro chofer. Nada se borra; cada arreglo se puede deshacer.</div>';
   if (!pend.length) h += '<div class="card small" style="color:var(--ok)">✓ No hay tramos ni cobros para revisar.</div>';
@@ -37,6 +37,15 @@ export function revisarTramosView() {
       h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>' + esc(x.nombre) + '</b>: el tramo actual está guardado desde ' + fdate(x.guardado) + ' (día del cambio) y el contrato empieza el ' + fdate(x.contrato) + '.' +
         '<div class="row" style="gap:6px;margin-top:4px"><button class="btn sec sm" onclick="confirmarRevisionTramo(\'inicio\',\'' + c.id + '\',\'' + esc(x.ref) + '\')">Usar el inicio del contrato</button></div></div>';
     }
+    r.iniciosCerrados.forEach(x => {
+      h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>' + esc(x.nombre) + '</b>: el tramo cerrado está guardado ' + rango(x.guardado, x.hasta) + ' y su contrato empezó el ' + fdate(x.contrato) + '.' +
+        '<div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap"><button class="btn sec sm" onclick="confirmarRevisionTramo(\'inicio-cerrado\',\'' + c.id + '\',\'' + esc(x.ref) + '\')">Usar el inicio del contrato</button><button class="btn sec sm" onclick="confirmarRevisionTramo(\'revisado\',\'' + c.id + '\',\'' + esc(x.ref) + '\')">Marcar revisado</button></div></div>';
+    });
+    r.sinImputar.forEach(x => {
+      h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)">Cobro de <b>' + esc(x.nombre) + '</b> del ' + fdate(x.pago.fecha) + ' por ' + money(x.pago.monto) + ': es de su contrato ya cerrado y no bajó el saldo de alquiler pasado a otras deudas (' + money(x.plan.pendiente) + ').' +
+        (x.duda ? '<div style="color:var(--warn)">Se cargó el mismo día del cierre: antes de imputarlo fijate que no estuviera ya descontado en ese saldo.</div>' : '') +
+        '<div class="row" style="gap:6px;margin-top:4px"><button class="btn sec sm" onclick="confirmarRevisionTramo(\'imputar\',\'' + c.id + '\',\'' + esc(x.tramo.ref) + '\',\'' + esc(x.pago.id) + '\')">Imputarlo a ese saldo</button></div></div>';
+    });
     r.cobros.forEach(x => {
       const p = x.pago;
       h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)">Cobro de <b>' + esc(((S.drivers.find(d => d.id === p.choferId) || {}).nombre) || 'chofer') + '</b> del ' + fdate(p.fecha) + ' por ' + money(p.monto) + ': ' + esc(x.motivo) + '.' +
@@ -48,6 +57,7 @@ export function revisarTramosView() {
   if (hechos.length) {
     h += '<div class="sec-t">Arreglos hechos (se pueden deshacer)</div><div class="card small">' + hechos.map(r => r.corregidos.map(x => x.tipo === 'tramo'
       ? '<div class="row between" style="padding:3px 0"><span><span class="plate">' + esc(r.car.patente) + '</span> ' + esc(x.nombre) + ' ' + rango(x.desde, x.hasta) + (x.revisado ? ' (revisado)' : x.antes ? ' (antes ' + rango(x.antes.desde, x.antes.hasta) + ')' : '') + '</span><button class="btn sec sm" onclick="confirmarRevisionTramo(\'deshacer\',\'' + r.car.id + '\',\'' + esc(x.ref) + '\')">Deshacer</button></div>'
+      : x.tipo === 'imputado' ? '<div class="row between" style="padding:3px 0"><span><span class="plate">' + esc(r.car.patente) + '</span> cobro del ' + fdate(x.pago.fecha) + ' ' + money(x.pago.monto) + ' imputado al saldo de alquiler</span><button class="btn sec sm" onclick="confirmarRevisionTramo(\'deshacer-imputar\',\'' + r.car.id + '\',\'\',\'' + esc(x.pago.id) + '\')">Deshacer</button></div>'
       : '<div class="row between" style="padding:3px 0"><span><span class="plate">' + esc(r.car.patente) + '</span> cobro del ' + fdate(x.pago.fecha) + ' ' + money(x.pago.monto) + ' reasignado</span><button class="btn sec sm" onclick="confirmarRevisionTramo(\'deshacer-cobro\',\'' + r.car.id + '\',\'\',\'' + esc(x.pago.id) + '\')">Deshacer</button></div>').join('')).join('') + '</div>';
   }
   h += '<button class="btn sec block" style="margin-top:10px" onclick="historialImportarView()">Volver</button>';
@@ -82,6 +92,11 @@ export async function confirmarRevisionTramo(accion, carId, ref, pagoId) {
       pendiente = null; // se guarda directo: la pantalla anterior ya era la confirmación
     } else if (accion === 'revisado') { col = 'cars'; obj = marcarTramoRevisado(c, ref, meta()); texto = c.patente + ': tramo marcado como revisado'; }
     else if (accion === 'inicio') { col = 'cars'; obj = corregirInicioActivo(c, meta()); texto = c.patente + ': el tramo actual empieza el ' + fdate(c.inicio); }
+    else if (accion === 'inicio-cerrado') { col = 'cars'; obj = corregirInicioCerrado(c, ref, meta()); const h = obj.historialChoferes.find(x => x.id === ref); texto = c.patente + ': el tramo cerrado queda ' + rango(h.desde, h.hasta); }
+    else if (accion === 'imputar') {
+      const p = S.payments.find(x => x.id === pagoId), r = imputarCobro(c, p, { payments: S.payments, drivers: S.drivers, hoy: iso(today()) }, meta());
+      col = 'payments'; obj = r.obj; texto = c.patente + ': el cobro del ' + fdate(p.fecha) + ' de ' + money(p.monto) + ' ' + r.plan.texto + '; quedan ' + money(r.plan.pendiente - r.plan.aplica) + (r.plan.aviso ? '. Ojo: ' + r.plan.aviso : '');
+    } else if (accion === 'deshacer-imputar') { const p = S.payments.find(x => x.id === pagoId); col = 'payments'; obj = deshacerImputacionCobro(p); texto = c.patente + ': se deshizo la imputación del cobro del ' + fdate(p.fecha); }
     else if (accion === 'deshacer') { col = 'cars'; obj = deshacerTramo(c, ref); texto = c.patente + ': se deshizo la corrección del tramo'; }
     else if (accion === 'cobro') { const p = S.payments.find(x => x.id === pagoId); col = 'payments'; obj = reasignarCobro(p, ref, meta()); texto = c.patente + ': cobro del ' + fdate(p.fecha) + ' de ' + money(p.monto) + ' atado al tramo de su chofer'; }
     else if (accion === 'deshacer-cobro') { const p = S.payments.find(x => x.id === pagoId); col = 'payments'; obj = deshacerCobro(p); texto = c.patente + ': se deshizo la reasignación del cobro del ' + fdate(p.fecha); }

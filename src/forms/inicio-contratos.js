@@ -8,6 +8,7 @@ import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { calc, isContract, driverName } from '../calc.js';
 import { canVerFinanzas } from '../roles.js';
+import { reanclarTarifas } from '../tramos.js';
 import { normalizarNumero } from '../numeros.js';
 
 export function inicioContratosView() {
@@ -36,7 +37,7 @@ export async function guardarInicioContratos() {
     if (!inicio) { toast('Falta la fecha de inicio de ' + c.patente, 'error'); return; }
     if (inicio > iso(today())) { toast('El inicio de ' + c.patente + ' es una fecha futura', 'error'); return; }
     if (inicio === c.inicio && deudaInicial === (+c.deudaInicial || 0)) continue;
-    if (await save('cars', Object.assign({}, c, { inicio, deudaInicial, deudaInicialNota: deudaInicial ? (c.deudaInicialNota || 'Cargada en Inicio de los contratos') : '' }))) n++;
+    if (await save('cars', Object.assign({}, c, inicio !== c.inicio ? reanclarTarifas(c, inicio) : {}, { inicio, deudaInicial, deudaInicialNota: deudaInicial ? (c.deudaInicialNota || 'Cargada en Inicio de los contratos') : '' }))) n++;
   }
   toast(n ? n + ' contrato(s) actualizados' : 'No había cambios');
   inicioContratosView();

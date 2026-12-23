@@ -7,7 +7,7 @@ import { esc, val, uid, iso, today, parse, days, fdate } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de, enPasada } from '../memo.js';
-import { isContract, badge } from '../calc.js';
+import { isContract, badge, pagosDelContrato } from '../calc.js';
 import { isSnoozed } from '../snooze.js';
 import { settings } from '../settings.js';
 
@@ -169,11 +169,10 @@ export async function marcarSaludado(id, tipo, cerrar) {
 /* ---------- Racha de semanas seguidas sin atrasarse ---------- */
 // Una semana cuenta si al terminar (día 7) lo pagado más los ajustes cubre todas las semanas hasta esa.
 function rachaAuto(c) {
-  const kind = c.tipo === 'alquiler' ? 'alquiler' : 'cuota';
   const inicio = parse(c.inicio), monto = +c.monto, inicial = Math.max(0, +c.deudaInicial || 0);
   const transcurridos = days(inicio, today());
   if (transcurridos < 0) return 0;
-  const movs = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === kind && p.fecha >= c.inicio).map(p => [p.fecha, +p.monto || 0])
+  const movs = pagosDelContrato(c).map(p => [p.fecha, +p.monto || 0])
     .concat((c.ajustesDeuda || []).map(a => [a.fecha || c.inicio, +a.monto || 0])).sort((a, b) => (a[0] < b[0] ? -1 : 1));
   let completas = Math.floor(transcurridos / 7);
   if (c.tipo === 'financiado' && +c.cuotas) completas = Math.min(completas, +c.cuotas);

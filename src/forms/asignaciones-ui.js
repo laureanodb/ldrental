@@ -6,7 +6,8 @@ import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
 import { driverName, badge } from '../calc.js';
-import { asignacionesDeAuto, asignacionesDeChofer, pagosDeAsignacion, saldoFinalSalida, autoConCambioDeChofer } from '../asignaciones.js';
+import { asignacionesDeAuto, asignacionesDeChofer, pagosDeAsignacion, saldoFinalSalida, autoConCambioDeChofer, asignacionActiva } from '../asignaciones.js';
+import { CONCEPTO_SALDO } from '../imputacion-cierre.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { htmlDepositoTramo } from './depositos-contrato-ui.js';
@@ -35,9 +36,9 @@ export function historialChoferesHtml(c) {
   return '<div class="sec-t">Historial de choferes</div>' + L.map(a => {
     const P = pagosDeAsignacion(a);
     const cobrado = P.reduce((x, p) => x + (+p.monto || 0), 0);
-    return '<details class="card" style="margin-bottom:8px"' + (a.estado === 'activa' ? ' open' : '') + '><summary class="row between" style="cursor:pointer;gap:8px"><span><b>' + esc(driverName(a.choferId) || 'Chofer eliminado') + '</b> ' + badge(a.estado === 'activa' ? 'ok' : 'mute', a.estado === 'activa' ? 'Activa' : 'Cerrada') + '</span><span class="small muted">' + (a.desde ? fdate(a.desde) : '¿?') + ' – ' + (a.hasta ? fdate(a.hasta) : 'actual') + '</span></summary>' +
+    return '<details class="card" style="margin-bottom:8px"' + (a.estado === 'activa' ? ' open' : '') + '><summary class="row between" style="cursor:pointer;gap:8px;flex-wrap:wrap"><span><b>' + esc(driverName(a.choferId) || 'Chofer eliminado') + '</b> ' + badge(a.estado === 'activa' ? 'ok' : 'mute', a.estado === 'activa' ? 'Activa' : 'Cerrada') + '</span><span class="small muted">' + (a.desde ? fdate(a.desde) : '¿?') + ' – ' + (a.hasta ? fdate(a.hasta) : 'actual') + '</span>' + (a.estado !== 'activa' && a.tarifas.length > 1 ? '<span class="small muted" style="flex-basis:100%">' + txtTarifas(a.tarifas) + '</span>' : '') + '</summary>' +
       '<div style="margin-top:8px">' +
-      (a.tarifas.length ? filaSaldo('Tarifa semanal', txtTarifas(a.tarifas)) : '') +
+      (a.tarifas.length && (a.estado === 'activa' || a.tarifas.length === 1) ? filaSaldo('Tarifa semanal', txtTarifas(a.tarifas)) : '') +
       (c.tipo !== 'financiado' ? htmlDepositoTramo(c, a) : '') +
       (a.semanaAdelantada ? filaSaldo('Semana adelantada al entrar', money(a.semanaAdelantada)) : '') +
       filaSaldo('Cobros', P.length ? P.length + ' · ' + money(cobrado) : 'ninguno') +
@@ -103,8 +104,15 @@ export async function confirmarCerrarYAsignar(carId) {
   const pasar = document.getElementById('cya_pasar');
   if (pasar && pasar.checked && saldo.alquiler > 0) {
     const d = de('drivers', 'id', saliente)[0];
-    if (d && !(await save('drivers', Object.assign({}, d, { cargosOtros: (d.cargosOtros || []).concat([{ id: uid(), fecha: fechaFin, monto: saldo.alquiler, concepto: 'Saldo de alquiler', nota: 'Al cerrar ' + (c.patente || 'el auto') + ' (contrato desde ' + fdate(c.inicio) + ')' }]) })))) return;
-    saldo.alquilerPasadoAOtras = true;
+    // El cargo guarda de qué tramo es y qué cobros ya estaban descontados: así un pago que entre después se
+    // puede imputar a este saldo, y uno de antes no se descuenta dos veces.
+    const cargo = {
+      id: uid(), fecha: fechaFin, monto: saldo.alquiler, concepto: CONCEPTO_SALDO, nota: 'Al cerrar ' + (c.patente || 'el auto') + ' (contrato desde ' + fdate(c.inicio) + ')',
+      carId: c.id, asignacionId: (asignacionActiva(c) || {}).id || '',
+      pagosIncluidos: de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.choferId === saliente && p.tipo === 'alquiler').map(p => p.id),
+    };
+    if (d && !(await save('drivers', Object.assign({}, d, { cargosOtros: (d.cargosOtros || []).concat([cargo]) })))) return;
+    saldo.alquilerPasadoAOtras = true; saldo.cargoId = cargo.id;
   }
   // 2) Se cierra el tramo y se abre el nuevo en el mismo auto.
   const idTramoNuevo = uid();
