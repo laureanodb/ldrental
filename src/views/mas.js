@@ -147,7 +147,7 @@ export function viewMas() {
     ['Reporte personalizado', 'reportePersonalizadoForm()', 'reportes'],
     ['Cobranza de la semana (meta)', 'metaSemanalView()', 'reportes'],
     ['Metas de la flota', 'metasForm()', 'reportes'],
-    ['Chequeo trimestral del negocio (IA)', 'chequeoView()', 'reportes'],
+    ...(featureOculta('chequeo') ? [] : [['Chequeo trimestral del negocio (IA)', 'chequeoView()', 'reportes']]),
     ['Cuánto tardás en resolver cada cosa', 'tiemposRespuestaView()', 'reportes'],
     ['Km de la flota por semana', 'kmFlotaView()', 'reportes'],
     ['Services hechos a tiempo', 'servicesATiempoView()', 'reportes'],
@@ -181,7 +181,7 @@ export function viewMas() {
   const nPend = cantidadPendientes();
   const admin = (isAdmin() || nPend ? [['Gastos para aprobar' + (nPend ? ' (' + nPend + ')' : ''), 'aprobacionesView()']] : [])
     .concat([['Ajustes', "goMas('ajustes')"], ['Copia de seguridad', "goMas('backup')"], ['Salud de los datos', "goMas('saluddatos')"], ['Google (Calendar, Sheets, Drive)', "goMas('google')"]])
-    .concat(isAdmin() ? [['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ['Bitácora de decisiones', 'bitacoraView()'], ['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Errores de la app', 'erroresView()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']] : [])
+    .concat(isAdmin() ? [['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ...(featureOculta('bitacoraDecisiones') ? [] : [['Bitácora de decisiones', 'bitacoraView()']]),['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Errores de la app', 'erroresView()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']] : [])
     .concat([['Papelera (lo borrado en los últimos 30 días)', 'papeleraView()']]);
   h += grupo('Administración', admin);
   h += '<div class="mas-extra">';

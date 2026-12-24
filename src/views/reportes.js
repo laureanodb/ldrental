@@ -4,7 +4,7 @@ import { plate, rentabilidadAuto, driverPagadoPorMoneda, autosSinRoiEnDolares, d
 import { canVerFinanzas } from '../roles.js';
 import { GASTO_CATS, CANALES_PROSPECTO, MOTIVOS_REEMPLAZO } from '../constants.js';
 import { saldoAutoseguro } from '../autoseguro.js';
-import { settings, saveSettings } from '../settings.js';
+import { settings, saveSettings, featureOculta } from '../settings.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { de } from '../memo.js';
 import { vigentes } from '../gastos-vigentes.js';
@@ -397,6 +397,8 @@ function seccionFlujoCaja() {
 }
 
 function seccionIndiceSalud() {
+  // Oculto: ni se muestra ni guarda el puntaje del mes.
+  if (featureOculta('indiceSalud')) return '';
   const idx = indiceSaludFlota();
   if (!idx) return '';
   const color = idx.score >= 80 ? 'var(--ok)' : idx.score >= 55 ? 'var(--warn)' : 'var(--bad)';
@@ -485,6 +487,7 @@ function seccionSaludChoferes() {
 }
 
 function seccionNps() {
+  if (featureOculta('encuestas')) return '';
   const rows = tendenciaNps(6);
   if (!rows.length) return '';
   const max = 5;

@@ -41,7 +41,7 @@ En Vercel, `buildCommand` es `npm test && npm run build`: si un test falla, no s
 | `src/data.js` | `save()` / `remove()`: guardado con control de versiones, cola sin conexión, cierre de mes, auditoría y cambios sensibles. |
 | `src/memo.js` | Índices (`de(col, campo, valor)`) y memoria de cálculos. Llamar `tocarDatos()` si se cambia `S` a mano. |
 | `src/calc.js` | Cuentas del negocio: deuda (`calc`), alertas, rentabilidad, mantenimiento. |
-| `src/settings.js` | Ajustes. Los de `SYNC_KEYS` se comparten entre usuarios (tabla `app_settings`). |
+| `src/settings.js` | Ajustes. Los de `SYNC_KEYS` se comparten entre usuarios (tabla `app_settings`). `featureOculta(key)` dice si una función está oculta: las de `FEATURES_OCULTAS_POR_DEFECTO` (`constants.js`) se ven solo si están en `featuresMostradas`; las demás, salvo que estén en `featuresOcultas`. |
 | `src/forms/` | Formularios y pantallas de cada tema (auto, chofer, cobro, acta, etc.). |
 | `src/views/` | Pestañas principales (panel, autos, choferes, cobros, más…). |
 | `src/membrete.js` | Encabezado, numeración correlativa y pie de todos los PDF. |

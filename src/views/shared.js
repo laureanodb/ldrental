@@ -3,9 +3,9 @@ import { S, ui } from '../state.js';
 import { save } from '../data.js';
 import { esc, val, fdate, iso, today } from '../utils.js';
 import { badge, usoDeDatos, saludDeDatos , alerts } from '../calc.js';
-import { settings, saveSettings } from '../settings.js';
+import { settings, saveSettings, featureOculta } from '../settings.js';
 import { CASAS_DOLAR, cotizacion, textoCotizacion, cargarDolar, cargarSerieDolar } from '../dolar.js';
-import { PANEL_KPIS, FEATURES_TOGGLEABLES } from '../constants.js';
+import { PANEL_KPIS, FEATURES_TOGGLEABLES, FEATURES_OCULTAS_POR_DEFECTO } from '../constants.js';
 import { snooze } from '../snooze.js';
 import { isEnTramite, marcarEnTramite, quitarEnTramite } from '../tramite.js';
 import { toast, openModal } from '../modal.js';
@@ -114,13 +114,13 @@ export function ajustesCard() {
   '<label class="f"><span>Vigencia de contrato financiado <small>meses</small></span><input id="a_vigenciaFinanciado" inputmode="numeric" value="' + settings.vigenciaContratoFinanciadoMeses + '"></label></div>' +
   '<div class="two"><label class="f"><span>Costo mensual estimado de una aseguradora externa</span><input id="a_autoseguroCosto" inputmode="numeric" value="' + settings.autoseguroCostoEstimadoMensual + '"></label>' +
   '<label class="f"><span>Avisar si el fondo de autoseguro baja de</span><input id="a_autoseguroUmbral" inputmode="numeric" value="' + settings.autoseguroUmbralAviso + '"></label></div>' +
-  '<div class="sec-t">Peso de cada factor del índice de salud <small>%, se normalizan solos</small></div>' +
+  (featureOculta('indiceSalud') ? '' : '<div class="sec-t">Peso de cada factor del índice de salud <small>%, se normalizan solos</small></div>' +
   '<div class="two"><label class="f"><span>Choferes al día</span><input id="a_pesoAlDia" inputmode="numeric" value="' + settings.pesoIndiceAlDia + '"></label>' +
   '<label class="f"><span>Sin vencimientos urgentes</span><input id="a_pesoUrgentes" inputmode="numeric" value="' + settings.pesoIndiceUrgentes + '"></label></div>' +
-  '<label class="f"><span>Utilización de flota</span><input id="a_pesoUtilizacion" inputmode="numeric" value="' + settings.pesoIndiceUtilizacion + '"></label>' +
-  '<div class="sec-t">Funciones nuevas</div>' +
-  '<div class="small muted" style="margin-bottom:6px">Desmarcá las que no quieras usar por ahora. Se pueden volver a activar cuando quieras.</div>' +
-  FEATURES_TOGGLEABLES.map(x => '<label class="chk"><input type="checkbox" class="a_feat" value="' + x[0] + '"' + (!(settings.featuresOcultas || []).includes(x[0]) ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') +
+  '<label class="f"><span>Utilización de flota</span><input id="a_pesoUtilizacion" inputmode="numeric" value="' + settings.pesoIndiceUtilizacion + '"></label>') +
+  '<div class="sec-t">Funciones opcionales</div>' +
+  '<div class="small muted" style="margin-bottom:6px">Marcá las que quieras ver y desmarcá las que no uses. Ocultar una función no borra sus datos: la podés volver a mostrar cuando quieras.</div>' +
+  FEATURES_TOGGLEABLES.map(x => '<label class="chk"><input type="checkbox" class="a_feat" value="' + x[0] + '"' + (featureOculta(x[0]) ? '' : ' checked') + '><span>' + x[1] + '</span></label>').join('') +
   '<div class="sec-t">Accesos rápidos de arriba</div>' +
   '<div class="small muted" style="margin-bottom:6px">Elegí las acciones que aparecen arriba a la derecha (en el celular, como íconos al lado de la lupa). Buscar ya está siempre a mano.</div>' +
   [0, 1, 2].map(i => '<label class="f"><span>Botón ' + (i + 1) + (i === 2 ? ' (principal)' : '') + '</span><select id="a_fab' + i + '">' + FAB_OPCIONES.map(x => '<option value="' + x[0] + '"' + ((settings.fabAcciones || [])[i] === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>').join('') +
@@ -185,13 +185,19 @@ function patchAjustesGenerales() {
     vigenciaContratoFinanciadoMeses: +val('a_vigenciaFinanciado') || settings.vigenciaContratoFinanciadoMeses,
     autoseguroCostoEstimadoMensual: +val('a_autoseguroCosto') || 0,
     autoseguroUmbralAviso: +val('a_autoseguroUmbral') || 0,
+    fabAcciones: [val('a_fab0'), val('a_fab1'), val('a_fab2')].filter(Boolean),
+  });
+  // Los pesos del índice de salud están en la pantalla solo si esa función se muestra.
+  if (document.getElementById('a_pesoAlDia')) Object.assign(patch, {
     pesoIndiceAlDia: +val('a_pesoAlDia') || settings.pesoIndiceAlDia,
     pesoIndiceUrgentes: +val('a_pesoUrgentes') || settings.pesoIndiceUrgentes,
     pesoIndiceUtilizacion: +val('a_pesoUtilizacion') || settings.pesoIndiceUtilizacion,
-    fabAcciones: [val('a_fab0'), val('a_fab1'), val('a_fab2')].filter(Boolean),
   });
   const featEls = document.querySelectorAll('.a_feat');
-  if (featEls.length) patch.featuresOcultas = [...featEls].filter(el => !el.checked).map(el => el.value);
+  if (featEls.length) {
+    patch.featuresOcultas = [...featEls].filter(el => !el.checked).map(el => el.value);
+    patch.featuresMostradas = [...featEls].filter(el => el.checked && FEATURES_OCULTAS_POR_DEFECTO.includes(el.value)).map(el => el.value);
+  }
   return patch;
 }
 // Un solo guardado para toda la pantalla de Ajustes. Primero se valida todo; si algo no está bien, no se guarda nada.

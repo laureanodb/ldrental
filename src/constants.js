@@ -30,6 +30,7 @@ export const CHANGELOG = [
     'Historial de cambios completo: cada vez que alguien guarda un auto, un chofer, un cobro o una multa queda anotado qué dato cambió, cómo estaba antes y cómo quedó. También las fotos y archivos, las importaciones y lo que se carga por WhatsApp o desde el portal del chofer. En la ficha del auto hay un solo botón, "Historial de cambios (quién cambió qué)"; los guardados viejos, de los que no se sabe qué cambió, los ve el administrador como "Guardado (sin detalle, registro anterior)".',
     'En Revisar datos, Revisar tramos y la importación del historial, todas las fechas se ven como día/mes/año (30/10/2026). Antes algunas aparecían al revés, como 2026-10-30.',
     'Buscar archivos huérfanos (administrador): además del total, ahora ves cuáles son, con el nombre, la carpeta, el tamaño y la fecha en que se subió cada uno, para revisarlos antes de borrar.',
+    'Menú y reportes más cortos: quedaron ocultos los desafíos del mes, el escáner Bluetooth de códigos de falla (a mano se cargan igual), el índice de salud de la flota, la satisfacción de choferes en Reportes, el chequeo trimestral y la bitácora de decisiones. No se borró nada: el administrador los vuelve a mostrar desde Más → Ajustes → Funciones opcionales.',
   ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',
@@ -291,7 +292,15 @@ export const FEATURES_TOGGLEABLES = [
   ['adelantos', 'Adelantos a choferes'],
   ['desafios', 'Desafíos del mes'],
   ['fab', 'Botón flotante de acceso rápido'],
+  ['obd', 'Leer códigos de falla con escáner Bluetooth'],
+  ['indiceSalud', 'Índice de salud de la flota (Reportes)'],
+  ['encuestas', 'Satisfacción de choferes: encuestas del portal (Reportes)'],
+  ['chequeo', 'Chequeo trimestral del negocio (IA)'],
+  ['bitacoraDecisiones', 'Bitácora de decisiones'],
 ];
+// Las que vienen ocultas de fábrica: se ven solo si un administrador las marca en Ajustes
+// (quedan en settings.featuresMostradas). Sus datos no se borran.
+export const FEATURES_OCULTAS_POR_DEFECTO = ['desafios', 'obd', 'indiceSalud', 'encuestas', 'chequeo', 'bitacoraDecisiones'];
 export const ASEGURADORAS =['Allianz', 'Sancor', 'Mercantil', 'Fed. Pat.', 'Zurich', 'Nación', 'Rivadavia', 'Provincia', 'Mapfre', 'Holando', 'Otro'];
 export const COMBUSTIBLES = [['nafta', 'Nafta'], ['diesel', 'Diésel'], ['gnc', 'GNC'], ['electrico', 'Eléctrico'], ['hibrido', 'Híbrido']];
 export const RATINGS = [['bueno', 'Cumplidor'], ['regular', 'Regular'], ['malo', 'Problemático']];
