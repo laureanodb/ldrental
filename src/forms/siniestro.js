@@ -1,7 +1,7 @@
 import { $, val, uid, iso, today, esc } from '../utils.js';
 import { S } from '../state.js';
 import { TIPOS_SINIESTRO, SINIESTRO_ESTADOS, RESPONSABLE_SINIESTRO } from '../constants.js';
-import { openModal, closeModal, toast } from '../modal.js';
+import { openModal, volverDeForm, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { carById, choferEnFecha, driverName, proveedoresActivos, isContract } from '../calc.js';
 import { carForm } from './car.js';
@@ -57,7 +57,7 @@ export function siniestroForm(carId, editId) {
   '<label class="f"><span>Notas</span><textarea id="si_notas">' + esc(ex ? ex.notas : '') + '</textarea></label>' +
   '<div class="sec-t">Archivos</div><div id="files"></div><div id="fstatus" class="small" style="margin:-4px 0 12px;overflow-wrap:anywhere"></div>' +
   (ex ? '<button class="btn sec block" style="margin-bottom:8px" onclick="denunciaSiniestroView(\'' + ex.id + '\')">Armar la denuncia para el seguro</button>' : '') +
-  '<div class="row"><button class="btn grow" onclick="saveSiniestro(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
+  '<div class="row"><button class="btn grow" onclick="saveSiniestro(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="volverDeForm()">Cancelar</button></div>';
   openModal(h);
   renderFiles('siniestros', ex ? ex.id : null);
 }
@@ -104,7 +104,7 @@ export async function saveSiniestro(editId) {
   const chkAutoseguro = document.getElementById('si_autoseguro');
   if (chkAutoseguro && chkAutoseguro.checked && !chkAutoseguro.disabled) await pagarSiniestroDesdeAutoseguro(o.id);
   if (!editId) { toast('Siniestro registrado. Podés adjuntar fotos o el parte.'); siniestroForm(carId, o.id); }
-  else { closeModal(); toast('Siniestro guardado'); }
+  else { volverDeForm(); toast('Siniestro guardado'); }
 }
 export async function generarGastoSiniestro(siniestroId) {
   const s = de('siniestros', 'id', siniestroId)[0];

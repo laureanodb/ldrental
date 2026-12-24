@@ -1,7 +1,7 @@
 import { $, val, uid, iso, today, esc, parse } from '../utils.js';
 import { S } from '../state.js';
 import { TIPOS_INFRACCION, MULTA_ESTADOS, PUNTOS_INFRACCION_DEFAULT, RESULTADO_DESCARGO } from '../constants.js';
-import { openModal, closeModal, toast } from '../modal.js';
+import { openModal, volverDeForm, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { carById, driverName, choferEnFecha, isContract } from '../calc.js';
 import { settings } from '../settings.js';
@@ -45,7 +45,7 @@ export function multaForm(carId, editId) {
   '<label class="f"><span>Notas</span><textarea id="mu_notas">' + esc(ex ? ex.notas : '') + '</textarea></label>' +
   '<div class="sec-t">Archivos</div><div id="files"></div><div id="fstatus" class="small" style="margin:-4px 0 12px;overflow-wrap:anywhere"></div>' +
   (ex ? botonHistorialCambios('multas', ex.id, 'Multa' + (ex.numeroActa ? ' ' + ex.numeroActa : '')) : '') +
-  '<div class="row"><button class="btn grow" onclick="saveMulta(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
+  '<div class="row"><button class="btn grow" onclick="saveMulta(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="volverDeForm()">Cancelar</button></div>';
   openModal(h);
   renderFiles('multas', ex ? ex.id : null);
 }
@@ -92,7 +92,7 @@ export async function saveMulta(editId) {
   const chkDep = document.getElementById('mu_descontarDeposito');
   if (chkDep && chkDep.checked && !chkDep.disabled) await descontarMultaDeDeposito(o.id);
   if (!editId) { toast('Multa registrada. Podés adjuntar el acta o el comprobante.'); multaForm(carId, o.id); }
-  else { closeModal(); toast('Multa guardada'); }
+  else { volverDeForm(); toast('Multa guardada'); }
 }
 export async function descontarMultaDeDeuda(multaId) {
   const m = de('multas', 'id', multaId)[0];

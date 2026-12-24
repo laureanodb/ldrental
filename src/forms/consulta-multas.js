@@ -113,7 +113,7 @@ export async function cargarMultaManual(i) {
   const { c, j } = ronda[i];
   window.multaForm(c.id);
   const org = document.getElementById('mu_organismo'); if (org) org.value = corto(j);
-  // Al guardar vuelve a la ficha del auto; la consulta queda anotada.
+  // Al guardar o cancelar se vuelve a donde se estaba (volverDeForm); la consulta queda anotada.
   await anotar(c, j.id, 'con', 1);
 }
 export async function terminarConMultas(i) {

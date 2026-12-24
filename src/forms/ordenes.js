@@ -5,7 +5,7 @@ import { alPapelera } from './papelera.js';
 import { opcionesChecklist, tareasDeChecklist, checklistPorId } from './checklists.js';
 import { S, ui } from '../state.js';
 import { esc, val, uid, iso, today, fdate, money, num1 } from '../utils.js';
-import { openModal, closeModal, toast } from '../modal.js';
+import { openModal, closeModal, volverDeForm, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
 import { settings, saveSettings } from '../settings.js';
@@ -158,10 +158,10 @@ export function otForm(carId, otId) {
     '<div class="row between"><b>Costo total del arreglo</b><b>' + money(k.total) + '</b></div>' +
     '<div class="small muted" style="margin-top:4px">Al cerrar, queda en el historial de mantenimiento con lo pagado afuera (' + money(k.externa + k.otros) + '). Los repuestos ya se contaron al comprarlos y la mano de obra propia es costo interno.</div></div>';
 
-  if (abierta) h += '<div class="row"><button class="btn grow" onclick="cerrarOTForm(\'' + c.id + '\',\'' + o.id + '\')">Cerrar orden</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Volver al auto</button></div>' +
+  if (abierta) h += '<div class="row"><button class="btn grow" onclick="cerrarOTForm(\'' + c.id + '\',\'' + o.id + '\')">Cerrar orden</button><button class="btn sec" onclick="volverDeForm()">Volver</button></div>' +
     (canDelete() ? '<button class="btn danger block" style="margin-top:10px" onclick="confirmDel(this,()=>cancelarOT(\'' + c.id + '\',\'' + o.id + '\'))">Cancelar orden</button>' : '') +
     (canDelete() ? '<button class="btn danger block" style="margin-top:8px" onclick="confirmDel(this,()=>borrarOT(\'' + c.id + '\',\'' + o.id + '\'))">Borrar orden (por ejemplo, una de prueba)</button>' : '');
-  else h += '<div class="small muted" style="margin-bottom:8px">' + (o.estado === 'cerrada' ? 'Cerrada el ' + fdate(o.fechaCierre) : 'Cancelada') + '.</div><button class="btn sec block" onclick="carForm(\'' + c.id + '\')">Volver al auto</button>' +
+  else h += '<div class="small muted" style="margin-bottom:8px">' + (o.estado === 'cerrada' ? 'Cerrada el ' + fdate(o.fechaCierre) : 'Cancelada') + '.</div><button class="btn sec block" onclick="volverDeForm()">Volver</button>' +
     (canDelete() && o.estado === 'cancelada' ? '<button class="btn danger block" style="margin-top:8px" onclick="confirmDel(this,()=>borrarOT(\'' + c.id + '\',\'' + o.id + '\'))">Borrar orden</button>' : '');
   openModal(h);
   hydrateThumbs(document.getElementById('modal'));
@@ -259,7 +259,7 @@ export async function cerrarOT(carId, otId) {
 }
 export async function cancelarOT(carId, otId) {
   const { c, o } = buscar(carId, otId); if (!o) return;
-  if (await guardarOT(c, Object.assign({}, o, { estado: 'cancelada', fechaCierre: iso(today()) }), 'Orden cancelada')) { window.carForm(carId); window.setTabAuto('mant'); }
+  if (await guardarOT(c, Object.assign({}, o, { estado: 'cancelada', fechaCierre: iso(today()) }), 'Orden cancelada')) volverDeForm('mant');
 }
 
 /* ---------- Tablero de órdenes (Más) ---------- */
@@ -299,5 +299,5 @@ export async function reabrirOT(carId, otId) {
 export async function borrarOT(carId, otId) {
   const { c, o } = buscar(carId, otId); if (!o) return;
   if (o.estado === 'cerrada') { toast('Una orden cerrada no se puede borrar: ya está en el historial de mantenimiento', 'error'); return; }
-  if (await save('cars', Object.assign({}, c, { ordenes: (c.ordenes || []).filter(x => x.id !== otId) }))) { alPapelera('ordenes', o, { carId }); toast('Orden ' + (o.numero || '') + ' borrada (queda 30 días en la papelera)'); window.carForm(carId); window.setTabAuto('mant'); }
+  if (await save('cars', Object.assign({}, c, { ordenes: (c.ordenes || []).filter(x => x.id !== otId) }))) { alPapelera('ordenes', o, { carId }); toast('Orden ' + (o.numero || '') + ' borrada (queda 30 días en la papelera)'); volverDeForm('mant'); }
 }

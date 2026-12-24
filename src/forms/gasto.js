@@ -1,7 +1,7 @@
 import { val, uid, iso, today, esc } from '../utils.js';
 import { S } from '../state.js';
 import { GASTO_CATS, RECLAMO_SEGURO_ESTADOS } from '../constants.js';
-import { openModal, closeModal, toast } from '../modal.js';
+import { openModal, closeModal, volverDeForm, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { carById, proveedoresActivos } from '../calc.js';
 import { carForm } from './car.js';
@@ -31,7 +31,7 @@ export function gastoForm(carId) {
   '<label class="f"><span>Descripción</span><textarea id="g_desc"></textarea></label>' +
   '<label class="chk"><input type="checkbox" id="g_sinFactura"><span>Sin factura</span></label>' +
   '<label class="chk"><input type="checkbox" id="g_reclamoSeguro"><span>A reclamar al seguro</span></label>' +
-  '<div class="row"><button class="btn grow" onclick="saveGasto(\'' + c.id + '\', this)">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
+  '<div class="row"><button class="btn grow" onclick="saveGasto(\'' + c.id + '\', this)">Guardar</button><button class="btn sec" onclick="volverDeForm()">Cancelar</button></div>';
   openModal(h);
 }
 // Factura leída con IA para el gasto que se está cargando.
@@ -102,11 +102,11 @@ export function reclamoSeguroForm(gastoId) {
   const h = '<h3>Reclamo al seguro</h3>' +
   '<div class="small muted" style="margin-bottom:10px">' + esc(g.descripcion || g.categoria) + ' · ' + esc(g.fecha) + '</div>' +
   '<label class="f"><span>Estado</span><select id="rs_estado">' + RECLAMO_SEGURO_ESTADOS.map(x => '<option value="' + x[0] + '"' + (g.reclamoEstado === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
-  '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarReclamoSeguro(\'' + g.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + g.carId + '\')">Cancelar</button></div>';
+  '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarReclamoSeguro(\'' + g.id + '\')">Guardar</button><button class="btn sec" onclick="volverDeForm()">Cancelar</button></div>';
   openModal(h);
 }
 export async function guardarReclamoSeguro(gastoId) {
   const g = de('gastos', 'id', gastoId)[0];
   if (!g) return;
-  if (await save('gastos', Object.assign({}, g, { reclamoEstado: val('rs_estado') }))) { toast('Guardado'); carForm(g.carId); }
+  if (await save('gastos', Object.assign({}, g, { reclamoEstado: val('rs_estado') }))) { toast('Guardado'); volverDeForm(); }
 }
