@@ -4,7 +4,7 @@ import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { TIPOS, VENC, COMBUSTIBLES, GASTO_CATS, MULTA_ESTADOS, MOTIVOS_REEMPLAZO, TIPOS_SINIESTRO, SINIESTRO_ESTADOS, ASEGURADORAS, TRANSMISIONES, COBERTURAS_SEGURO, ELEMENTOS_SEGURIDAD, CUMPLIMIENTO_NORMATIVO_ITEMS, RECLAMO_SEGURO_ESTADOS, STOCK_UNIDADES } from '../constants.js';
-import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, rentabilidadAuto,fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
+import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, rentabilidadAuto,fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, avisosMontoMensual, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
 import { seccionOrdenes } from './ordenes.js';
 import { seccionTurnos } from './portal-pedidos.js';
 import { campoGpsId } from './gps.js';
@@ -128,7 +128,7 @@ function tabpanel(tab, visible, content) {
 }
 
 // La transferencia a nombre de LD cuando se compra. No es "Título transferido al chofer" (tituloTransferido), que es la del financiado.
-function camposTransferencia(c) {
+export function camposTransferencia(c) {
   return '<label class="chk"><input type="checkbox" id="c_yaTransferido" onchange="document.getElementById(\'transferenciaBox\').style.display=this.checked?\'none\':\'\'"' + (c.yaTransferido ? ' checked' : '') + '><span>Ya vino transferido <small>cuando lo compraste ya estaba a nombre de LD: no hubo costo</small></span></label>' +
     '<div class="two" id="transferenciaBox"' + (c.yaTransferido ? ' style="display:none"' : '') + '><label class="f"><span>Transferencia a nombre de LD <small>lo que costó, opcional</small></span><input id="c_costoTransferencia" inputmode="decimal" value="' + esc(c.costoTransferencia || '') + '"></label>' +
     selectorMoneda('c_costoTransferenciaMoneda', 'Moneda de la transferencia', c.costoTransferencia, c.costoTransferenciaMoneda) + '</div>';
@@ -663,12 +663,7 @@ async function guardarFichaAuto(btn, id) {
   });
   const nuevoSeguro = +val('c_seguroMensual') || 0, nuevaPatente = +val('c_patenteMensual') || 0;
   if (isAdmin()) {
-    const otrosSeguro = S.cars.filter(x => x.id !== id && +x.seguroMensual > 0).map(x => +x.seguroMensual);
-    const otrasPatente = S.cars.filter(x => x.id !== id && +x.patenteMensual > 0).map(x => +x.patenteMensual);
-    const promSeguro = otrosSeguro.length ? otrosSeguro.reduce((a, x) => a + x, 0) / otrosSeguro.length : null;
-    const promPatente = otrasPatente.length ? otrasPatente.reduce((a, x) => a + x, 0) / otrasPatente.length : null;
-    if (nuevoSeguro && promSeguro && nuevoSeguro > promSeguro * 5) avisos.push('el seguro mensual parece muy alto comparado con el resto de la flota (¿ceros de más?)');
-    if (nuevaPatente && promPatente && nuevaPatente > promPatente * 5) avisos.push('la patente mensual parece muy alta comparada con el resto de la flota (¿ceros de más?)');
+    avisos.push(...avisosMontoMensual(id, nuevoSeguro, nuevaPatente));
   }
   // Km: si baja o el salto es imposible, se avisa; si se confirma, queda como corrección (no cuenta como km recorridos).
   const motivoKm = ex ? motivoKmRaro(ultimaLecturaKm(ex), +val('c_km') || 0, hoy) : '';

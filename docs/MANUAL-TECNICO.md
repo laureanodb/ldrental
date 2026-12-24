@@ -169,6 +169,9 @@ dólar de hoy (dolarapi, `cotizacion()`) solo vale para cosas de hoy, y la panta
 compra + patentamiento + `costoTransferencia` (ponerlo a nombre de LD; con `yaTransferido` no suma). `tituloTransferido` es otra
 cosa: la transferencia al chofer que terminó de pagar un financiado. Los formularios usan `src/moneda-ui.js`.
 
+**Carga guiada:** `src/carga-guiada.js` dice qué datos de plata le faltan a cada auto y `src/forms/carga-guiada-ui.js` los pide de a
+uno. La vista previa es `rentabilidadAuto` sobre una copia del auto con los cambios, y solo guarda (con `save`) al confirmar.
+
 ## Funciones de Supabase
 
 | Función | Para qué | Sin usuario |

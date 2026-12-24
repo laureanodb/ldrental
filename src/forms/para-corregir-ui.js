@@ -7,6 +7,7 @@ import { isAdmin, puedeRevisarDatos, puedeVer } from '../roles.js';
 import { paraCorregir, NIVELES, nombreTema } from '../para-corregir.js';
 import { avisosNuevos, contarAvisos, guardarRevision, leerRevision, revisadoHoy } from '../revision-diaria.js';
 import { enPractica } from '../practica.js';
+import { tarjetaCargaGuiada } from './carga-guiada-ui.js';
 import { GRAVEDAD, PANTALLAS, MAXIMO, NOTAS, datosParaRevisar, abrirAviso } from './aviso-datos.js';
 
 // La lista para el usuario actual. Se rehace solo si cambian los datos, el día o el rol (el Panel la pide en cada dibujo).
@@ -87,6 +88,7 @@ export function viewParaCorregir() {
   let h = '<div class="small muted" style="margin-bottom:8px">Los datos que faltan o no cierran, con lo más importante primero. Esta pantalla solo muestra: el botón de cada fila te lleva a donde se corrige.</div>';
   if (!puedeRevisarDatos()) h += '<div class="small muted" style="margin-bottom:8px">Con tu usuario ves lo que falta en las fichas. Lo que no cierra en las cuentas lo ven el administrador y el operador.</div>';
   if (revision) h += tarjetaRevision(L, revision, nuevos);
+  h += tarjetaCargaGuiada();
   if (!L.length) h += '<div class="card small" style="color:var(--ok)">✓ No hay nada para corregir.</div>';
   NIVELES.forEach(([nivel, titulo]) => {
     const N = L.filter(x => x.nivel === nivel);

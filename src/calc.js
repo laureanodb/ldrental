@@ -1120,6 +1120,14 @@ export function gastosFijosMensuales(c) {
   const seguro = seguroPaga(c) === 'empresa' ? (+c.seguroMensual || 0) : 0, patente = +c.patenteMensual || 0, mantenimientoEstimado = +c.mantenimientoMensualEstimado || 0;
   return { seguro, patente, mantenimientoEstimado, total: seguro + patente + mantenimientoEstimado };
 }
+// Un monto mensual de seguro o patente más de 5 veces mayor que el promedio de los otros autos: suele tener ceros de más.
+export function avisosMontoMensual(id, seguro, patente) {
+  const promedio = k => { const L = S.cars.filter(x => x.id !== id && +x[k] > 0).map(x => +x[k]); return L.length ? L.reduce((a, x) => a + x, 0) / L.length : null; };
+  const pSeguro = promedio('seguroMensual'), pPatente = promedio('patenteMensual'), out = [];
+  if (seguro && pSeguro && seguro > pSeguro * 5) out.push('el seguro mensual parece muy alto comparado con el resto de la flota (¿ceros de más?)');
+  if (patente && pPatente && patente > pPatente * 5) out.push('la patente mensual parece muy alta comparada con el resto de la flota (¿ceros de más?)');
+  return out;
+}
 export function gastosFijosFlotaMensual() {
   return activeCars().reduce((a, c) => a + gastosFijosMensuales(c).total, 0);
 }

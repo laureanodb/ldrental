@@ -190,7 +190,7 @@ describe('pantalla', () => {
     viewPanel();
     expect(foto()).toBe(previo); expect(base.pedidos()).toEqual([]);
     expect(d.querySelectorAll('input,select,textarea,form')).toHaveLength(0);
-    acciones(d).forEach(a => expect(a).toMatch(/^(carForm|driverForm|multaForm|goMas|go|revisar(Datos|Tramos|Depositos)View|datosFaltantesView)\(/));
+    acciones(d).forEach(a => expect(a).toMatch(/^(carForm|driverForm|multaForm|goMas|go|revisar(Datos|Tramos|Depositos)View|datosFaltantesView|cargaGuiadaForm)\(/));
   });
   it('escapa lo cargado por el usuario', () => {
     poner({ cars: [{ id: '1', patente: '<img src=x>', tipo: 'alquiler', choferId: '' }] });
@@ -245,7 +245,8 @@ describe('permisos', () => {
       expect(new Set(L.map(x => x.tipo))).toEqual(new Set(['faltaplata', 'sinseguro', 'fichas']));
       // Como no ven el aviso de contrato incompleto, el dato que falta aparece con los de la ficha.
       expect(L.find(x => x.id === 'c' && x.tipo === 'faltaplata').detalle).toContain('Chofer');
-      acciones(d).forEach(a => expect(a).toMatch(/^(carForm|driverForm|datosFaltantesView)\(/));
+      // El supervisor ve las finanzas y edita autos: además puede abrir la carga guiada.
+      acciones(d).forEach(a => expect(a).toMatch(rol === 'supervisor' ? /^(carForm|driverForm|datosFaltantesView|cargaGuiadaForm)\(/ : /^(carForm|driverForm|datosFaltantesView)\(/));
     });
   });
   it('al cambiar de rol no queda guardada la lista del anterior', () => {
