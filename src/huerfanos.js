@@ -7,6 +7,9 @@ import { getQueue } from './offline.js';
 import { TABLA_HISTORIAL } from './historial-cambios.js';
 import { toast, openModal, closeModal } from './modal.js';
 import { settings } from './settings.js';
+import { esc } from './utils.js';
+import { fechaDMA } from './fechas.js';
+import { horaArgentina } from './forms/historial-cambios-ui.js';
 
 /* Dónde puede haber referencias a archivos. En vez de enumerar campo por campo (files, fotos, foto, pdfId,
    firmaPath, comprobantesPortal…) se recorre el registro entero: si mañana un dato nuevo guarda la ruta de un
@@ -15,6 +18,7 @@ export const TABLAS_CON_ARCHIVOS = COLS.concat(['cajachica', 'app_settings', TAB
 const COLUMNAS = { [TABLA_HISTORIAL]: 'id,valor_anterior,valor_nuevo' };
 // Lo recién subido puede no tener registro todavía (un formulario sin guardar, el bot a mitad de camino).
 const HORAS_RECIENTE = 24;
+const MAX_EN_LISTA = 200;
 
 // Todas las rutas de Storage ("2026/archivo.jpg") que aparecen en un valor, a cualquier profundidad.
 // También las que están adentro de un texto más largo, como un link firmado.
@@ -75,9 +79,9 @@ export async function buscarArchivosHuerfanos() {
       (items || []).forEach(it => {
         if (!it.id) return;
         const path = carpeta.name + '/' + it.name;
-        const size = (it.metadata && it.metadata.size) || 0;
-        totalBytes += size; totalArchivos++;
-        archivos.push({ path, size, creado: Date.parse(it.created_at) });
+        const size = it.metadata && it.metadata.size;
+        totalBytes += size || 0; totalArchivos++;
+        archivos.push({ path, size, creado: Date.parse(it.created_at), subido: it.created_at });
       });
     }
     // Después de listar: lo que se guarde mientras tanto ya cuenta como usado.
@@ -91,16 +95,28 @@ export async function buscarArchivosHuerfanos() {
   }
   mostrarHuerfanos(huerfanos, totalBytes, totalArchivos, recientes);
 }
+// Cuáles son: nombre, carpeta, tamaño y fecha de subida, por carpeta y nombre. Lo que el listado no trae va con "—".
+function listaHuerfanos(lista) {
+  const filas = lista.map(x => { const i = x.path.lastIndexOf('/'); return { ...x, carpeta: x.path.slice(0, i), nombre: x.path.slice(i + 1) }; })
+    .sort((a, b) => a.carpeta.localeCompare(b.carpeta, 'es') || a.nombre.localeCompare(b.nombre, 'es'));
+  const quedan = filas.length - MAX_EN_LISTA;
+  return '<div class="card small" id="hf_lista" style="margin-bottom:10px;max-height:300px;overflow:auto">' + filas.slice(0, MAX_EN_LISTA).map(x =>
+    '<div class="hf-fila" style="padding:4px 0"><div style="overflow-wrap:anywhere"><b>' + esc(x.nombre) + '</b></div>' +
+    '<div class="muted">Carpeta ' + (esc(x.carpeta) || '—') + ' · ' + (Number.isFinite(x.size) ? fmtBytes(x.size) : '—') + ' · ' +
+    (fechaDMA(x.subido) || horaArgentina(x.subido || '') || '—') + '</div></div>').join('') + '</div>' +
+    (quedan > 0 ? '<div class="small muted" style="margin-bottom:10px">Se muestran los primeros ' + MAX_EN_LISTA + '. ' +
+      (quedan === 1 ? 'Queda 1 más sin mostrar: "Eliminar todos" también lo incluye.' : 'Quedan ' + quedan + ' más sin mostrar: "Eliminar todos" también los incluye.') + '</div>' : '');
+}
 function mostrarHuerfanos(lista, totalBytes, totalArchivos, recientes) {
   huerfanosActuales = lista;
-  const total = lista.reduce((a, x) => a + x.size, 0);
+  const total = lista.reduce((a, x) => a + (x.size || 0), 0);
   const limiteBytes = (settings.almacenamientoAvisoMB || 0) * 1024 * 1024;
   const pct = limiteBytes ? Math.round(totalBytes / limiteBytes * 100) : 0;
   const h = '<h3>Archivos huérfanos</h3>' +
   '<div class="card" style="margin-bottom:10px"><div class="row between small"><span class="muted">Almacenamiento total</span><b' + (pct >= 80 ? ' style="color:var(--warn)"' : '') + '>' + fmtBytes(totalBytes) + '</b></div>' +
   '<div class="small muted">' + totalArchivos + ' archivo' + (totalArchivos === 1 ? '' : 's') + (limiteBytes ? ' · ' + pct + '% del aviso configurado (' + settings.almacenamientoAvisoMB + ' MB)' : '') + '</div>' +
   (limiteBytes && pct >= 80 ? '<div class="small" style="color:var(--warn);margin-top:4px">Te estás acercando al límite. Considerá borrar archivos huérfanos o comprimir fotos viejas.</div>' : '') + '</div>' +
-  (lista.length ? '<div class="small muted" style="margin-bottom:10px">' + lista.length + ' archivo' + (lista.length === 1 ? '' : 's') + ' sin ningún registro que lo use · ' + fmtBytes(total) + '</div>' +
+  (lista.length ? '<div class="small muted" style="margin-bottom:10px">' + lista.length + ' archivo' + (lista.length === 1 ? '' : 's') + ' sin ningún registro que lo use · ' + fmtBytes(total) + '</div>' + listaHuerfanos(lista) +
   '<button class="btn danger block" onclick="confirmDel(this,()=>confirmarBorrarHuerfanos())">Eliminar todos</button>'
   : '<div class="card muted">No se encontraron archivos huérfanos.</div>') +
   (recientes ? '<div class="small muted" style="margin-top:8px">Subidos en las últimas ' + HORAS_RECIENTE + ' horas y todavía sin registro: ' + recientes + '. No se tocan, por si se están cargando.</div>' : '') +

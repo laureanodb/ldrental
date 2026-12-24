@@ -29,6 +29,7 @@ export const CHANGELOG = [
     'Al tocar Cancelar o guardar los cambios de una multa volvés a donde estabas (Multas, el Panel, la ficha del auto o la del chofer), en vez de terminar siempre en la ficha del auto. Lo mismo al salir de siniestros, mantenimientos, gastos, reclamos al seguro, turnos de service y órdenes de trabajo.',
     'Historial de cambios completo: cada vez que alguien guarda un auto, un chofer, un cobro o una multa queda anotado qué dato cambió, cómo estaba antes y cómo quedó. También las fotos y archivos, las importaciones y lo que se carga por WhatsApp o desde el portal del chofer. En la ficha del auto hay un solo botón, "Historial de cambios (quién cambió qué)"; los guardados viejos, de los que no se sabe qué cambió, los ve el administrador como "Guardado (sin detalle, registro anterior)".',
     'En Revisar datos, Revisar tramos y la importación del historial, todas las fechas se ven como día/mes/año (30/10/2026). Antes algunas aparecían al revés, como 2026-10-30.',
+    'Buscar archivos huérfanos (administrador): además del total, ahora ves cuáles son, con el nombre, la carpeta, el tamaño y la fecha en que se subió cada uno, para revisarlos antes de borrar.',
   ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',
