@@ -1,8 +1,8 @@
 import { $ } from './utils.js';
 import { ponerAyudaVentana } from './ayuda.js';
 import { renderFiles } from './files.js';
-import { cerrarFicha } from './rutas.js';
-import { ui } from './state.js';
+import { cerrarFicha, fichaActual } from './rutas.js';
+import { S, ui } from './state.js';
 
 export function openModal(html) {
   renderFiles._tried = 0;
@@ -16,6 +16,19 @@ export function openModal(html) {
 }
 // sinHistoria: al ir a otra sección del menú se cierra sin volver atrás en el historial.
 export function closeModal(sinHistoria) { $('#modal').classList.remove('open', 'pagina', 'lectura'); $('#modal').innerHTML = ''; document.body.style.overflow = ''; cerrarFicha(sinHistoria === true); }
+
+// Cancelar o terminar un formulario que se abre desde varias pantallas: vuelve a donde estaba el usuario.
+// Si partió de la ficha de un auto o un chofer (el formulario la reemplazó), la vuelve a abrir; si partió de
+// una ventana de Más (ej. Revisar datos), vuelve a esa ventana; si no, cierra y queda la pantalla de atrás.
+// solapa: qué solapa mostrar si se vuelve a la ficha de un auto.
+export function volverDeForm(solapa) {
+  const f = fichaActual();
+  if (f && f.tipo === 'auto' && S.cars.some(c => c.id === f.id)) { window.carForm(f.id); if (solapa) window.setTabAuto(solapa); return; }
+  if (f && f.tipo === 'chofer' && S.drivers.some(d => d.id === f.id)) { window.driverForm(f.id); return; }
+  const accion = f && f.tipo === 'mas' && window.PAGINAS_MAS && window.PAGINAS_MAS.get(f.id);
+  if (accion && window.ejecutarAccionMas(accion)) return;
+  closeModal();
+}
 
 export { toast } from './toast.js';
 

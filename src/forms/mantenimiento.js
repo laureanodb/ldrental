@@ -2,7 +2,7 @@ import { subirYLeerFactura, resumenFactura, opcionParecida } from '../factura.js
 import { $, val, uid, iso, today, esc } from '../utils.js';
 import { S } from '../state.js';
 import { MANTENIMIENTO_CHECKLIST, STOCK_UNIDADES } from '../constants.js';
-import { openModal, closeModal, toast } from '../modal.js';
+import { openModal, closeModal, volverDeForm, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { carById, proveedoresActivos, repuestosActivos } from '../calc.js';
 import { carForm, actualizarKm, marcarEnTaller } from './car.js';
@@ -73,7 +73,7 @@ export function mantenimientoForm(carId, editId, presetItem) {
   (!ex && repuestosActivos().length ? '<div class="sec-t">Del pañol <small>opcional, descuenta del stock</small></div><div id="mnt_repuestos"></div><div class="row" style="margin-bottom:14px"><button type="button" class="btn sec sm" onclick="addRepuestoMantRow()">+ Agregar ítem</button>' + ((settings.kitsPanol || []).length ? '<select id="mnt_kit" onchange="cargarKitMant(this.value)" style="flex:1"><option value="">Cargar un kit…</option>' + settings.kitsPanol.map(k => '<option value="' + k.id + '">' + esc(k.nombre) + '</option>').join('') + '</select>' : '') + '</div>' : '') +
   '<label class="f"><span>Notas</span><textarea id="m_notas">' + esc(ex ? ex.notas : '') + '</textarea></label>' +
   '<div class="sec-t">Archivos</div><div id="files"></div><div id="fstatus" class="small" style="margin:-4px 0 12px;overflow-wrap:anywhere"></div>' +
-  '<div class="row"><button class="btn grow" onclick="saveMantenimiento(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="' + (carId ? "carForm('" + c.id + "')" : 'closeModal()') + '">Cancelar</button></div>';
+  '<div class="row"><button class="btn grow" onclick="saveMantenimiento(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="volverDeForm()">Cancelar</button></div>';
   openModal(h);
   onMantItem();
   renderFiles('mantenimientos', ex ? ex.id : null);
@@ -137,7 +137,7 @@ export async function saveMantenimiento(editId) {
     }
     toast('Mantenimiento registrado. Podés adjuntar la factura o una foto.'); mantenimientoForm(carId, o.id);
   }
-  else { closeModal(); toast('Mantenimiento guardado'); carForm(carId); }
+  else { volverDeForm(); toast('Mantenimiento guardado'); }
 }
 export async function delMantenimiento(id) {
   const m = de('mantenimientos', 'id', id)[0];

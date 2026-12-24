@@ -52,6 +52,8 @@ export function anotarPaginaMas(slug) {
   // Si la acción no terminó abriendo una ventana (por ejemplo, un aviso de permisos), se vuelve a /mas.
   setTimeout(() => { if (fichaAbierta && fichaAbierta.id === slug && !document.querySelector('#modal.open')) { fichaAbierta = null; escribir('/mas', true); } }, 2500);
 }
+// La ficha (o ventana de Más) desde la que se está trabajando: { tipo, id }, o null si se partió de una pantalla.
+export const fichaActual = () => fichaAbierta;
 // Al cerrar la ventana de una ficha: volver a la dirección de la pantalla.
 export function cerrarFicha(sinHistoria) {
   if (!fichaAbierta) return;

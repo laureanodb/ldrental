@@ -3,7 +3,7 @@
 import { telWa } from '../telefono.js';
 import { S } from '../state.js';
 import { esc, val, iso, today, fdate } from '../utils.js';
-import { openModal, closeModal, toast } from '../modal.js';
+import { openModal, closeModal, volverDeForm, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
 import { badge } from '../calc.js';
@@ -30,7 +30,7 @@ export function turnoServiceForm(carId, tid) {
     '<label class="f"><span>Hora</span><input id="ts_hora" type="time" value="' + esc(t.hora || '') + '"></label></div>' +
     '<label class="f"><span>Nota para el chofer <small>opcional, la ve en el portal</small></span><input id="ts_nota" placeholder="ej: traelo al taller de calle Mitre"></label>' +
     '<div class="row"><button class="btn grow" onclick="responderTurno(\'' + c.id + '\',\'' + t.id + '\',\'confirmado\')">Confirmar</button><button class="btn sec" onclick="responderTurno(\'' + c.id + '\',\'' + t.id + '\',\'rechazado\')">No se puede</button></div>' +
-    '<button class="btn sec block" style="margin-top:8px" onclick="carForm(\'' + c.id + '\')">Volver</button>');
+    '<button class="btn sec block" style="margin-top:8px" onclick="volverDeForm()">Volver</button>');
 }
 export async function responderTurno(carId, tid, estado) {
   const c = carDe(carId); if (!c) return;
@@ -38,7 +38,7 @@ export async function responderTurno(carId, tid, estado) {
   if (estado === 'confirmado') { patch.fechaConfirmada = val('ts_fecha'); patch.horaConfirmada = val('ts_hora'); if (!patch.fechaConfirmada) { toast('Poné el día'); return; } }
   if (await save('cars', Object.assign({}, c, { turnosService: (c.turnosService || []).map(t => (t.id === tid ? Object.assign({}, t, patch) : t)) }))) {
     toast(estado === 'confirmado' ? 'Turno confirmado: el chofer lo ve en el portal' : 'Turno rechazado');
-    window.carForm(carId); window.setTabAuto('mant');
+    volverDeForm('mant');
   }
 }
 

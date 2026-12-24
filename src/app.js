@@ -76,7 +76,7 @@ import { anotarPaginaMas } from './rutas.js';
 import { depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger } from './forms/deposito.js';
 import { payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro , monedaCobro } from './forms/payment.js';
 import { cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cruceIgnorar, cruceConfirmar } from './forms/cruce.js';
-import { closeModal, confirmDel, toast } from './modal.js';
+import { closeModal, volverDeForm, confirmDel, toast } from './modal.js';
 import { attach, liveCam, closeCam, shoot, viewFile, closeViewer, addLink, onPaste, delFile } from './files.js';
 import { exportarListaForm, exportarLista } from './exportar.js';
 import { contarMultasSel, elegirTodasMultas, pagarMultasForm, infoRecargoMultas, pagarMultasEnBloque } from './views/multas.js';
@@ -146,7 +146,7 @@ Object.assign(window, { historialCambiosView, historialImportarView, confirmarPr
   payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
   mandarContratoAFirmar, avisoFirmaRemota, cancelarFirmaRemota, descargarContratoFirmado, copiarLinkFirma,
   cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cruceIgnorar, cruceConfirmar, ayudaSeguroPaga, corregirSeguroForm, guardarCorreccionSeguro,
-  closeModal, confirmDel,
+  closeModal, volverDeForm, confirmDel,
   attach, liveCam, closeCam, shoot, viewFile, closeViewer, addLink, onPaste, delFile,
   backup, pickRestore, probarRestore, doRestore, exportCSV, cancelRestore, archivarCobrosViejosForm, actualizarInfoArchivar, archivarCobrosViejos,
   corregirTextosAutos, guardarTodoAjustes, descartarCambiosAjustes, saveAjustes, snoozeAlert, toggleEnTramite, silenciarAlertasAuto, guardarNombreEmpresa, guardarDolarAjustes, guardarDatosPago, subirLogo, quitarLogo, guardarProtocoloEmergencia, protocoloEmergenciaForm,
