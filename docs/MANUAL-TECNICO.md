@@ -73,6 +73,12 @@ leyó. Si cambió, trae lo del servidor, junta los campos (`combinar`) y, si los
 el mismo campo, pregunta cuál dejar. Las funciones del servidor también tienen que cambiar `updated_at` en cada guardado: el
 portal cambia registros solo por `guardarFila`, que relee y reintenta si alguien guardó en el medio (como `modificar` en el bot).
 
+**Ajustes compartidos con versión:** `saveSettings()` anota solo las claves de `SYNC_KEYS` que cambiaron y las sube si la fila
+`main` de `app_settings` conserva su `updated_at`. Si no, relee, junta por clave (`src/settings-juntar.js`) y reintenta hasta 5
+veces. Lo que no subió queda en `flota-settings-pendientes` (localStorage) y se prueba al volver internet o a la app. Dentro de
+`data`, `_cambios` dice cuándo se cambió cada clave: si los dos tocaron lo mismo, gana lo más nuevo y se avisa. Una lista
+compartida nueva hay que sumarla a `LISTAS` en `settings-juntar.js` para que se junte por elemento; si no, queda una entera.
+
 **Historial de cambios:** la tabla `historial_cambios` guarda campo, antes y después de autos, choferes, cobros y multas. Qué
 cambió se calcula solo en `supabase/functions/_shared/historial-cambios.js`. En la app lo anotan `save`, `remove`, las
 importaciones, la restauración y la cola sin conexión de `src/data.js`: no escribir esas tablas por otro lado (los archivos
@@ -82,7 +88,32 @@ chofer: …", "GPS"). Nunca frena un guardado. El GPS anota los km una vez por d
 diciendo solo quién guardó: lo que no tiene detalle se muestra como "sin detalle, registro anterior".
 
 **Mes cerrado:** `settings.mesesCerrados`. Cobros, gastos, depósitos y mantenimientos de un
-mes cerrado solo los toca un administrador, y queda en la auditoría como cambio sensible.
+mes cerrado solo los toca un administrador, y queda en la auditoría como cambio sensible. La regla está en
+`supabase/functions/_shared/mes-cerrado.js` (app y "deshacer" del bot).
+
+**Deshacer por WhatsApp:** todo lo que el bot guarda con `guardar` o `modificar(…, u)` queda anotado, con el antes y el
+después, en la fila `whatsapp-cargas-<teléfono>` de `app_settings` (las últimas 10 cargas de 24 horas). "deshacer" pide
+confirmación y saca lo creado (primero a la papelera, después se borra) o devuelve los campos modificados, solo si siguen
+como los dejó la carga. Reglas en `_shared/deshacer-carga.js`; permiso `borrar` del bot (administrador).
+
+**Fallos del bot:** si un mensaje falla, el bot contesta y después lo guarda en `app_errores` con `data.origen = 'bot'` (si
+ese guardado falla, queda solo en el log). Se ven en `src/forms/cargas-bot.js`. "Resuelta" es otra fila, con
+`origen: 'bot_resuelta'` y el id del fallo en `de`, porque la tabla no tiene política para modificar. Reglas en
+`_shared/fallos-bot.js`. En el bot, un error que se contesta sin llegar a `procesar` se suma con `anotarFallo(u, …)`.
+
+**Aviso de errores:** viene apagado. Lo enciende un administrador en Ajustes (`avisosErrores: 'encendido'` en la fila `main`; sin
+el ajuste, o si no se puede leer, no se manda nada). Encendido, un error nuevo de la app, el bot o el portal manda una push a los
+administradores activos que tienen las notificaciones activadas (`push_subscriptions.user_id` + `profiles`). Todo está en `_shared/aviso-errores.js`: el mismo error no se
+repite por 6 horas (`HORAS_ENTRE_AVISOS`) y ese control es la fila `avisos-errores` de `app_settings`. La app lo pide con la
+acción `avisar_error` de `usuarios-admin`, solo si el usuario es administrador (al resto le responde 403); el portal
+guarda sus fallas (respuestas 500 y errores de pantalla) en `app_errores`, con `pantalla: 'Portal del chofer'`. No frena la respuesta y falla en silencio.
+
+**Revisión diaria:** al abrir la app, `session.js` corre "Para corregir" una vez por día si el usuario es administrador
+(`programarRevisionDiaria`), con todo cargado y después de dibujar. El resultado queda en ese celular (`localStorage`,
+`ld-revision-diaria`); qué se guarda y cómo se reconoce un aviso nuevo está en `src/revision-diaria.js`. No modifica datos.
+
+**Papelera:** `settings.papelera`, con las reglas de `_shared/papelera.js`. Los ajustes se suben enteros: antes de subirlos,
+la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pisarlo.
 
 **Depósito de garantía:** qué movimientos de `depositos` lo forman y cuánto queda se define solo en
 `supabase/functions/_shared/depositos.js` (lo usan la app, el portal y el bot). Es una deuda de la
@@ -144,7 +175,7 @@ dólar de hoy (dolarapi, `cotizacion()`) solo vale para cosas de hoy, y la panta
 | `postulacion` | Formulario público para sumarse (trampa anti-robots, 3 por hora por conexión). | sí |
 | `gps-webhook` | Recibe posiciones del GPS (clave propia). | sí |
 | `leer-documento` | Lee títulos, pólizas, facturas y comprobantes con IA (secreto `ANTHROPIC_API_KEY`). | no |
-| `usuarios-admin` | Cambiar contraseñas y crear usuarios (solo administrador). | no |
+| `usuarios-admin` | Cambiar contraseñas y crear usuarios (solo administrador). También manda el aviso de un error de la app, que puede pedir cualquier usuario activo. | no |
 | `importar-multas` | Carga de multas en lote por API (JSON), con las mismas reglas que Multas → Importar CSV (`supabase/functions/_shared/multas-csv.js`). Autenticación: header `x-api-key` con el secreto `MULTAS_API_TOKEN`, o la sesión de un usuario activo. `"simular": true` prueba sin guardar. | sí (se protege sola) |
 | `facturar-arca` | Facturación electrónica con ARCA (WSAA + WSFEv1). Genera la clave y el pedido de certificado; guarda clave, certificado y ticket en `arca_config` (sin acceso desde la app). Homologación por defecto. | no |
 | `push-diario`, `push-semanal` | Notificaciones. | tarea programada |

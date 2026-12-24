@@ -26,6 +26,7 @@ import { TAMANOS_LETRA, tamanoLetra } from '../preferencias.js';
 import { anotarPantalla } from '../rutas.js';
 import { multasPendientesCount } from '../calc.js';
 import { htmlSegurosFlota } from '../forms/seguros.js';
+import { viewParaCorregir } from '../forms/para-corregir-ui.js';
 
 const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', cruce: 'cobros' };
 export function goMas(v) {
@@ -103,7 +104,7 @@ export const HERRAMIENTAS_AVANZADAS = new Set([
 export const PARA_ORDENAR_DATOS = new Set([
   'revisarDatosView', 'goMas:saluddatos', 'datosFaltantesView', 'revisarTramosView', 'revisarDepositosView', 'historialImportarView',
   'reclasificarCompradoresView', 'asignarMultasView', 'inicioContratosView', 'deudasCeroView', 'corregirMontosView',
-  'revisarInstalacion', 'erroresView',
+  'revisarInstalacion', 'erroresView', 'cargasBotView',
 ]);
 export { verHerramientasAvanzadas };
 let menu = { ocultas: 0, ordenar: [] };
@@ -146,6 +147,7 @@ export function viewMas() {
   if (v === 'tablero') return backBar('Tablero semanal') + viewTablero();
   if (v === 'ajustes') return backBar('Ajustes') + ajustesCard();
   if (v === 'backup') return backBar('Copia de seguridad') + backupCard();
+  if (v === 'paracorregir') return backBar('Para corregir') + viewParaCorregir();
   if (v === 'saluddatos') return backBar('Salud de los datos') + saludDatosCard();
   if (v === 'google') return backBar('Google') + googleCard();
   if (v === 'cruce' && canVerFinanzas()) return backBar('Cruce con Mercado Pago / banco') + viewCruce();
@@ -159,6 +161,7 @@ export function viewMas() {
   h += grupo('Flota', [
     // En la compu, Choferes ya está en el menú de la izquierda; en el celular se llega desde acá.
     ['Choferes y compradores', "go('choferes')", null, 'solo-celu'],
+    ['Para corregir (datos que faltan o no cierran)', "goMas('paracorregir')"],
     ...(isAdmin() ? [['Marcar compradores de autos financiados (vista previa antes de cambiar)', 'reclasificarCompradoresView()']] : []),
     ...(isAdmin() ? [['Historial de choferes: preparar asignaciones e importar planillas', 'historialImportarView()'], ['Revisar tramos del historial', 'revisarTramosView()'], ['Revisar depósitos', 'revisarDepositosView()']] : []),
     ...(puedeRevisarDatos() ? [['Revisar datos', 'revisarDatosView()']] : []),
@@ -234,7 +237,7 @@ export function viewMas() {
   const nPend = cantidadPendientes();
   const admin = (isAdmin() || nPend ? [['Gastos para aprobar' + (nPend ? ' (' + nPend + ')' : ''), 'aprobacionesView()']] : [])
     .concat([['Ajustes', "goMas('ajustes')"], ['Copia de seguridad', "goMas('backup')"], ['Salud de los datos', "goMas('saluddatos')"], ['Google (Calendar, Sheets, Drive)', "goMas('google')"]])
-    .concat(isAdmin() ? [['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ...(featureOculta('bitacoraDecisiones') ? [] : [['Bitácora de decisiones', 'bitacoraView()']]),['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Errores de la app', 'erroresView()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']] : [])
+    .concat(isAdmin() ? [['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ...(featureOculta('bitacoraDecisiones') ? [] : [['Bitácora de decisiones', 'bitacoraView()']]),['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Errores de la app', 'erroresView()'], ['Cargas del bot que fallaron', 'cargasBotView()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']] : [])
     .concat([['Papelera (lo borrado en los últimos 30 días)', 'papeleraView()']]);
   h += grupo('Administración', admin);
   // Revisar y ordenar datos: lo que se usa de vez en cuando para corregir o completar datos.

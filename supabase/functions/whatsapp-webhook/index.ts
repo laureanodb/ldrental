@@ -11,7 +11,7 @@
 //                             puede llevar rol y nombre: 5491122334455:empleado:Pedro
 //                             Roles: admin (todo, es el valor por defecto),
 //                             empleado (consulta y carga, pero no cobros, contratos
-//                             ni rentabilidad) y consulta (solo consultas, sin
+//                             ni rentabilidad, ni deshacer cargas) y consulta (solo consultas, sin
 //                             rentabilidad).
 //   WHATSAPP_APP_SECRET       recomendado: App Secret de la app de Meta (Meta → la
 //                             app → Configuración → Básica). Con él solo se aceptan
@@ -43,6 +43,7 @@
 // Supabase).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
+import webpush from 'npm:web-push@3.6.7';
 import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO, aFavorDeposito, desgloseDeposito, esCobroConDeposito, saldoDeDeposito, textoSaldoDeposito } from '../_shared/depositos.js';
 import { vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { pagosDelContrato, pendienteOtras } from '../_shared/cobros-contrato.js';
@@ -57,7 +58,12 @@ import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCateg
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
-import { anotarEnServidor, leerAntes } from '../_shared/historial-cambios.js';
+import { armarFallo } from '../_shared/fallos-bot.js';
+import { avisarError, enSegundoPlano } from '../_shared/aviso-errores.js';
+import { anotarEnServidor, conLimite, leerAntes } from '../_shared/historial-cambios.js';
+import { HORAS_DESHACER, diceNo, diceSi, estadoParte, idCargas, marcarDeshecha, parteDeCambio, pideDeshacer, preguntaVigente, revertir, sumarCarga, ultimaCarga } from '../_shared/deshacer-carga.js';
+import { DIAS_PAPELERA, sumarAPapelera } from '../_shared/papelera.js';
+import { mesCerradoDe } from '../_shared/mes-cerrado.js';
 import { INCOMPLETO, NOMBRE_CATEGORIA, compararNetos, enPeriodo, filaTablero, peorNetoPrimero, prepararRentabilidad, sumarNetos, textoPago } from '../_shared/rentabilidad.js';
 import { cotizador, esEnDolares, leerSerie, nombreCotizacion, sumarPorMoneda, textoMonedas, urlSerieDolar } from '../_shared/dolar.js';
 import { normalizarTelAR } from '../_shared/telefono.js';
@@ -215,7 +221,10 @@ function buscarCat<T extends [string, string, string[]]>(t: string, cats: T[]): 
    ====================================================================== */
 
 type Rol = 'admin' | 'empleado' | 'consulta';
-interface Usuario { tel: string; rol: Rol; nombre: string }
+// `cambios`: lo que se va guardando con este mensaje, para poder deshacerlo. `pide`: la carga por la que se acaba de
+// preguntar si se deshace. `fallos`: lo que falló, para la lista de la app, y `entendido`, lo que dijo la nota de voz.
+// Todos son de cada mensaje (ver procesar).
+interface Usuario { tel: string; rol: Rol; nombre: string; cambios?: any[]; pide?: string; fallos?: string[]; entendido?: string }
 
 function leerUsuarios(s: string): Usuario[] {
   return s.split(',').map(x => x.trim()).filter(Boolean).map(x => {
@@ -232,6 +241,8 @@ const PERMISOS: Record<string, Rol[]> = {
   contratos: ['admin'],            // valor semanal y asignación de choferes
   recordar: ['admin'],             // choferes atrasados y recordatorios de pago
   finanzas: ['admin'],             // rentabilidad, ranking y tablero con neto
+  borrar: ['admin'],               // deshacer la última carga (en la app el operador tampoco borra)
+  mesCerrado: ['admin'],           // tocar cobros, gastos y arreglos de un mes cerrado, igual que en la app
 };
 function puede(u: Usuario, permiso: string): boolean { return (PERMISOS[permiso] || []).includes(u.rol); }
 function sinPermiso(): string { return '🔒 Tu número no tiene permiso para eso. Pedíselo al dueño de la flota.'; }
@@ -281,15 +292,36 @@ async function guardar(u: Usuario, col: string, obj: any): Promise<void> {
   const antes = await leerAntes(sb, col, obj.id);
   const { error } = await sb.from(col).upsert({ id: obj.id, data, updated_at: new Date().toISOString() });
   if (error) throw new Error('No se pudo guardar en ' + col + ': ' + error.message);
+  anotarCambio(u, col, obj.id, antes, data);
   await auditar(u, col, obj.id);
   await anotarEnServidor(sb, [{ tabla: col, id: obj.id, antes, despues: data }], quienEs(u));
 }
+// Junta lo que cambió este mensaje. Dos cambios al mismo registro son uno solo, del primer "antes" al último "después".
+function anotarCambio(u: Usuario, col: string, id: string, antes: any, despues: any): void {
+  if (!u.cambios) return;
+  const copia = JSON.parse(JSON.stringify(despues)), previo = u.cambios.find(x => x.col === col && x.id === id);
+  if (previo) previo.despues = copia; else u.cambios.push({ col, id, antes, despues: copia });
+}
 // Cómo figura en el historial de cambios. El bot no tiene usuario de la app: va el teléfono, como en la auditoría.
 const quienEs = (u: Usuario) => ({ user_id: null, user_email: etiquetaUsuario(u) });
-async function auditar(u: Usuario, col: string, id: string): Promise<void> {
+async function auditar(u: Usuario, col: string, id: string, accion = 'guardado'): Promise<void> {
   try {
-    await sb.from('audit_log').insert({ user_id: null, user_email: etiquetaUsuario(u), accion: 'guardado', tabla: col, registro_id: id });
+    await sb.from('audit_log').insert({ user_id: null, user_email: etiquetaUsuario(u), accion, tabla: col, registro_id: id });
   } catch (e) { console.log('No se pudo auditar:', String(e)); }
+}
+const textoError = (e: any): string => (e && e.message) || String(e || 'error desconocido');
+function anotarFallo(u: Usuario, que: string, e?: any): void { (u.fallos = u.fallos || []).push(e === undefined ? que : que + ': ' + textoError(e)); }
+// Deja en app_errores el mensaje que falló, para "Cargas del bot que fallaron" de la app. Se llama después de responder
+// y nunca tira error: si no se puede guardar, queda solo en el log, como antes. Además avisa a los administradores con
+// una push, sin esperarla: los mensajes que siguen no se demoran.
+async function guardarFallo(u: Usuario, m: any): Promise<void> {
+  if (!u.fallos || !u.fallos.length) return;
+  try {
+    const data = armarFallo({ m, quien: u.nombre || '+' + u.tel, errores: u.fallos, entendido: u.entendido, parcial: Boolean(u.cambios && u.cambios.length) });
+    enSegundoPlano(avisarError({ sb, webpush, env, falla: { origen: 'bot', mensaje: data.mensaje, quien: data.quien } }));
+    const { error } = await conLimite(sb.from('app_errores').insert({ data })) as any;
+    if (error) throw new Error(error.message);
+  } catch (e) { console.log('No se pudo anotar el fallo del bot:', String(e)); }
 }
 // Cambia un registro sin pisar lo que se guardó mientras tanto (las fotos de un álbum llegan todas juntas): solo
 // escribe si sigue en la versión leída, igual que la app; si no, lo vuelve a leer y prueba de nuevo.
@@ -307,6 +339,7 @@ async function modificar(col: string, id: string, cambio: (data: any) => any, u?
     const r = await (fila.updated_at ? q.eq('updated_at', fila.updated_at) : q.is('updated_at', null)).select('id');
     if (r.error) throw new Error('No se pudo guardar en ' + col + ': ' + r.error.message);
     if (r.data && r.data.length) {
+      if (u) anotarCambio(u, col, id, antes, data);
       if (u) await anotarEnServidor(sb, [{ tabla: col, id, antes, despues: data }], quienEs(u));
       return true;
     }
@@ -691,36 +724,36 @@ async function enviarPayload(to: string, payload: any): Promise<string> {
   console.log('No se pudo enviar el mensaje:', detalle);
   try { return JSON.parse(detalle).error.message || 'error ' + r.status; } catch (_) { return 'error ' + r.status; }
 }
-async function enviar(to: string, s: Salida): Promise<void> {
+// Como enviarPayload: '' si salió todo, o el motivo de un rechazo.
+async function enviar(to: string, s: Salida): Promise<string> {
+  let mal = '';
   if (s.tipo === 'texto') {
-    for (const parte of partir(s.texto, 3900)) await enviarPayload(to, { type: 'text', text: { body: parte, preview_url: false } });
-    return;
+    for (const parte of partir(s.texto, 3900)) mal = await enviarPayload(to, { type: 'text', text: { body: parte, preview_url: false } }) || mal;
+    return mal;
   }
   if (s.tipo === 'media') {
     const media: any = { link: s.link };
     if (s.caption) media.caption = recortar(s.caption, 1000);
     if (s.clase === 'document') media.filename = s.nombre || 'documento.pdf';
-    await enviarPayload(to, { type: s.clase, [s.clase]: media });
-    return;
+    return await enviarPayload(to, { type: s.clase, [s.clase]: media });
   }
   // Los mensajes interactivos admiten hasta 1024 caracteres: si el texto es
   // más largo va primero como texto común.
   let cuerpo = s.texto;
-  if (cuerpo.length > 1024) { await enviar(to, txt(cuerpo)); cuerpo = s.tipo === 'botones' ? '¿Confirmás?' : 'Elegí una opción:'; }
+  if (cuerpo.length > 1024) { mal = await enviar(to, txt(cuerpo)); cuerpo = s.tipo === 'botones' ? '¿Confirmás?' : 'Elegí una opción:'; }
   if (s.tipo === 'botones') {
-    await enviarPayload(to, {
+    return await enviarPayload(to, {
       type: 'interactive',
       interactive: { type: 'button', body: { text: cuerpo }, action: { buttons: s.botones.map(b => ({ type: 'reply', reply: { id: b.id, title: recortar(b.titulo, 20) } })) } },
-    });
-    return;
+    }) || mal;
   }
-  await enviarPayload(to, {
+  return await enviarPayload(to, {
     type: 'interactive',
     interactive: {
       type: 'list', body: { text: cuerpo },
       action: { button: recortar(s.boton, 20), sections: [{ title: 'Opciones', rows: s.filas.slice(0, 10).map(f => Object.assign({ id: f.id, title: recortar(f.titulo, 24) }, f.desc ? { description: recortar(f.desc, 72) } : {})) }] },
     },
-  });
+  }) || mal;
 }
 async function marcarLeido(id: string): Promise<void> {
   try { await llamarGraph(WA_PHONE_ID + '/messages', { messaging_product: 'whatsapp', status: 'read', message_id: id }); } catch (_) { /* no es grave */ }
@@ -802,6 +835,7 @@ function ayudaCargar(u: Usuario): string {
   if (puede(u, 'cobrar')) L.push('   Con "comprobante AB123CD" se guarda en el último cobro de ese auto, y con "cobré 100000 AB123CD" se registra el cobro con la foto.');
   L.push('   Con "poliza AB123CD", "credencial AB123CD", "certificado AB123CD", "vtv AB123CD" o "cédula AB123CD" se guarda como ese documento.');
   L.push('📸 *Fotos de entrega o devolución:* escribí *entrega AB123CD* (o *devolución AB123CD*), mandá las fotos y cerrá con *listo*.', '   Para verlas: *fotos entrega AB123CD*.');
+  if (puede(u, 'borrar')) L.push('↩️ *Deshacer:* deshacer', '   Te muestro tu última carga de las últimas ' + HORAS_DESHACER + ' horas y, si confirmás, la deshago.');
   L.push('📄 *Pedir un documento:* doc AB123CD');
   if (VOZ_KEY) L.push('🎤 *Notas de voz:* también podés mandarme cualquiera de estos mensajes hablando.');
   return L.join('\n');
@@ -1728,13 +1762,14 @@ function prepararVencimiento(u: Usuario, D: any, t: string, hoy: string, venc: [
 async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
   if (!a || !a.a) return [txt('No entendí ese botón. Volvé a mandar el mensaje.')];
   if (a.ts && ahoraMin() - a.ts > CONFIRMACION_MINUTOS) return [txt('⌛ Esa confirmación venció. Mandá el mensaje de nuevo.')];
-  const permiso = ['cobro', 'cc', 'cl'].includes(a.a) ? 'cobrar' : a.a === 'recordar' ? 'recordar' : (a.a === 'valor' || a.a === 'asignar') ? 'contratos' : 'cargar';
+  const permiso = ['cobro', 'cc', 'cl'].includes(a.a) ? 'cobrar' : a.a === 'recordar' ? 'recordar' : (a.a === 'valor' || a.a === 'asignar') ? 'contratos' : a.a === 'deshacer' ? 'borrar' : 'cargar';
   if (!puede(u, permiso)) return [txt(sinPermiso())];
   const D = await cargar();
   const hoy = hoyAR();
   const c = a.c ? D.todos.find((x: any) => x.id === a.c) : null;
   if (a.c && !c) return [txt('No encontré el auto. Puede que lo hayan borrado.')];
   if (a.a === 'recordar') return await mandarRecordatorio(D, a, hoy);
+  if (a.a === 'deshacer') return await deshacerCarga(u, D, String(a.i || ''));
 
   if (a.a === 'cobro') {
     // Los cobros leídos de un comprobante no llevan id propio: sale del archivo, igual que en los gastos.
@@ -1756,7 +1791,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     let avisoFoto = '';
     if (a.md) {
       try { const f = await subirMediaWhatsApp(a.md); files.push({ id: f.id, name: 'comprobante-' + c.patente + '-' + a.f + '.' + EXT[f.type], cat: 'comprobante', type: f.type, size: f.size, fecha: hoy }); }
-      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; }
+      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; anotarFallo(u, 'No se pudo guardar la foto', e); }
     }
     const pago: any = { id, carId: c.id, choferId: c.choferId, fecha: a.f, monto: a.m, tipo: a.t === 'seguro' ? 'seguro' : c.tipo === 'alquiler' ? 'alquiler' : 'cuota', metodo: a.me || 'efectivo', parcial: Boolean(a.p), aCuenta: Boolean(a.ac), nota: ['Cargado por WhatsApp', a.r ? 'Op. ' + a.r : '', a.n ? 'de ' + a.n : ''].filter(Boolean).join(' · '), depositado: false, origen: 'whatsapp' };
     if (a.r) pago.comprobanteRef = a.r;
@@ -1794,7 +1829,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     let avisoFoto = '';
     if (a.md) {
       try { const f = await subirMediaWhatsApp(a.md); g.files = [{ id: f.id, name: 'factura-' + (c && c.patente ? c.patente + '-' : '') + a.f + '.' + EXT[f.type], cat: 'factura', type: f.type, size: f.size, fecha: hoy }]; avisoFoto = '\n📎 Ticket guardado.'; }
-      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; }
+      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; anotarFallo(u, 'No se pudo guardar la foto', e); }
     }
     await guardar(u, 'gastos', await conCotizacion(D, g, hoy));
     D.gastos.push(g); analizar(D);
@@ -1874,6 +1909,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
       // El mismo mensaje llegó dos veces a la vez y el otro ya lo terminó.
       const ahora = (await tabla('cars', true)).find((x: any) => x.id === c.id);
       if (ahora && yaHecho(ahora)) return [txt('Ya había asignado ' + c.patente + ' a ' + d.nombre + ' con ese botón 👍')];
+      anotarFallo(u, 'No se terminó de asignar el auto', e);
       return [txt('⚠️ No terminé de asignar ' + c.patente + ' a ' + d.nombre + ': ' + ((e as Error).message || 'error desconocido') + '.' + (hecho ? '\nLo que sí quedó hecho:' + hecho : '') + '\nPodés tocar el botón de nuevo: no se duplica nada.')];
     }
     return [txt('✅ ' + c.patente + ' asignado a ' + d.nombre + ' por ' + pesos(a.m) + ' por semana. Paga ' + losDias(inicio) + '.' + hecho)];
@@ -1904,12 +1940,217 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
 }
 
 /* ======================================================================
+   Deshacer la última carga (las reglas están en _shared/deshacer-carga.js)
+   ====================================================================== */
+
+const NO_DESHICE = '👍 No deshice nada: queda todo como estaba.';
+
+async function leerCargas(u: Usuario): Promise<any[]> {
+  const { data, error } = await sb.from('app_settings').select('data').eq('id', idCargas(u.tel)).maybeSingle();
+  if (error) throw new Error('No se pudo leer tu última carga: ' + error.message);
+  return (data && data.data && data.data.cargas) || [];
+}
+// Anota lo que guardó este mensaje. Si falla, la carga queda hecha igual: solo que no se puede deshacer desde acá.
+async function registrarCarga(u: Usuario): Promise<void> {
+  const partes = (u.cambios || []).map(parteDeCambio).filter(Boolean);
+  if (!partes.length || !puede(u, 'borrar')) return;
+  const id = idCargas(u.tel), carga = { id: uid(), ts: Date.now(), partes };
+  const sumar = (x: any) => sumarCarga(x, carga, Date.now());
+  try {
+    if (await modificar('app_settings', id, sumar)) return;
+    const { error } = await sb.from('app_settings').upsert({ id, data: {}, updated_at: new Date().toISOString() }, { onConflict: 'id', ignoreDuplicates: true });
+    if (error) throw new Error(error.message);
+    await modificar('app_settings', id, sumar);
+  } catch (e) { console.log('No se pudo anotar la carga para deshacerla:', String(e)); }
+}
+// La pregunta "¿la deshago?" vale solo para el mensaje que sigue: cualquier otro la cancela, así un "sí" escrito
+// después de pedir otra cosa no deshace nada. Devuelve la carga por la que se preguntó, o ''.
+async function tomarPregunta(u: Usuario): Promise<string> {
+  if (!puede(u, 'borrar')) return '';
+  let carga = '';
+  try {
+    const tomada = await modificar('app_settings', idCargas(u.tel), (x: any) => { carga = preguntaVigente(x, Date.now()); return x.pide ? Object.assign({}, x, { pide: null }) : null; });
+    return tomada ? carga : '';
+  } catch (e) { console.log(String(e)); return ''; }
+}
+
+const cuando = (ts: number): string => { const x = new Date(ts - 3 * 3600e3).toISOString(); return fecha(x.slice(0, 10)) + ' a las ' + x.slice(11, 16); };
+const nombreMes = (m: string): string => MESES[+m.slice(5) - 1] + ' de ' + m.slice(0, 4);
+
+// Qué es cada parte de la carga, con los datos principales y a qué valor vuelve.
+function describirParte(D: any, p: any): string {
+  const auto = (id: string) => { const c = D.todos.find((x: any) => x.id === id); return c ? c.patente || tituloAuto(c) : 'un auto que ya no está'; };
+  const o = p.nuevo;
+  if (o) {
+    const de = [o.fecha ? '📅 ' + fecha(o.fecha) : '', o.carId ? '🚗 ' + auto(o.carId) : '', o.choferId ? '👤 ' + (nombreChofer(D, o.choferId) || 'un chofer que ya no está') : ''];
+    const que = p.col === 'payments' ? '💵 ' + (o.tipo === 'seguro' ? 'Pago de seguro' : 'Cobro') + ' de ' + montoDe(o) + (o.metodo ? ' (' + metodoLabel(o.metodo) + ')' : '')
+      : p.col === 'gastos' ? '🧾 Gasto de ' + pesos(+o.costo) + ' (' + (GASTO_LABEL[o.categoria] || 'Otro gasto') + ')' + (o.descripcion ? ': ' + o.descripcion : '') + (o.carId ? '' : ' — gasto general')
+      : p.col === 'mantenimientos' ? '🔧 Service: ' + (o.label || o.item) + (+o.costo ? ' por ' + pesos(+o.costo) : '')
+      : p.col === 'recordatorios' ? '⏰ Recordatorio: ' + (o.texto || '') : 'Registro nuevo en ' + p.col;
+    return [que, ...de].filter(Boolean).join('\n');
+  }
+  if (p.sinAntes) return p.col === 'cars' ? '🚗 ' + auto(p.id) : 'Un cambio en ' + p.col;
+  const campo = (k: string) => p.campos.find((c: any) => c.k === k);
+  const vuelve = (k: string, f: (v: any) => string) => { const c = campo(k); return c ? f(c.despues) + ' → vuelve a ' + f(c.antes) : ''; };
+  const L: string[] = [];
+  if (p.col === 'cars') {
+    L.push('🚗 ' + auto(p.id));
+    if (campo('choferId')) L.push('🤝 Chofer: ' + vuelve('choferId', v => nombreChofer(D, v) || 'sin chofer') + ' (con el contrato como estaba)');
+    if (campo('km')) L.push('🛣️ Kilometraje: ' + vuelve('km', v => (+v ? num(+v) + ' km' : 'sin km')));
+    if (campo('monto')) L.push('🏷️ Alquiler semanal: ' + vuelve('monto', v => (+v ? pesos(+v) : 'sin monto')));
+    else if (campo('valorSemanal')) L.push('🏷️ Valor semanal: ' + vuelve('valorSemanal', v => (+v ? pesos(+v) : 'sin valor')));
+    VENC.filter(v => campo(v[0])).forEach(v => L.push('📅 ' + v[1] + ': ' + vuelve(v[0], x => (x ? fecha(x) : 'sin fecha'))));
+    if (campo('mantenimientoPlan')) L.push('🔧 El plan de mantenimiento vuelve al service anterior');
+  } else if (p.col === 'repuestos') {
+    const r = D.repuestos.find((x: any) => x.id === p.id), m = campo('movimientos')?.sumo?.[0];
+    L.push('📦 ' + (r ? r.nombre : 'Repuesto') + (m ? ': ' + num(m.cantidad) + ' ' + unidad(r || {}, m.cantidad) + ' que se descontaron' + (m.carId ? ' para ' + auto(m.carId) : '') : ''));
+    if (m && m.fecha) L.push('📅 ' + fecha(m.fecha));
+    if (campo('stockActual')) L.push('Stock: ' + vuelve('stockActual', v => num(+v || 0)));
+  } else if (p.col === 'drivers') {
+    const cargo = campo('cargosOtros')?.sumo?.[0];
+    L.push('👤 ' + (nombreChofer(D, p.id) || 'Un chofer') + (cargo ? ': se saca la deuda de ' + pesos(+cargo.monto) + ' que quedó anotada' : ''));
+  } else if (p.col === 'payments') {
+    const x = D.payments.find((y: any) => y.id === p.id);
+    L.push(x ? '💵 Cobro de ' + montoDe(x) + ' del ' + fecha(x.fecha) + (x.carId ? ' (' + auto(x.carId) + ')' : '') : '💵 Un cobro');
+  }
+  (campo('files')?.sumo || []).forEach((f: any) => L.push('📎 Se saca el archivo ' + (f.name || '')));
+  return L.join('\n');
+}
+const describirCarga = (D: any, carga: any): string => carga.partes.map((p: any) => describirParte(D, p)).join('\n\n');
+
+/* Mira cómo está ahora todo lo que tocó la carga. Se deshace entera o no se toca: `motivo` dice por qué no se puede.
+   `pendientes` son las partes que faltan (si una vez quedó a medias, no son todas) y `cerrado`, el mes cerrado que toca. */
+async function revisarCarga(u: Usuario, D: any, carga: any): Promise<{ motivo?: string; pendientes: any[]; cerrado: string }> {
+  const no = (motivo: string) => ({ motivo, pendientes: [], cerrado: '' });
+  if (carga.partes.some((p: any) => p.sinAntes)) return no('⚠️ No pude anotar cómo estaba antes, así que no lo puedo deshacer. Corregilo desde la app.');
+  const pendientes: any[] = [], tocados: any[] = [];
+  for (const p of carga.partes) {
+    const actual = await leerAntes(sb, p.col, p.id);
+    if (actual === undefined) throw new Error('no pude leer cómo está ahora');
+    const estado = estadoParte(p, actual);
+    if (estado === 'cambiada') {
+      if (!actual) return no('⚠️ Ese registro lo borraron después de tu carga: no hice cambios.');
+      return no('⚠️ Alguien lo cambió después de tu carga, así que no lo toco para no pisar ese cambio. Si hay que corregirlo, hacelo desde la app.');
+    }
+    if (estado === 'pendiente') { pendientes.push(p); tocados.push({ p, actual }); }
+  }
+  if (!pendientes.length) return no('Ya no hay nada para deshacer: después lo borraron o lo volvieron a como estaba.');
+  // Lo que otros registros usan de esta carga: sacarla los dejaría colgados.
+  const usado = pendientes.some(p => p.nuevo && p.col === 'payments' && (D.multas.some((m: any) => m.pagadaConCobro === p.id) || D.depositos.some((x: any) => x.paymentId === p.id) ||
+    D.drivers.some((d: any) => (d.adelantos || []).some((x: any) => x.paymentId === p.id))));
+  if (usado) return no('⚠️ Ese cobro ya se usó para pagar una multa, un adelanto o un depósito: borralo desde la app, que también corrige eso.');
+  if (await hayPlataDespues(carga)) return no('⚠️ Después de esa asignación se cargaron o cambiaron cobros o depósitos de ese auto o de esos choferes, y quedarían en un contrato que ya no existe. Corregilo desde la app.');
+  let cerrado = '';
+  if (tocados.some(({ p }) => ['payments', 'gastos', 'mantenimientos'].includes(p.col))) {
+    const { data, error } = await sb.from('app_settings').select('data').eq('id', 'main').maybeSingle();
+    if (error) throw new Error('no pude leer qué meses están cerrados');
+    const cerrados = data?.data?.mesesCerrados;
+    cerrado = tocados.map(({ p, actual }) => mesCerradoDe(cerrados, p.col, actual)).find(Boolean) || '';
+    if (cerrado && !puede(u, 'mesCerrado')) return no('🔒 ' + capital(nombreMes(cerrado)) + ' está cerrado: solo un administrador puede cambiarlo.');
+  }
+  return { pendientes, cerrado };
+}
+// Si la carga cambió quién tiene un auto: hay cobros o depósitos de ese auto o de esos choferes guardados después.
+async function hayPlataDespues(carga: any): Promise<boolean> {
+  const cambios = carga.partes.filter((p: any) => p.col === 'cars' && p.campos?.some((c: any) => c.k === 'choferId'));
+  if (!cambios.length) return false;
+  const autos = cambios.map((p: any) => p.id);
+  const choferes = cambios.flatMap((p: any) => p.campos.filter((c: any) => c.k === 'choferId').flatMap((c: any) => [c.antes, c.despues])).filter(Boolean);
+  for (const t of ['payments', 'depositos']) {
+    const filas = await leerTabla(sb, t, { columnas: 'id,data,updated_at', opcional: t === 'depositos' });
+    if (filas.some((f: any) => Date.parse(f.updated_at) > carga.ts && (autos.includes(f.data?.carId) || choferes.includes(f.data?.choferId || f.data?.driverId)))) return true;
+  }
+  return false;
+}
+
+async function prepararDeshacer(u: Usuario, D: any): Promise<Salida[]> {
+  if (!puede(u, 'borrar')) return [txt(sinPermiso())];
+  const carga = ultimaCarga(await leerCargas(u), Date.now());
+  if (!carga) return [txt('No hay nada para deshacer: no tenés cargas hechas desde este número en las últimas ' + HORAS_DESHACER + ' horas. Lo anterior se corrige desde la app.')];
+  const detalle = describirCarga(D, carga) + '\n\n🕐 Lo cargaste el ' + cuando(carga.ts) + '.';
+  const { motivo, pendientes, cerrado } = await revisarCarga(u, D, carga);
+  if (motivo) return [txt('↩️ Tu última carga:\n\n' + detalle + '\n\n' + motivo)];
+  await modificar('app_settings', idCargas(u.tel), (x: any) => Object.assign({}, x, { pide: { i: carga.id, ts: Date.now() } }));
+  const texto = ['↩️ ¿Deshago tu última carga?\n', detalle,
+    pendientes.some(p => p.nuevo) ? '🗑️ Queda ' + DIAS_PAPELERA + ' días en la papelera de la app, por si lo querés recuperar.' : '',
+    cerrado ? '⚠️ ' + capital(nombreMes(cerrado)) + ' está cerrado: queda anotado como cambio en un mes cerrado.' : ''].filter(Boolean).join('\n');
+  return [botones(texto, [{ id: idAccion({ a: 'deshacer', i: carga.id }), titulo: 'Sí, deshacer' }, { id: 'no', titulo: 'No' }])];
+}
+
+async function deshacerCarga(u: Usuario, D: any, id: string): Promise<Salida[]> {
+  const cargas = await leerCargas(u), carga = cargas.find((x: any) => x.id === id), ultima = ultimaCarga(cargas, Date.now());
+  if (carga && carga.deshecha) return [txt('Esa carga ya estaba deshecha 👍')];
+  if (!carga || !ultima) return [txt('⌛ Esa carga ya no se puede deshacer desde acá: solo las que hiciste desde este número en las últimas ' + HORAS_DESHACER + ' horas. No hice cambios.')];
+  if (ultima.id !== id) return [txt('Después de esa hiciste otra carga. No hice cambios: escribí *deshacer* y te muestro cuál es la última.')];
+  const { motivo, pendientes, cerrado } = await revisarCarga(u, D, carga);
+  if (motivo) return [txt(motivo)];
+  const detalle = describirCarga(D, carga);
+  let hechas = 0;
+  try {
+    // De la última a la primera: si se corta, "deshacer" de nuevo sigue con lo que falta.
+    for (const p of pendientes.slice().reverse()) {
+      if (!(await (p.nuevo ? sacarCreado(u, carga, p) : volverAtras(u, p)))) throw new Error('alguien lo cambió recién');
+      hechas++;
+    }
+  } catch (e) {
+    anotarFallo(u, 'No se pudo deshacer la carga', e);
+    return [txt('⚠️ No pude deshacer la carga: ' + ((e as Error).message || 'error desconocido') + '.' + (hechas ? ' Quedó a medias: escribí *deshacer* de nuevo para terminar.' : ' No hice cambios.'))];
+  }
+  // Los mismos avisos que da la app al administrador: cobros borrados, montos de contrato y meses cerrados.
+  const sensible = Boolean(cerrado) || pendientes.some(p => (p.nuevo && p.col === 'payments') || (p.col === 'cars' && p.campos.some((c: any) => c.k === 'monto')));
+  const resumen = 'deshizo su última carga por WhatsApp: ' + detalle.replace(/\n+/g, ' · ') + (cerrado ? ' (' + nombreMes(cerrado) + ', que estaba cerrado)' : '');
+  await auditar(u, carga.partes[0].col, carga.partes[0].id, (sensible ? 'sensible:' : '') + recortar(resumen, 480));
+  try { await modificar('app_settings', idCargas(u.tel), (x: any) => marcarDeshecha(x, id, Date.now())); }
+  catch (e) { console.log('No se pudo marcar la carga como deshecha:', String(e)); }
+  return [txt('↩️ Listo, deshice esta carga:\n\n' + detalle + (pendientes.some(p => p.nuevo) ? '\n\n🗑️ Está en la papelera de la app (' + DIAS_PAPELERA + ' días).' : ''))];
+}
+// Saca un registro que creó la carga. Primero va a la papelera y recién después se borra, y solo si sigue como se leyó.
+async function sacarCreado(u: Usuario, carga: any, p: any): Promise<boolean> {
+  const { data: fila, error } = await sb.from(p.col).select('id,data,updated_at').eq('id', p.id).maybeSingle();
+  if (error) throw new Error('no pude leer ' + p.col + ': ' + error.message);
+  if (!fila) return true; // otro mensaje igual ya lo sacó
+  if (estadoParte(p, fila.data) !== 'pendiente') return false;
+  const entrada = { id: 'wa-' + carga.id + '-' + p.id, col: p.col, obj: Object.assign({}, fila.data, { id: p.id }), extra: null, borrado: new Date().toISOString(), por: etiquetaUsuario(u) };
+  await cambiarPapelera(L => sumarAPapelera(L, entrada, hoyAR()));
+  const q = sb.from(p.col).delete().eq('id', p.id);
+  const r = await (fila.updated_at ? q.eq('updated_at', fila.updated_at) : q.is('updated_at', null)).select('id');
+  if (r.error || !r.data || !r.data.length) {
+    // Si el registro sigue estando, no se borró: no tiene que figurar en la papelera.
+    if (!(await leerAntes(sb, p.col, p.id))) return !r.error;
+    await cambiarPapelera(L => L.filter((x: any) => x.id !== entrada.id));
+    if (r.error) throw new Error('no se pudo borrar: ' + r.error.message);
+    return false;
+  }
+  await auditar(u, p.col, p.id, 'eliminado');
+  await anotarEnServidor(sb, [{ tabla: p.col, id: p.id, antes: fila.data, despues: null }], quienEs(u));
+  return true;
+}
+async function cambiarPapelera(cambio: (L: any[]) => any[]): Promise<void> {
+  if (await modificar('app_settings', 'main', (x: any) => Object.assign({}, x, { papelera: cambio(x.papelera || []) }))) return;
+  const { error } = await sb.from('app_settings').upsert({ id: 'main', data: { papelera: cambio([]) }, updated_at: new Date().toISOString() });
+  if (error) throw new Error('no pude guardarlo en la papelera: ' + error.message);
+}
+// Devuelve a su valor anterior los campos que cambió la carga. Lo demás del registro queda como está.
+async function volverAtras(u: Usuario, p: any): Promise<boolean> {
+  let antes: any = null, despues: any = null;
+  const ok = await modificar(p.col, p.id, (x: any) => {
+    if (estadoParte(p, x) !== 'pendiente') return null;
+    antes = JSON.parse(JSON.stringify(x)); despues = revertir(p, x);
+    return despues;
+  });
+  if (!ok) return false;
+  await auditar(u, p.col, p.id);
+  await anotarEnServidor(sb, [{ tabla: p.col, id: p.id, antes, despues }], quienEs(u));
+  return true;
+}
+
+/* ======================================================================
    Fotos y PDF que manda el usuario
    ====================================================================== */
 
 // Lee la foto o el PDF: el esquema "factura" que usa la app y, si es una transferencia, además `comprobante`.
 // Devuelve null si no se pudo.
-async function leerArchivo(mediaId: string): Promise<any> {
+async function leerArchivo(u: Usuario, mediaId: string): Promise<any> {
   if (!ia) return null;
   try {
     const { bytes, tipo } = await bajarMediaWhatsApp(mediaId);
@@ -1927,10 +2168,11 @@ async function leerArchivo(mediaId: string): Promise<any> {
     // Leer una imagen tarda más que interpretar un texto.
     const opciones = { timeout: 50000 };
     const r: any = usaFallback ? await ia.beta.messages.create(params, opciones) : await ia.messages.create(params, opciones);
-    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') { console.log('IA: no pudo leer el archivo:', r.stop_reason); return null; }
+    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') { console.log('IA: no pudo leer el archivo:', r.stop_reason); anotarFallo(u, 'La IA no pudo leer el archivo'); return null; }
     return limpiarArchivo(JSON.parse((r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')));
   } catch (e) {
     console.log('IA: no se pudo leer el archivo:', String(e));
+    anotarFallo(u, 'No se pudo leer el archivo', e);
     return null;
   }
 }
@@ -2253,7 +2495,7 @@ async function archivoSuelto(u: Usuario, D: any, m: any, caption: string, t: str
   if (pideCobro && esCobro && !puede(u, 'cobrar')) return [txt(sinPermiso())];
   let nota = '';
   if (diceGasto(t) || !conComando || pideCobro) {
-    const leido = await leerArchivo(media.id);
+    const leido = await leerArchivo(u, media.id);
     if (pideCobro && !leido) return [txt('💵 No pude leer el comprobante. Mandá el archivo de nuevo con el monto y la patente escritos abajo, por ejemplo: *cobré 100000 ' + (c ? c.patente : 'AB123CD') + '*')];
     if (leido && !diceGasto(t) && (leido.comprobante || (pideCobro && esCobro))) return puede(u, 'cobrar') ? cobroDesdeArchivo(D, leido, t, c, media.id, hoy) : [txt(sinPermiso())];
     // Dijo que es un gasto y mandó la transferencia con la que lo pagó: los datos salen de ahí.
@@ -2330,6 +2572,7 @@ Comandos (PATENTE = patente del catálogo; NOMBRE = nombre del chofer como figur
 - asignar PATENTE NOMBRE [MONTO]
 - service PATENTE ITEM km KILOMETROS MONTO   (ITEM: aceite, filtro de aire, habitaculo, frenos, bateria, correa, refrigerante, liquido de frenos, bujias, alineacion, neumaticos, matafuegos)
 - vtv|seguro|impuesto|cedula|oblea|hidraulica|habilitacion PATENTE FECHA   (vencimiento renovado)
+- deshacer   (deshace la última carga que hizo la persona por WhatsApp: "borrá lo último que cargué", "me equivoqué, sacalo"; muestra cuál es y pide confirmación)
 - ayuda`;
 
 function catalogoIA(D: any, hoy: string): string {
@@ -2338,7 +2581,7 @@ function catalogoIA(D: any, hoy: string): string {
   return 'Hoy es ' + DIAS_SEMANA[diaSemana(hoy)] + ' ' + fecha(hoy) + '.\n\nAutos de la flota:\n' + (autos.join('\n') || '(ninguno)') + '\n\nChoferes activos: ' + (choferes.join(', ') || '(ninguno)') +
     '\n\nRepuestos en stock: ' + (D.repuestos.filter((r: any) => !r.inactivo).map((r: any) => r.nombre).join(', ') || '(ninguno)');
 }
-async function interpretarConIA(D: any, texto: string, hoy: string): Promise<{ comando?: string; respuesta?: string } | null> {
+async function interpretarConIA(u: Usuario, D: any, texto: string, hoy: string): Promise<{ comando?: string; respuesta?: string } | null> {
   if (!ia) return null;
   const usaFallback = /^claude-(opus-5|fable-5)/.test(IA_MODEL);
   const params: any = {
@@ -2370,6 +2613,7 @@ async function interpretarConIA(D: any, texto: string, hoy: string): Promise<{ c
     else if (e instanceof Anthropic.RateLimitError) console.log('IA: límite de uso alcanzado');
     else if (e instanceof Anthropic.APIError) console.log('IA: error ' + e.status + ': ' + e.message);
     else console.log('IA: no se pudo consultar:', String(e));
+    anotarFallo(u, 'La IA no pudo interpretar el mensaje', e);
     return null;
   }
 }
@@ -2388,6 +2632,11 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
   if (!t || /^(hola|holis|buenas|buen dia|buenos dias|buenas tardes|buenas noches|menu|inicio|opciones|help|comandos|start)\b/.test(t)) return menu(u);
   if (/^ayuda\b/.test(t)) return /cargar|carga/.test(t) ? [txt(ayudaCargar(u))] : menu(u);
   if (/^(como cargo|cargar datos|ayuda cargar|como cargar)\b/.test(t)) return [txt(ayudaCargar(u))];
+
+  // --- Deshacer la última carga --- (un "sí" suelto solo vale si lo último que preguntó el bot fue eso)
+  if (u.pide && !desdeIA && diceSi(t)) return await ejecutar(u, { a: 'deshacer', i: u.pide });
+  if (u.pide && !desdeIA && diceNo(t)) return [txt(NO_DESHICE)];
+  if (pideDeshacer(t)) return await prepararDeshacer(u, D);
 
   // --- Fotos de entrega y devolución ---
   const tipoVer = pideVerFotos(t);
@@ -2500,7 +2749,7 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
 
   const conIA = async (): Promise<Salida[] | null> => {
     if (desdeIA || !ia) return null;
-    const r = await interpretarConIA(D, texto, hoy);
+    const r = await interpretarConIA(u, D, texto, hoy);
     if (r && r.comando) {
       const salida = await responder(u, D, r.comando, true);
       if (salida.length) return salida;
@@ -2533,7 +2782,7 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
    ====================================================================== */
 
 // Pasa el audio a texto con OpenAI. Devuelve '' si no se escucha nada o si la API falla.
-async function transcribir(mediaId: string): Promise<string> {
+async function transcribir(u: Usuario, mediaId: string): Promise<string> {
   const { bytes, tipo } = await bajarMediaWhatsApp(mediaId, AUDIOS, 'Mandá una nota de voz o escribime el mensaje.');
   try {
     const r = await fetch(URL_TRANSCRIPCION, {
@@ -2542,18 +2791,20 @@ async function transcribir(mediaId: string): Promise<string> {
       body: pedidoTranscripcion(bytes, tipo, VOZ_MODEL),
       signal: AbortSignal.timeout(50000),
     });
-    if (!r.ok) { console.log('Voz: error ' + r.status + ':', await r.text()); return ''; }
+    if (!r.ok) { console.log('Voz: error ' + r.status + ':', await r.text()); anotarFallo(u, 'No se pudo pasar el audio a texto: error ' + r.status); return ''; }
     return limpiarTranscripcion(await r.json());
   } catch (e) {
     console.log('Voz: no se pudo transcribir:', String(e));
+    anotarFallo(u, 'No se pudo pasar el audio a texto', e);
     return '';
   }
 }
 async function recibirAudio(u: Usuario, m: any): Promise<Salida[]> {
   if (!VOZ_KEY) return [txt('🎧 Las notas de voz todavía no están habilitadas, perdón. Escribime el mensaje y te ayudo, o mandá *menú* para ver las opciones.')];
   if (!m.audio?.id) return [txt('No pude leer el audio.')];
-  const texto = await transcribir(m.audio.id);
+  const texto = await transcribir(u, m.audio.id);
   if (!texto) return [txt('🎧 No pude entender el audio. Probá de nuevo o escribime el mensaje.')];
+  u.entendido = texto;
   // Se manda antes de procesar: si después algo falla, igual se ve qué se entendió.
   await enviar(m.from, txt('Entendí: ' + texto));
   return await responder(u, await cargar(), texto);
@@ -2584,10 +2835,11 @@ async function firmaValida(cuerpo: ArrayBuffer, firma: string | null): Promise<b
 }
 
 async function procesar(m: any): Promise<void> {
-  const u = USUARIOS.find(x => x.tel === normTel(m.from));
-  if (!u) { console.log('Ignorado, número no autorizado:', m.from); return; }
+  const autorizado = USUARIOS.find(x => x.tel === normTel(m.from));
+  if (!autorizado) { console.log('Ignorado, número no autorizado:', m.from); return; }
   if (yaVisto(m.id)) return;
   await marcarLeido(m.id);
+  const u: Usuario = { ...autorizado, cambios: [], fallos: [], pide: await tomarPregunta(autorizado) };
   let salidas: Salida[] = [];
   try {
     if (m.type === 'text') {
@@ -2595,7 +2847,7 @@ async function procesar(m: any): Promise<void> {
     } else if (m.type === 'interactive') {
       const r = m.interactive?.button_reply || m.interactive?.list_reply || {};
       const id = String(r.id || '');
-      if (id === 'no') salidas = [txt('Cancelado 👍 No guardé nada.')];
+      if (id === 'no') salidas = [txt(u.pide ? NO_DESHICE : 'Cancelado 👍 No guardé nada.')];
       else if (id.startsWith('ok:')) { let a: any = null; try { a = JSON.parse(id.slice(3)); } catch (_) { /* id inválido */ } salidas = await ejecutar(u, a); }
       else if (id.startsWith('cmd:')) salidas = await responder(u, await cargar(), id.slice(4));
       else salidas = [txt('No entendí esa opción. Escribí *menú*.')];
@@ -2610,9 +2862,18 @@ async function procesar(m: any): Promise<void> {
     }
   } catch (err) {
     console.log('Error respondiendo:', String(err));
+    anotarFallo(u, textoError(err));
     salidas = [txt('Tuve un problema: ' + ((err as Error).message || 'error desconocido') + '. Probá de nuevo en un rato.')];
   }
-  for (const s of salidas) await enviar(m.from, s);
+  await registrarCarga(u); // también si algo falló en el medio: lo que llegó a guardarse se puede deshacer
+  // Si la respuesta no sale, quien escribió no se entera de nada: también queda anotado. Los demás mensajes siguen.
+  try {
+    for (const s of salidas) { const mal = await enviar(m.from, s); if (mal) anotarFallo(u, 'WhatsApp no aceptó la respuesta del bot: ' + mal); }
+  } catch (e) {
+    console.log('No se pudo mandar la respuesta:', String(e));
+    anotarFallo(u, 'No se pudo mandar la respuesta del bot', e);
+  }
+  await guardarFallo(u, m);
 }
 
 Deno.serve(async (req) => {

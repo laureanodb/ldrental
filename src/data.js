@@ -13,7 +13,7 @@ import { anotarCambios, anotarLote } from './historial-cambios.js';
 import { alPapelera } from './forms/papelera.js';
 import { camposCambiados, combinar, preguntarConflicto } from './conflictos.js';
 import { money } from './utils.js';
-import { esRecibo, mesesDelGasto } from '../supabase/functions/_shared/gastos-vigentes.js';
+import { mesCerradoDe } from '../supabase/functions/_shared/mes-cerrado.js';
 
 /* Gastos y mantenimientos que superan el monto de aprobación, cargados por alguien que no es
    administrador, quedan en S.pendientes hasta que se aprueban: no cuentan en ningún número. */
@@ -62,13 +62,7 @@ export function anotarVersion(col, id, v) { if (v) versiones.set(claveVer(col, i
 
 /* Meses cerrados (Más → Cobros → Cierre de mes): cobros, gastos, depósitos y arreglos de
    esos meses solo los cambia un administrador, y queda anotado. */
-const COLS_MES = ['payments', 'gastos', 'depositos', 'mantenimientos'];
-function mesCerrado(col, obj) {
-  if (!COLS_MES.includes(col) || !obj || !obj.fecha) return '';
-  // Un recibo de seguro o patente reemplaza el estimado de los meses que cubre: si uno está cerrado, también lo cambia.
-  const meses = [String(obj.fecha).slice(0, 7)].concat(col === 'gastos' && esRecibo(obj) ? mesesDelGasto(obj) : []);
-  return meses.find(m => (settings.mesesCerrados || []).includes(m)) || '';
-}
+const mesCerrado = (col, obj) => mesCerradoDe(settings.mesesCerrados, col, obj);
 const nombreMes = m => new Date(m + '-02').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
 
 /* Cambios que el dueño quiere saber: borrar un cobro, cambiar un monto de contrato,

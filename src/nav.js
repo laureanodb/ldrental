@@ -89,7 +89,7 @@ function syncDot() {
 }
 // Nombre de la pantalla para las migas del encabezado ("LD Rental / Panel").
 const NOMBRES_TAB = { panel: 'Panel', autos: 'Autos', choferes: 'Choferes', cobros: 'Cobros', venc: 'Vencimientos', mas: 'Más' };
-const NOMBRES_MAS = { multas: 'Multas', mantenimiento: 'Mantenimiento', reportes: 'Reportes', siniestros: 'Siniestros', stock: 'Pañol', tablero: 'Tablero semanal', ajustes: 'Ajustes', backup: 'Copia de seguridad', saluddatos: 'Salud de los datos', google: 'Google', cruce: 'Cruce con el banco' };
+const NOMBRES_MAS = { multas: 'Multas', mantenimiento: 'Mantenimiento', reportes: 'Reportes', siniestros: 'Siniestros', stock: 'Pañol', tablero: 'Tablero semanal', ajustes: 'Ajustes', backup: 'Copia de seguridad', saluddatos: 'Salud de los datos', paracorregir: 'Para corregir', google: 'Google', cruce: 'Cruce con el banco' };
 function migas() {
   const t = ui.tab === 'mas' && ui.masView ? (NOMBRES_MAS[ui.masView] ? (ui.masView === 'multas' || ui.masView === 'ajustes' ? '' : 'Más / ') + NOMBRES_MAS[ui.masView] : 'Más') : NOMBRES_TAB[ui.tab] || '';
   return '<span class="tb-brand"><span class="solo-compu-inline">' + esc(settings.companyName || 'LD Rental') + ' / </span><b class="tb-pag solo-compu-inline">' + esc(t) + '</b><span class="solo-celu-inline">' + esc(settings.companyName || 'LD Rental') + '</span>' + syncDot() + '</span>';

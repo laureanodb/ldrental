@@ -9,7 +9,7 @@ import { render } from './nav.js';
 import { makeStorage } from './storage.js';
 import { loadOwnProfile } from './roles.js';
 import { iniciarAlertasSupervisor, detenerAlertasSupervisor } from './admin-alertas.js';
-import { brandH1, cargarSettingsServidor, settings } from './settings.js';
+import { alRecibirAjustes, brandH1, cargarSettingsServidor, settings, sincronizarAjustes } from './settings.js';
 import { generarGastosRecurrentes } from './recurrentes.js';
 import { checkChangelog } from './changelog.js';
 import { cargarDolar, cargarSerieDolar } from './dolar.js';
@@ -23,6 +23,7 @@ import { cargarCajaChica } from './forms/caja-chica.js';
 import { enPractica, crearSbPractica, USUARIO_PRACTICA } from './practica.js';
 import { aplicarRutaInicial, instalarRutas } from './rutas.js';
 import { tablaFalta } from './tablas.js';
+import { programarRevisionDiaria, cancelarRevisionDiaria } from './forms/para-corregir-ui.js';
 
 export function viewSetup() {
   return '<div class="login">' + brandH1() + '<div class="card"><b>Falta configurar la conexión</b><p class="small muted">Completá VITE_SUPABASE_URL y VITE_SUPABASE_KEY en el archivo .env, con los datos de tu proyecto de Supabase.</p></div></div>';
@@ -67,7 +68,7 @@ export async function start() {
   if (PRIORITY_COLS.every(c => S[c].length)) S.ready = true;
   render();
   await flushQueue();
-  await Promise.all([...PRIORITY_COLS.map(load), loadOwnProfile()]);
+  const [, ...cargadas] = await Promise.all([loadOwnProfile(), ...PRIORITY_COLS.map(load)]);
   S.ready = true; render();
   aplicarRutaInicial();
   checkChangelog();
@@ -80,6 +81,8 @@ export async function start() {
   setTimeout(() => import('./forms/prueba-copia.js').then(m => m.pruebaMensualCopia()).then(hizo => { if (hizo) render(); }).catch(() => {}), 60000);
   if (!vigilandoVuelta) {
     vigilandoVuelta = true;
+    alRecibirAjustes(render);
+    window.addEventListener('online', () => { if (S.user) sincronizarAjustes(); });
     // Al volver a la app: ajustes nuevos (cierres de sesión, meses cerrados) y cambios para revisar.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || !S.user) return;
@@ -91,7 +94,13 @@ export async function start() {
   cargarDolar().then(() => render());
   cargarSerieDolar().then(cambio => { if (cambio) render(); }); // por detrás: la app no la espera
   const resto = COLS.filter(c => !PRIORITY_COLS.includes(c));
-  Promise.all(resto.map(load)).then(() => { render(); generarGastosRecurrentes(); suscribirEnVivo(); });
+  Promise.all(resto.map(load)).then(r => {
+    render();
+    // La revisión del día va al final, con todo cargado: si una tabla no se pudo leer, saldrían avisos falsos.
+    const completo = cargadas.concat(r).every(Boolean);
+    generarGastosRecurrentes().finally(() => { if (completo) programarRevisionDiaria(render); });
+    suscribirEnVivo();
+  });
   vigilarVuelta();
 }
 function suscribirEnVivo() {
@@ -129,12 +138,12 @@ function vigilarVuelta() {
     if (document.visibilityState === 'hidden') { ocultaDesde = Date.now(); return; }
     if (!ocultaDesde || Date.now() - ocultaDesde < 120000 || !S.user || !S.ready || !navigator.onLine) return;
     ocultaDesde = 0;
-    flushQueue().then(() => Promise.all(COLS.map(load))).then(() => render());
+    flushQueue().then(() => Promise.all(COLS.map(load))).then(r => { render(); if (r.every(Boolean)) programarRevisionDiaria(render); });
   });
 }
 export function stop() {
   if (S.chan) { try { sb.removeChannel(S.chan); } catch (e) {} S.chan = null; }
-  detenerAlertasSupervisor();
+  detenerAlertasSupervisor(); cancelarRevisionDiaria();
   COLS.forEach(c => S[c] = []); S.pendientes = { gastos: [], mantenimientos: [] }; S.ready = false; S.profile = null; S.profilesEnabled = false;
 }
 

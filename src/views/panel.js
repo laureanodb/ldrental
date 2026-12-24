@@ -1,7 +1,7 @@
 import { S, ui } from '../state.js';
 import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
 import { sinPersonaTexto } from '../personas.js';
-import { saludDeDatos } from '../calc.js';
+import { resumenParaCorregir } from '../forms/para-corregir-ui.js';
 import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
 import { nombreMetodo, TIPOS } from '../constants.js';
 import { settings, verHerramientasAvanzadas } from '../settings.js';
@@ -219,9 +219,9 @@ function paraHacerHoy(deudores, urg) {
     '<button class="btn sec sm hoy-cobrar" onclick="' + abrir(a) + '">Ver</button>' + hoyMas(false) + '</div>'));
   const nDeben = deudores.length, totalDeben = deudores.reduce((a, x) => a + x.t.ars, 0);
   // Tres bloques: quién debe, qué vence esta semana y qué falta completar (sin repetir avisos).
-  const nSalud = saludDeDatos().length;
-  const completar = nSalud ? ['<div class="hoy-fila tap" onclick="goMas(\'saluddatos\')"><span class="hoy-av" aria-hidden="true"></span><div class="hoy-t"><div class="hoy-n">' + nSalud + (nSalud === 1 ? ' dato para completar o corregir' : ' datos para completar o corregir') + '</div>' +
-    '<div class="hoy-s small muted">Seguros sin fecha, montos que faltan, estados que no cierran…</div></div><button class="btn sec sm hoy-cobrar" onclick="event.stopPropagation();goMas(\'saluddatos\')">Ver</button>' + hoyMas(false) + '</div>'] : [];
+  const corregir = resumenParaCorregir();
+  const completar = corregir ? ['<div class="hoy-fila tap" onclick="goMas(\'paracorregir\')"><span class="hoy-av" aria-hidden="true"></span><div class="hoy-t"><div class="hoy-n">' + corregir.titulo + '</div>' +
+    '<div class="hoy-s small muted">' + corregir.detalle + '</div>' + (corregir.nuevos ? '<div class="hoy-d"><span class="badge b-warn">' + corregir.nuevos + '</span></div>' : '') + '</div><button class="btn sec sm hoy-cobrar" onclick="event.stopPropagation();goMas(\'paracorregir\')">Ver</button>' + hoyMas(false) + '</div>'] : [];
   const bloque = (titulo, L) => (L.length ? '<div class="sec-t hoy-sec" style="margin:10px 0 2px">' + titulo + '</div>' + L.join('') : '');
   return '<div class="card"><div class="row between" style="margin-bottom:2px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
     (nDeben ? '<div class="small muted" style="margin-bottom:6px">' + nDeben + (nDeben === 1 ? ' chofer debe ' : ' choferes deben ') + '<b style="color:var(--debt)">' + money(totalDeben) + '</b></div>' : '<div style="height:6px"></div>') +

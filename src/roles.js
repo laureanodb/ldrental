@@ -1,6 +1,7 @@
 import { S, sb } from './state.js';
 import { toast } from './modal.js';
 import { settings } from './settings.js';
+import { isAdmin } from './consulta.js';
 import { days, parse, today } from './utils.js';
 
 export async function loadOwnProfile() {
@@ -21,7 +22,7 @@ export async function loadOwnProfile() {
     sb.rpc('marcar_ultimo_ingreso').then(() => {}, () => {});
   } catch (e) { S.profilesEnabled = false; S.profile = null; }
 }
-export const isAdmin = () => !S.profilesEnabled || Boolean(S.profile && S.profile.rol === 'admin' && S.profile.activo);
+export { isAdmin };
 // Nombres de los roles (en la base: admin, supervisor, empleado, lectura).
 export const ROLES = [['admin', 'Administrador'], ['supervisor', 'Supervisor'], ['empleado', 'Operador'], ['lectura', 'Solo lectura']];
 export const nombreRol = r => (ROLES.find(x => x[0] === r) || [0, r || 'Operador'])[1];

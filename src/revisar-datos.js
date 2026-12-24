@@ -2,6 +2,9 @@
 // Sin DOM ni base de datos. Devuelve [{ tipo, gravedad, entidad, id, titulo, detalle, carId?, driverId?, corrige? }]:
 //   gravedad: 'alta' | 'media' | 'baja'     corrige: 'tramos' | 'depositos' (pantalla donde se arregla)
 //   carId / driverId: la ficha que conviene abrir (solo si existe).
+//   plata: true en las fechas del contrato, los tramos y la compra (cambian la deuda o la rentabilidad).
+// Con `completo` también trae, para confirmar, lo que "Revisar tramos" lista aunque suela estar bien: el cambio de
+// chofer en el mismo día, los traspasos y los tramos viejos cerrados (lo usa "Para corregir").
 //
 // Los chequeos que ya existían se reutilizan: revisarAuto (tramos, cobros e imputación), revisarDepositos y
 // saludDeDatos. Los dos últimos leen las colecciones de S, así que hay que pasar las mismas listas de S.
@@ -49,7 +52,7 @@ const contiene = (t, f) => Boolean(t.desde) && t.desde <= f && (!t.hasta || f <=
 // Se pisan más de un día: el auto se entrega el mismo día que se devuelve, y eso está bien.
 const sePisan = (a, b) => Boolean(a.desde && b.desde) && a.desde < (b.hasta || FIN) && b.desde < (a.hasta || FIN);
 
-export function revisarDatos({ cars = [], drivers = [], payments = [], depositos = [], multas = [], gastos = null, mantenimientos = [], hoy = iso(today()) } = {}) {
+export function revisarDatos({ cars = [], drivers = [], payments = [], depositos = [], multas = [], gastos = null, mantenimientos = [], hoy = iso(today()), completo = false } = {}) {
   const out = [];
   const autos = new Map(cars.map(c => [c.id, c])), choferes = new Map(drivers.map(d => [d.id, d]));
   const patente = id => (autos.get(id) || {}).patente || 'Auto';
@@ -64,19 +67,20 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
   const futura = f => fechaValida(f) && f > hoy;
 
   // Avisa por cada fecha que no existe, no tiene el formato o es dudosa. La misma fecha en varios campos es un
-  // solo aviso. `campos`: [[nombre, fecha, ¿mirar si es dudosa?]].
+  // solo aviso. `campos`: [[nombre, fecha, ¿mirar si es dudosa?, ¿cambia las cuentas?]].
   const mirarFechas = (entidad, o, titulo, campos, extra) => {
     const por = new Map();
-    campos.filter(x => x[1]).forEach(([campo, f, dudas]) => {
-      const e = por.get(f) || { campos: [], dudas: false };
+    campos.filter(x => x[1]).forEach(([campo, f, dudas, plata]) => {
+      const e = por.get(f) || { campos: [], dudas: false, plata: false };
       if (!e.campos.includes(campo)) e.campos.push(campo);
       e.dudas = e.dudas || Boolean(dudas);
+      e.plata = e.plata || Boolean(plata);
       por.set(f, e);
     });
     por.forEach((e, f) => {
-      const donde = e.campos.join(', ') + ': ' + ver(f);
-      if (!fechaValida(f)) poner('fechas', 'alta', entidad, o, titulo, donde + (conFormato(f) ? ' no existe en el calendario' : ' no tiene el formato correcto: volvé a cargarla'), extra);
-      else if (e.dudas && fechaDudosa(f)) poner('fechas', 'baja', entidad, o, titulo, donde + ' es una fecha dudosa (hace más de 3 años o dentro de más de 15): revisá el año', extra);
+      const donde = e.campos.join(', ') + ': ' + ver(f), mas = e.plata ? Object.assign({ plata: true }, extra) : extra;
+      if (!fechaValida(f)) poner('fechas', 'alta', entidad, o, titulo, donde + (conFormato(f) ? ' no existe en el calendario' : ' no tiene el formato correcto: volvé a cargarla'), mas);
+      else if (e.dudas && fechaDudosa(f)) poner('fechas', 'baja', entidad, o, titulo, donde + ' es una fecha dudosa (hace más de 3 años o dentro de más de 15): revisá el año', mas);
     });
   };
 
@@ -84,7 +88,7 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
   const cobrosDeTramos = new Map(); // cobros que ya detecta "Revisar tramos"
   cars.forEach(c => {
     const pat = c.patente || 'Auto', L = tramosDe.get(c.id), H = (c.historialChoferes || []).filter(h => h && h.choferId);
-    const enAuto = { carId: c.id }, enTramos = { carId: c.id, corrige: 'tramos' };
+    const enAuto = { carId: c.id }, enTramos = { carId: c.id, corrige: 'tramos' }, enFechas = { carId: c.id, plata: true };
     const r = revisarAuto(c, { payments, drivers, hoy });
 
     r.tramos.forEach(t => {
@@ -92,7 +96,11 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
       const choca = t.superponeCon.filter(b => sePisan(real, b));
       const motivos = t.motivos.filter(m => choca.length || !m.startsWith('se superpone'));
       const soloViejo = motivos.every(m => m === 'sin id' || m === 'viene del historial viejo');
-      if (!motivos.length || (soloViejo && t.hasta)) return;
+      if (!motivos.length || (soloViejo && t.hasta)) {
+        if (completo) poner('tramos', 'baja', 'car', c, pat + ' · ' + t.nombre, 'Tramo ' + rango(t) + ': ' + t.motivos.join(', ') +
+          (t.superponeCon.length ? ' (' + t.superponeCon.map(b => b.nombre + ' ' + rango(b)).join('; ') + '). Si el auto cambió de manos ese mismo día, está bien' : ''), enTramos);
+        return;
+      }
       poner('tramos', soloViejo ? 'baja' : 'alta', 'car', c, pat + ' · ' + t.nombre,
         'Tramo ' + rango(t) + ': ' + motivos.join(', ') + (choca.length ? ' (' + choca.map(b => b.nombre + ' ' + rango(b)).join('; ') + ')' : ''), enTramos);
     });
@@ -101,6 +109,7 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
       // En un traspaso el tramo empieza después que el contrato, y está bien.
       const traspaso = x.guardado > x.contrato && desdeReal(c, h) === x.guardado;
       if (!traspaso) poner('tramos', 'media', 'car', c, pat + ' · ' + x.nombre, 'El tramo actual está guardado desde el ' + ver(x.guardado) + ' y el contrato empieza el ' + ver(x.contrato), enTramos);
+      else if (completo) poner('tramos', 'baja', 'car', c, pat + ' · ' + x.nombre, 'El tramo actual empieza el ' + ver(x.guardado) + ' y el contrato el ' + ver(x.contrato) + '. Si fue un traspaso, está bien', enTramos);
     }
     r.iniciosCerrados.forEach(x => poner('tramos', 'media', 'car', c, pat + ' · ' + x.nombre,
       'El tramo cerrado está guardado ' + ver(x.guardado) + ' – ' + ver(x.hasta) + ' y su contrato empezó el ' + ver(x.contrato), enTramos));
@@ -113,9 +122,9 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
     H.forEach(h => {
       const t = pat + ' · ' + nombre(h.choferId), fin = fechaValida(h.hasta) ? h.hasta : '';
       if (!choferes.has(h.choferId)) poner('tramos', 'media', 'car', c, pat, 'El tramo ' + rango(h) + ' es de un chofer que ya no existe', enAuto);
-      if (!h.desde) poner('fechas', 'media', 'car', c, t, 'Un tramo no tiene fecha de inicio' + (h.hasta ? ' (termina el ' + ver(h.hasta) + ')' : ''), enAuto);
-      if (fin && fechaValida(h.desde) && fin < h.desde) poner('fechas', 'alta', 'car', c, t, 'El tramo termina antes de empezar: ' + rango(h), enAuto);
-      else if (fin && fechaValida(h.inicioContrato) && fin < h.inicioContrato) poner('fechas', 'media', 'car', c, t, 'El tramo termina el ' + ver(fin) + ', antes del inicio de su contrato (' + ver(h.inicioContrato) + ')', enAuto);
+      if (!h.desde) poner('fechas', 'media', 'car', c, t, 'Un tramo no tiene fecha de inicio' + (h.hasta ? ' (termina el ' + ver(h.hasta) + ')' : ''), enFechas);
+      if (fin && fechaValida(h.desde) && fin < h.desde) poner('fechas', 'alta', 'car', c, t, 'El tramo termina antes de empezar: ' + rango(h), enFechas);
+      else if (fin && fechaValida(h.inicioContrato) && fin < h.inicioContrato) poner('fechas', 'media', 'car', c, t, 'El tramo termina el ' + ver(fin) + ', antes del inicio de su contrato (' + ver(h.inicioContrato) + ')', enFechas);
     });
 
     // Un financiado puede haber empezado hace más de 3 años y seguir en curso.
@@ -127,13 +136,13 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
         const de = ' (' + nombre(h.choferId) + ')';
         return [['Inicio del tramo' + de, h.desde, !(enCurso && !h.hasta)], ['Fin del tramo' + de, h.hasta, true], ['Inicio de contrato del tramo' + de, h.inicioContrato, false]];
       }));
-    mirarFechas('car', c, pat, delContrato
+    mirarFechas('car', c, pat, delContrato.map(x => x.concat(true))
       .concat(VENC.map(([k, l]) => [l, c[k], !c.vendido]))
-      .concat([['Fecha de compra', c.fechaCompra, false], ['Disponible desde', c.disponibleDesde, false]]), enAuto);
+      .concat([['Fecha de compra', c.fechaCompra, false, true], ['Disponible desde', c.disponibleDesde, false]]), enAuto);
     // Dos fechas del contrato que son la misma con el día y el mes cambiados.
     const fechas = [...new Map(delContrato.filter(x => fechaValida(x[1])).map(x => [x[1], x[0]]))];
     fechas.forEach(([f, campo], i) => fechas.slice(i + 1).forEach(([g, otro]) => {
-      if (fechaInvertida(f) === g) poner('fechas', 'media', 'car', c, pat, 'Posible día y mes al revés: ' + campo + ' ' + ver(f) + ' y ' + otro + ' ' + ver(g), enAuto);
+      if (fechaInvertida(f) === g) poner('fechas', 'media', 'car', c, pat, 'Posible día y mes al revés: ' + campo + ' ' + ver(f) + ' y ' + otro + ' ' + ver(g), enFechas);
     }));
 
     /* ---------- Pagos que no bajaron el saldo pasado a otras deudas ---------- */

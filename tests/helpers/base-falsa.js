@@ -32,7 +32,8 @@ export function crearBaseFalsa(inicial = {}) {
     in(k, vs) { this.filtros.push(r => vs.includes(campo(r, k))); return this; }
     gte(k, v) { this.filtros.push(r => campo(r, k) >= v); return this; }
     lte(k, v) { this.filtros.push(r => campo(r, k) <= v); return this; }
-    like() { return this; } ilike() { return this; } or() { return this; } is() { return this; }
+    like() { return this; } ilike() { return this; } or() { return this; }
+    is(k, v) { this.filtros.push(r => (campo(r, k) ?? null) === v); return this; }
     order() { return this; }
     limit(n) { this.rango = [0, n - 1]; return this; }
     range(a, b) { this.rango = [a, b]; return this; }
@@ -70,7 +71,7 @@ export function crearBaseFalsa(inicial = {}) {
       return { data: this.op === 'select' || this.devolver ? out : null, error: null, count: total ?? out.length };
     }
   }
-  const campo = (r, k) => (k in r ? r[k] : r.data ? r.data[k] : undefined);
+  const campo = (r, k) => (k.startsWith('data->>') ? r.data?.[k.slice(7)] : k in r ? r[k] : r.data ? r.data[k] : undefined);
   const nada = () => ({ on() { return this; }, subscribe() { return this; }, unsubscribe() {}, send() {} });
   const cliente = {
     from: t => new Consulta(t),
