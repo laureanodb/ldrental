@@ -98,7 +98,7 @@ export async function confirmarImportacionMultas() {
     // Se parte de lo que hay ahora (por si cambió mientras se revisaba) y se aplican los datos del archivo.
     const ahora = de('multas', 'id', u.despues.id)[0] || u.antes;
     const cambios = {}; u.cambios.forEach(k => { cambios[k] = u.despues[k]; });
-    if (await save('multas', Object.assign({}, ahora, cambios, { actualizadaPorImportacion: u.despues.actualizadaPorImportacion }))) actualizadas++;
+    if (await save('multas', Object.assign({}, ahora, cambios, { actualizadaPorImportacion: u.despues.actualizadaPorImportacion }), { origen: 'importacion' })) actualizadas++;
     else fallidas.push({ fila: u.fila, patente: patenteDe(u.despues.carId), acta: u.despues.numeroActa, motivo: 'no se pudo guardar la actualización', datos: { patente: patenteDe(u.despues.carId), numero_acta: u.despues.numeroActa } });
   }
   let descontadas = 0;

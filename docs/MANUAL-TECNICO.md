@@ -72,6 +72,14 @@ supervisor (`can_delete()`); auditoría y errores, solo el administrador los lee
 leyó. Si cambió, trae lo del servidor, junta los campos (`combinar`) y, si los dos tocaron
 el mismo campo, pregunta cuál dejar.
 
+**Historial de cambios:** la tabla `historial_cambios` guarda campo, antes y después de autos, choferes, cobros y multas. Qué
+cambió se calcula solo en `supabase/functions/_shared/historial-cambios.js`. En la app lo anotan `save`, `remove`, las
+importaciones, la restauración y la cola sin conexión de `src/data.js`: no escribir esas tablas por otro lado (los archivos
+van por `patchDoc`, que usa `save`). Las funciones del servidor llaman a `anotarEnServidor` después de guardar; entran con la
+clave de servicio, van con origen `manual` (o `importacion`) y se reconocen por `user_email` (teléfono, "Portal del
+chofer: …", "GPS"). Nunca frena un guardado. El GPS anota los km una vez por día y no las posiciones. `audit_log` sigue
+diciendo solo quién guardó: lo que no tiene detalle se muestra como "sin detalle, registro anterior".
+
 **Mes cerrado:** `settings.mesesCerrados`. Cobros, gastos, depósitos y mantenimientos de un
 mes cerrado solo los toca un administrador, y queda en la auditoría como cambio sensible.
 

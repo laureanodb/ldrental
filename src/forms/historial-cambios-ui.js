@@ -1,11 +1,14 @@
 // Pantalla "Historial de cambios" de un registro (auto, chofer, cobro o multa): cuándo (hora de
 // Argentina), quién, qué campo, valor anterior y valor nuevo. Solo la ven administrador y operador
 // (no supervisores de solo lectura, ni compradores, ni el portal del chofer).
+// Es la única pantalla de historial: al administrador le muestra también los guardados viejos de la auditoría, que
+// no tienen detalle (antes estaban aparte, en "Ver historial completo de cambios" de la ficha del auto).
 import { S } from '../state.js';
 import { esc, money } from '../utils.js';
 import { openModal } from '../modal.js';
 import { de } from '../memo.js';
-import { leerHistorial } from '../historial-cambios.js';
+import { isAdmin } from '../roles.js';
+import { leerHistorial, leerSinDetalle, ultimoErrorHistorial } from '../historial-cambios.js';
 
 // Administrador y operador (rol "empleado"). Sin perfiles configurados, la app trata a todos como admin.
 export function puedeVerHistorialCambios() {
@@ -30,6 +33,9 @@ const NOMBRES = {
   deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
   total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
+  factura: 'Factura', docs: 'Documentación', docsPortal: 'Documentos del portal', comprobantesPortal: 'Comprobantes del portal', cambiosPendientes: 'Datos a aprobar',
+  gastosChofer: 'Gastos del chofer', avisosAtraso: 'Avisos de atraso', turnosService: 'Turnos de service', ordenes: 'Órdenes de trabajo', kmHistorial: 'Historial de km',
+  firmaRemota: 'Firma del contrato', terminosAceptados: 'Términos aceptados', devolucion: 'Devolución', reclamos: 'Reclamos', auxilios: 'Pedidos de auxilio',
 };
 export const nombreCampo = k => NOMBRES[k] || String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).toLowerCase().replace(/^./, c => c.toUpperCase());
 
@@ -48,7 +54,7 @@ export function valorLegible(campo, v) {
   if (Array.isArray(v)) {
     if (!v.length) return '(vacío)';
     const ult = v[v.length - 1];
-    const det = ult && typeof ult === 'object' ? [ult.choferId && nombreChofer(ult.choferId), ult.desde && 'desde ' + dmy(ult.desde), ult.hasta && 'hasta ' + dmy(ult.hasta), ult.concepto, ult.monto != null && money(+ult.monto)].filter(Boolean).join(' ') : String(ult);
+    const det = ult && typeof ult === 'object' ? [ult.choferId && nombreChofer(ult.choferId), ult.desde && 'desde ' + dmy(ult.desde), ult.hasta && 'hasta ' + dmy(ult.hasta), ult.concepto, ult.name, ult.monto != null && money(+ult.monto)].filter(Boolean).join(' ') : String(ult);
     return v.length + (v.length === 1 ? ' elemento' : ' elementos') + (det ? ' (último: ' + det + ')' : '');
   }
   if (v && v.resumen) return v.resumen;
@@ -72,19 +78,45 @@ function describirCobro(f) {
   return [p.fecha && dmy(p.fecha), p.carId && patente(p.carId), p.monto != null && money(+p.monto)].filter(Boolean).join(' · ') || 'Cobro ' + f.registro_id;
 }
 
+// En "creado" y "eliminado" va el registro entero: se muestran sus datos principales.
+const PRINCIPALES = ['patente', 'nombre', 'tipo', 'choferId', 'carId', 'fecha', 'monto', 'estado', 'metodo', 'inicio', 'numeroActa', 'tel', 'dni', 'nota', 'notas'];
+function resumenRegistro(v) {
+  if (!v || typeof v !== 'object') return '';
+  if (v.resumen) return v.resumen;
+  return PRINCIPALES.filter(k => v[k] != null && v[k] !== '').map(k => nombreCampo(k) + ': ' + valorLegible(k, v[k])).join(' · ');
+}
+function detalle(f) {
+  if (f.accion === 'modificado' && f.campo) return '<span class="muted">Antes:</span> ' + esc(valorLegible(f.campo, f.valor_anterior)) + '<br><span class="muted">Después:</span> ' + esc(valorLegible(f.campo, f.valor_nuevo));
+  return esc(resumenRegistro(f.accion === 'eliminado' ? f.valor_anterior : f.valor_nuevo));
+}
+const tituloCambio = f => (f.accion === 'modificado' && !f.campo ? 'Guardado' : (ACCION[f.accion] || esc(f.accion)) + (f.campo ? ' · ' + esc(nombreCampo(f.campo)) : ''));
+// Lo que viene de la auditoría, que no dice qué cambió.
+function tituloViejo(a) {
+  const x = String(a.accion || '');
+  if (x === 'guardado') return 'Guardado (sin detalle, registro anterior)';
+  if (x === 'eliminado') return 'Eliminado (sin detalle, registro anterior)';
+  return esc(x.startsWith('sensible:') ? 'Aviso · ' + x.slice(9) : x);
+}
+const entrada = (titulo, fecha, pie, cuerpo) => '<div style="padding:8px 0;border-top:1px solid var(--line)">' +
+  '<div class="row between"><b>' + titulo + '</b><span class="muted">' + esc(horaArgentina(fecha)) + '</span></div>' +
+  '<div class="muted">' + pie + '</div>' + (cuerpo ? '<div style="margin-top:2px;overflow-wrap:anywhere">' + cuerpo + '</div>' : '') + '</div>';
+
 export async function historialCambiosView(tabla, id, titulo) {
   if (!puedeVerHistorialCambios()) return;
   openModal('<h3>Historial de cambios' + (titulo ? ' — ' + esc(titulo) : '') + '</h3><div id="hc_lista" class="small muted">Cargando…</div>' +
     '<button class="btn sec block" style="margin-top:12px" onclick="closeModal()">Cerrar</button>');
   const r = await leerHistorial(tabla, id);
+  const filas = r.filas || [];
+  const viejos = isAdmin() ? await leerSinDetalle(tabla, id, filas, r.cortado) : [];
   const el = document.getElementById('hc_lista'); if (!el) return;
-  if (r.estado === 'sin_tabla') { el.innerHTML = 'El historial de cambios todavía no está habilitado.'; return; }
-  if (r.estado === 'error') { el.innerHTML = 'No se pudo cargar el historial (' + esc(r.motivo) + ').'; return; }
-  if (!r.filas.length) { el.innerHTML = 'Todavía no hay cambios registrados' + (id ? ' para este registro' : '') + '. Se anotan desde que se habilitó el historial.'; return; }
-  el.classList.remove('muted');
-  el.innerHTML = r.filas.map(f => '<div style="padding:8px 0;border-top:1px solid var(--line)">' +
-    '<div class="row between"><b>' + (ACCION[f.accion] || esc(f.accion)) + (f.campo ? ' · ' + esc(nombreCampo(f.campo)) : '') + '</b><span class="muted">' + esc(horaArgentina(f.created_at)) + '</span></div>' +
-    '<div class="muted">' + (!id && tabla === 'payments' ? esc(describirCobro(f)) + ' · ' : '') + esc(f.user_email || 'usuario desconocido') + esc(ORIGEN[f.origen] || '') + '</div>' +
-    (f.accion === 'modificado' ? '<div style="margin-top:2px"><span class="muted">Antes:</span> ' + esc(valorLegible(f.campo, f.valor_anterior)) + '<br><span class="muted">Después:</span> ' + esc(valorLegible(f.campo, f.valor_nuevo)) + '</div>' : '') +
-    '</div>').join('');
+  const aviso = r.estado === 'sin_tabla' ? 'El historial de cambios todavía no está habilitado.'
+    : r.estado === 'error' ? 'No se pudo cargar el historial (' + esc(r.motivo) + ').'
+      : filas.length || viejos.length ? '' : 'Todavía no hay cambios registrados' + (id ? ' para este registro' : '') + '. Se anotan desde que se habilitó el historial.';
+  const falla = r.estado === 'ok' ? ultimoErrorHistorial() : null;
+  const pie = f => (!id && tabla === 'payments' ? esc(describirCobro(f)) + ' · ' : '') + esc(f.user_email || 'usuario desconocido') + esc(ORIGEN[f.origen] || '');
+  const lista = filas.map(f => [f.created_at, entrada(tituloCambio(f), f.created_at, pie(f), detalle(f))])
+    .concat(viejos.map(a => [a.created_at, entrada(tituloViejo(a), a.created_at, pie(a), '')]))
+    .sort((a, b) => (Date.parse(b[0]) || 0) - (Date.parse(a[0]) || 0)).map(x => x[1]).join('');
+  if (lista) el.classList.remove('muted');
+  el.innerHTML = (falla ? '<div style="color:var(--bad);margin-bottom:8px">En este dispositivo no se pudo anotar un cambio el ' + esc(horaArgentina(falla.fecha)) + ' (' + esc(falla.motivo) + '). Lo que guardaste está bien: falta solo su detalle acá.</div>' : '') + aviso + lista;
 }

@@ -3,22 +3,24 @@ import { $, val, uid, iso, today, esc, fdate } from './utils.js';
 import { DOCS, DCATS, CCATS, MCATS, TCATS, SCATS, ACCEPT } from './constants.js';
 import { BUCKET } from './config.js';
 import { toast } from './modal.js';
-import { render } from './nav.js';
-import { rowOf, putLocal } from './data.js';
+import { save } from './data.js';
 import { hydrateThumbs } from './storage.js';
 
 export async function purgeFiles(e) {
   if (!as || !e || !e.files) return;
   for (const f of e.files) { if (f.link) continue; try { await as.delete(f.id); } catch (x) {} }
 }
+// Cambia algunos campos de un registro. Va por save(): respeta roles, modo consulta, mes cerrado, la cola sin
+// conexión y los cambios de otra persona, y queda en el historial. Devuelve true solo si quedó lo que se pidió.
 export async function patchDoc(col, id, patch) {
   const cur = S[col].find(x => x.id === id);
   if (!cur) { toast('No se encontró el registro.'); return false; }
   const o = Object.assign({}, cur);
   for (const k in patch) o[k] = k === 'docs' ? Object.assign({}, o.docs || {}, patch.docs) : patch[k];
-  const r = await sb.from(col).upsert(rowOf(o));
-  if (r.error) { toast('No se pudo guardar el archivo (' + r.error.message + ')'); return false; }
-  putLocal(col, o); render(); return true;
+  if (!(await save(col, o))) return false;
+  // Si otra persona cambió los archivos y se eligió dejar lo suyo, esto no se guardó.
+  const quedo = S[col].find(x => x.id === id);
+  return !patch.files || JSON.stringify((quedo && quedo.files) || []) === JSON.stringify(patch.files);
 }
 export function renderFiles(col, id) {
   const el = $('#files'); if (!el) return;

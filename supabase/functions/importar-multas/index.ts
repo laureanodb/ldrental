@@ -13,6 +13,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { filasDesdeJSON, planificarImportacion } from '../_shared/multas-csv.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { anotarEnServidor } from '../_shared/historial-cambios.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-api-key', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -28,7 +29,8 @@ function igualSeguro(a: string, b: string) {
   return d === 0;
 }
 const todas = async (sb: any, col: string) => (await leerTabla(sb, col)).map((x: any) => Object.assign({ id: x.id }, x.data || {}));
-const fila = (o: any) => { const d = { ...o }; delete d.id; return { id: o.id, data: d, updated_at: ahora() }; };
+const sinId = (o: any) => { const d = { ...o }; delete d.id; return d; };
+const fila = (o: any) => ({ id: o.id, data: sinId(o), updated_at: ahora() });
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -68,22 +70,25 @@ Deno.serve(async req => {
     }
 
     // ---- Guardar ----
+    const hechos: any[] = []; // lo guardado, para anotarlo junto en el historial de cambios
     let creadas = 0;
     for (let i = 0; i < plan.crear.length; i += 200) {
       const parte = plan.crear.slice(i, i + 200);
       const r = await sb.from('multas').insert(parte.map(fila));
       if (r.error) { parte.forEach((m: any) => errores.push({ fila: null, patente: '', acta: m.numeroActa, motivo: 'no se pudo guardar: ' + r.error.message })); continue; }
       creadas += parte.length;
+      parte.forEach((m: any) => hechos.push({ tabla: 'multas', id: m.id, antes: null, despues: sinId(m) }));
     }
     let actualizadas = 0;
     for (const u of plan.actualizar) {
       const cambios: Record<string, unknown> = {}; u.cambios.forEach((k: string) => { cambios[k] = u.despues[k]; });
       const { data: fresca } = await sb.from('multas').select('data').eq('id', u.despues.id).maybeSingle();
-      const datos = { ...((fresca && fresca.data) || u.antes), ...cambios, actualizadaPorImportacion: u.despues.actualizadaPorImportacion };
+      const antes = sinId((fresca && fresca.data) || u.antes);
+      const datos = { ...antes, ...cambios, actualizadaPorImportacion: u.despues.actualizadaPorImportacion };
       delete (datos as any).id;
       const r = await sb.from('multas').update({ data: datos, updated_at: ahora() }).eq('id', u.despues.id);
       if (r.error) errores.push({ fila: u.fila, patente: '', acta: u.despues.numeroActa, motivo: 'no se pudo actualizar: ' + r.error.message });
-      else actualizadas++;
+      else { actualizadas++; hechos.push({ tabla: 'multas', id: u.despues.id, antes, despues: datos }); }
     }
     // Descuentos al chofer, solo si el envío lo pide (columna descontar).
     let descontadas = 0;
@@ -99,15 +104,19 @@ Deno.serve(async req => {
         const ajustesDeuda = (car.ajustesDeuda || []).concat([{ id: nuevoId(), fecha: hoyAR(), monto: total, motivo: nota, multaId: m.id }]);
         const r = await sb.from('cars').update({ data: { ...car, ajustesDeuda }, updated_at: ahora() }).eq('id', m.carId);
         if (r.error) continue;
-        await sb.from('multas').update({ data: { ...(() => { const x = { ...m }; delete x.id; return x; })(), descontada: true }, updated_at: ahora() }).eq('id', m.id);
+        hechos.push({ tabla: 'cars', id: m.carId, antes: car, despues: { ...car, ajustesDeuda } });
+        const marcada = await sb.from('multas').update({ data: { ...sinId(m), descontada: true }, updated_at: ahora() }).eq('id', m.id);
+        if (!marcada.error) hechos.push({ tabla: 'multas', id: m.id, antes: sinId(m), despues: { ...sinId(m), descontada: true } });
       } else {
         const r = await sb.from('depositos').insert(fila({ id: nuevoId(), driverId: m.choferId, fecha: hoyAR(), monto: total, tipo: 'descuento_multa', multaId: m.id, nota }));
         if (r.error) continue;
-        await sb.from('multas').update({ data: { ...(() => { const x = { ...m }; delete x.id; return x; })(), descontadaDeposito: true }, updated_at: ahora() }).eq('id', m.id);
+        const marcada = await sb.from('multas').update({ data: { ...sinId(m), descontadaDeposito: true }, updated_at: ahora() }).eq('id', m.id);
+        if (!marcada.error) hechos.push({ tabla: 'multas', id: m.id, antes: sinId(m), despues: { ...sinId(m), descontadaDeposito: true } });
       }
       descontadas++;
     }
     await sb.from('audit_log').insert({ user_id: quien.id, user_email: quien.email, accion: 'importacion_api_multas(' + creadas + ' nuevas, ' + actualizadas + ' actualizadas)', tabla: 'multas', registro_id: null }).then(() => {}, () => {});
+    await anotarEnServidor(sb, hechos, { user_id: quien.id, user_email: quien.email }, 'importacion');
     return json({ ok: true, creadas, actualizadas, errores, avisos: plan.avisos, descontadas });
   } catch (e) {
     return json({ ok: false, error: String((e as Error).message || e).slice(0, 400) }, 500);

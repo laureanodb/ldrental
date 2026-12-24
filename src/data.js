@@ -9,7 +9,7 @@ import { tocarDatos } from './memo.js';
 import { isAdmin } from './roles.js';
 import { settings } from './settings.js';
 import { conCotizacion } from './dolar.js';
-import { anotarCambios } from './historial-cambios.js';
+import { anotarCambios, anotarLote } from './historial-cambios.js';
 import { alPapelera } from './forms/papelera.js';
 import { camposCambiados, combinar, preguntarConflicto } from './conflictos.js';
 import { money } from './utils.js';
@@ -186,8 +186,9 @@ export async function load(col) {
 }
 /* `soloSiFalta`: para lo que la app crea sola con id fijo. Si ese registro ya existe (acá o en el servidor, porque lo
    creó otro celular) no lo toca y devuelve false: nunca pisa un importe corregido a mano, tampoco desde la cola.
-   `talCual`: para lo que se recupera de la papelera, que vuelve como estaba, sin agregarle la cotización del dólar. */
-export async function save(col, obj, { soloSiFalta = false, talCual = false } = {}) {
+   `talCual`: para lo que se recupera de la papelera, que vuelve como estaba, sin agregarle la cotización del dólar.
+   `origen`: cómo figura en el historial de cambios ('manual', 'importacion' o 'restauracion'). */
+export async function save(col, obj, { soloSiFalta = false, talCual = false, origen = 'manual' } = {}) {
   if (modoConsultaActivo()) { toast(rolSoloLectura() ? 'Tu usuario es de solo lectura: no puede cargar ni cambiar datos' : 'No se puede guardar: modo solo consulta activado', 'error'); return false; }
   const base = todasDe(col).find(x => x.id === obj.id);
   if (soloSiFalta && base) return false;
@@ -203,8 +204,9 @@ export async function save(col, obj, { soloSiFalta = false, talCual = false } = 
     putLocal(col, obj); render(); queueOp(op);
     toast('Guardado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
+  let previo = base; // contra qué se compara para el historial
   try {
-    const r = soloSiFalta ? await insertarSiFalta(col, obj) : await guardarConVersion(col, obj, base);
+    const r = soloSiFalta ? await insertarSiFalta(col, obj) : await guardarConVersion(col, obj, base, servidor => { previo = servidor; });
     if (r === 'error') return false;
     if (r === 'suyo') return !soloSiFalta;
     obj = r;
@@ -213,7 +215,7 @@ export async function save(col, obj, { soloSiFalta = false, talCual = false } = 
     toast('Guardado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
   putLocal(col, obj); render(); logAudit('guardado', col, obj.id);
-  anotarCambios(col, base, obj, 'manual');
+  anotarCambios(col, previo, obj, origen);
   cambiosSensibles(col, base, obj, false).forEach(t => logAudit('sensible:' + t, col, obj.id));
   return true;
 }
@@ -231,7 +233,9 @@ async function insertarSiFalta(col, obj, traer = true) {
 }
 // Guarda solo si nadie cambió el registro desde que lo cargamos. Devuelve el objeto guardado
 // (puede ser la combinación con lo del otro), 'suyo' si se eligió lo de la otra persona, o 'error'.
-async function guardarConVersion(col, obj, base) {
+// Si hubo que combinar, pasa por `alCombinar` lo que había en el servidor: el historial compara contra eso, así lo
+// que cambió la otra persona no queda anotado a nombre del que guarda ahora.
+async function guardarConVersion(col, obj, base, alCombinar) {
   const conocida = versiones.get(claveVer(col, obj.id));
   for (let intento = 0; intento < 3; intento++) {
     const row = rowOf(obj); anotarEco(col, obj.id, fechaMs(row.updated_at));
@@ -254,7 +258,7 @@ async function guardarConVersion(col, obj, base) {
       if (eleccion === 'suyo') { putLocal(col, servidor); render(); toast('Quedó lo de la otra persona'); return 'suyo'; }
     }
     obj = combinar(servidor, obj, base || servidor);
-    base = servidor;
+    base = servidor; alCombinar(servidor);
   }
   toast('No se pudo guardar: muchos cambios al mismo tiempo. Probá de nuevo.'); return 'error';
 }
@@ -313,7 +317,8 @@ export async function guardarLote(col, arr, accion) {
     const r = await sb.from(col).upsert(parte.map(rowOf)).select('id,updated_at');
     if (r.error) { toast('Se cortó la importación después de ' + n + ': ' + r.error.message, 'error'); break; }
     (r.data || []).forEach(x => anotarVersion(col, x.id, x.updated_at));
-    parte.forEach(o => { anotarCambios(col, todasDe(col).find(x => x.id === o.id), o, 'importacion'); putLocal(col, o); });
+    anotarLote(col, parte.map(o => [todasDe(col).find(x => x.id === o.id), o]), 'importacion');
+    parte.forEach(o => putLocal(col, o));
     n += parte.length;
   }
   if (n) { render(); logAudit((accion || 'alta_en_lote') + '(' + n + ')', col, null); }
@@ -321,10 +326,13 @@ export async function guardarLote(col, arr, accion) {
 }
 export async function saveMany(col, arr) {
   for (let i = 0; i < arr.length; i += 200) {
-    const r = await sb.from(col).upsert(arr.slice(i, i + 200).map(rowOf));
+    const parte = arr.slice(i, i + 200);
+    const r = await sb.from(col).upsert(parte.map(rowOf));
     if (r.error) { toast('No se pudo restaurar: ' + r.error.message); return false; }
+    // Por tanda: si se corta a la mitad, lo que ya entró queda anotado igual.
+    anotarLote(col, parte.map(o => [todasDe(col).find(x => x.id === o.id), o]), 'restauracion');
+    parte.forEach(o => putLocal(col, o));
   }
-  arr.forEach(o => { anotarCambios(col, todasDe(col).find(x => x.id === o.id), o, 'restauracion'); putLocal(col, o); });
   if (arr.length) logAudit('restauracion_masiva(' + arr.length + ')', col, null);
   return true;
 }
@@ -370,7 +378,8 @@ export async function flushQueue() {
         const r = await sb.from(op.col).upsert(rowOf(op.obj));
         if (r.error) { remaining.push(op); continue; }
         logAudit('guardado', op.col, op.obj.id);
-        anotarCambios(op.col, op.antes, op.obj, 'sin_conexion');
+        // Sin `antes` (cola de una versión vieja de la app) no se sabe si era nuevo: no se inventa.
+        if (op.antes !== undefined) anotarCambios(op.col, op.antes, op.obj, 'sin_conexion');
       } else if (op.type === 'remove') {
         const r = await sb.from(op.col).delete().eq('id', op.id);
         if (r.error) { remaining.push(op); continue; }
