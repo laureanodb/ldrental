@@ -377,3 +377,8 @@ nav .nav-x{display:none;}
 .err-campo:empty{display:none;}
 input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1px var(--debt);}
 .oblig{color:var(--debt);}
+
+/* Más: el texto ocupa el ancho y la flechita queda siempre a la derecha, en el mismo renglón. */
+.mas-item{flex-wrap:nowrap;gap:10px;}
+.mas-item>span:first-child{flex:1;min-width:0;}
+.mas-item>span:last-child{flex:none;}

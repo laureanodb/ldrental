@@ -297,10 +297,11 @@ export const FEATURES_TOGGLEABLES = [
   ['encuestas', 'Satisfacción de choferes: encuestas del portal (Reportes)'],
   ['chequeo', 'Chequeo trimestral del negocio (IA)'],
   ['bitacoraDecisiones', 'Bitácora de decisiones'],
+  ['herramientasAvanzadas', 'Herramientas avanzadas en Más (calculadoras, pañol, GPS, metas, mensajes programados…)'],
 ];
 // Las que vienen ocultas de fábrica: se ven solo si un administrador las marca en Ajustes
 // (quedan en settings.featuresMostradas). Sus datos no se borran.
-export const FEATURES_OCULTAS_POR_DEFECTO = ['desafios', 'obd', 'indiceSalud', 'encuestas', 'chequeo', 'bitacoraDecisiones'];
+export const FEATURES_OCULTAS_POR_DEFECTO = ['desafios', 'obd', 'indiceSalud', 'encuestas', 'chequeo', 'bitacoraDecisiones', 'herramientasAvanzadas'];
 export const ASEGURADORAS =['Allianz', 'Sancor', 'Mercantil', 'Fed. Pat.', 'Zurich', 'Nación', 'Rivadavia', 'Provincia', 'Mapfre', 'Holando', 'Otro'];
 export const COMBUSTIBLES = [['nafta', 'Nafta'], ['diesel', 'Diésel'], ['gnc', 'GNC'], ['electrico', 'Eléctrico'], ['hibrido', 'Híbrido']];
 export const RATINGS = [['bueno', 'Cumplidor'], ['regular', 'Regular'], ['malo', 'Problemático']];
