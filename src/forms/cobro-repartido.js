@@ -14,9 +14,10 @@ import { METODOS_PAGO } from '../constants.js';
 import { canVerFinanzas } from '../roles.js';
 import { pintarAnterior, anteriorElegido, confirmarAvisos } from './cobro-anterior.js';
 import { estadoDepositoTramo, datosAsignacionParaDeposito } from '../depositos-contrato.js';
+import { RECARGO_CONCEPTO, cargoRecargo } from '../recargo.js';
 
 export const PARTES_COBRO = [
-  ['alquiler', 'Semana de alquiler'], ['deposito', 'Depósito'], ['semana', 'Semana adelantada'],
+  ['alquiler', 'Semana de alquiler'], ['recargo', 'Recargo por pago tardío <small class="muted">(solo si lo cobrás)</small>'], ['deposito', 'Depósito'], ['semana', 'Semana adelantada'],
   ['otras', 'Cuotas / otras deudas'], ['multas', 'Multas'], ['adelanto', 'Devolución de adelanto'],
 ];
 const num = v => +String(v || '').replace(/\./g, '').replace(',', '.') || 0;
@@ -34,7 +35,7 @@ export function cobroRepartidoForm(carId) {
     '<label class="f"><span>Auto</span><select id="cr_car" onchange="cobroRepartidoForm(this.value)">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(driverName(x.choferId)) + '</option>').join('') + '</select></label>' +
     '<div class="two"><label class="f"><span>Fecha</span><input id="cr_fecha" type="date" value="' + iso(today()) + '" onchange="sumarCobroRepartido()"></label>' +
     '<label class="f"><span>Medio de pago</span><select id="cr_metodo">' + METODOS_PAGO.map(x => '<option value="' + x[0] + '"' + (x[0] === 'transferencia' ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' +
-    PARTES_COBRO.filter(([k]) => (k !== 'alquiler' || c.tipo === 'alquiler') && (k !== 'deposito' || c.tipo === 'alquiler')).map(([k, l]) => {
+    PARTES_COBRO.filter(([k]) => (!['alquiler', 'deposito', 'recargo'].includes(k) || c.tipo === 'alquiler')).map(([k, l]) => {
       const faltaDep = k === 'deposito' && c.tipo === 'alquiler' ? estadoDepositoTramo(asignacionActiva(c)).falta : 0;
       return '<div class="row between" style="gap:8px;margin-bottom:6px"><label for="cr_' + k + '" style="flex:1">' + l + (debe[k] > 0 ? ' <span class="small muted">(debe ' + money(debe[k]) + ')</span>' : '') + (faltaDep > 0 ? ' <span class="small muted">(falta ' + money(faltaDep) + ')</span>' : '') + '</label>' +
       '<input id="cr_' + k + '" class="cr_parte" inputmode="decimal" placeholder="0" style="max-width:140px" oninput="sumarCobroRepartido()"></div>';
@@ -88,6 +89,12 @@ export async function guardarCobroRepartido(carId) {
   const deposito = async (tipo, monto) => { if (ok && monto > 0) ok = Boolean(await save('depositos', Object.assign({ id: uid(), driverId: c.choferId, fecha, monto, tipo, nota: nota || 'Cobro repartido', metodo, grupoCobro }, asigDep, asignacionId ? { asignacionId } : {}))); };
   await cobro(c.tipo === 'alquiler' ? 'alquiler' : 'cuota', P.alquiler);
   await cobro('cargo', P.otras);
+  // Recargo por pago tardío (a criterio, no automático): se anota como otra deuda del chofer y se cobra en el mismo momento.
+  if (ok && P.recargo > 0) {
+    const d = de('drivers', 'id', c.choferId)[0];
+    ok = Boolean(d) && Boolean(await save('drivers', Object.assign({}, d, { cargosOtros: (d.cargosOtros || []).concat([cargoRecargo(fecha, P.recargo, nota)]) })));
+    if (ok) ok = Boolean(await save('payments', Object.assign({}, base, { id: uid(), tipo: 'cargo', monto: P.recargo, nota: RECARGO_CONCEPTO + (nota ? ' · ' + nota : '') })));
+  }
   await deposito('garantia', P.deposito);
   await deposito('semana_adelantada', P.semana);
   if (ok && P.multas) ok = (await registrarCobroAplicado(c, P.multas, 'multa', { fecha, metodo, nota, grupoCobro })).length > 0;
