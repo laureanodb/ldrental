@@ -1,6 +1,7 @@
 // Cómo se muestra el resultado de un auto (la cuenta está en supabase/functions/_shared/rentabilidad.js).
 // El dato principal va en dólares, con los pesos al lado. Si falta alguna cotización van los pesos y el motivo.
 import { esc, money, moneyUSD } from './utils.js';
+import { FALTA_COSTO } from '../supabase/functions/_shared/rentabilidad.js';
 
 const color = n => 'color:' + (n >= 0 ? 'var(--ok)' : 'var(--bad)');
 const enDolares = r => (r.enUSD && r.enUSD.neto != null ? r.enUSD.neto : null);
@@ -17,6 +18,12 @@ export function netoHtml(r) {
   const usd = enDolares(r);
   if (usd != null) return '<span style="text-align:right"><b style="' + color(usd) + '">' + moneyUSD(usd) + '</b> <span class="small muted" style="white-space:nowrap">' + money(r.neto) + '</span></span>';
   return '<span style="text-align:right"><b style="' + color(r.neto) + '">' + money(r.neto) + '</b>' + (faltaDolar(r) ? '<div class="small muted">' + esc(faltaDolar(r)) + '</div>' : '') + '</span>';
+}
+// El resultado de un auto vendido (neto + precio de venta − lo invertido) o por qué no se puede calcular.
+export function resultadoVentaHtml(r) {
+  const U = r.enUSD;
+  if (r.resultadoVenta == null && U.resultadoVenta != null) return '<b style="' + color(U.resultadoVenta) + '">' + moneyUSD(U.resultadoVenta) + '</b>';
+  return netoHtml({ neto: r.resultadoVenta, incompleto: r.incompleto || (U.invertido && r.invertido == null ? 'falta la cotización del día de la compra' : FALTA_COSTO), enUSD: { neto: U.resultadoVenta, incompleto: U.incompleto || 'sin dato en dólares: falta la cotización del día de la compra o de la venta' } });
 }
 // El retorno en dólares o, si no se puede, por qué. El de pesos va siempre aclarado: con inflación no dice lo mismo.
 export function textoRoi(r) {
