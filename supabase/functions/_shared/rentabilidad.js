@@ -34,6 +34,7 @@ const cent = n => Math.round(num(n) * 100) / 100;
 const suma = (L, f) => cent(L.reduce((a, x) => a + num(f(x)), 0));
 const igual = (a, b) => Math.abs(a - b) < 1;
 const ms = f => Date.parse(f + 'T00:00:00Z');
+const esMes = m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 const esFecha = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || '')) && !Number.isNaN(ms(f));
 const dmy = f => (esFecha(f) ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4) : 'sin fecha');
 const plata = n => (n < 0 ? '-$ ' : '$ ') + String(Math.round(Math.abs(num(n)))).replace(/\B(?=(\d{3})+$)/g, '.');
@@ -50,6 +51,8 @@ const agrupar = (L, clave) => {
   (L || []).forEach(x => { const k = clave(x); if (m.has(k)) m.get(k).push(x); else m.set(k, [x]); });
   return m;
 };
+
+const esOFueFinanciado = c => c.tipo === 'financiado' || (c.tipo === 'taller' && c.tipoPrevioTaller === 'financiado') || (c.historialChoferes || []).some(h => h && h.tipoContrato === 'financiado');
 
 /* ---------- Pañol ---------- */
 // Venta del pañol cobrada en el momento. Los registros viejos no tienen origen: se reconocen por la nota.
@@ -107,7 +110,7 @@ function unirDescuentos(lista, movimientos, { campo, nombre, numero, monto }) {
 /* D: { cars, drivers, payments, gastos, mantenimientos, repuestos, siniestros, multas, depositos } con TODOS los registros
    (también los autos vendidos), `hoy` (AAAA-MM-DD) y, opcionales, `sinLeer`: las tablas que no se pudieron leer, y
    `cotizar`: la función de dolar.js con la serie histórica (sin ella solo se convierte lo que tiene cotización guardada).
-   Devuelve { auto(c), generales }. */
+   Devuelve { auto(c), generales, porMes() }. */
 export function prepararRentabilidad(D) {
   const de = k => (D[k] || []).filter(Boolean);
   const hoy = D.hoy, cars = de('cars'), autos = new Map(cars.map(c => [c.id, c]));
@@ -115,12 +118,13 @@ export function prepararRentabilidad(D) {
   const anotar = (mapa, carId, x) => { if (mapa.has(carId)) mapa.get(carId).push(x); else mapa.set(carId, [x]); };
   // Movimiento: { fecha, monto, usd, clase: 'ingreso' | 'recupero' | 'gasto' | 'usd', cat, texto, choferId?, pago?, reg? }
   // `monto` va en pesos (en la clase 'usd', las cuotas, en dólares) y `usd` es lo mismo en dólares, o null sin cotización.
+  // Las cuotas llevan además `pesos`: lo mismo al dólar de su día, o null sin cotización.
   const sumar = (carId, clase, cat, fecha, monto, extra) => {
     if (!num(monto)) return;
     const f = String(fecha || ''), reg = extra && (extra.pago || extra.reg), enUSD = Boolean(reg) && esEnDolares(reg);
     const x = enDosMonedas(monto, enUSD, cotizacionDe(reg, f, D.cotizar));
     if (x.ars == null && clase !== 'usd') dudar(carId, 'sin-cotizacion', 'Hay US$ ' + num(monto) + ' del ' + dmy(f) + ' sin cotización de ese día: no están en la suma en pesos', { id: reg.id });
-    anotar(movs, carId, Object.assign({ fecha: f, monto: clase === 'usd' ? x.usd : x.ars || 0, usd: x.usd, clase, cat, texto: '' }, extra));
+    anotar(movs, carId, Object.assign({ fecha: f, monto: clase === 'usd' ? x.usd : x.ars || 0, usd: x.usd, clase, cat, texto: '' }, clase === 'usd' ? { pesos: x.ars } : null, extra));
   };
   const dudar = (carId, tipo, texto, extra) => anotar(dudas, carId, Object.assign({ tipo, texto }, extra));
 
@@ -132,12 +136,17 @@ export function prepararRentabilidad(D) {
   const totalMulta = m => Math.abs(num(m.monto)) + num(m.recargo);
 
   /* Gastos: cada uno una sola vez, con el recibo en lugar del estimado */
-  const gastos = de('gastos'), gastosMulta = [], gastosSiniestro = [], generales = { total: 0, comprasPanol: 0 };
+  const gastos = de('gastos'), gastosMulta = [], gastosSiniestro = [], generales = { total: 0, comprasPanol: 0 }, movsGenerales = [];
   analizarGastos(gastos).porCargo.forEach(g => {
     if (esSeguroRecuperable(g)) { anotar(seguro, g.carId, { cargado: num(g.costo) }); return; }
     if (!g.carId) {
       generales.total = cent(generales.total + num(g.costo));
-      if (plano(g.descripcion).startsWith('compra panol')) generales.comprasPanol = cent(generales.comprasPanol + num(g.costo));
+      const panol = plano(g.descripcion).startsWith('compra panol');
+      if (panol) generales.comprasPanol = cent(generales.comprasPanol + num(g.costo));
+      if (num(g.costo)) {
+        const f = String(g.fecha || ''), x = enDosMonedas(g.costo, esEnDolares(g), cotizacionDe(g, f, D.cotizar));
+        movsGenerales.push({ fecha: f, monto: x.ars || 0, usd: x.usd, clase: 'gasto', cat: g.categoria || 'otro', texto: g.descripcion || '', reg: g, general: true, panol });
+      }
       return;
     }
     const cat = g.siniestroId ? 'siniestro' : g.categoria || 'otro';
@@ -258,7 +267,34 @@ export function prepararRentabilidad(D) {
   const depositosDe = agrupar(depositos.filter(esMovimientoDeposito), m => m.carId || '');
   const listos = new WeakMap();
   const auto = c => { if (!listos.has(c)) listos.set(c, resultado(c)); return listos.get(c); };
-  return { auto, generales };
+  let meses = null;
+  return { auto, generales, porMes: () => meses || (meses = resultadoPorMes()) };
+
+  /* ---------- El resultado del negocio, mes por mes ---------- */
+  /* Los mismos movimientos que forman la rentabilidad de cada auto (también los de autos vendidos, borrados o sin auto) más
+     los gastos generales. { meses: Map AAAA-MM → resultado, sinFecha }. En cada resultado, `entro`, `salio`, `generales` y
+     `panol` son { ars, usd, movimientos } y `quedo` = entro − salio − generales, con la forma de enPeriodo.
+     - Las cuotas en dólares cargadas en LD entran, con sus pesos al dólar de ese día. Lo que está solo en Kuotta no se conoce:
+       `financiados` dice qué parte es de esos autos.
+     - Las compras para el pañol (`panol`) no están en `generales`: se cuentan como gasto del auto cuando se usan, y si no,
+       se restarían dos veces.
+     - `sinPesos`: movimientos en dólares sin cotización, que faltan en las sumas en pesos. */
+  function resultadoPorMes() {
+    const deAutos = [...movs].flatMap(([carId, L]) => L.map(x => (x.clase === 'usd' ? { ...x, carId, clase: 'ingreso', monto: x.pesos || 0 } : { ...x, carId })));
+    const mesDe = x => x.fecha.slice(0, 7), todos = deAutos.concat(movsGenerales), conMes = todos.filter(x => esMes(mesDe(x)));
+    const financiados = new Set(cars.filter(esOFueFinanciado).map(c => c.id));
+    const total = movimientos => ({ ars: suma(movimientos, x => x.monto), usd: movimientos.some(x => x.usd == null) ? null : suma(movimientos, x => x.usd), movimientos });
+    const entra = x => x.clase !== 'gasto', sale = x => !entra(x) && !x.general;
+    const armar = ([mes, L]) => {
+      const cuentan = L.filter(x => !x.panol), suyos = cuentan.filter(x => financiados.has(x.carId));
+      return [mes, {
+        mes, entro: total(cuentan.filter(entra)), salio: total(cuentan.filter(sale)), generales: total(cuentan.filter(x => x.general)), panol: total(L.filter(x => x.panol)),
+        quedo: enPeriodo({ movimientos: cuentan }), financiados: { entro: total(suyos.filter(entra)), salio: total(suyos.filter(sale)) },
+        sinPesos: cuentan.filter(x => !x.monto).length,
+      }];
+    };
+    return { meses: new Map([...agrupar(conMes, mesDe)].map(armar)), sinFecha: todos.length - conMes.length };
+  }
 
   /* ---------- El resultado de un auto ---------- */
   function resultado(c) {
@@ -267,7 +303,7 @@ export function prepararRentabilidad(D) {
     const total = clase => suma(L.filter(x => x.clase === clase), x => x.monto);
     const por = clase => { const o = {}; L.forEach(x => { if (x.clase === clase) o[x.cat] = cent((o[x.cat] || 0) + x.monto); }); return o; };
     const ingresos = total('ingreso'), recuperos = total('recupero'), gastosAuto = total('gasto'), ingresosUSD = total('usd');
-    const fueFinanciado = c.tipo === 'financiado' || (c.tipo === 'taller' && c.tipoPrevioTaller === 'financiado') || (c.historialChoferes || []).some(h => h && h.tipoContrato === 'financiado');
+    const fueFinanciado = esOFueFinanciado(c);
     const incompleto = fueFinanciado || ingresosUSD ? INCOMPLETO : '';
     if (incompleto) avisar('kuotta', fueFinanciado ? 'Es o fue financiado: faltan los totales de Kuotta' : 'Tiene cobros de cuotas en dólares: no se suman con los pesos. Si se cargaron por error, corregí el tipo del cobro');
     if ((D.sinLeer || []).length) avisar('lectura', 'No se pudo leer ' + D.sinLeer.join(', ') + ': la cuenta puede estar incompleta');

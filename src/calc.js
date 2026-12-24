@@ -1116,6 +1116,8 @@ const rentabilidad = () => {
 export const rentabilidadAuto = c => rentabilidad().auto(c);
 // Gastos sin auto: van aparte, no se reparten entre los autos.
 export const gastosSinAuto = () => rentabilidad().generales;
+// Lo que entró, lo que salió, los gastos generales y lo que quedó en cada mes, con los mismos movimientos: { meses, sinFecha }.
+export const resultadoPorMes = () => rentabilidad().porMes();
 export function gastosFijosMensuales(c) {
   const seguro = seguroPaga(c) === 'empresa' ? (+c.seguroMensual || 0) : 0, patente = +c.patenteMensual || 0, mantenimientoEstimado = +c.mantenimientoMensualEstimado || 0;
   return { seguro, patente, mantenimientoEstimado, total: seguro + patente + mantenimientoEstimado };

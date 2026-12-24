@@ -14,6 +14,7 @@ import { reportePersonalizadoForm } from '../forms/reporte-personalizado.js';
 import { viewMantenimiento } from './mantenimiento.js';
 import { viewReportes } from './reportes.js';
 import { viewDepositos } from './depositos.js';
+import { viewResultadoMes } from './resultado-mes.js';
 import { viewMultas } from './multas.js';
 import { viewSiniestros } from './siniestros.js';
 import { viewStock } from './stock.js';
@@ -29,7 +30,7 @@ import { multasPendientesCount } from '../calc.js';
 import { htmlSegurosFlota } from '../forms/seguros.js';
 import { viewParaCorregir } from '../forms/para-corregir-ui.js';
 
-const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', depositos: 'reportes', cruce: 'cobros' };
+const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', depositos: 'reportes', resultadomes: 'reportes', cruce: 'cobros' };
 export function goMas(v) {
   if (v !== 'ajustes' && !salirDeAjustes()) return;
   if (SECCION_DE_VISTA[v] && !puedeVer(SECCION_DE_VISTA[v])) { window.toast('Tu usuario no tiene esta sección', 'error'); return; }
@@ -153,6 +154,7 @@ export function viewMas() {
   if (v === 'google') return backBar('Google') + googleCard();
   if (v === 'cruce' && canVerFinanzas()) return backBar('Cruce con Mercado Pago / banco') + viewCruce();
   if (v === 'depositos' && canVerFinanzas()) return backBar('Depósitos en custodia') + viewDepositos();
+  if (v === 'resultadomes' && canVerFinanzas()) return backBar('Resultado por mes') + viewResultadoMes();
   if (v === 'segurosflota') return backBar('Seguros de la flota') + htmlSegurosFlota();
 
   menu = { ocultas: 0, ordenar: [] };
@@ -198,7 +200,7 @@ export function viewMas() {
   h += grupo('Finanzas', [
     ['Gastos generales', 'gastosGeneralesView()', 'gastos'],
     ['Caja chica del equipo', "cajaChicaView('')", 'cajachica'],
-  ].concat(canVerFinanzas() ? [['Depósitos en custodia (la plata de los choferes)', "goMas('depositos')", 'reportes'], ['Patrimonio de la empresa', 'patrimonioView()']].concat(featureOculta('autoseguro') ? [] : [['Fondo de autoseguro', 'autoseguroForm()']]) : []));
+  ].concat(canVerFinanzas() ? [['Resultado por mes (lo que entró, lo que salió y lo que quedó)', "goMas('resultadomes')", 'reportes'], ['Depósitos en custodia (la plata de los choferes)', "goMas('depositos')", 'reportes'], ['Patrimonio de la empresa', 'patrimonioView()']].concat(featureOculta('autoseguro') ? [] : [['Fondo de autoseguro', 'autoseguroForm()']]) : []));
   h += grupo('Análisis', [
     ['Reportes', "goMas('reportes')", 'reportes'],
     ['Tablero semanal por auto', "goMas('tablero')", 'reportes'],

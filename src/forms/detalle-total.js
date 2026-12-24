@@ -1,7 +1,7 @@
 // De dónde sale un total: la lista de cobros y gastos que lo forman (se abre con totalTocable, de src/rentabilidad-ui.js).
 // Solo muestra. La lista y el total salen de la misma función que calcula el número de la pantalla (rentabilidadAuto,
-// tableroSemanal, cobrosDelMes, metaSemanal, panelDepositos): acá no se suma nada.
-import { carById, cobrosDelMes, rentabilidadAuto, tableroSemanal, totalesTablero } from '../calc.js';
+// tableroSemanal, cobrosDelMes, metaSemanal, panelDepositos, resultadoPorMes): acá no se suma nada.
+import { carById, cobrosDelMes, rentabilidadAuto, resultadoPorMes, tableroSemanal, totalesTablero } from '../calc.js';
 import { nombreMetodo } from '../constants.js';
 import { openModal, toast } from '../modal.js';
 import { netoHtml, dosMonedasHtml } from '../rentabilidad-ui.js';
@@ -12,6 +12,7 @@ import { esc, fdate, money, moneyUSD, today } from '../utils.js';
 import { panelDepositos, parteDeposito } from '../depositos-contrato.js';
 import { esCobroConDeposito, nombreMovimientoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { esEnDolares, textoMonedas, textoSinCotizar } from '../../supabase/functions/_shared/dolar.js';
+import { nombreMes } from './cierre-mes.js';
 import { metaSemanal } from './meta-semanal.js';
 import { filaMovimiento, textoIngresos } from './plata-auto.js';
 
@@ -78,6 +79,15 @@ function deDepositos(parte, id) {
   };
 }
 
+/* ---------- Resultado por mes ---------- */
+const PARTES_MES = { entro: 'Entró', salio: 'Gastos de autos', generales: 'Gastos generales', panol: 'Compras para el pañol' };
+function delResultado(parte, mes) {
+  const R = resultadoPorMes().meses.get(mes); if (!R) return null;
+  const filas = R[parte].movimientos.map(x => ({ x, auto: patente(x.carId) })), total = k => dosMonedasHtml(R[k].usd, R[k].ars), periodo = 'Con fecha de ese mes.';
+  if (parte !== 'quedo') return { titulo: PARTES_MES[parte] + ' · ' + nombreMes(mes), periodo, filas, total: total(parte) };
+  return { titulo: 'Quedó · ' + nombreMes(mes), periodo, filas, total: netoHtml(R.quedo), conSigno: true, partes: ['entro', 'salio', 'generales'].map(k => [PARTES_MES[k], total(k)]) };
+}
+
 /* ---------- La ventana ---------- */
 // { titulo, periodo, filas: [{ x: movimiento, auto }], total, partes?, conSigno?, enSuMoneda? }, o null si ya no existe.
 export function detalleTotal(que, id) {
@@ -86,6 +96,7 @@ export function detalleTotal(que, id) {
   if (que === 'tablero') return TABLERO[id](totalesTablero());
   const [origen, parte] = que.split('-');
   if (origen === 'deposito') return deDepositos(parte, id);
+  if (origen === 'resultado') return delResultado(parte, id);
   if (origen === 'tablero') {
     const f = tableroSemanal().find(x => x.c.id === id);
     return f ? deUnAuto(parte, f.c, f.periodo, SIETE_DIAS) : null;
@@ -97,7 +108,7 @@ export function detalleTotal(que, id) {
 export function verDetalleTotal(que, id) {
   if (!canVerFinanzas()) { toast('Tu usuario no tiene acceso a las finanzas'); return; }
   const D = detalleTotal(que, id);
-  if (!D) { toast((que.startsWith('deposito-') ? 'Ese contrato' : 'Ese auto') + ' ya no está en la lista'); return; }
+  if (!D) { toast((que.startsWith('deposito-') ? 'Ese contrato' : que.startsWith('resultado-') ? 'Ese mes' : 'Ese auto') + ' ya no está en la lista'); return; }
   const filas = D.filas.slice().sort((a, b) => b.x.fecha.localeCompare(a.x.fecha)); // lo más nuevo arriba
   const sinDolar = D.enSuMoneda ? 0 : filas.filter(f => f.x.usd == null).length;
   const linea = (l, v) => '<div class="row between small" style="gap:10px"><span class="muted">' + l + '</span><span style="text-align:right">' + v + '</span></div>';
