@@ -10,6 +10,7 @@ import { canDelete, canVerFinanzas, puedeEditarCobro } from '../roles.js';
 import { de } from '../memo.js';
 import { pagaSaldoAlquiler } from '../imputacion-cierre.js';
 import { esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
+import { sumarPorMoneda } from '../../supabase/functions/_shared/dolar.js';
 import { botonFactura } from '../forms/arca.js';
 import { proximoCobro } from '../../supabase/functions/_shared/tarifas.js';
 
@@ -60,8 +61,7 @@ function seccionProyeccion() {
 function seccionSinDepositar() {
   const P = S.payments.filter(p => !p.depositado && !esCobroConDeposito(p));
   if (!P.length) return '';
-  const ars = P.filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-  const usd = P.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
+  const { ars, usd } = sumarPorMoneda(P);
   return '<div class="card row between" style="margin-bottom:12px"><div><div class="muted small">Sin depositar</div><div>' + (ars ? money(ars) : '') + (ars && usd ? ' · ' : '') + (usd ? moneyUSD(usd) : '') + '</div></div><div class="small muted">' + P.length + ' cobro' + (P.length === 1 ? '' : 's') + '</div></div>';
 }
 export function viewCobros() {

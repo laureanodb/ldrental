@@ -2,7 +2,8 @@
 // Se actualiza solo cada minuto (y cuando llegan cambios). Muestra lo cobrado hoy y en la
 // semana contra la meta, la deuda, cómo está la flota y quién tiene que pagar hoy.
 import { S } from '../state.js';
-import { esc, iso, today, money } from '../utils.js';
+import { esc, iso, today, money, moneyUSD } from '../utils.js';
+import { sumarPorMoneda, textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { isContract, calc, driverName, urgent } from '../calc.js';
 import { metaSemanal } from './meta-semanal.js';
 import { cobroEnFecha } from './agenda.js';
@@ -13,7 +14,7 @@ const pct = (a, b) => (b > 0 ? Math.min(100, Math.round(a / b * 100)) : 0);
 
 function contenido() {
   const hoy = iso(today());
-  const cobradoHoy = S.payments.filter(p => p.fecha === hoy && p.tipo !== 'cuota').reduce((s, p) => s + (+p.monto || 0), 0);
+  const cobradoHoy = sumarPorMoneda(S.payments.filter(p => p.fecha === hoy));
   const m = metaSemanal();
   const autos = S.cars.filter(c => !c.vendido);
   const trabajando = autos.filter(c => isContract(c) && c.choferId).length;
@@ -27,14 +28,14 @@ function contenido() {
   const kpi = (n, l, color) => '<div class="po-kpi"><div class="po-n"' + (color ? ' style="color:' + color + '"' : '') + '>' + n + '</div><div class="po-l">' + l + '</div></div>';
   return '<div class="po-top"><div><div class="po-emp">' + esc(settings.companyName || 'LD Rental') + '</div><div class="po-fecha">' + esc(fecha) + '</div></div><div class="po-hora">' + hora + '</div></div>' +
     '<div class="po-grid">' +
-    kpi(money(cobradoHoy), 'Cobrado hoy') +
+    kpi(textoMonedas(cobradoHoy, money, moneyUSD), 'Cobrado hoy') +
     kpi(money(m.cobrado), 'Cobrado esta semana · ' + p + '% de ' + money(m.esperado), p >= 90 ? 'var(--ok)' : p >= 50 ? 'var(--soft-c)' : 'var(--bad)') +
     kpi(money(deuda), morosos + (morosos === 1 ? ' chofer debe' : ' choferes deben'), deuda > 0 ? 'var(--bad)' : 'var(--ok)') +
     kpi(trabajando + ' / ' + autos.length, 'Autos trabajando · ' + libres + ' libres · ' + taller + ' en taller') +
     '</div>' +
     '<div class="po-barra"><div style="width:' + p + '%"></div></div>' +
     '<div class="po-cols"><div class="po-box"><div class="po-t">Pagan hoy (' + pagaHoy.length + ')</div>' +
-    (pagaHoy.length ? pagaHoy.slice(0, 12).map(x => '<div class="po-fila"><span>' + esc(driverName(x.c.choferId) || 'Sin chofer') + ' <span class="po-mut">' + esc(x.c.patente) + '</span></span><b style="color:' + (x.pago ? 'var(--ok)' : x.i.debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + (x.pago ? '✓ Pagó' : x.i.debt > 0 ? 'Debe ' + money(x.i.debt) : 'Al día') + '</b></div>').join('') : '<div class="po-mut">Hoy no vence ningún pago.</div>') + '</div>' +
+    (pagaHoy.length ? pagaHoy.slice(0, 12).map(x => '<div class="po-fila"><span>' + esc(driverName(x.c.choferId) || 'Sin chofer') + ' <span class="po-mut">' + esc(x.c.patente) + '</span></span><b style="color:' + (x.pago ? 'var(--ok)' : x.i.debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + (x.pago ? '✓ Pagó' : x.i.debt > 0 ? 'Debe ' + (x.c.tipo === 'financiado' ? moneyUSD : money)(x.i.debt) : 'Al día') + '</b></div>').join('') : '<div class="po-mut">Hoy no vence ningún pago.</div>') + '</div>' +
     '<div class="po-box"><div class="po-t">Avisos urgentes (' + urgent().length + ')</div>' +
     (urgent().length ? urgent().slice(0, 8).map(a => '<div class="po-fila"><span>' + esc(a.who) + ' <span class="po-mut">' + esc(a.sub) + '</span></span><b>' + esc(a.t) + '</b></div>').join('') : '<div class="po-mut">Nada urgente.</div>') + '</div></div>' +
     '<div class="po-pie">Se actualiza solo · ' + hora + ' · <button onclick="salirPantallaOficina()">Salir</button></div>';

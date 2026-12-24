@@ -10,6 +10,8 @@ import { de } from '../memo.js';
 import { canVerFinanzas } from '../roles.js';
 import { saveFile } from '../backup.js';
 import { vigentes } from '../gastos-vigentes.js';
+import { cotizar } from '../dolar.js';
+import { esEnDolares } from '../../supabase/functions/_shared/dolar.js';
 
 const TIPO_COBRO = { alquiler: 'Alquiler semanal', cuota: 'Cuota de financiación', seguro: 'Seguro', otro: 'Otro' };
 const cat = k => (GASTO_CATS.find(x => x[0] === k) || [0, k || 'Otro'])[1];
@@ -32,8 +34,8 @@ function datosMes(mes) {
   const enMes = f => String(f || '').slice(0, 7) === mes;
   const ingresos = S.payments.filter(p => enMes(p.fecha) && (+p.monto || 0) > 0).sort((a, b) => String(a.fecha).localeCompare(b.fecha)).map(p => {
     const c = de('cars', 'id', p.carId)[0] || {}, d = de('drivers', 'id', p.choferId || c.choferId)[0] || {};
-    const usd = p.tipo === 'cuota';
-    const cot = usd ? +p.cotizacionDia || 0 : 1;
+    const usd = esEnDolares(p);
+    const cot = usd ? +p.cotizacionDia || (cotizar(p.fecha) || {}).valor || 0 : 1; // la guardada o la de ese día
     return {
       Fecha: p.fecha, Comprobante: p.reciboNumero || '', Cliente: d.nombre || '', 'DNI/CUIT': d.cuit || d.dni || '', Patente: c.patente || '',
       Concepto: TIPO_COBRO[p.tipo] || p.tipo || '', 'Medio de pago': metodo(p.metodo), Moneda: usd ? 'USD' : 'ARS', Monto: r2(p.monto),
@@ -54,7 +56,7 @@ function infoContador() {
   const mes = (document.getElementById('ct_mes') || {}).value; const el = document.getElementById('ct_info'); if (!mes || !el) return;
   const { ingresos, egresos } = datosMes(mes);
   const sinCot = ingresos.filter(x => x.Moneda === 'USD' && !x.Cotización).length;
-  el.innerHTML = ingresos.length + ' cobro(s) y ' + egresos.length + ' gasto(s) en el mes.' + (sinCot ? ' <span style="color:var(--warn)">' + sinCot + ' cobro(s) en dólares no tienen guardada la cotización del día: van sin monto en pesos.</span>' : '');
+  el.innerHTML = ingresos.length + ' cobro(s) y ' + egresos.length + ' gasto(s) en el mes.' + (sinCot ? ' <span style="color:var(--warn)">' + sinCot + ' cobro(s) en dólares no tienen la cotización de su día: van sin monto en pesos.</span>' : '');
 }
 export async function exportarContador(formato) {
   const mes = (document.getElementById('ct_mes') || {}).value; if (!mes) { toast('Elegí el mes'); return; }

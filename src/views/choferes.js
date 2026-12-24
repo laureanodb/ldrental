@@ -1,8 +1,8 @@
 import { rachaSinAtraso } from '../forms/choferes-extra.js';
 import { S, ui } from '../state.js';
 import { pasaTipoPersona, FILTROS_TIPO_PERSONA, esComprador } from '../personas.js';
-import { esc, money, moneyUSD } from '../utils.js';
-import { vs, driverDebt, plate, badge, isContract, driverScore, driverEnRiesgo, driverCalificaBono, claseAtraso, driverWeeksInfo, registraPagosEnApp, siguePagosEnApp } from '../calc.js';
+import { esc } from '../utils.js';
+import { vs, driverDebt, deudaPorTipo, textoDeudaChofer, plate, badge, isContract, driverScore, driverEnRiesgo, driverCalificaBono, claseAtraso, driverWeeksInfo, registraPagosEnApp, siguePagosEnApp } from '../calc.js';
 import { avatarChofer } from '../avatar.js';
 import { DOCS, RATINGS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS } from '../constants.js';
 import { copiarLinkPortal } from '../forms/driver.js';
@@ -90,7 +90,6 @@ export function choferesFiltrados() {
 export function etiquetasChofer(d) {
   const cars = autosDe(d);
   const debt = driverDebt(d.id);
-  const mon = cars.some(c => registraPagosEnApp(c)) ? moneyUSD : money;
   const E = [];
   if (d.prospecto) {
     const etapaLabel = (ETAPAS_PROSPECTO.find(x => x[0] === d.etapaProspecto) || [0, 'Contacto inicial'])[1];
@@ -99,8 +98,8 @@ export function etiquetasChofer(d) {
   if (d.inactivo && !d.prospecto) E.push(['mute', 'Inactivo']);
   const activo = !d.prospecto && !d.inactivo;
   const lic = vs(d.licVenc);
-  if (activo && driverEnRiesgo(d.id)) E.push(['bad', 'En riesgo' + (debt > 0 ? ' · debe ' + mon(debt) : '')]);
-  else if (debt > 0) E.push([claseAtraso(driverWeeksInfo(d.id).lateWeeks), 'Debe ' + mon(debt)]);
+  if (activo && driverEnRiesgo(d.id)) E.push(['bad', 'En riesgo' + (debt > 0 ? ' · debe ' + textoDeudaChofer(d.id) : '')]);
+  else if (debt > 0) E.push([claseAtraso(driverWeeksInfo(d.id).lateWeeks), 'Debe ' + textoDeudaChofer(d.id)]);
   if (lic && lic.cls === 'bad') E.push(['bad', 'Licencia: ' + lic.t.replace('Vence ', 'vence ')]);
   else if (lic && lic.d <= 30) E.push([lic.cls, 'Licencia: ' + lic.t.replace('Vence ', 'vence ')]);
   // Después de los problemas, lo bueno (al día, bono) y recién después lo que falta cargar (papeles, onboarding).
@@ -140,14 +139,15 @@ export function listChoferes() {
 
 registrarExportable('choferes', () => ({
   titulo: 'choferes', nombre: 'choferes',
-  columnas: ['Nombre', 'DNI', 'Teléfono', 'Estado', 'Autos', 'Deuda', 'Moneda', 'Puntualidad %', 'Licencia vence', 'Papeles', 'Onboarding', 'Etiquetas'],
+  columnas: ['Nombre', 'DNI', 'Teléfono', 'Estado', 'Autos', 'Deuda', 'Moneda', 'Puntualidad %', 'Licencia vence', 'Papeles', 'Onboarding', 'Etiquetas', 'Deuda en dólares'],
   filas: choferesFiltrados().map(d => {
     const cars = autosDe(d);
     const estado = d.prospecto ? 'Prospecto' : d.inactivo ? 'Inactivo' : 'Activo';
     const score = driverScore(d.id);
-    return [d.nombre || '', d.dni || '', d.tel || '', estado, cars.map(c => c.patente).join(', '), Math.round(driverDebt(d.id)),
-      cars.some(c => registraPagosEnApp(c)) ? 'USD' : 'ARS', score == null ? '' : score, d.licVenc || '',
+    // Pesos y dólares no se suman: "Deuda" va en la moneda que dice al lado y lo que debe en dólares, aparte.
+    const deuda = deudaPorTipo(d.id), soloUSD = !deuda.ars && (deuda.cuotas > 0 || cars.some(c => registraPagosEnApp(c)));
+    return [d.nombre || '', d.dni || '', d.tel || '', estado, cars.map(c => c.patente).join(', '), Math.round(soloUSD ? deuda.cuotas : deuda.ars), soloUSD ? 'USD' : 'ARS', score == null ? '' : score, d.licVenc || '',
       DOCS.filter(x => d.docs && d.docs[x[0]]).length + '/' + DOCS.length, ONBOARDING_ITEMS.filter(x => d.onboarding && d.onboarding[x[0]]).length + '/' + ONBOARDING_ITEMS.length,
-      etiquetasChofer(d).map(x => x[1]).join(' · ')];
+      etiquetasChofer(d).map(x => x[1]).join(' · '), Math.round(deuda.cuotas) || ''];
   }),
 }));

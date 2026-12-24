@@ -2,9 +2,10 @@ import { S } from './state.js';
 import { money, moneyUSD, fdate, today } from './utils.js';
 import { settings } from './settings.js';
 import { toast } from './modal.js';
-import { gastosSinAuto, rentabilidadAuto, resumenGeneral, resumenAnual, rankingRoiAutos, porcentajePerdidaGanancia, alertasTendencia, proyeccionRentabilidadTendencia, saludChoferes, activeCars, valorStock, repuestosBajoStock } from './calc.js';
+import { gastosSinAuto, rentabilidadAuto, resumenGeneral, resumenAnual, rankingRoiAutos, autosSinRoiEnDolares, porcentajePerdidaGanancia, alertasTendencia, proyeccionRentabilidadTendencia, saludChoferes, activeCars, valorStock, repuestosBajoStock } from './calc.js';
 import { saldoAutoseguro } from './autoseguro.js';
-import { INCOMPLETO } from '../supabase/functions/_shared/rentabilidad.js';
+import { INCOMPLETO, sumarNetos } from '../supabase/functions/_shared/rentabilidad.js';
+import { dosMonedas } from './rentabilidad-ui.js';
 import { membrete, pies, proximoNumero } from './membrete.js';
 
 export async function descargarReporteEjecutivo() {
@@ -46,7 +47,9 @@ export async function descargarReporteEjecutivo() {
   const rent = activeCars().map(c => rentabilidadAuto(c)), completos = rent.filter(x => x.neto != null), sinAuto = gastosSinAuto();
   if (rent.length) {
     titulo('Resultado de los autos activos');
-    linea('Neto de ' + completos.length + (completos.length === 1 ? ' auto' : ' autos'), money(completos.reduce((a, x) => a + x.neto, 0)));
+    const T = sumarNetos(rent);
+    linea('Neto de ' + completos.length + (completos.length === 1 ? ' auto' : ' autos'), T.neto == null ? T.incompleto : dosMonedas(T.enUSD.neto, T.neto));
+    if (T.neto != null && T.enUSD.neto == null) linea('En dólares', T.enUSD.incompleto);
     if (sinAuto.total) linea('Gastos generales (aparte, sin repartir)', money(sinAuto.total));
     if (completos.length < rent.length) linea('Financiados: ' + (rent.length - completos.length), INCOMPLETO);
     const dudas = rent.reduce((a, x) => a + x.revisar.length, 0);
@@ -68,8 +71,13 @@ export async function descargarReporteEjecutivo() {
 
   const roi = rankingRoiAutos().slice(0, 5);
   if (roi.length) {
-    titulo('Top 5 autos por retorno de inversión');
-    roi.forEach(x => linea(x.c.patente || 'Auto', x.roi + '%'));
+    titulo('Top 5 autos por retorno de inversión (en dólares)');
+    roi.forEach(x => linea(x.c.patente || 'Auto', x.roi + '%' + (x.roiPesos != null ? ' (' + x.roiPesos + '% en pesos)' : '')));
+  }
+  const sinRoi = autosSinRoiEnDolares();
+  if (sinRoi.length) {
+    if (!roi.length) titulo('Retorno de inversión');
+    linea('Sin retorno en dólares', sinRoi.length + (sinRoi.length === 1 ? ' auto' : ' autos') + ' con movimientos sin cotización');
   }
 
   const alertas = alertasTendencia();
@@ -81,7 +89,7 @@ export async function descargarReporteEjecutivo() {
   const deudores = saludChoferes().filter(x => x.deuda > 0).sort((a, b) => b.deuda - a.deuda).slice(0, 5);
   if (deudores.length) {
     titulo('Top 5 choferes con deuda');
-    deudores.forEach(x => linea(x.nombre, money(x.deuda)));
+    deudores.forEach(x => linea(x.nombre, x.textoDeuda));
   }
 
   titulo('Fondo de autoseguro');

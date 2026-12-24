@@ -11,9 +11,13 @@
 // - El seguro que se le cobra al chofer (recuperaDe) y sus cobros quedan los dos afuera.
 // - Las cuotas en dólares nunca se suman con pesos: van en `ingresosUSD`. Con parte de la historia financiada no hay
 //   neto, porque esos cobros se siguen en Kuotta.
+// - La misma cuenta sale en las dos monedas: los campos sueltos son pesos y `enUSD` son dólares (el dato principal). Cada
+//   movimiento se pasa al dólar de su día (ver dolar.js). Si a alguno le falta la cotización, `enUSD` no da un resultado:
+//   `enUSD.incompleto` dice cuántos faltan.
 import { analizarGastos, esCategoriaFija, esSeguroRecuperable } from './gastos-vigentes.js';
 import { CONCEPTO_SALDO } from './cierre-contrato.js';
 import { desgloseDeposito, esMovimientoDeposito } from './depositos.js';
+import { compraDe, cotizacionDe, enDosMonedas, esEnDolares, textoSinCotizar } from './dolar.js';
 
 export const INCOMPLETO = 'cobros en Kuotta: resultado incompleto';
 export const FALTA_COSTO = 'falta el costo de compra';
@@ -101,15 +105,23 @@ function unirDescuentos(lista, movimientos, { campo, nombre, numero, monto }) {
 
 /* ---------- Preparar los datos ---------- */
 /* D: { cars, drivers, payments, gastos, mantenimientos, repuestos, siniestros, multas, depositos } con TODOS los registros
-   (también los autos vendidos), `hoy` (AAAA-MM-DD) y, opcional, `sinLeer`: las tablas que no se pudieron leer.
+   (también los autos vendidos), `hoy` (AAAA-MM-DD) y, opcionales, `sinLeer`: las tablas que no se pudieron leer, y
+   `cotizar`: la función de dolar.js con la serie histórica (sin ella solo se convierte lo que tiene cotización guardada).
    Devuelve { auto(c), generales }. */
 export function prepararRentabilidad(D) {
   const de = k => (D[k] || []).filter(Boolean);
   const hoy = D.hoy, cars = de('cars'), autos = new Map(cars.map(c => [c.id, c]));
   const movs = new Map(), dudas = new Map(), seguro = new Map();
   const anotar = (mapa, carId, x) => { if (mapa.has(carId)) mapa.get(carId).push(x); else mapa.set(carId, [x]); };
-  // Movimiento: { fecha, monto, clase: 'ingreso' | 'recupero' | 'gasto' | 'usd', cat, texto, choferId?, pago? }
-  const sumar = (carId, clase, cat, fecha, monto, extra) => { if (num(monto)) anotar(movs, carId, Object.assign({ fecha: String(fecha || ''), monto: cent(monto), clase, cat, texto: '' }, extra)); };
+  // Movimiento: { fecha, monto, usd, clase: 'ingreso' | 'recupero' | 'gasto' | 'usd', cat, texto, choferId?, pago?, reg? }
+  // `monto` va en pesos (en la clase 'usd', las cuotas, en dólares) y `usd` es lo mismo en dólares, o null sin cotización.
+  const sumar = (carId, clase, cat, fecha, monto, extra) => {
+    if (!num(monto)) return;
+    const f = String(fecha || ''), reg = extra && (extra.pago || extra.reg), enUSD = Boolean(reg) && esEnDolares(reg);
+    const x = enDosMonedas(monto, enUSD, cotizacionDe(reg, f, D.cotizar));
+    if (x.ars == null && clase !== 'usd') dudar(carId, 'sin-cotizacion', 'Hay US$ ' + num(monto) + ' del ' + dmy(f) + ' sin cotización de ese día: no están en la suma en pesos', { id: reg.id });
+    anotar(movs, carId, Object.assign({ fecha: f, monto: clase === 'usd' ? x.usd : x.ars || 0, usd: x.usd, clase, cat, texto: '' }, extra));
+  };
   const dudar = (carId, tipo, texto, extra) => anotar(dudas, carId, Object.assign({ tipo, texto }, extra));
 
   /* Multas: de qué auto es cada una (por id o, si ese auto ya no está, por la patente) */
@@ -129,13 +141,13 @@ export function prepararRentabilidad(D) {
       return;
     }
     const cat = g.siniestroId ? 'siniestro' : g.categoria || 'otro';
-    sumar(g.carId, 'gasto', cat, g.fecha, g.costo, { texto: g.descripcion || '' });
+    sumar(g.carId, 'gasto', cat, g.fecha, g.costo, { texto: g.descripcion || '', reg: g });
     if (cat === 'multa') gastosMulta.push(g);
     if (cat === 'siniestro' && !g.siniestroId) gastosSiniestro.push(g);
     if (g.pagadoPorChofer) dudar(g.carId, 'gasto-chofer', 'Gasto de ' + plata(g.costo) + ' del ' + dmy(g.fecha) + ' que pagó el chofer: está sumado como gasto y además se le descontó del alquiler, así que el neto puede estar bajo por ese monto', { id: g.id });
   });
   // Los que esperan aprobación todavía no cuentan (la app los guarda aparte; el bot los lee todos juntos).
-  de('mantenimientos').filter(m => !m.pendienteAprobacion).forEach(m => sumar(m.carId, 'gasto', 'mantenimiento', m.fecha, m.costo, { texto: m.label || m.item || 'Mantenimiento' }));
+  de('mantenimientos').filter(m => !m.pendienteAprobacion).forEach(m => sumar(m.carId, 'gasto', 'mantenimiento', m.fecha, m.costo, { texto: m.label || m.item || 'Mantenimiento', reg: m }));
 
   /* Pañol: lo que se usó en cada auto. El costo de una orden de trabajo ya viene sin los repuestos. */
   de('repuestos').forEach(r => (r.movimientos || []).filter(esSalidaAAuto).forEach(m => {
@@ -178,7 +190,7 @@ export function prepararRentabilidad(D) {
     const extra = { choferId: p.choferId || '', pago: p }, que = 'Cobro de ' + plata(p.monto) + ' del ' + dmy(p.fecha);
     if (NO_ES_INGRESO.has(p.tipo) || esVentaPanol(p)) return;
     if (p.tipo === 'seguro') anotar(seguro, p.carId, { cobrado: num(p.monto) });
-    else if (p.tipo === 'cuota') sumar(p.carId, 'usd', 'cuota', p.fecha, p.monto, extra);
+    else if (p.tipo === 'cuota') sumar(p.carId, esEnDolares(p) ? 'usd' : 'ingreso', 'cuota', p.fecha, p.monto, extra);
     else if (p.tipo === 'alquiler') sumar(p.carId, 'ingreso', 'alquiler', p.fecha, p.monto, extra);
     else if (p.tipo === 'multa') {
       // Puede pagar varias multas, incluso de otro auto que tuvo ese chofer: cada una vuelve a su auto.
@@ -260,8 +272,11 @@ export function prepararRentabilidad(D) {
     if (incompleto) avisar('kuotta', fueFinanciado ? 'Es o fue financiado: faltan los totales de Kuotta' : 'Tiene cobros de cuotas en dólares: no se suman con los pesos. Si se cargaron por error, corregí el tipo del cobro');
     if ((D.sinLeer || []).length) avisar('lectura', 'No se pudo leer ' + D.sinLeer.join(', ') + ': la cuenta puede estar incompleta');
 
-    const compra = Math.max(0, num(c.costoCompra)), patentamiento = Math.max(0, num(c.gastosPatentamiento)), invertido = compra ? cent(compra + patentamiento) : null;
-    if (!compra) avisar('compra', 'Falta el costo de compra: no se puede calcular el ROI ni cuándo se recupera');
+    const K = compraDe(c, D.cotizar), compra = K.compra.ars, patentamiento = K.patentamiento.ars;
+    const invertidoEn = k => (!K.hay || K.compra[k] == null || K.patentamiento[k] == null ? null : cent(K.compra[k] + K.patentamiento[k]));
+    if (!K.hay) avisar('compra', 'Falta el costo de compra: no se puede calcular el ROI ni cuándo se recupera');
+    if (K.confirmar) avisar('moneda-compra', 'Confirmá la moneda del costo de compra y del patentamiento: no dice si son pesos o dólares y se toman en pesos');
+    if (K.distintos) avisar('moneda-compra', 'El costo de compra en dólares y "Lo que pusiste en el auto, en dólares" son distintos: se usa el segundo');
     // La historia va desde la compra. Sin esa fecha, desde el primer movimiento.
     const primero = (L.find(x => esFecha(x.fecha)) || {}).fecha || '', compraOk = esFecha(c.fechaCompra) && c.fechaCompra <= hoy;
     const desde = compraOk ? c.fechaCompra : primero <= hoy ? primero : '';
@@ -270,25 +285,38 @@ export function prepararRentabilidad(D) {
 
     const hasta = c.vendido && esFecha(c.fechaVenta) && c.fechaVenta <= hoy ? c.fechaVenta : hoy;
     const meses = desde ? Math.max(0, Math.round((ms(hasta) - ms(desde)) / DIA / DIAS_MES * 10) / 10) : 0;
-    const neto = incompleto ? null : cent(ingresos + recuperos - gastosAuto);
-    // Con menos de un mes de historia se divide por uno, para no exagerar.
-    const promedio = neto == null || !desde ? null : cent(neto / Math.max(1, meses));
-    const hace6 = sumarMeses(hasta, -6), ult6 = L.filter(x => x.fecha > hace6 && x.fecha <= hasta);
-    const promedio6 = promedio == null ? null : cent(enPeriodo({ movimientos: ult6 }).neto / Math.max(1, Math.min(6, meses)));
-    const falta = neto == null || invertido == null ? null : cent(invertido - neto);
-    const roi = falta == null ? null : Math.round(neto / invertido * 1000) / 10;
-
-    let pago = null; // cuándo se paga
-    if (incompleto) pago = { estado: 'incompleto', texto: INCOMPLETO };
-    else if (invertido == null) pago = { estado: 'sin-costo', texto: FALTA_COSTO };
-    else if (falta <= 0) pago = { estado: 'pago', texto: 'ya recuperó lo invertido' };
-    else if (c.vendido) pago = { estado: 'vendido', texto: 'se vendió antes de recuperar lo invertido' };
-    else if (!(promedio6 > 0)) pago = { estado: 'nunca', texto: 'a este ritmo no se paga' };
-    else {
-      const n = Math.ceil(falta / promedio6), fecha = n <= 1200 ? sumarMeses(hoy, n) : '';
-      pago = { estado: 'falta', meses: n, fecha, texto: 'se paga en ' + n + (n === 1 ? ' mes' : ' meses') + (fecha ? ' (' + fecha.slice(5, 7) + '/' + fecha.slice(0, 4) + ')' : '') };
-    }
+    const hace6 = sumarMeses(hasta, -6), ult6 = enPeriodo({ movimientos: L.filter(x => x.fecha > hace6) }, '', hasta);
     const precioVenta = c.vendido ? num(c.precioVenta) : 0;
+    const cuandoSePaga = (falta, promedio6, motivo) => {
+      if (incompleto) return { estado: 'incompleto', texto: INCOMPLETO };
+      if (!K.hay) return { estado: 'sin-costo', texto: FALTA_COSTO };
+      if (falta == null) return { estado: 'sin-cotizacion', texto: motivo };
+      if (falta <= 0) return { estado: 'pago', texto: 'ya recuperó lo invertido' };
+      if (c.vendido) return { estado: 'vendido', texto: 'se vendió antes de recuperar lo invertido' };
+      if (!(promedio6 > 0)) return { estado: 'nunca', texto: 'a este ritmo no se paga' };
+      const n = Math.ceil(falta / promedio6), fecha = n <= 1200 ? sumarMeses(hoy, n) : '';
+      return { estado: 'falta', meses: n, fecha, texto: 'se paga en ' + n + (n === 1 ? ' mes' : ' meses') + (fecha ? ' (' + fecha.slice(5, 7) + '/' + fecha.slice(0, 4) + ')' : '') };
+    };
+    // El resultado en una moneda. `neto`, `invertido` y `venta` llegan en null si no se pueden calcular.
+    const cerrar = ({ neto, invertido, neto6, venta, motivo }) => {
+      // Con menos de un mes de historia se divide por uno, para no exagerar.
+      const promedio = neto == null || !desde ? null : cent(neto / Math.max(1, meses));
+      const promedio6 = promedio == null ? null : cent(neto6 / Math.max(1, Math.min(6, meses)));
+      const falta = neto == null || invertido == null ? null : cent(invertido - neto);
+      const roi = falta == null ? null : Math.round(neto / invertido * 1000) / 10;
+      return { invertido, neto, roi, falta, promedio, promedio6, pago: cuandoSePaga(falta, promedio6, motivo), resultadoVenta: venta && falta != null ? cent(neto + venta - invertido) : null };
+    };
+    const enPesos = cerrar({ neto: incompleto ? null : cent(ingresos + recuperos - gastosAuto), invertido: invertidoEn('ars'), neto6: ult6.neto, venta: precioVenta, motivo: 'falta la cotización del día de la compra' });
+
+    const T = enPeriodo({ movimientos: L, incompleto }).enUSD;
+    const ventaUSD = precioVenta ? enDosMonedas(precioVenta, false, cotizacionDe(null, c.fechaVenta, D.cotizar)).usd : 0;
+    const sinCotizacion = T.sinCotizacion + (K.hay ? [K.compra.usd, K.patentamiento.usd].filter(x => x == null).length : 0) + (ventaUSD == null ? 1 : 0);
+    const enUSD = {
+      ingresos: T.ingresos, recuperos: T.recuperos, gastos: T.gastos, compra: K.hay ? K.compra.usd : null, patentamiento: K.patentamiento.usd,
+      ...cerrar({ neto: T.neto, invertido: invertidoEn('usd'), neto6: ult6.enUSD.neto, venta: ventaUSD, motivo: textoSinCotizar(sinCotizacion) }),
+      // `compraSinCotizar`: entre lo que falta está el dólar del día de la compra (o la fecha de compra).
+      sinCotizacion, compraSinCotizar: K.hay && invertidoEn('usd') == null, incompleto: incompleto || textoSinCotizar(sinCotizacion),
+    };
     // Los depósitos viejos sin auto son de este solo si es el único que tiene su chofer.
     const unico = c.choferId && cars.filter(x => x.choferId === c.choferId && !x.vendido).length <= 1;
     const custodia = (depositosDe.get(c.id) || []).concat(unico ? (depositosDe.get('') || []).filter(m => m.driverId === c.choferId) : []);
@@ -296,10 +324,9 @@ export function prepararRentabilidad(D) {
     if (seg.cobrado > 0 && !seg.cargado) avisar('seguro', 'Se cobraron ' + plata(seg.cobrado) + ' de seguro al chofer, pero ningún gasto de seguro figura a su cargo: esos cobros no se suman');
     const gastosPor = por('gasto');
     return {
-      incompleto, compra, patentamiento, invertido, ingresos, ingresosPor: por('ingreso'), ingresosUSD, recuperos, recuperosPor: por('recupero'),
+      incompleto, compra, patentamiento, monedaSinConfirmar: K.confirmar, ingresos, ingresosPor: por('ingreso'), ingresosUSD, recuperos, recuperosPor: por('recupero'),
       gastos: gastosAuto, gastosPor, gastosFijos: suma(Object.keys(gastosPor).filter(esCategoriaFija), k => gastosPor[k]),
-      neto, roi, falta, desde, hasta, meses, promedio, promedio6, pago,
-      precioVenta, resultadoVenta: precioVenta && falta != null ? cent(neto + precioVenta - invertido) : null,
+      ...enPesos, enUSD, desde, hasta, meses, precioVenta,
       deposito: desgloseDeposito(custodia).custodia, seguroDelChofer: seg,
       movimientos: L, revisar: revisar.concat(dudas.get(c.id) || []),
     };
@@ -307,9 +334,37 @@ export function prepararRentabilidad(D) {
 }
 
 // Lo de un período (los dos días incluidos) con la misma cuenta: para "este mes", el tablero y el mejor y peor mes.
-// `cobrado` = ingresos + recuperos. Los dólares van aparte.
+// `cobrado` = ingresos + recuperos, en pesos. Las cuotas van aparte, en `usd`. `enUSD` es todo pasado a dólares, cuotas
+// incluidas: una suma queda en null si a alguno de sus movimientos le falta la cotización.
 export function enPeriodo(r, desde = '', hasta = '9999-12-31') {
   const L = r.movimientos.filter(x => x.fecha >= desde && x.fecha <= hasta), t = clase => suma(L.filter(x => x.clase === clase), x => x.monto);
-  const ingresos = t('ingreso'), recuperos = t('recupero'), gastos = t('gasto');
-  return { ingresos, recuperos, cobrado: cent(ingresos + recuperos), gastos, usd: t('usd'), neto: r.incompleto ? null : cent(ingresos + recuperos - gastos) };
+  const tUSD = (...clases) => { const M = L.filter(x => clases.includes(x.clase)); return M.some(x => x.usd == null) ? null : suma(M, x => x.usd); };
+  const ingresos = t('ingreso'), recuperos = t('recupero'), gastos = t('gasto'), sinCotizacion = L.filter(x => x.usd == null).length;
+  const enUSD = { ingresos: tUSD('ingreso', 'usd'), recuperos: tUSD('recupero'), gastos: tUSD('gasto'), sinCotizacion, incompleto: r.incompleto || textoSinCotizar(sinCotizacion) };
+  enUSD.neto = enUSD.incompleto ? null : cent(enUSD.ingresos + enUSD.recuperos - enUSD.gastos);
+  return { ingresos, recuperos, cobrado: cent(ingresos + recuperos), gastos, usd: t('usd'), neto: r.incompleto ? null : cent(ingresos + recuperos - gastos), enUSD };
+}
+
+/* ---------- Para comparar y mostrar ---------- */
+// Una fila del tablero semanal. Los gastos van siempre en pesos; a las cuotas en dólares no se les resta nada.
+export function filaTablero(c, r, desde, hasta) {
+  const p = enPeriodo(r, desde, hasta);
+  return { c, cobrado: c.tipo === 'financiado' ? p.usd : p.cobrado, cobradoARS: p.cobrado, cobradoUSD: p.usd, gasto: p.gastos, neto: p.neto, enUSD: p.enUSD, incompleto: r.incompleto };
+}
+// El neto que manda: en dólares o, si no se pudo convertir, en pesos. Sirve para el signo, nunca para sumar.
+export const netoPrincipal = r => (r.enUSD && r.enUSD.neto != null ? r.enUSD.neto : r.neto);
+// De mayor a menor: primero los que tienen neto en dólares, después los que solo lo tienen en pesos y al final los que no tienen.
+export function compararNetos(a, b) {
+  const grupo = r => (r.enUSD && r.enUSD.neto != null ? 0 : r.neto != null ? 1 : 2);
+  return grupo(a) - grupo(b) || (netoPrincipal(b) || 0) - (netoPrincipal(a) || 0);
+}
+// El orden del tablero: el peor primero. Los que no tienen neto van al final y los que solo lo tienen en pesos, antes que esos.
+export const peorNetoPrimero = (a, b) => (a.neto == null) - (b.neto == null) || (a.neto == null ? 0 : (a.enUSD.neto == null) - (b.enUSD.neto == null) || compararNetos(b, a));
+// Cuándo se paga, en la moneda que manda.
+export const textoPago = r => (r.enUSD.pago.estado === 'sin-cotizacion' && r.pago.estado !== 'sin-cotizacion' ? 'en pesos, ' + r.pago.texto : r.enUSD.pago.texto);
+// Suma de varios netos. En dólares queda en null si a alguno le falta la cotización.
+export function sumarNetos(L) {
+  const con = L.filter(r => r.neto != null), sinUSD = con.filter(r => !r.enUSD || r.enUSD.neto == null);
+  const sinCotizacion = sinUSD.reduce((a, r) => a + ((r.enUSD || {}).sinCotizacion || 0), 0), motivo = con.length ? textoSinCotizar(sinCotizacion) : INCOMPLETO;
+  return { n: con.length, neto: con.length ? suma(con, r => r.neto) : null, incompleto: con.length ? '' : INCOMPLETO, enUSD: { neto: con.length && !sinUSD.length ? suma(con, r => r.enUSD.neto) : null, sinCotizacion, incompleto: motivo } };
 }

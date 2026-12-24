@@ -108,6 +108,16 @@ fechas. No sumar cobros o gastos de un auto por otro lado. Lo dudoso no se corri
 Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'panol'` en el cobro de una venta del pañol, y `multaId` /
 `siniestroId` en el descuento del depósito; los registros viejos se reconocen por la nota o el monto.
 
+**Pesos y dólares:** la regla está en `supabase/functions/_shared/dolar.js` (app y bot). Son dólares los cobros `cuota`,
+`costoCompraUSD` y lo que diga `moneda: 'USD'`; el resto, pesos. Para sumar cobros usar `sumarPorMoneda`, nunca un total único. La
+rentabilidad trae los pesos arriba y los dólares en `enUSD`, con `enUSD.incompleto` si falta alguna cotización (ahí `neto` y `roi`
+son `null`). Cada movimiento se pasa con el dólar de su día: primero el guardado (`cotizacionDia`, o `pesos`/`cotizacion` del
+cobro), después la serie de argentinadatos (último día hábil anterior, hasta `MAX_DIAS_ATRAS`); si no hay, queda sin convertir. El
+dólar de hoy (dolarapi, `cotizacion()`) solo vale para cosas de hoy, y la pantalla lo aclara. La app guarda la serie en
+`localStorage` (`flota-dolar-hist-<casa>`) y la pide una vez por día; el bot, en memoria y con 4 segundos de límite. `save` agrega
+`cotizacionDia` a los cobros, gastos y mantenimientos nuevos, nunca a los viejos. Moneda de la compra: `costoCompraMoneda` y
+`gastosPatentamientoMoneda` (`ARS` / `USD`); sin ese dato son pesos "a confirmar". Los formularios usan `src/moneda-ui.js`.
+
 ## Funciones de Supabase
 
 | Función | Para qué | Sin usuario |

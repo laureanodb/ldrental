@@ -1,5 +1,5 @@
 import { S } from '../state.js';
-import { esc, money, val, iso, today } from '../utils.js';
+import { esc, money, moneyUSD, val, iso, today } from '../utils.js';
 import { activeCars, calc, isContract, rentabilidadAuto, estadoGeneralAuto, diasEnTaller, gastoMantenimientoAuto, driverName } from '../calc.js';
 import { openModal } from '../modal.js';
 import { toast } from '../modal.js';
@@ -12,21 +12,32 @@ function guardarFavoritosStorage(list) { try { localStorage.setItem(FAV_KEY, JSO
 
 const ESTADO_LABEL = { ok: 'Todo al día', soft: 'Todo al día', warn: 'Algo pendiente', bad: 'Vencido / atención' };
 
+const monedaContrato = c => (c.tipo === 'financiado' ? 'USD' : 'ARS');
+const netoUSD = c => { const { enUSD } = rentabilidadAuto(c); return enUSD.neto ?? enUSD.incompleto; };
+const roiUSD = c => { const { enUSD } = rentabilidadAuto(c); return enUSD.roi != null ? enUSD.roi + '%' : enUSD.incompleto || enUSD.pago.texto; };
+// El cuarto dato es la moneda de los importes que pueden estar en pesos o en dólares.
 const COLUMNAS = [
   ['patente', 'Patente', c => c.patente || ''],
   ['marca', 'Marca / modelo', c => [c.marca, c.modelo].filter(Boolean).join(' ')],
   ['tipo', 'Estado', c => c.tipo || ''],
   ['chofer', 'Chofer', c => c.choferId ? driverName(c.choferId) : ''],
-  ['monto', 'Monto semanal', c => isContract(c) ? (+c.monto || 0) : ''],
-  ['deuda', 'Deuda', c => calc(c).debt],
+  ['monto', 'Monto semanal', c => isContract(c) ? (+c.monto || 0) : '', monedaContrato],
+  ['deuda', 'Deuda', c => calc(c).debt, monedaContrato],
   ['km', 'Kilometraje', c => +c.km || 0],
   ['estadoGeneral', 'Estado general', c => ESTADO_LABEL[estadoGeneralAuto(c)] || ''],
   ['gastoMant', 'Gasto de mantenimiento', c => gastoMantenimientoAuto(c)],
   ['diasTaller', 'Días en taller', c => diasEnTaller(c)],
-  ['costoCompra', 'Costo de compra', c => +c.costoCompra || 0],
+  ['costoCompra', 'Costo de compra', c => +c.costoCompra || 0, c => (c.costoCompraMoneda === 'USD' ? 'USD' : 'ARS')],
   ['valorMercado', 'Valor de mercado', c => +c.valorMercado || 0],
-  ['rentabilidad', 'Rentabilidad neta', c => canVerFinanzas() ? rentabilidadAuto(c).neto ?? rentabilidadAuto(c).incompleto : ''],
+  ['rentabilidadUSD', 'Rentabilidad neta en dólares', c => canVerFinanzas() ? netoUSD(c) : '', () => 'USD'],
+  ['rentabilidad', 'Rentabilidad neta en pesos', c => canVerFinanzas() ? rentabilidadAuto(c).neto ?? rentabilidadAuto(c).incompleto : ''],
+  ['roiUSD', 'Retorno (ROI) en dólares', c => canVerFinanzas() ? roiUSD(c) : ''],
 ];
+function textoCelda(col, c) {
+  const v = col[2](c);
+  if (typeof v !== 'number') return String(v || '');
+  return col[0] === 'km' ? v.toLocaleString('es-AR') : col[3] && col[3](c) === 'USD' ? moneyUSD(v) : money(v);
+}
 
 let seleccion = ['patente', 'marca', 'chofer', 'monto', 'deuda', 'estadoGeneral'];
 
@@ -84,9 +95,7 @@ export function renderReportePersonalizado() {
   let h = '<table style="width:100%;border-collapse:collapse"><thead><tr>' +
   cols.map(c => '<th class="small muted" style="text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)">' + esc(c[1]) + '</th>').join('') + '</tr></thead><tbody>';
   h += cars.map(c => '<tr>' + cols.map(col => {
-    const v = col[2](c);
-    const disp = typeof v === 'number' ? (col[0] === 'km' ? v.toLocaleString('es-AR') : money(v)) : esc(String(v || ''));
-    return '<td style="padding:6px 8px;border-bottom:1px solid var(--line)" class="small">' + disp + '</td>';
+    return '<td style="padding:6px 8px;border-bottom:1px solid var(--line)" class="small">' + esc(textoCelda(col, c)) + '</td>';
   }).join('') + '</tr>').join('');
   h += '</tbody></table>';
   el.innerHTML = h;
@@ -112,9 +121,7 @@ export async function exportarReportePersonalizadoPDF() {
     cars.forEach(c => {
       if (y > pageHeight - 12) { doc.addPage(); y = 16; header(); }
       cols.forEach((col, i) => {
-        const v = col[2](c);
-        const disp = typeof v === 'number' ? (col[0] === 'km' ? v.toLocaleString('es-AR') : money(v)) : String(v || '');
-        doc.text(disp, marginX + i * colW, y, { maxWidth: colW - 2 });
+        doc.text(textoCelda(col, c), marginX + i * colW, y, { maxWidth: colW - 2 });
       });
       y += 6;
     });
@@ -131,7 +138,8 @@ export async function exportarReportePersonalizado() {
     const XLSX = await import('xlsx');
     const rows = cars.map(c => {
       const o = {};
-      cols.forEach(col => { o[col[1]] = col[2](c); });
+      // En la planilla va el número solo: la moneda, en la columna de al lado.
+      cols.forEach(col => { const v = col[2](c); o[col[1]] = v; if (col[3]) o[col[1] + ' (moneda)'] = typeof v === 'number' ? col[3](c) : ''; });
       return o;
     });
     const wb = XLSX.utils.book_new();
