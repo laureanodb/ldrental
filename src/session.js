@@ -9,7 +9,7 @@ import { render } from './nav.js';
 import { makeStorage } from './storage.js';
 import { loadOwnProfile } from './roles.js';
 import { iniciarAlertasSupervisor, detenerAlertasSupervisor } from './admin-alertas.js';
-import { brandH1, cargarSettingsServidor, settings } from './settings.js';
+import { alRecibirAjustes, brandH1, cargarSettingsServidor, settings, sincronizarAjustes } from './settings.js';
 import { generarGastosRecurrentes } from './recurrentes.js';
 import { checkChangelog } from './changelog.js';
 import { cargarDolar, cargarSerieDolar } from './dolar.js';
@@ -81,6 +81,8 @@ export async function start() {
   setTimeout(() => import('./forms/prueba-copia.js').then(m => m.pruebaMensualCopia()).then(hizo => { if (hizo) render(); }).catch(() => {}), 60000);
   if (!vigilandoVuelta) {
     vigilandoVuelta = true;
+    alRecibirAjustes(render);
+    window.addEventListener('online', () => { if (S.user) sincronizarAjustes(); });
     // Al volver a la app: ajustes nuevos (cierres de sesión, meses cerrados) y cambios para revisar.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || !S.user) return;

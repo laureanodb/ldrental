@@ -73,6 +73,12 @@ leyó. Si cambió, trae lo del servidor, junta los campos (`combinar`) y, si los
 el mismo campo, pregunta cuál dejar. Las funciones del servidor también tienen que cambiar `updated_at` en cada guardado: el
 portal cambia registros solo por `guardarFila`, que relee y reintenta si alguien guardó en el medio (como `modificar` en el bot).
 
+**Ajustes compartidos con versión:** `saveSettings()` anota solo las claves de `SYNC_KEYS` que cambiaron y las sube si la fila
+`main` de `app_settings` conserva su `updated_at`. Si no, relee, junta por clave (`src/settings-juntar.js`) y reintenta hasta 5
+veces. Lo que no subió queda en `flota-settings-pendientes` (localStorage) y se prueba al volver internet o a la app. Dentro de
+`data`, `_cambios` dice cuándo se cambió cada clave: si los dos tocaron lo mismo, gana lo más nuevo y se avisa. Una lista
+compartida nueva hay que sumarla a `LISTAS` en `settings-juntar.js` para que se junte por elemento; si no, queda una entera.
+
 **Historial de cambios:** la tabla `historial_cambios` guarda campo, antes y después de autos, choferes, cobros y multas. Qué
 cambió se calcula solo en `supabase/functions/_shared/historial-cambios.js`. En la app lo anotan `save`, `remove`, las
 importaciones, la restauración y la cola sin conexión de `src/data.js`: no escribir esas tablas por otro lado (los archivos
