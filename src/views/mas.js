@@ -20,7 +20,7 @@ import { cantidadPendientes } from '../forms/control.js';
 import { viewTablero } from './tablero.js';
 import { ajustesCard, backupCard, saludDatosCard } from './shared.js';
 import { googleCard } from './google-ui.js';
-import { featureOculta } from '../settings.js';
+import { featureOculta, settings, saveSettings } from '../settings.js';
 import { viewCruce } from '../forms/cruce.js';
 import { TAMANOS_LETRA, tamanoLetra } from '../preferencias.js';
 import { anotarPantalla } from '../rutas.js';
@@ -72,16 +72,68 @@ export function filtrarMas(q) {
     // Buscando, también aparece lo que en la compu está en el menú de la izquierda (ej. Multas).
     g.querySelectorAll('.mas-item').forEach(el => { const ok = !t || el.dataset.q.includes(t) || sinAcentos(g.dataset.titulo).includes(t); el.style.display = ok ? '' : 'none'; el.classList.toggle('coincide', Boolean(t && ok)); if (ok && !(compu && !t && el.classList.contains('solo-celu'))) n++; });
     g.style.display = n ? '' : 'none'; hay += n;
+    if (t && g.tagName === 'DETAILS') g.open = n > 0; // buscando, se abre el grupo plegado si tiene algo
   });
   const v = document.getElementById('mas_vacio'); if (v) v.style.display = hay ? 'none' : '';
   document.querySelectorAll('.mas-extra').forEach(el => { el.style.display = t ? 'none' : ''; });
   document.body.classList.toggle('mas-buscando', Boolean(t));
 }
-function grupo(titulo, items) {
+/* ---------- Menú simple ----------
+   Lo de todos los días queda a la vista. Las herramientas avanzadas (calculadoras, pañol, GPS, metas,
+   comunicación extra…) se esconden hasta que un administrador las muestre (Ajustes → Funciones, o el botón
+   al final de Más): no se borra nada y sus direcciones (/mas/…) siguen andando.
+   Las herramientas para revisar y ordenar datos van juntas, en un grupo plegado. */
+const fnDe = action => { const m = /^(\w+)\((.*)\)$/.exec(String(action).trim()); if (!m) return String(action); return m[1] === 'goMas' ? 'goMas:' + m[2].replace(/['"]/g, '') : m[1]; };
+export const HERRAMIENTAS_AVANZADAS = new Set([
+  // Flota
+  'fichasModeloView', 'ordenesView', 'mantenimientoLoteForm', 'consultaPatenteView', 'goMas:stock', 'proveedoresView',
+  'mapaFlotaView', 'gpsView', 'valoresMercadoView', 'candidatosCompraView', 'calendarioComprasView', 'comprasPorVendedorView',
+  // Finanzas
+  'cajaChicaView', 'patrimonioView', 'autoseguroForm',
+  // Análisis
+  'goMas:tablero', 'reportePersonalizadoForm', 'metaSemanalView', 'metasForm', 'chequeoView', 'tiemposRespuestaView', 'kmFlotaView',
+  'servicesATiempoView', 'duracionChoferesView', 'pantallaOficina', 'rankingFinanciacionesView',
+  // Herramientas
+  'recordatoriosView', 'agendaView', 'simuladorFinanciacionForm', 'calculadoraForm', 'roiAutoForm', 'escenarioFlotaForm', 'compararAutosForm', 'desafioMesForm',
+  // Comunicación
+  'mensajesProgramadosView', 'bienvenidaConfigForm', 'referidosView', 'guiasView', 'anunciosForm', 'sitioEmpresaForm',
+  // Administración
+  'goMas:google', 'bitacoraView', 'modeloContratoForm',
+]);
+export const PARA_ORDENAR_DATOS = new Set([
+  'revisarDatosView', 'goMas:saluddatos', 'datosFaltantesView', 'revisarTramosView', 'revisarDepositosView', 'historialImportarView',
+  'reclasificarCompradoresView', 'asignarMultasView', 'inicioContratosView', 'deudasCeroView', 'corregirMontosView',
+  'revisarInstalacion', 'erroresView',
+]);
+export const verHerramientasAvanzadas = () => !featureOculta('herramientasAvanzadas');
+let menu = { ocultas: 0, ordenar: [] };
+function grupo(titulo, items, plegado) {
   // Un tercer dato en el ítem es la sección: si el rol no la ve, no aparece.
   items = items.filter(x => !x[2] || puedeVer(x[2]));
-  if (!items.length) return '';
-  return '<div class="mas-grupo" data-titulo="' + esc(titulo.toLowerCase()) + '"><div class="sec-t">' + titulo + '</div>' + items.map(([label, action, , clase]) => tarjeta(label, action, clase)).join('') + '</div>';
+  const visibles = [];
+  items.forEach(x => {
+    const f = fnDe(x[1]);
+    if (!plegado && PARA_ORDENAR_DATOS.has(f)) { menu.ordenar.push(x); return; }
+    if (HERRAMIENTAS_AVANZADAS.has(f) && !verHerramientasAvanzadas()) { tarjeta(x[0], x[1], x[3]); menu.ocultas++; return; } // escondida, pero su dirección sigue andando
+    visibles.push(x);
+  });
+  if (!visibles.length) return '';
+  const tarjetas = visibles.map(([label, action, , clase]) => tarjeta(label, action, clase)).join('');
+  if (plegado) return '<details class="mas-grupo" data-titulo="' + esc(titulo.toLowerCase()) + '"><summary class="sec-t" style="cursor:pointer">' + titulo + ' <span class="small muted" style="font-weight:400">(' + visibles.length + ')</span></summary>' + tarjetas + '</details>';
+  return '<div class="mas-grupo" data-titulo="' + esc(titulo.toLowerCase()) + '"><div class="sec-t">' + titulo + '</div>' + tarjetas + '</div>';
+}
+// Botón al final de Más para mostrar u ocultar las herramientas avanzadas (solo administrador).
+export function mostrarHerramientasAvanzadas(mostrar) {
+  if (!isAdmin()) return;
+  const L = (settings.featuresMostradas || []).filter(k => k !== 'herramientasAvanzadas');
+  saveSettings({ featuresMostradas: mostrar ? L.concat(['herramientasAvanzadas']) : L, featuresOcultas: (settings.featuresOcultas || []).filter(k => k !== 'herramientasAvanzadas') });
+  render();
+}
+function pieHerramientas() {
+  if (menu.ocultas) return '<div class="card small muted mas-extra" style="margin-top:10px">Para que el menú sea más simple hay ' + menu.ocultas + ' herramientas avanzadas escondidas (calculadoras, pañol, GPS, metas, mensajes programados…). No se borró nada.' +
+    (isAdmin() ? '<button class="btn sec sm block" style="margin-top:8px" onclick="mostrarHerramientasAvanzadas(true)">Mostrar las herramientas avanzadas</button>' : ' Un administrador puede mostrarlas.') + '</div>';
+  if (isAdmin()) return '<div class="small mas-extra" style="margin-top:10px;text-align:center"><a class="tap" style="text-decoration:underline" onclick="mostrarHerramientasAvanzadas(false)">Volver al menú simple (esconder las herramientas avanzadas)</a></div>';
+  return '';
 }
 
 export function viewMas() {
@@ -99,6 +151,7 @@ export function viewMas() {
   if (v === 'cruce' && canVerFinanzas()) return backBar('Cruce con Mercado Pago / banco') + viewCruce();
   if (v === 'segurosflota') return backBar('Seguros de la flota') + htmlSegurosFlota();
 
+  menu = { ocultas: 0, ordenar: [] };
   let h = '<h1>Más</h1>';
   h += '<label class="f" style="margin-bottom:6px"><span class="sr-only">Buscar en el menú</span><input id="mas_q" type="search" placeholder="Buscar en el menú (ej: patente, contador, usuarios)" oninput="filtrarMas(this.value)" autocomplete="off"></label>' +
     '<div id="mas_vacio" class="small muted" style="display:none;margin:10px 0">No hay nada con esa palabra.</div>';
@@ -184,6 +237,9 @@ export function viewMas() {
     .concat(isAdmin() ? [['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ...(featureOculta('bitacoraDecisiones') ? [] : [['Bitácora de decisiones', 'bitacoraView()']]),['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Errores de la app', 'erroresView()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']] : [])
     .concat([['Papelera (lo borrado en los últimos 30 días)', 'papeleraView()']]);
   h += grupo('Administración', admin);
+  // Revisar y ordenar datos: lo que se usa de vez en cuando para corregir o completar datos.
+  if (menu.ordenar.length) h += grupo('Revisar y ordenar datos', menu.ordenar, true);
+  h += pieHerramientas();
   h += '<div class="mas-extra">';
   h += '<div class="sec-t">Tamaño de letra <span class="small muted" style="font-weight:400">en este celular</span></div><div class="row" style="gap:8px;margin-bottom:6px">' +
     TAMANOS_LETRA.map(([k, l]) => '<button class="btn ' + (tamanoLetra() === k ? '' : 'sec ') + 'sm grow" onclick="elegirLetra(\'' + k + '\');render()">' + l + '</button>').join('') + '</div>';
