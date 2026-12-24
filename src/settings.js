@@ -47,6 +47,8 @@ export function saveSettings(patch) {
 }
 // Las ocultas de fábrica se ven solo si un administrador las volvió a mostrar (featuresMostradas, compartido
 // entre usuarios). Unos ajustes viejos, sin ese dato, las dejan ocultas sin tener que guardar nada.
+// Menú y Panel simples: las herramientas avanzadas se ven solo si un administrador las activa.
+export const verHerramientasAvanzadas = () => !featureOculta('herramientasAvanzadas');
 export function featureOculta(key) {
   if (FEATURES_OCULTAS_POR_DEFECTO.includes(key)) return !(settings.featuresMostradas || []).includes(key);
   return (settings.featuresOcultas || []).includes(key);

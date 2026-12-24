@@ -20,7 +20,7 @@ import { cantidadPendientes } from '../forms/control.js';
 import { viewTablero } from './tablero.js';
 import { ajustesCard, backupCard, saludDatosCard } from './shared.js';
 import { googleCard } from './google-ui.js';
-import { featureOculta, settings, saveSettings } from '../settings.js';
+import { featureOculta, settings, saveSettings, verHerramientasAvanzadas } from '../settings.js';
 import { viewCruce } from '../forms/cruce.js';
 import { TAMANOS_LETRA, tamanoLetra } from '../preferencias.js';
 import { anotarPantalla } from '../rutas.js';
@@ -105,7 +105,7 @@ export const PARA_ORDENAR_DATOS = new Set([
   'reclasificarCompradoresView', 'asignarMultasView', 'inicioContratosView', 'deudasCeroView', 'corregirMontosView',
   'revisarInstalacion', 'erroresView',
 ]);
-export const verHerramientasAvanzadas = () => !featureOculta('herramientasAvanzadas');
+export { verHerramientasAvanzadas };
 let menu = { ocultas: 0, ordenar: [] };
 function grupo(titulo, items, plegado) {
   // Un tercer dato en el ítem es la sección: si el rol no la ve, no aparece.
