@@ -11,7 +11,7 @@ function codigo(nombre) {
 // La versión (updated_at) de cada registro va aparte, para no ensuciar los datos; los filtros se aplican al
 // ejecutar el pedido, como en la base, así sirve para probar guardados simultáneos.
 // Como Supabase, nunca devuelve más de 1000 filas por pedido y no avisa que cortó.
-function clienteDe(db, errorAlLeer, historialFalla) {
+function clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar) {
   const versiones = new WeakMap();
   const valor = (x, k) => (k === 'updated_at' && !(k in x) ? versiones.get(x) ?? null : x[k]);
   const tabla = t => db[t] || (db[t] = []);
@@ -30,7 +30,7 @@ function clienteDe(db, errorAlLeer, historialFalla) {
         return { error: null };
       },
       upsert: async o => { const L = tabla(t), n = { id: o.id, ...o.data }, i = L.findIndex(x => x.id === o.id); versiones.set(n, o.updated_at); if (i >= 0) L[i] = n; else L.push(n); return { error: null }; },
-      then: (ok, mal) => Promise.resolve().then(() => {
+      then: (ok, mal) => Promise.resolve(cambio && antesDeGuardar && antesDeGuardar(t, cambio)).then(() => {
         const filas = tabla(t).filter(x => filtros.every(f => f(x)));
         if (cambio) filas.forEach(x => { Object.assign(x, cambio.data || cambio); if (cambio.data) versiones.set(x, cambio.updated_at); });
         const error = !cambio && errorAlLeer && errorAlLeer(t, rango ? rango[0] : 0);
@@ -55,8 +55,10 @@ function clienteDe(db, errorAlLeer, historialFalla) {
    `dolar` (recibe la dirección) devuelve la serie de argentinadatos, o tira error; sin esto es como no tener internet. Los pedidos quedan en `pedidosDolar`.
    `errorAlLeer` (recibe la tabla y desde qué fila se pide) devuelve el error de la base ({ message, code }) si esa lectura tiene que fallar.
    Lo que se anota en el historial de cambios queda en `db.historial_cambios`; `historialFalla` reemplaza ese guardado (devuelve { error } o tira error).
+   `antesDeGuardar` (recibe la tabla y { data, updated_at }) corre justo antes de cada update, para simular que otro guarda en el medio.
+   `base` es el cliente que usa la función: sirve para mirar la versión (updated_at) de un registro o guardar como si fuera otro.
    `usuario` ({ id, email }) es el de la sesión, y `arca` (recibe el pedido) devuelve la respuesta de ARCA. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca } = {}) {
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar } = {}) {
   const subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = [], estados = []; let atender = null;
@@ -66,7 +68,8 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
   const storage = { from: () => ({ createSignedUrl: async path => ({ data: { signedUrl: 'http://firmado/' + path }, error: null }), upload: async (path, bytes, o) => { if (subidaFalla) return { error: { message: 'sin espacio' } }; if (subidas.some(x => x.path === path)) return { error: { message: 'The resource already exists' } }; subidas.push({ path, size: bytes.byteLength, type: o.contentType }); return { error: null }; } }) };
   class ErrorIA extends Error {}
   const libreria = Object.assign(function () { this.messages = mensajesIA; this.beta = { messages: mensajesIA }; }, { AuthenticationError: class extends ErrorIA {}, RateLimitError: class extends ErrorIA {}, APIError: ErrorIA, setVapidDetails() {}, sendNotification: async (_s, b) => { pushes.push(JSON.parse(b).body); } });
-  const dobles = { createClient: () => Object.assign(clienteDe(db, errorAlLeer, historialFalla), { storage, auth: { getUser: async () => ({ data: { user: usuario } }) } }), libreria };
+  const base = Object.assign(clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar), { storage, auth: { getUser: async () => ({ data: { user: usuario } }) } });
+  const dobles = { createClient: () => base, libreria };
   const fetchDoble = async (u, o) => {
     if (String(u).startsWith('https://api.openai.com/')) {
       pedidosVoz.push({ url: String(u), clave: o.headers.Authorization, datos: o.body });
@@ -94,7 +97,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     estados.push(r.status);
     try { return JSON.parse(r.body); } catch (e) { return r.body; }
   };
-  return { pedir, mensajes, pushes, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar };
+  return { pedir, mensajes, pushes, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, base };
 }
 let n = 0;
 // Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document | audio }), o el botón "Confirmar" de una acción.

@@ -96,15 +96,29 @@ async function autoDelChofer(sb: any, driverId: string, carId: string, patente?:
 // Cómo figura en el historial de cambios lo que hace un chofer (`d`) desde su link.
 const anotar = (sb: any, d: any, tabla: string, id: string, antes: any, despues: any) =>
   anotarEnServidor(sb, [{ tabla, id, antes, despues }], { user_id: null, user_email: 'Portal del chofer' + (d && d.nombre ? ': ' + d.nombre : '') });
-async function guardarAuto(sb: any, d: any, row: any, patch: any) {
-  const { data: fresco } = await sb.from('cars').select('id,data').eq('id', row.id).maybeSingle();
-  const base = (fresco && fresco.data) || row.data;
-  const data = Object.assign({}, base, typeof patch === 'function' ? (patch as any)(base) : patch);
-  const upd = await sb.from('cars').update({ data, updated_at: new Date().toISOString() }).eq('id', row.id);
-  if (upd.error) return upd.error.message;
-  await anotar(sb, d, 'cars', row.id, base, data);
-  return '';
+// Todo lo que el portal guarda sobre un registro que ya existe pasa por acá. Lee la versión más nueva, le suma lo que
+// devuelve `patch` y graba solo si nadie la cambió en el medio; si la cambiaron, vuelve a leer y prueba de nuevo (como
+// `modificar` en el bot). El updated_at nuevo siempre es posterior al anterior: así una ficha abierta en la app se
+// entera del cambio y no lo pisa. Si `patch` devuelve null no guarda nada. Devuelve '' si guardó, o el motivo.
+async function guardarFila(sb: any, d: any, tabla: string, id: string, patch: (data: any) => any): Promise<string> {
+  for (let intento = 0; intento < 40; intento++) {
+    const { data: fila, error } = await sb.from(tabla).select('id,data,updated_at').eq('id', id).maybeSingle();
+    if (error) return error.message;
+    if (!fila || !fila.data) return 'no se encontró el registro';
+    const cambios = patch(fila.data);
+    if (!cambios) return 'el registro cambió';
+    const data = Object.assign({}, fila.data, cambios);
+    const updated_at = new Date(Math.max(Date.now(), (Date.parse(fila.updated_at) || 0) + 1)).toISOString();
+    const q = sb.from(tabla).update({ data, updated_at }).eq('id', id);
+    const r = await (fila.updated_at ? q.eq('updated_at', fila.updated_at) : q.is('updated_at', null)).select('id');
+    if (r.error) return r.error.message;
+    if (r.data && r.data.length) { await anotar(sb, d || fila.data, tabla, id, fila.data, data); return ''; }
+    await new Promise(ok => setTimeout(ok, 20 + Math.random() * 150));
+  }
+  return 'se está modificando desde otro lado, probá de nuevo';
 }
+const guardarAuto = (sb: any, d: any, row: any, patch: (c: any) => any) => guardarFila(sb, d, 'cars', row.id, patch);
+const guardarChofer = (sb: any, driverId: string, patch: (d: any) => any) => guardarFila(sb, null, 'drivers', driverId, patch);
 const ESTADOS_OT: Record<string, string> = { reportada: 'Recibido, la empresa lo va a revisar', abierta: 'Abierta', en_reparacion: 'En reparación', esperando_repuesto: 'Esperando un repuesto', lista: 'Listo para retirar', cerrada: 'Terminado', cancelada: 'Cancelado' };
 // Próximos services del plan del auto, con km y fecha estimada.
 function planService(c: any) {
@@ -121,16 +135,6 @@ function planService(c: any) {
   }).sort((a: any, b: any) => (a.faltanKm ?? 1e9) - (b.faltanKm ?? 1e9));
 }
 
-// Guarda cambios en el chofer leyendo antes la versión más nueva.
-async function guardarChofer(sb: any, driverId: string, patch: (d: any) => any) {
-  const { data: fresco } = await sb.from('drivers').select('id,data').eq('id', driverId).maybeSingle();
-  if (!fresco || !fresco.data) return 'Chofer no encontrado';
-  const data = Object.assign({}, fresco.data, patch(fresco.data));
-  const upd = await sb.from('drivers').update({ data, updated_at: new Date().toISOString() }).eq('id', driverId);
-  if (upd.error) return upd.error.message;
-  await anotar(sb, fresco.data, 'drivers', driverId, fresco.data, data);
-  return '';
-}
 const VERSION = '2026-11-22';
 // El link deja de andar si el chofer está dado de baja o si venció (Ajustes del portal → vigencia).
 async function motivoLinkCerrado(sb: any, d: any): Promise<string> {
@@ -285,9 +289,8 @@ Deno.serve(async (req) => {
       } else if (accion === 'actualizar_datos') {
         const cambios = { tel: txt(body.tel, 40), domicilio: txt(body.domicilio, 200), email: txt(body.email, 120), fecha: hoyIso() };
         if (!cambios.tel && !cambios.domicilio && !cambios.email) return json({ ok: false, error: 'Completá al menos un dato' }, 400);
-        const upd = await sb.from('drivers').update({ data: Object.assign({}, driverRow.data, { cambiosPendientes: cambios }), updated_at: new Date().toISOString() }).eq('id', driverId);
-        if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
-        await anotar(sb, d, 'drivers', driverId, { cambiosPendientes: driverRow.data.cambiosPendientes }, { cambiosPendientes: cambios });
+        const err = await guardarChofer(sb, driverId, () => ({ cambiosPendientes: cambios }));
+        if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, 'Chofer pidió actualizar sus datos', (d.nombre || 'Chofer') + (cambios.tel ? ' · Tel: ' + cambios.tel : '') + (cambios.domicilio ? ' · Domicilio: ' + cambios.domicilio : '') + (cambios.email ? ' · Email: ' + cambios.email : ''));
       } else if (accion === 'tablero') {
         const row = await autoDelChofer(sb, driverId, String(body.carId || ''));
@@ -342,8 +345,8 @@ Deno.serve(async (req) => {
           if (!m || !m.data) return json({ ok: false, error: 'No se encontró el arreglo' }, 404);
           const row = await autoDelChofer(sb, driverId, String(m.data.carId || ''));
           if (!row) return json({ ok: false, error: 'Auto no asignado a este chofer' }, 403);
-          const upd = await sb.from('mantenimientos').update({ data: Object.assign({}, m.data, { opinionChofer: opinion }), updated_at: new Date().toISOString() }).eq('id', m.id);
-          if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
+          const err = await guardarFila(sb, d, 'mantenimientos', m.id, () => ({ opinionChofer: opinion }));
+          if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         } else return json({ ok: false, error: 'Falta el arreglo' }, 400);
         if (resultado !== 'bien') await avisarPush(sb, 'Un arreglo sigue fallando', (d.nombre || 'Chofer') + (opinion.comentario ? ': ' + opinion.comentario : ''));
       } else if (accion === 'reclamo') {
@@ -409,11 +412,13 @@ Deno.serve(async (req) => {
         const path = new Date().getFullYear() + '/portal-' + crypto.randomUUID() + '.' + ext;
         const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false });
         if (up.error) return json({ ok: false, error: 'No se pudo subir: ' + up.error.message }, 500);
-        const c = Object.assign({ id: carRow.id }, carRow.data);
-        const files = (c.files || []).concat([{ id: path, name: 'foto-chofer-' + hoyIso() + '.' + ext, cat: 'fotos', type: contentType, size: bytes.byteLength, fecha: hoyIso(), subidoPorChofer: true }]);
-        const upd = await sb.from('cars').update({ data: Object.assign({}, c, { files }) }).eq('id', carId);
-        if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
-        await anotar(sb, d, 'cars', carId, { files: c.files }, { files });
+        const c = carRow.data;
+        const foto = { id: path, name: 'foto-chofer-' + hoyIso() + '.' + ext, cat: 'fotos', type: contentType, size: bytes.byteLength, fecha: hoyIso(), subidoPorChofer: true };
+        // Mientras subía la foto le pudieron sacar el auto: se vuelve a mirar sobre lo último guardado.
+        let ajeno = false;
+        const err = await guardarAuto(sb, d, carRow, (x: any) => { ajeno = x.choferId !== driverId; return ajeno ? null : { files: (x.files || []).concat([foto]) }; });
+        if (ajeno) return json({ ok: false, error: 'Auto no asignado a este chofer' }, 403);
+        if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, 'Foto subida por ' + (d.nombre || 'un chofer'), c.patente ? 'Auto ' + c.patente : 'Foto nueva en un auto');
       } else if (accion === 'comprobante') {
         const carId = String(body.carId || '');
@@ -427,10 +432,9 @@ Deno.serve(async (req) => {
         const path = new Date().getFullYear() + '/comprobante-' + crypto.randomUUID() + '.' + ext;
         const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false });
         if (up.error) return json({ ok: false, error: 'No se pudo subir: ' + up.error.message }, 500);
-        const comprobantes = (driverRow.data.comprobantesPortal || []).concat([{ id: path, carId, type: contentType, size: bytes.byteLength, fecha: hoyIso() }]);
-        const upd = await sb.from('drivers').update({ data: Object.assign({}, driverRow.data, { comprobantesPortal: comprobantes }) }).eq('id', driverId);
-        if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
-        await anotar(sb, d, 'drivers', driverId, { comprobantesPortal: driverRow.data.comprobantesPortal }, { comprobantesPortal: comprobantes });
+        const comprobante = { id: path, carId, type: contentType, size: bytes.byteLength, fecha: hoyIso() };
+        const err = await guardarChofer(sb, driverId, (x: any) => ({ comprobantesPortal: (x.comprobantesPortal || []).concat([comprobante]) }));
+        if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, 'Comprobante subido por ' + (d.nombre || 'un chofer'), 'Revisalo en la ficha del chofer');
       } else if (accion === 'documento') {
         // El chofer sube la licencia o el certificado de antecedentes nuevo;
@@ -448,12 +452,10 @@ Deno.serve(async (req) => {
         const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: false });
         if (up.error) return json({ ok: false, error: 'No se pudo subir: ' + up.error.message }, 500);
         const fecha = hoyIso();
-        const actual = driverRow.data;
-        const files = (actual.files || []).concat([{ id: path, name: DOCS_CHOFER[tipo].archivo + '-' + fecha + '.' + ext, cat: tipo, type: contentType, size: bytes.byteLength, fecha, subidoPorChofer: true }]);
-        const docsPortal = (actual.docsPortal || []).concat([{ id: path, tipo, fecha, venceInformado: vence, type: contentType }]);
-        const upd = await sb.from('drivers').update({ data: Object.assign({}, actual, { files, docsPortal }) }).eq('id', driverId);
-        if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
-        await anotar(sb, d, 'drivers', driverId, { files: actual.files, docsPortal: actual.docsPortal }, { files, docsPortal });
+        const archivo = { id: path, name: DOCS_CHOFER[tipo].archivo + '-' + fecha + '.' + ext, cat: tipo, type: contentType, size: bytes.byteLength, fecha, subidoPorChofer: true };
+        const doc = { id: path, tipo, fecha, venceInformado: vence, type: contentType };
+        const err = await guardarChofer(sb, driverId, (x: any) => ({ files: (x.files || []).concat([archivo]), docsPortal: (x.docsPortal || []).concat([doc]) }));
+        if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, DOCS_CHOFER[tipo].label + ' nueva de ' + (d.nombre || 'un chofer'), (vence ? 'Vence el ' + vence.split('-').reverse().join('/') + '. ' : '') + 'Revisala en la ficha del chofer.');
       } else if (accion === 'firmar_contrato') {
         // Firma remota del contrato: valida que el auto sea del chofer y que el
@@ -465,20 +467,25 @@ Deno.serve(async (req) => {
         const m = String(body.firma || '').match(/^data:image\/png;base64,(.+)$/);
         if (!carId || !firmaId || !m || nombre.length < 3 || !body.acepto) return json({ ok: false, error: 'Faltan datos para firmar' }, 400);
         const { data: carRow } = await sb.from('cars').select('id,data').eq('id', carId).maybeSingle();
-        if (!carRow || !carRow.data || carRow.data.choferId !== driverId) return json({ ok: false, error: 'Auto no asignado a este chofer' }, 403);
-        const f = carRow.data.firmaRemota;
-        if (!f || f.id !== firmaId || f.choferId !== driverId) return json({ ok: false, error: 'Este contrato ya no está para firmar' }, 409);
-        if (f.estado !== 'pendiente') return json({ ok: false, error: 'Este contrato ya fue firmado' }, 409);
+        // Por qué no se puede firmar, o null. Se mira al empezar y otra vez al guardar, sobre lo último que haya.
+        const impedimento = (x: any): { error: string; status: number } | null => {
+          if (!x || x.choferId !== driverId) return { error: 'Auto no asignado a este chofer', status: 403 };
+          const f = x.firmaRemota;
+          if (!f || f.id !== firmaId || f.choferId !== driverId) return { error: 'Este contrato ya no está para firmar', status: 409 };
+          return f.estado !== 'pendiente' ? { error: 'Este contrato ya fue firmado', status: 409 } : null;
+        };
+        let no = impedimento(carRow && carRow.data);
+        if (no) return json({ ok: false, error: no.error }, no.status);
         const bytes = Uint8Array.from(atob(m[1]), c => c.charCodeAt(0));
         if (bytes.byteLength > 600 * 1024) return json({ ok: false, error: 'La firma es muy pesada' }, 400);
         const path = new Date().getFullYear() + '/firma-' + crypto.randomUUID() + '.png';
         const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: 'image/png', upsert: false });
         if (up.error) return json({ ok: false, error: 'No se pudo guardar la firma: ' + up.error.message }, 500);
         const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 60);
-        const firmada = Object.assign({}, f, { estado: 'firmado', firmadoEn: new Date().toISOString(), firmaPath: path, nombreFirmante: nombre, dniFirmante: dni, ip, userAgent: (req.headers.get('user-agent') || '').slice(0, 200) });
-        const upd = await sb.from('cars').update({ data: Object.assign({}, carRow.data, { firmaRemota: firmada }) }).eq('id', carId);
-        if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
-        await anotar(sb, d, 'cars', carId, { firmaRemota: f }, { firmaRemota: firmada });
+        const firma = { estado: 'firmado', firmadoEn: new Date().toISOString(), firmaPath: path, nombreFirmante: nombre, dniFirmante: dni, ip, userAgent: (req.headers.get('user-agent') || '').slice(0, 200) };
+        const err = await guardarAuto(sb, d, carRow, (x: any) => { no = impedimento(x); return no ? null : { firmaRemota: Object.assign({}, x.firmaRemota, firma) }; });
+        if (no) return json({ ok: false, error: no.error }, no.status);
+        if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, 'Contrato firmado por ' + (d.nombre || 'un chofer'), (carRow.data.patente ? 'Auto ' + carRow.data.patente + '. ' : '') + 'Descargalo desde la solapa Contrato del auto.');
       } else {
         return json({ ok: false, error: 'Acción inválida' }, 400);

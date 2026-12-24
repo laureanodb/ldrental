@@ -7,6 +7,9 @@ export const VENC = [['vtv', 'VTV'], ['seguro', 'Seguro'], ['impuesto', 'Impuest
 export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sanciones', 'prospectos', 'inspecciones', 'mantenimientos', 'multas', 'depositos', 'siniestros', 'gastosrecurrentes', 'recordatorios', 'encuestas', 'repuestos'];
 
 export const CHANGELOG = [
+  { v: '2027-01-15', items: [
+    'Portal del chofer: las fotos, los comprobantes, los documentos y la firma del contrato que manda el chofer ya no se pierden si en ese momento tenías abierta la ficha del auto o del chofer y la guardabas.',
+  ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',
     'Debajo de cada campo de fecha se ve la fecha en día/mes/año, aunque el celular o la computadora estén en inglés y el campo la muestre como mes/día.',

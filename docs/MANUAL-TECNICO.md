@@ -70,7 +70,8 @@ supervisor (`can_delete()`); auditoría y errores, solo el administrador los lee
 
 **Guardado con versión:** `save()` actualiza solo si `updated_at` no cambió desde que se
 leyó. Si cambió, trae lo del servidor, junta los campos (`combinar`) y, si los dos tocaron
-el mismo campo, pregunta cuál dejar.
+el mismo campo, pregunta cuál dejar. Las funciones del servidor también tienen que cambiar `updated_at` en cada guardado: el
+portal cambia registros solo por `guardarFila`, que relee y reintenta si alguien guardó en el medio (como `modificar` en el bot).
 
 **Historial de cambios:** la tabla `historial_cambios` guarda campo, antes y después de autos, choferes, cobros y multas. Qué
 cambió se calcula solo en `supabase/functions/_shared/historial-cambios.js`. En la app lo anotan `save`, `remove`, las
