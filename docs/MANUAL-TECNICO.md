@@ -120,7 +120,8 @@ la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pis
 empresa con el chofer; pasa a ser ingreso recién cuando se aplica a una deuda: un movimiento `aplicacion`
 (negativo, con `paymentId`) más un cobro con `metodo: 'deposito'`, que no es plata nueva (no va a la caja ni al
 cruce con el banco). Los dos se borran juntos (`src/deposito-aplicado.js`). Lo que se devuelve es un movimiento
-`devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato.
+`devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato; `panelDepositos` arma con eso la pantalla
+"Depósitos en custodia" (`src/views/depositos.js`) y la diferencia con el total de Reportes.
 
 **Cierre de contrato:** hay una sola lógica, `supabase/functions/_shared/cierre-contrato.js` (app y bot). Cierra
 el tramo con su `saldoFinal`, pasa el alquiler adeudado a `cargosOtros` del chofer que se va (id fijo

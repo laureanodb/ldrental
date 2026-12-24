@@ -139,7 +139,7 @@ function seccionPasivosChofer() {
   '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:' + Math.round(deposito / max * 100) + '%;background:var(--teal)"></div></div>' +
   '<div class="row between small"><span class="muted">Semana adelantada disponible</span><b>' + money(adelanto) + '</b></div>' +
   '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 0"><div style="height:100%;width:' + Math.round(adelanto / max * 100) + '%;background:var(--ok)"></div></div>' +
-  '</div>';
+  '<button class="btn sec sm block" style="margin-top:12px" onclick="goMas(\'depositos\')">Ver los depósitos contrato por contrato</button></div>';
 }
 function seccionComparacionTipos() {
   if (!canVerFinanzas()) return '';

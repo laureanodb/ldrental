@@ -1,6 +1,6 @@
 // De dónde sale un total: la lista de cobros y gastos que lo forman (se abre con totalTocable, de src/rentabilidad-ui.js).
 // Solo muestra. La lista y el total salen de la misma función que calcula el número de la pantalla (rentabilidadAuto,
-// tableroSemanal, cobrosDelMes, metaSemanal): acá no se suma nada.
+// tableroSemanal, cobrosDelMes, metaSemanal, panelDepositos): acá no se suma nada.
 import { carById, cobrosDelMes, rentabilidadAuto, tableroSemanal, totalesTablero } from '../calc.js';
 import { nombreMetodo } from '../constants.js';
 import { openModal, toast } from '../modal.js';
@@ -9,7 +9,8 @@ import { canVerFinanzas } from '../roles.js';
 import { anotarLista } from '../rutas.js';
 import { ui } from '../state.js';
 import { esc, fdate, money, moneyUSD, today } from '../utils.js';
-import { esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
+import { panelDepositos, parteDeposito } from '../depositos-contrato.js';
+import { esCobroConDeposito, nombreMovimientoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { esEnDolares, textoMonedas, textoSinCotizar } from '../../supabase/functions/_shared/dolar.js';
 import { metaSemanal } from './meta-semanal.js';
 import { filaMovimiento, textoIngresos } from './plata-auto.js';
@@ -58,6 +59,25 @@ function deLaSemana() {
     filas: deCobros(m.filas.flatMap(f => f.alquileres), () => false).concat(deCobros(m.filas.flatMap(f => f.cuotas), () => true)) };
 }
 
+/* ---------- Depósitos en custodia ---------- */
+const NOMBRE_DEPOSITO = { recibido: 'Depósito cobrado', descontado: 'Depósito aplicado', devuelto: 'Depósito devuelto', custodia: 'Depósito en custodia' };
+const periodoContrato = a => 'Contrato ' + (a.desde ? 'desde el ' + fdate(a.desde) : 'sin fecha de inicio') + (a.hasta ? ' hasta el ' + fdate(a.hasta) : '') + '.';
+// `id`: 'total', 'sin-asignar' o la `clave` de una fila del panel.
+function deDepositos(parte, id) {
+  const P = panelDepositos(), todas = P.contratos.concat(P.sinAsignar);
+  const filas = id === 'total' ? todas : id === 'sin-asignar' ? P.sinAsignar : todas.filter(x => x.clave === id);
+  const numeros = id === 'total' ? P.total : id === 'sin-asignar' ? P.totalSinAsignar : filas[0], contrato = numeros && numeros.tramo;
+  if (!numeros) return null;
+  return {
+    titulo: NOMBRE_DEPOSITO[parte] + (contrato ? ' · ' + (contrato.patente || 'Sin patente') : ''),
+    periodo: contrato ? periodoContrato(contrato) : id === 'total' ? 'Todos los contratos y lo que está sin asignar.' : 'Sin asignar a un contrato.',
+    filas: filas.flatMap(f => f.movimientos.map(m => ({ auto: f.tramo ? f.tramo.patente : patente(m.carId), x: {
+      fecha: String(m.fecha || ''), monto: parteDeposito(m, parte), usd: null, clase: 'deposito', nombre: nombreMovimientoDeposito(m), texto: m.nota || '', choferId: m.driverId,
+    } }))).filter(f => f.x.monto),
+    total: money(numeros[parte]), enSuMoneda: true,
+  };
+}
+
 /* ---------- La ventana ---------- */
 // { titulo, periodo, filas: [{ x: movimiento, auto }], total, partes?, conSigno?, enSuMoneda? }, o null si ya no existe.
 export function detalleTotal(que, id) {
@@ -65,6 +85,7 @@ export function detalleTotal(que, id) {
   if (que === 'semana') return deLaSemana();
   if (que === 'tablero') return TABLERO[id](totalesTablero());
   const [origen, parte] = que.split('-');
+  if (origen === 'deposito') return deDepositos(parte, id);
   if (origen === 'tablero') {
     const f = tableroSemanal().find(x => x.c.id === id);
     return f ? deUnAuto(parte, f.c, f.periodo, SIETE_DIAS) : null;
@@ -76,7 +97,7 @@ export function detalleTotal(que, id) {
 export function verDetalleTotal(que, id) {
   if (!canVerFinanzas()) { toast('Tu usuario no tiene acceso a las finanzas'); return; }
   const D = detalleTotal(que, id);
-  if (!D) { toast('Ese auto ya no está en la lista'); return; }
+  if (!D) { toast((que.startsWith('deposito-') ? 'Ese contrato' : 'Ese auto') + ' ya no está en la lista'); return; }
   const filas = D.filas.slice().sort((a, b) => b.x.fecha.localeCompare(a.x.fecha)); // lo más nuevo arriba
   const sinDolar = D.enSuMoneda ? 0 : filas.filter(f => f.x.usd == null).length;
   const linea = (l, v) => '<div class="row between small" style="gap:10px"><span class="muted">' + l + '</span><span style="text-align:right">' + v + '</span></div>';
