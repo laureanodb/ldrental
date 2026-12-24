@@ -40,6 +40,7 @@ import { consultaPatenteView, rondaPatente, pasoPatente, cambiarLugarPatente, ab
 import { referidosView, guardarReglaReferido, darPremioReferido } from './forms/referidos.js';
 import { agendaView } from './forms/agenda.js';
 import { cajaChicaView, guardarCajaChica } from './forms/caja-chica.js';
+import { onPeriodoGasto } from './forms/periodo-gasto.js';
 import { bienvenidaForm, enviarBienvenida, copiarBienvenida, bienvenidaConfigForm, guardarBienvenidaConfig, volverTextoBienvenida } from './forms/bienvenida.js';
 import { mensajeATodosForm, armarMensajeATodos } from './forms/mensajes.js';
 import { danosView, clickMapaDano, nuevoDanoForm, guardarDano, repararDano } from './forms/danos.js';
@@ -158,7 +159,7 @@ Object.assign(window, { historialCambiosView, historialImportarView, confirmarPr
   gastosGeneralesView, gastoGeneralForm, onGastoGeneralCat, saveGastoGeneral, delGastoGeneral, gastoRecurrenteForm, onGastoRecurrenteCat, saveGastoRecurrente, delGastoRecurrente,
   proveedoresView, saveProveedor, delProveedor,
   usuariosView, cambiarRol, toggleActivo, auditoriaView, auditCargarMas, auditFiltrar, historialAutoView, mapaFlotaView,
-  conectarGoogleUI,
+  conectarGoogleUI, onPeriodoGasto,
 });
 
 // Pantallas que se usan menos: se bajan recién la primera vez que se abren, así la app arranca más rápido.

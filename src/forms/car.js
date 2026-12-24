@@ -33,6 +33,7 @@ import { grupo, botonesGrupos } from './grupos.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
+import { mesesDelGasto, textoMeses, textoReemplazo, vigentesDeAuto } from '../gastos-vigentes.js';
 import { rolDeAuto, rolDeAutoMin, sinPersonaTexto, esComprador } from '../personas.js';
 import { casillaComprador, mostrarCasillaComprador, aplicarCasillaComprador } from './personas-ui.js';
 import { SEGURO_PAGA, ayudaSeguroPaga, pasarSeguroDelMesAlChofer, renovacionSeguroHtml, seguroDocsHtml, tarjetaSeguroRecupera } from './car-seguro.js';
@@ -50,6 +51,8 @@ export * from './car-seguro.js';
 export * from './car-acciones.js';
 
 const gastoCatLabel = k => (GASTO_CATS.find(x => x[0] === k) || [0, 'Gasto'])[1];
+// El mes de un recibo de seguro o patente, solo si no se deduce de la fecha.
+const periodoRecibo = g => { const L = mesesDelGasto(g); return g.mesCorresponde && (L.length > 1 || L[0] !== String(g.fecha || '').slice(0, 7)) ? ' · ' + textoMeses(L) : ''; };
 const unidadLabel = k => (STOCK_UNIDADES.find(x => x[0] === k) || [0, 'Unidad'])[1];
 
 // Cambio de chofer: cierra el tramo del anterior y abre el del nuevo. El tramo nuevo arranca en el
@@ -385,7 +388,7 @@ export function carForm(id) {
       const HGF = historialGastosFijos(c);
       if (HGF.length) {
         gastos += '<details style="margin-bottom:8px"><summary class="small muted" style="cursor:pointer">Historial de seguro y patente pagados (' + HGF.length + ')</summary>' +
-        HGF.map(g => '<div class="row between small" style="padding:2px 0"><span>' + esc(gastoCatLabel(g.categoria)) + '</span><span class="muted">' + money(g.costo) + ' · ' + fdate(g.fecha) + '</span></div>').join('') + '</details>';
+        HGF.map(g => '<div class="row between small" style="padding:2px 0"><span>' + esc(gastoCatLabel(g.categoria)) + periodoRecibo(g) + '</span><span class="muted">' + (g.generadoAuto ? 'estimado ' : '') + money(g.costo) + ' · ' + fdate(g.fecha) + '</span></div>').join('') + '</details>';
       }
       const gfh = (c.gastoFijoHistorial || []).slice().reverse();
       if (gfh.length) {
@@ -404,9 +407,9 @@ export function carForm(id) {
 
     /* ---- Gastos (incluye multas y siniestros) ---- */
     const G = de('gastos', 'carId', c.id).filter(g => g.carId === c.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
-    const totalGastos = G.reduce((a, g) => a + (+g.costo || 0), 0);
+    const totalGastos = vigentesDeAuto(c.id).reduce((a, g) => a + (+g.costo || 0), 0);
     gastos += '<div class="sec-t row between">Gastos<span class="small muted">' + money(totalGastos) + ' en total</span></div>';
-    if (G.length) gastos += G.map(g => '<div class="card row"><div class="grow tap" onclick="' + (g.reclamoSeguro ? "reclamoSeguroForm('" + g.id + "')" : '') + '"><div>' + money(g.costo) + ' <span class="small muted">' + esc(gastoCatLabel(g.categoria)) + (g.sinFactura ? ' · sin factura' : '') + '</span></div><div class="small muted">' + fdate(g.fecha) + (g.proveedor ? ' · ' + esc(g.proveedor) : '') + (g.descripcion ? ' · ' + esc(g.descripcion) : '') + (g.files || []).filter(f => f.cat === 'factura').map(f => ' · <a class="tap" style="text-decoration:underline" onclick="event.stopPropagation();viewFile(\'' + esc(f.id) + '\',\'' + esc(f.name || 'factura') + '\')">ver factura</a>').join('') + '</div>' + (g.reclamoSeguro ? badge(g.reclamoEstado === 'aprobado' ? 'ok' : g.reclamoEstado === 'rechazado' ? 'bad' : 'warn', 'Seguro: ' + (RECLAMO_SEGURO_ESTADOS.find(x => x[0] === g.reclamoEstado) || [0, g.reclamoEstado])[1]) : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="event.stopPropagation();confirmDel(this,()=>delGasto(\'' + g.id + '\'))">Borrar</button>' : '') + '</div>').join('');
+    if (G.length) gastos += G.map(g => '<div class="card row"><div class="grow tap" onclick="' + (g.reclamoSeguro ? "reclamoSeguroForm('" + g.id + "')" : '') + '"><div>' + (textoReemplazo(g) ? '<s>' + money(g.costo) + '</s>' : money(g.costo)) + ' <span class="small muted">' + esc(gastoCatLabel(g.categoria)) + periodoRecibo(g) + (g.sinFactura ? ' · sin factura' : '') + '</span></div>' + (textoReemplazo(g) ? '<div class="small muted">' + esc(textoReemplazo(g)) + '</div>' : '') + '<div class="small muted">' + fdate(g.fecha) + (g.proveedor ? ' · ' + esc(g.proveedor) : '') + (g.descripcion ? ' · ' + esc(g.descripcion) : '') + (g.files || []).filter(f => f.cat === 'factura').map(f => ' · <a class="tap" style="text-decoration:underline" onclick="event.stopPropagation();viewFile(\'' + esc(f.id) + '\',\'' + esc(f.name || 'factura') + '\')">ver factura</a>').join('') + '</div>' + (g.reclamoSeguro ? badge(g.reclamoEstado === 'aprobado' ? 'ok' : g.reclamoEstado === 'rechazado' ? 'bad' : 'warn', 'Seguro: ' + (RECLAMO_SEGURO_ESTADOS.find(x => x[0] === g.reclamoEstado) || [0, g.reclamoEstado])[1]) : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="event.stopPropagation();confirmDel(this,()=>delGasto(\'' + g.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     gastos += '<button class="btn sec block" style="margin:8px 0 20px" onclick="gastoForm(\'' + c.id + '\')">+ Agregar gasto</button>';
     const MU = multasDelAuto(c);
     const estLabel = e => (MULTA_ESTADOS.find(x => x[0] === e) || [0, e])[1];

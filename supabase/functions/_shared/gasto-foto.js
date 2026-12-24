@@ -1,5 +1,6 @@
 // Gasto a partir de la foto de un ticket mandada por WhatsApp: reglas puras, sin red ni base.
-// Las usa whatsapp-webhook. JavaScript puro, sin dependencias, para poder testearlas.
+// Las usa whatsapp-webhook. JavaScript puro, para poder testearlas.
+import { MAX_MESES, esCategoriaFija, sumarMes } from './gastos-vigentes.js';
 
 const sinAcentos = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const plano = s => sinAcentos(s).replace(/[^a-z0-9]/g, '');
@@ -48,6 +49,40 @@ export function descripcionDeTexto(texto) {
   return /[a-z]{3}/i.test(sinAcentos(s)) ? capital(s) : '';
 }
 
+/* ---------- A qué mes corresponde un seguro o una patente ---------- */
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const UN_MES = '(' + MESES.join('|') + '|setiembre)(?:\\s+(?:del?\\s+)?(20\\d{2}))?';
+const NOMBRES_MES = new RegExp('\\b(?:del?\\s+)?' + UN_MES + '(?:(?:\\s*[,-]\\s*|\\s+(?:y|a|al|hasta)\\s+)(?:de\\s+)?' + UN_MES + ')*(?![a-z0-9])', 'i');
+const CANTIDADES = { un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, doce: 12, bimestr: 2, trimestr: 3, cuatrimestr: 4, semestr: 6, anual: 12 };
+const nroMes = s => (s.toLowerCase() === 'setiembre' ? 9 : MESES.indexOf(s.toLowerCase()) + 1);
+const aMes = (y, m) => y + '-' + String(m).padStart(2, '0');
+
+/* "de noviembre", "noviembre y diciembre", "11/2026", "mes pasado", "2 meses", "bimestre"… Va con el texto ya sin la
+   fecha. Un mes sin año es el más cercano a `base` (AAAA-MM-DD). Devuelve { mes, meses, resto }: '' y 0 si no lo
+   dice; `resto` es el texto sin esas palabras, para que sus números no se confundan con el monto. */
+export function leerPeriodo(texto, base) {
+  let resto = String(texto || ''), mes = '', meses = 0;
+  const actual = base.slice(0, 7);
+  const sacar = re => { const m = resto.match(re); if (m) resto = resto.replace(m[0], ' '); return m; };
+  let m = sacar(NOMBRES_MES);
+  if (m) {
+    const L = [...m[0].matchAll(new RegExp('\\b' + UN_MES, 'gi'))], a = L[0], z = L[L.length - 1];
+    const ma = nroMes(a[1]), n = (nroMes(z[1]) - ma + 12) % 12 + 1;
+    if (a[2]) mes = aMes(a[2], ma);
+    else if (z[2]) mes = sumarMes(aMes(z[2], nroMes(z[1])), 1 - n);
+    else mes = sumarMes(actual, (ma - +actual.slice(5) + 18) % 12 - 6);
+    if (n > 1) meses = n;
+  } else if ((m = sacar(/\b(?:del?\s+)?(0?[1-9]|1[0-2])[/-](20\d{2})\b/i))) mes = aMes(m[2], +m[1]);
+  else if (sacar(/\b(?:del?\s+)?mes\s+pasado\b/i)) mes = sumarMes(actual, -1);
+  else if (sacar(/\b(?:del?\s+)?(?:mes\s+que\s+viene|pr[oó]ximo\s+mes)\b/i)) mes = sumarMes(actual, 1);
+  if ((m = sacar(/\b(?:(?:por|de)\s+)?(\d{1,2}|un|dos|tres|cuatro|cinco|seis|doce)\s+mes(?:es)?\b/i) || sacar(/\b(?:del?\s+)?(bimestr|trimestr|cuatrimestr|semestr)(?:e|al)\b/i) || sacar(/\b(anual)\b/i))) {
+    const n = CANTIDADES[m[1].toLowerCase()] || +m[1];
+    if (n >= 1 && n <= MAX_MESES) meses = n;
+  }
+  return { mes, meses, resto };
+}
+
 /* ---------- De qué auto es ---------- */
 
 // Orden: lo que dice el texto, la patente leída del ticket y, si no hay ninguna, se pregunta ('lista').
@@ -71,6 +106,9 @@ export function paginaDeAutos(autos, desde = 0) {
 }
 
 /* ---------- Armar el gasto ---------- */
+
+// El mes y la cantidad de meses, solo si los escribió (si no, vale el mes de la fecha).
+const periodoEscrito = (mes, meses) => Object.assign({}, mes ? { mes } : {}, meses ? { meses } : {});
 
 /* `leido`: lo que devuelve limpiarFactura (o null si no se pudo leer).
    `texto`: lo que escribió el usuario { monto, km, fecha, categoria, descripcion }; pisa lo leído.
@@ -100,12 +138,12 @@ export function armarGasto(leido, texto, hoy) {
   }
   const categoria = [t.categoria, d.categoria].find(c => CATEGORIAS.includes(c)) || 'otro';
   return {
-    gasto: {
+    gasto: Object.assign({
       monto, fecha, categoria,
       descripcion: recortar(capital(espacios(t.descripcion || d.concepto)), 90),
       proveedor: recortar(espacios(d.proveedor), 60),
       km: Math.round(t.km > 0 ? t.km : d.km > 0 ? d.km : 0),
-    },
+    }, esCategoriaFija(categoria) ? periodoEscrito(t.mes, t.meses) : {}),
     avisos,
   };
 }
@@ -144,9 +182,11 @@ export function armarIdAccion(a, max, ts) {
 export function accionGasto(paso, g, carId, mediaId) {
   const a = { a: paso, c: carId || '', m: g.monto, f: g.fecha, k: g.categoria, n: g.descripcion, p: g.proveedor, md: mediaId };
   if (g.km) a.q = g.km;
+  if (g.mes) a.mc = g.mes;
+  if (g.meses) a.mm = g.meses;
   return a;
 }
 export function gastoDeAccion(a) {
-  return { monto: a.m, fecha: a.f, categoria: a.k || 'otro', descripcion: a.n || '', proveedor: a.p || '', km: a.q || 0 };
+  return Object.assign({ monto: a.m, fecha: a.f, categoria: a.k || 'otro', descripcion: a.n || '', proveedor: a.p || '', km: a.q || 0 }, periodoEscrito(a.mc, a.mm));
 }
 export const idDeGasto = a => a.i || 'wa' + a.md;

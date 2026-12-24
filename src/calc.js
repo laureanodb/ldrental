@@ -20,6 +20,7 @@ import { alertasPortal } from './forms/portal-pedidos.js';
 import { alertasExtra } from './alertas-extra.js';
 import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, montoMensual, cuotasMensuales, fechaMes, registraPagosEnApp, siguePagosEnApp, pagosDesdeFinanciado, vencidoDesde, cargosVencidosDesde } from './financiados.js';
 import { kmHistorialAjustado } from './km.js';
+import { cargosDeAuto, esCategoriaFija, esSeguroRecuperable, mesesDelGasto, segurosACargoDe, textoReemplazo, vigentes, vigentesDeAuto } from './gastos-vigentes.js';
 
 export const isContract = c => c.tipo === 'alquiler' || c.tipo === 'financiado';
 export { registraPagosEnApp, siguePagosEnApp };
@@ -199,7 +200,7 @@ export function flujoCajaSemanal(semanas, carId) {
   const activos = activeCars().filter(c => isContract(c) && c.choferId && c.tipo !== 'financiado' && (!carId || c.id === carId));
   const ingresoSemanal = activos.reduce((a, c) => a + (+c.monto || 0), 0);
   const hoy = today();
-  const puntuales = S.gastos.concat(S.mantenimientos).filter(g => g.fecha && parse(g.fecha) > hoy && (+g.costo || 0) > 0);
+  const puntuales = vigentes().concat(S.mantenimientos).filter(g => g.fecha && parse(g.fecha) > hoy && (+g.costo || 0) > 0);
   const out = [];
   for (let i = 0; i < semanas; i++) {
     const desdeSem = new Date(hoy); desdeSem.setDate(desdeSem.getDate() + i * 7);
@@ -223,7 +224,7 @@ export function tableroSemanal() {
   const desdeIso = iso(desde), hastaIso = iso(hoy);
   return activeCars().filter(c => c.choferId && isContract(c)).map(c => {
     const cobrado = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo !== 'seguro' && p.fecha >= desdeIso && p.fecha <= hastaIso).reduce((a, p) => a + (+p.monto || 0), 0);
-    const gasto = de('gastos', 'carId', c.id).filter(g => g.carId === c.id && !esSeguroRecuperable(g) && g.fecha >= desdeIso && g.fecha <= hastaIso).reduce((a, g) => a + (+g.costo || 0), 0) +
+    const gasto = cargosDeAuto(c.id).filter(g => !esSeguroRecuperable(g) && g.fecha >= desdeIso && g.fecha <= hastaIso).reduce((a, g) => a + (+g.costo || 0), 0) +
       de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id && m.fecha >= desdeIso && m.fecha <= hastaIso).reduce((a, m) => a + (+m.costo || 0), 0);
     return { c, cobrado, gasto, neto: cobrado - gasto, deuda: calc(c).debt };
   });
@@ -846,9 +847,9 @@ export const carById = id => de('cars', 'id', id)[0];
 /* Seguro: quién lo paga ('empresa' = costo propio, 'recupera' = lo paga la empresa y se lo cobra
    al chofer en pesos, 'chofer' = el chofer lo paga por su cuenta). */
 export const seguroPaga = c => (c && c.seguroPaga) || 'empresa';
-export const esSeguroRecuperable = g => g.categoria === 'seguro' && Boolean(g.recuperaDe);
+export { esSeguroRecuperable };
 export function seguroCargado(driverId) {
-  return de('gastos', 'recuperaDe', driverId).filter(g => esSeguroRecuperable(g) && g.recuperaDe === driverId).reduce((a, g) => a + (+g.costo || 0), 0);
+  return segurosACargoDe(driverId).reduce((a, g) => a + (+g.costo || 0), 0);
 }
 export function seguroPagado(driverId) {
   return de('payments', 'choferId', driverId).filter(p => p.tipo === 'seguro' && p.choferId === driverId).reduce((a, p) => a + (+p.monto || 0), 0);
@@ -859,7 +860,7 @@ export function seguroPendiente(driverId) {
 /* Fecha del cargo de seguro más viejo que todavía no está pagado (los pagos cubren primero lo más viejo). */
 export function seguroPendienteDesde(driverId) {
   let pagado = seguroPagado(driverId);
-  const cargos = de('gastos', 'recuperaDe', driverId).filter(g => esSeguroRecuperable(g) && g.recuperaDe === driverId).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  const cargos = segurosACargoDe(driverId).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
   for (const g of cargos) { pagado -= +g.costo || 0; if (pagado < 0) return g.fecha; }
   return null;
 }
@@ -956,7 +957,7 @@ export function resumenAnual(year) {
   const enRango = S.payments.filter(p => p.fecha >= inicio && p.fecha <= fin);
   const cobrado = enRango.filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
   const cobradoUSD = enRango.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-  const gastos = S.gastos.filter(g => g.fecha >= inicio && g.fecha <= fin).reduce((a, g) => a + (+g.costo || 0), 0) +
+  const gastos = vigentes().filter(g => g.fecha >= inicio && g.fecha <= fin).reduce((a, g) => a + (+g.costo || 0), 0) +
     S.mantenimientos.filter(m => m.fecha >= inicio && m.fecha <= fin).reduce((a, m) => a + (+m.costo || 0), 0);
   return { year, cobrado, cobradoUSD, gastos, neta: cobrado - gastos };
 }
@@ -1017,7 +1018,7 @@ export function rentabilidadPorChofer() {
   return activeCars().filter(c => c.choferId && c.tipo !== 'financiado').map(c => Object.assign({ c, driverId: c.choferId }, rentabilidadAuto(c))).sort((a, b) => b.neta - a.neta);
 }
 export function montoSugeridoGasto(categoria) {
-  const G = S.gastos.filter(g => g.categoria === categoria).slice(-5);
+  const G = vigentes().filter(g => g.categoria === categoria).slice(-5);
   if (!G.length) return null;
   const counts = {};
   G.forEach(g => { counts[g.costo] = (counts[g.costo] || 0) + 1; });
@@ -1099,12 +1100,11 @@ export function repartoSocios(c) {
   const filas = socios.map(s => ({ id: s.id, nombre: s.nombre, pct: +s.pct || 0, monto: rent.neta * ((+s.pct || 0) / 100) }));
   return { neta: rent.neta, socios: filas, asignadoPct, sinAsignarPct: Math.max(0, 100 - asignadoPct) };
 }
-function esGastoFijoAuto(g) {
-  return Boolean(g.generadoAuto) && (g.categoria === 'seguro' || g.categoria === 'patente');
-}
+// Seguro y patente, sean el estimado o el recibo que lo reemplaza.
+const esGastoFijoAuto = g => esCategoriaFija(g.categoria);
 export function rentabilidadAuto(c) {
   const cobrado = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo !== 'seguro').reduce((a, p) => a + (+p.monto || 0), 0);
-  const gastosCar = de('gastos', 'carId', c.id).filter(g => g.carId === c.id && !esSeguroRecuperable(g));
+  const gastosCar = cargosDeAuto(c.id).filter(g => !esSeguroRecuperable(g));
   const gastosFijos = gastosCar.filter(esGastoFijoAuto).reduce((a, g) => a + (+g.costo || 0), 0);
   const gastosVariables = gastosCar.filter(g => !esGastoFijoAuto(g)).reduce((a, g) => a + (+g.costo || 0), 0) +
     de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).reduce((a, m) => a + (+m.costo || 0), 0);
@@ -1120,14 +1120,14 @@ export function gastosFijosFlotaMensual() {
   return activeCars().reduce((a, c) => a + gastosFijosMensuales(c).total, 0);
 }
 export function historialGastosFijos(c) {
-  return de('gastos', 'carId', c.id).filter(g => g.carId === c.id && esGastoFijoAuto(g)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  return vigentesDeAuto(c.id).filter(esGastoFijoAuto).sort((a, b) => b.fecha.localeCompare(a.fecha));
 }
 export function comparacionGastoFijo(c) {
   const H = historialGastosFijos(c);
   return ['seguro', 'patente'].map(cat => {
     const entries = H.filter(g => g.categoria === cat).slice(0, 6);
     if (!entries.length) return null;
-    const promedioReal = entries.reduce((a, g) => a + (+g.costo || 0), 0) / entries.length;
+    const promedioReal = entries.reduce((a, g) => a + (+g.costo || 0) / (mesesDelGasto(g).length || 1), 0) / entries.length;
     const actual = cat === 'seguro' ? (+c.seguroMensual || 0) : (+c.patenteMensual || 0);
     const difPct = promedioReal ? Math.round(Math.abs(actual - promedioReal) / promedioReal * 100) : 0;
     return { categoria: cat, actual, promedioReal, difPct, distinto: difPct >= 15 };
@@ -1165,7 +1165,7 @@ export function lineaDeTiempoAuto(c) {
     out.push({ fecha: x.cambiado, texto: x.fechaAnterior ? label + ' actualizado' : label + ': fecha cargada' });
   });
   de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).forEach(m => out.push({ fecha: m.fecha, texto: 'Mantenimiento: ' + (m.label || m.item) + ' — ' + money(m.costo) }));
-  de('gastos', 'carId', c.id).filter(g => g.carId === c.id).forEach(g => out.push({ fecha: g.fecha, texto: 'Gasto: ' + money(g.costo) }));
+  de('gastos', 'carId', c.id).filter(g => g.carId === c.id).forEach(g => out.push({ fecha: g.fecha, texto: 'Gasto: ' + money(g.costo) + (textoReemplazo(g) ? ' (' + textoReemplazo(g) + ')' : '') }));
   multasDelAuto(c).forEach(m => out.push({ fecha: m.fecha, texto: 'Multa' + (m.numeroActa ? ' ' + m.numeroActa : '') + ' — ' + money(m.monto) }));
   de('siniestros', 'carId', c.id).filter(s => s.carId === c.id).forEach(s => out.push({ fecha: s.fecha, texto: 'Siniestro registrado' }));
   de('inspecciones', 'carId', c.id).filter(x => x.carId === c.id).forEach(x => out.push({ fecha: x.fecha, texto: (x.tipo === 'entrega' ? 'Inspección de entrega' : 'Inspección de recepción') }));
@@ -1181,7 +1181,7 @@ export function mejorPeorMesAuto(c) {
   return { mejor: entries[0], peor: entries[entries.length - 1] };
 }
 export function costoTotalAuto(c) {
-  const gastos = de('gastos', 'carId', c.id).filter(g => g.carId === c.id).reduce((a, g) => a + (+g.costo || 0), 0);
+  const gastos = vigentesDeAuto(c.id).reduce((a, g) => a + (+g.costo || 0), 0);
   const mant = de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).reduce((a, m) => a + (+m.costo || 0), 0);
   const siniestros = de('siniestros', 'carId', c.id).filter(s => s.carId === c.id).reduce((a, s) => a + (+s.costoTaller || 0), 0);
   const costoCompra = +c.costoCompra || 0;
@@ -1224,7 +1224,7 @@ export function gastosPorCategoria(meses) {
   const out = {};
   let desde = null;
   if (meses) { const d = today(); d.setMonth(d.getMonth() - meses); desde = iso(d); }
-  S.gastos.forEach(g => {
+  vigentes().forEach(g => {
     if (desde && (g.fecha || '') < desde) return;
     const k = g.categoria || 'otro'; out[k] = (out[k] || 0) + (+g.costo || 0);
   });
@@ -1239,7 +1239,7 @@ export function flujoCajaReal(nMeses) {
     const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
     const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     const cobrado = cobrosEnPlata().filter(p => (p.fecha || '').slice(0, 7) === key && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-    const gastos = S.gastos.filter(g => (g.fecha || '').slice(0, 7) === key).reduce((a, g) => a + (+g.costo || 0), 0) +
+    const gastos = vigentes().filter(g => (g.fecha || '').slice(0, 7) === key).reduce((a, g) => a + (+g.costo || 0), 0) +
       S.mantenimientos.filter(m => (m.fecha || '').slice(0, 7) === key).reduce((a, m) => a + (+m.costo || 0), 0);
     out.push({ label: d.toLocaleDateString('es-AR', { month: 'short' }), cobrado, gastos, neto: cobrado - gastos });
   }
@@ -1254,7 +1254,7 @@ export function mapaCalorGastos(nMeses) {
   }
   const cars = activeCars();
   const filas = cars.map(c => {
-    const gastosAuto = de('gastos', 'carId', c.id).filter(g => g.carId === c.id).concat(de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id));
+    const gastosAuto = vigentesDeAuto(c.id).concat(de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id));
     const valores = meses.map(m => gastosAuto.filter(g => (g.fecha || '').slice(0, 7) === m.key).reduce((a, g) => a + (+g.costo || 0), 0));
     return { c, valores, total: valores.reduce((a, v) => a + v, 0) };
   }).filter(f => f.total > 0).sort((a, b) => b.total - a.total);
@@ -1273,7 +1273,7 @@ export function proveedoresActivos() {
 export function gastoTotalProveedor(proveedorId) {
   const p = de('proveedores', 'id', proveedorId)[0];
   if (!p) return 0;
-  const deGastos = S.gastos.filter(g => g.proveedor === p.nombre).reduce((a, g) => a + (+g.costo || 0), 0);
+  const deGastos = vigentes().filter(g => g.proveedor === p.nombre).reduce((a, g) => a + (+g.costo || 0), 0);
   const deMant = S.mantenimientos.filter(m => m.proveedorId === proveedorId).reduce((a, m) => a + (+m.costo || 0), 0);
   const deSin = S.siniestros.filter(s => s.proveedorId === proveedorId).reduce((a, s) => a + (+s.costoTaller || 0), 0);
   return deGastos + deMant + deSin;
@@ -1308,7 +1308,7 @@ export function comparativaAutos() {
 export function resumenGeneral() {
   const cobrado = S.payments.filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
   const cobradoUSD = S.payments.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-  const gastos = S.gastos.reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.reduce((a, m) => a + (+m.costo || 0), 0);
+  const gastos = vigentes().reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.reduce((a, m) => a + (+m.costo || 0), 0);
   const deudaTotal = activeCars().filter(c => isContract(c) && c.tipo !== 'financiado').reduce((a, c) => a + calc(c).debt, 0);
   const deudaTotalUSD = activeCars().filter(c => c.tipo === 'financiado' && registraPagosEnApp(c)).reduce((a, c) => a + calc(c).debt, 0);
   return {
@@ -1344,7 +1344,7 @@ export function alertasTendencia() {
   const d90 = new Date(hoy); d90.setDate(d90.getDate() - 90);
   const d180 = new Date(hoy); d180.setDate(d180.getDate() - 180);
   const hoyIso = iso(hoy), ini1 = iso(d90), ini2 = iso(d180);
-  const enRango = (desde, hasta) => S.gastos.filter(g => g.fecha >= desde && g.fecha < hasta).concat(S.mantenimientos.filter(m => m.fecha >= desde && m.fecha < hasta));
+  const enRango = (desde, hasta) => vigentes().filter(g => g.fecha >= desde && g.fecha < hasta).concat(S.mantenimientos.filter(m => m.fecha >= desde && m.fecha < hasta));
   const suma = L => L.reduce((a, g) => a + (+g.costo || 0), 0);
   const prev = enRango(ini2, ini1), act = enRango(ini1, hoyIso);
   const anterior = suma(prev), actual = suma(act);
@@ -1363,7 +1363,7 @@ export function proyeccionRentabilidadTendencia() {
     const cobrado = cobradoDelMes(i);
     const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
     const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    const gastos = S.gastos.filter(g => (g.fecha || '').slice(0, 7) === key).reduce((a, g) => a + (+g.costo || 0), 0) +
+    const gastos = vigentes().filter(g => (g.fecha || '').slice(0, 7) === key).reduce((a, g) => a + (+g.costo || 0), 0) +
       S.mantenimientos.filter(m => (m.fecha || '').slice(0, 7) === key).reduce((a, m) => a + (+m.costo || 0), 0);
     return cobrado - gastos;
   });

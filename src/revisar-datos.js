@@ -14,6 +14,7 @@ import { revisarDepositos, asignacionDeDeposito, numerosDeposito, textoEstadoDep
 import { tramosCerrados, planImputacion, cargoDelTramo } from './imputacion-cierre.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
+import { analizarGastos, esCategoriaFija, mesesDelGasto, sumarMes, textoMeses } from '../supabase/functions/_shared/gastos-vigentes.js';
 
 export const TIPOS_REVISION = [
   ['tramos', 'Tramos del historial'],
@@ -22,6 +23,7 @@ export const TIPOS_REVISION = [
   ['pagos', 'Cobros sin chofer o sin tramo'],
   ['cierre', 'Pagos que no bajaron una deuda pasada a otras deudas'],
   ['contratos', 'Autos y contratos que no cierran'],
+  ['gastos', 'Seguro y patente: meses sin cargar'],
 ];
 const ORDEN = { alta: 0, media: 1, baja: 2 };
 const DIAS_MUY_ANTES = 30;
@@ -47,7 +49,7 @@ const contiene = (t, f) => Boolean(t.desde) && t.desde <= f && (!t.hasta || f <=
 // Se pisan más de un día: el auto se entrega el mismo día que se devuelve, y eso está bien.
 const sePisan = (a, b) => Boolean(a.desde && b.desde) && a.desde < (b.hasta || FIN) && b.desde < (a.hasta || FIN);
 
-export function revisarDatos({ cars = [], drivers = [], payments = [], depositos = [], multas = [], hoy = iso(today()) } = {}) {
+export function revisarDatos({ cars = [], drivers = [], payments = [], depositos = [], multas = [], gastos = null, mantenimientos = [], hoy = iso(today()) } = {}) {
   const out = [];
   const autos = new Map(cars.map(c => [c.id, c])), choferes = new Map(drivers.map(d => [d.id, d]));
   const patente = id => (autos.get(id) || {}).patente || 'Auto';
@@ -247,10 +249,47 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
   });
   alquilados.forEach((L, id) => { if (L.length > 1) poner('contratos', 'media', 'driver', { id }, nombre(id), 'Figura con ' + L.length + ' autos alquilados a la vez: ' + L.join(', '), { driverId: id }); });
 
+  /* ---------- Seguro y patente: meses sin estimado ni recibo ---------- */
+  if (gastos) {
+    const desdeCuando = primerosMovimientos([payments, gastos, mantenimientos, depositos, multas], hoy);
+    const cargados = new Map(), repetidos = new Map(), sumarA = (m, k, x) => m.set(k, (m.get(k) || []).concat(x));
+    gastos.filter(g => g.carId && esCategoriaFija(g.categoria) && +g.costo > 0).forEach(g => sumarA(cargados, g.carId + '|' + g.categoria, mesesDelGasto(g)));
+    analizarGastos(gastos).reemplazos.forEach((r, g) => { if (r.duplicado) sumarA(repetidos, g.carId, [g.categoria + ' de ' + textoMeses(mesesDelGasto(g))]); });
+    cars.filter(c => !c.vendido && c.tipo !== 'baja').forEach(c => {
+      const enAuto = { carId: c.id }, pat = c.patente || 'Auto';
+      const compra = fechaPosible(c.fechaCompra, hoy) ? c.fechaCompra : '';
+      const inicio = compra || [desdeCuando.get(c.id), c.inicio].concat(tramosDe.get(c.id).map(t => t.desde)).filter(f => fechaPosible(f, hoy)).sort()[0];
+      if (inicio) [['seguro', 'Seguro', c.seguroMensual], ['patente', 'Patente', c.patenteMensual]].forEach(([cat, nombreCat, mensual]) => {
+        if (cat === 'seguro' && c.seguroPaga === 'chofer') return;
+        const tiene = new Set(cargados.get(c.id + '|' + cat) || []), faltan = [];
+        // Hasta el mes pasado: el que está en curso todavía se puede cargar.
+        for (let m = inicio.slice(0, 7); m < hoy.slice(0, 7); m = sumarMes(m, 1)) if (!tiene.has(m)) faltan.push(m);
+        if (!faltan.length) return;
+        poner('gastos', +mensual || tiene.size ? 'media' : 'baja', 'car', c, pat, nombreCat + ': ' + (faltan.length === 1 ? 'falta ' : 'faltan ' + faltan.length + ' meses: ') + enTandas(faltan).map(textoMeses).join(', ') +
+          ' (se mira desde ' + (compra ? 'la compra' : 'el primer movimiento') + ', ' + ver(inicio) + ')' + (tiene.size || +mensual ? '' : '. Nunca se cargó ninguno: si no lo pagás vos, no hace falta'), enAuto);
+      });
+      if (repetidos.has(c.id)) poner('gastos', 'baja', 'car', c, pat, 'Tiene más de un estimado automático del mismo mes: ' + repetidos.get(c.id).join(', ') + '. Suma uno solo', enAuto);
+    });
+  }
+
   return out.sort((a, b) => ORDEN[a.gravedad] - ORDEN[b.gravedad] || a.titulo.localeCompare(b.titulo) || a.detalle.localeCompare(b.detalle));
 }
 
-const textoSinImputar = (p, plan) => 'Pago del ' + ver(p.fecha) + ' por ' + money(p.monto) + ': no bajó el saldo de alquiler pasado a otras deudas (' + money(plan.pendiente) + '); debería quedar en ' + money(plan.pendiente - plan.aplica);
+const fechaPosible = (f, hoy) => fechaValida(f) && f >= '2000-01-01' && f <= hoy;
+// La fecha del primer movimiento de cada auto.
+function primerosMovimientos(listas, hoy) {
+  const m = new Map();
+  listas.forEach(L => L.forEach(x => { if (x.carId && fechaPosible(x.fecha, hoy) && !(m.get(x.carId) <= x.fecha)) m.set(x.carId, x.fecha); }));
+  return m;
+}
+// Junta los meses seguidos: [03, 04, 07] → [[03, 04], [07]].
+function enTandas(meses) {
+  const out = [];
+  meses.forEach(m => { const u = out[out.length - 1]; if (u && sumarMes(u[u.length - 1], 1) === m) u.push(m); else out.push([m]); });
+  return out;
+}
+
+const textoSinImputar =(p, plan) => 'Pago del ' + ver(p.fecha) + ' por ' + money(p.monto) + ': no bajó el saldo de alquiler pasado a otras deudas (' + money(plan.pendiente) + '); debería quedar en ' + money(plan.pendiente - plan.aplica);
 
 /* Cierres viejos con un pago cargado a mano: no quedó anotado qué cobros ya estaban descontados, así que
    pagosSinImputar no lo puede saber. Se rehace la cuenta del cierre: si el saldo que se pasó es mayor que

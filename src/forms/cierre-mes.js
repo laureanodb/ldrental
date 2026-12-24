@@ -6,11 +6,12 @@ import { esc, iso, today, money, moneyUSD } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
 import { isAdmin } from '../roles.js';
+import { vigentes } from '../gastos-vigentes.js';
 
 const nombreMes = m => { const t = new Date(m + '-02').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
 function resumen(m) {
   const P = S.payments.filter(p => String(p.fecha).slice(0, 7) === m);
-  const G = S.gastos.filter(g => String(g.fecha).slice(0, 7) === m);
+  const G = vigentes().filter(g => String(g.fecha).slice(0, 7) === m);
   return {
     cobradoARS: P.filter(p => p.tipo !== 'cuota').reduce((s, p) => s + (+p.monto || 0), 0),
     cobradoUSD: P.filter(p => p.tipo === 'cuota').reduce((s, p) => s + (+p.monto || 0), 0),

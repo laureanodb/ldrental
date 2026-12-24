@@ -5,7 +5,7 @@
 // app (calc, seguroPendiente, multas, adelantos), así siempre coinciden.
 import { S } from '../state.js';
 import { esc, val, uid, money, moneyUSD, fdate, iso, today, parse } from '../utils.js';
-import { isContract, calc, pagosDelContrato, esSeguroRecuperable, badge, saldosCuenta, estadoPlan, desgloseDepositoChofer } from '../calc.js';
+import { isContract, calc, pagosDelContrato, badge, saldosCuenta, estadoPlan, desgloseDepositoChofer } from '../calc.js';
 import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { nombreMetodo } from '../constants.js';
 import { openModal, toast } from '../modal.js';
@@ -15,6 +15,7 @@ import { settings } from '../settings.js';
 import { esImputado, pagaSaldoAlquiler, abonoOtras } from '../imputacion-cierre.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
+import { mesesDelGasto, segurosACargoDe, textoMeses } from '../gastos-vigentes.js';
 import { membrete, pies, proximoNumero } from '../membrete.js';
 import { vencimientosAlquiler } from '../../supabase/functions/_shared/tarifas.js';
 
@@ -46,9 +47,9 @@ export function movimientosCuenta(driverId) {
     });
     if (i.adelantoAplicado) M.push({ fecha: iso(today()), concepto: 'Cubierto con semana adelantada', detalle: c.patente || '', cargo: 0, abono: i.adelantoAplicado, moneda });
   });
-  de('gastos', 'recuperaDe', driverId).filter(g => esSeguroRecuperable(g) && g.recuperaDe === driverId).forEach(g => {
+  segurosACargoDe(driverId).forEach(g => {
     const c = de('cars', 'id', g.carId)[0];
-    M.push({ fecha: g.fecha, concepto: 'Seguro', detalle: (c ? c.patente : '') + (g.fecha ? ' · ' + g.fecha.slice(5, 7) + '/' + g.fecha.slice(0, 4) : ''), cargo: +g.costo || 0, abono: 0, moneda: 'ARS' });
+    M.push({ fecha: g.fecha, concepto: 'Seguro', detalle: [c ? c.patente : '', textoMeses(g.mesesDeLaParte || mesesDelGasto(g)), g.generadoAuto ? 'estimado' : 'según recibo'].filter(Boolean).join(' · '), cargo: +g.costo || 0, abono: 0, moneda: 'ARS' });
   });
   de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'seguro').forEach(p => {
     M.push({ fecha: p.fecha, concepto: 'Pago de seguro', detalle: metodoLabel(p.metodo), cargo: 0, abono: +p.monto || 0, moneda: 'ARS' });

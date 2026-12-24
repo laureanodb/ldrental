@@ -10,6 +10,7 @@ import { deudaPorTipo, saldoDeposito, semanaAdelantadaDisponible } from './calc.
 import { tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
 import { armarSaldo, contratoVigente, deudaAlquiler, esAlquilerVigente, otrasSinEsteCierre, autoConCambioDeChofer as cambiarChofer } from '../supabase/functions/_shared/cierre-contrato.js';
 import { desdeReal, diaAnterior } from './tramos.js';
+import { vigentesDeAuto } from './gastos-vigentes.js';
 import { depositoAFavorAlSalir, depositosSinAsignarDeChofer, montoAcordadoTramo } from './depositos-contrato.js';
 
 const idTramo = (c, h, i) => h.id || (c.id + ':h' + i);
@@ -144,7 +145,7 @@ export function desgloseCobradoPorChofer(c) {
   // Gastos: al tramo vigente en la fecha (el activo primero, después los cerrados con fin).
   const orden = L.slice().sort((x, y) => (x.estado === 'activa' ? 0 : x.hasta ? 1 : 2) - (y.estado === 'activa' ? 0 : y.hasta ? 1 : 2));
   const gastoA = (f, monto) => { const a = orden.find(x => contiene(x, String(f || ''))); if (a) fila(a.choferId).gastos += +monto || 0; };
-  de('gastos', 'carId', c.id).filter(g => g.carId === c.id).forEach(g => gastoA(g.fecha, g.costo));
+  vigentesDeAuto(c.id).forEach(g => gastoA(g.fecha, g.costo));
   de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).forEach(m => gastoA(m.fecha, m.costo));
   return Object.values(por).map(x => Object.assign(x, { neta: x.cobrado - x.gastos })).sort((a, b) => b.cobrado - a.cobrado);
 }

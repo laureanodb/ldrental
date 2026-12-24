@@ -10,6 +10,7 @@ import { badge, isContract } from '../calc.js';
 import { isSnoozed } from '../snooze.js';
 import { cotizacion } from '../dolar.js';
 import { GASTO_CATS } from '../constants.js';
+import { datosDelRecibo } from './periodo-gasto.js';
 
 const carDe = id => de('cars', 'id', id)[0];
 const choferDe = id => de('drivers', 'id', id)[0];
@@ -74,7 +75,7 @@ export async function aprobarGastoChofer(id, gid) {
   if (!(await save('cars', Object.assign({}, c, { ajustesDeuda: (c.ajustesDeuda || []).concat([ajuste]) })))) return;
   const gasto = { id: uid(), carId: c.id, categoria: g.categoria || 'otro', fecha: g.fecha, costo: +g.monto || 0, descripcion: g.concepto + ' (lo pagó ' + (d.nombre || 'el chofer') + ', se le descontó)', pagadoPorChofer: id, sinFactura: !g.foto };
   if (g.foto) gasto.files = [{ id: g.foto.id, name: 'ticket-chofer-' + g.fecha + '.jpg', cat: 'factura', type: g.foto.type || 'image/jpeg', fecha: g.fecha }];
-  await save('gastos', gasto);
+  await save('gastos', Object.assign(gasto, datosDelRecibo(gasto, c)));
   if (await save('drivers', Object.assign({}, choferDe(id), { gastosChofer: (d.gastosChofer || []).map(x => (x.id === gid ? Object.assign({}, x, { estado: 'aprobado', resuelto: iso(today()), ajusteId: ajuste.id }) : x)) }))) {
     toast('Aprobado: se le descontaron ' + (c.tipo === 'financiado' ? moneyUSD(monto) : money(monto)) + ' de lo que debe'); window.driverForm(id);
   }

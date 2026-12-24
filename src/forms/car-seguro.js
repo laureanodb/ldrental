@@ -9,29 +9,32 @@ import { save } from '../data.js';
 import { attach } from '../files.js';
 import { leerDocumento, archivoADataUrl } from '../ia.js';
 import { de } from '../memo.js';
+import { cargosDeAuto, esSeguroRecuperable, mesesDelGasto, textoMeses, vigentesDeAuto } from '../gastos-vigentes.js';
 import { carForm, setTabAuto } from './car.js';
 
 export const SEGURO_PAGA = [['empresa', 'Yo, es costo mío'], ['recupera', 'Yo, y se lo cobro al chofer'], ['chofer', 'El chofer, por su cuenta']];
 export function ayudaSeguroPaga(v) {
-  if (v === 'recupera') return 'Cada mes la app registra el pago del seguro y se lo suma al chofer como seguro a pagar, en pesos. No cuenta como gasto en la rentabilidad.';
+  if (v === 'recupera') return 'Cada mes la app registra un estimado del seguro y se lo suma al chofer como seguro a pagar, en pesos. Si cargás el recibo, debe lo que dice el recibo. No cuenta como gasto en la rentabilidad.';
   if (v === 'chofer') return 'No se genera ningún gasto. La app solo controla el vencimiento de la póliza.';
-  return 'La app genera el gasto del seguro todos los meses como costo tuyo.';
+  return 'La app genera un estimado del seguro todos los meses como costo tuyo. Cuando cargás el recibo, lo reemplaza.';
 }
 // Al pasar un auto a "se lo cobro al chofer", el seguro ya cargado este mes queda a cargo del chofer actual.
 export async function pasarSeguroDelMesAlChofer(c) {
   if (!c.choferId) return;
-  const desde = iso(today()).slice(0, 8) + '01';
-  for (const g of de('gastos', 'carId', c.id).filter(x => x.carId === c.id && x.categoria === 'seguro' && !x.recuperaDe && (x.fecha || '') >= desde)) {
-    await save('gastos', Object.assign({}, g, { recuperaDe: c.choferId }));
-  }
+  const mes = iso(today()).slice(0, 7);
+  // Lo que cuenta este mes (el recibo, si ya reemplazó al estimado) y todavía no está a cargo de nadie.
+  const ids = cargosDeAuto(c.id).filter(x => x.categoria === 'seguro' && !x.recuperaDe && (mesesDelGasto(x)[0] || '') >= mes).map(x => x.id);
+  for (const id of ids) await save('gastos', Object.assign({}, de('gastos', 'id', id)[0], { recuperaDe: c.choferId }));
 }
 export function tarjetaSeguroRecupera(c) {
   const mes = iso(today()).slice(0, 7);
-  const delMes = de('gastos', 'carId', c.id).filter(g => g.carId === c.id && g.categoria === 'seguro' && g.recuperaDe && (g.fecha || '').slice(0, 7) === mes);
+  const delMes = cargosDeAuto(c.id).filter(g => esSeguroRecuperable(g) && (g.mesesDeLaParte || mesesDelGasto(g)).includes(mes));
+  const varios = g => mesesDelGasto(g).length > 1;
   const pend = c.choferId ? seguroPendiente(c.choferId) : 0;
   const desde = c.choferId ? seguroPendienteDesde(c.choferId) : null;
   return '<div class="sec-t">Seguro a cobrar al chofer</div><div class="card">' +
-    (delMes.length ? delMes.map(g => '<div class="row between"><span class="muted">Seguro de este mes</span><span><b>' + money(g.costo) + '</b> <button class="btn sec sm" onclick="corregirSeguroForm(\'' + g.id + '\')">Corregir</button></span></div>').join('')
+    (delMes.length ? delMes.map(g => '<div class="row between"><span class="muted">' + (g.generadoAuto ? 'Seguro de este mes (estimado)' : varios(g) ? 'Recibo de ' + esc(textoMeses(g.mesesDeLaParte || mesesDelGasto(g))) : 'Seguro de este mes (recibo)') + '</span><span><b>' + money(g.costo) + '</b>' +
+      (varios(g) ? '' : ' <button class="btn sec sm" onclick="corregirSeguroForm(\'' + g.id + '\')">Corregir</button>') + '</span></div>').join('')
       : '<div class="small muted">Todavía no se generó el seguro de este mes.</div>') +
     (c.choferId ? '<div class="row between" style="margin-top:6px"><span class="muted">' + esc(driverName(c.choferId)) + ' debe de seguro</span><b style="color:' + (pend > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(pend) + '</b></div>' +
       (desde ? '<div class="small muted">Sin pagar desde el ' + fdate(desde) + '</div>' : '') +
@@ -69,7 +72,7 @@ export async function subirDocSeguro(carId, cat) {
 export function costoSeguroUltimoAnio(c) {
   const desde = new Date(today()); desde.setFullYear(desde.getFullYear() - 1);
   const d = iso(desde);
-  const pagado = de('gastos', 'carId', c.id).filter(g => g.carId === c.id && g.categoria === 'seguro' && g.fecha >= d).reduce((a, g) => a + (+g.costo || 0), 0);
+  const pagado = vigentesDeAuto(c.id).filter(g => g.categoria === 'seguro' && g.fecha >= d).reduce((a, g) => a + (+g.costo || 0), 0);
   const recuperado = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo === 'seguro' && p.fecha >= d).reduce((a, p) => a + (+p.monto || 0), 0);
   return { pagado, recuperado };
 }
@@ -211,7 +214,7 @@ export async function guardarCorreccionSeguro(gastoId) {
   const g = de('gastos', 'id', gastoId)[0]; if (!g) return;
   const monto = +val('cs_monto') || 0;
   if (!monto) { toast('Poné el monto'); return; }
-  if (!(await save('gastos', Object.assign({}, g, { costo: monto })))) return;
+  if (!(await save('gastos', Object.assign({}, g, { costo: monto }, g.generadoAuto ? { corregido: true } : {})))) return;
   const c = de('cars', 'id', g.carId)[0];
   if (c && document.getElementById('cs_default').checked) await save('cars', Object.assign({}, c, { seguroMensual: monto }));
   toast('Seguro corregido'); carForm(g.carId); setTabAuto('seguro');

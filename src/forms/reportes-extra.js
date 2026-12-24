@@ -11,6 +11,7 @@ import { leerDocumento } from '../ia.js';
 import { isSnoozed } from '../snooze.js';
 import { fechaIngreso } from './choferes-extra.js';
 import { kmHistorialAjustado } from '../km.js';
+import { vigentes } from '../gastos-vigentes.js';
 
 const barra = (pct, color) => '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:4px 0"><div style="width:' + Math.max(0, Math.min(100, pct)) + '%;height:100%;background:' + (color || 'var(--accent)') + '"></div></div>';
 const cerrar = '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>';
@@ -186,7 +187,7 @@ function metricasNegocio() {
   const activos = S.drivers.filter(d => !d.inactivo && !d.prospecto).length;
   const hace = n => iso(new Date(today().getFullYear(), today().getMonth() - n, 1));
   const cobradoMes = n => S.payments.filter(p => p.fecha >= hace(n) && p.fecha < hace(n - 1) && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-  const gastoMes = n => S.gastos.filter(g => g.fecha >= hace(n) && g.fecha < hace(n - 1)).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(m => m.fecha >= hace(n) && m.fecha < hace(n - 1)).reduce((a, m) => a + (+m.costo || 0), 0);
+  const gastoMes = n => vigentes().filter(g => g.fecha >= hace(n) && g.fecha < hace(n - 1)).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(m => m.fecha >= hace(n) && m.fecha < hace(n - 1)).reduce((a, m) => a + (+m.costo || 0), 0);
   const rent = flota.map(c => rentabilidadAuto(c)).filter(r => r.neta != null);
   const urgentes = alerts().filter(a => a.d <= 0).length;
   const st = servicesATiempo(3).reduce((a, r) => ({ h: a.h + r.hechos, t: a.t + r.aTiempo }), { h: 0, t: 0 });

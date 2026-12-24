@@ -8,6 +8,7 @@ import { save } from '../data.js';
 import { de } from '../memo.js';
 import { settings, saveSettings } from '../settings.js';
 import { badge, cobrosEnPlata, rentabilidadAuto, isContract } from '../calc.js';
+import { vigentes, vigentesDeAuto } from '../gastos-vigentes.js';
 
 const carDe = id => de('cars', 'id', id)[0];
 
@@ -102,7 +103,7 @@ function tallerPrimerosMeses(c) {
   const hasta = new Date(parse(desde)); hasta.setMonth(hasta.getMonth() + 6);
   const h = iso(hasta);
   return de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id && m.fecha >= desde && m.fecha <= h).reduce((a, m) => a + (+m.costo || 0), 0) +
-    de('gastos', 'carId', c.id).filter(g => g.carId === c.id && g.fecha >= desde && g.fecha <= h && (g.categoria === 'service' || g.categoria === 'repuestos')).reduce((a, g) => a + (+g.costo || 0), 0);
+    vigentesDeAuto(c.id).filter(g => g.fecha >= desde && g.fecha <= h && (g.categoria === 'service' || g.categoria === 'repuestos')).reduce((a, g) => a + (+g.costo || 0), 0);
 }
 export function comprasPorVendedorView() {
   const grupos = {};
@@ -157,7 +158,7 @@ function netoMensualFlota() {
   // Lo que deja la flota por mes en pesos: promedio de los últimos 3 meses de cobros menos gastos.
   const hoy = today(), desde = new Date(hoy.getFullYear(), hoy.getMonth() - 3, 1), d0 = iso(desde), hasta = iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
   const cobrado = cobrosEnPlata().filter(p => p.fecha >= d0 && p.fecha < hasta && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-  const gastos = S.gastos.filter(g => g.fecha >= d0 && g.fecha < hasta).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(m => m.fecha >= d0 && m.fecha < hasta).reduce((a, m) => a + (+m.costo || 0), 0);
+  const gastos = vigentes().filter(g => g.fecha >= d0 && g.fecha < hasta).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(m => m.fecha >= d0 && m.fecha < hasta).reduce((a, m) => a + (+m.costo || 0), 0);
   return (cobrado - gastos) / 3;
 }
 export function calendarioComprasView() {

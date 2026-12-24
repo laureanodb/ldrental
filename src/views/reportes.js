@@ -7,6 +7,7 @@ import { saldoAutoseguro } from '../autoseguro.js';
 import { settings, saveSettings } from '../settings.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { de } from '../memo.js';
+import { vigentes } from '../gastos-vigentes.js';
 
 function cobrosPorMes(n) {
   const t = today();
@@ -489,7 +490,7 @@ function seccionRangoPersonalizado() {
     const pagos = S.payments.filter(p => p.fecha >= desde && p.fecha <= hasta);
     const cobradoARS = pagos.filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
     const cobradoUSD = pagos.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-    const gastos = S.gastos.filter(g => g.fecha >= desde && g.fecha <= hasta).reduce((a, g) => a + (+g.costo || 0), 0) +
+    const gastos = vigentes().filter(g => g.fecha >= desde && g.fecha <= hasta).reduce((a, g) => a + (+g.costo || 0), 0) +
       S.mantenimientos.filter(m => m.fecha >= desde && m.fecha <= hasta).reduce((a, m) => a + (+m.costo || 0), 0);
     resultado = '<div class="card"><div class="row between"><span class="muted">Cobrado</span><b>' + money(cobradoARS) + (cobradoUSD ? ' + ' + moneyUSD(cobradoUSD) : '') + '</b></div>' +
     '<div class="row between"><span class="muted">Gastos</span><b>' + money(gastos) + '</b></div>' +

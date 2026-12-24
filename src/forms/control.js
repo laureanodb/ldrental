@@ -9,6 +9,7 @@ import { render } from '../nav.js';
 import { isAdmin } from '../roles.js';
 import { badge, activeCars, isContract, calc, cobradoDelMes } from '../calc.js';
 import { isSnoozed } from '../snooze.js';
+import { vigentes } from '../gastos-vigentes.js';
 
 /* ---------- Aprobación de gastos grandes ---------- */
 const pendientes = () => ['gastos', 'mantenimientos'].flatMap(col => ((S.pendientes && S.pendientes[col]) || []).map(o => ({ col, o })))
@@ -103,7 +104,7 @@ export function valorMeta(tipo) {
   if (tipo === 'parados') return flota.filter(c => c.tipo === 'disponible' || c.tipo === 'taller').length;
   if (tipo === 'cobradoMes') return cobradoDelMes(0);
   if (tipo === 'deuda') return conChofer.filter(c => c.tipo !== 'financiado').reduce((a, c) => a + calc(c).debt, 0);
-  if (tipo === 'gastosMes') { const m = iso(today()).slice(0, 7); return S.gastos.filter(g => (g.fecha || '').slice(0, 7) === m).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(x => (x.fecha || '').slice(0, 7) === m).reduce((a, x) => a + (+x.costo || 0), 0); }
+  if (tipo === 'gastosMes') { const m = iso(today()).slice(0, 7); return vigentes().filter(g => (g.fecha || '').slice(0, 7) === m).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(x => (x.fecha || '').slice(0, 7) === m).reduce((a, x) => a + (+x.costo || 0), 0); }
   return 0;
 }
 const fmt = (m, v) => (m.unidad === '$' ? money(v) : m.unidad === '%' ? Math.round(v) + '%' : num1(v) + ' ' + m.unidad);

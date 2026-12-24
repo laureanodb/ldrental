@@ -35,6 +35,15 @@ const VACIO = Object.freeze([]);
 // No modificar el array devuelto.
 export const de = (col, campo, valor) => indice(col, campo).get(valor) || VACIO;
 
+// Una cuenta sobre la colección entera, que se rehace con las mismas reglas que los índices. Una sola por colección.
+const derivados = new Map();
+export function derivado(col, fn) {
+  const arr = S[col] || [];
+  let e = derivados.get(col);
+  if (!e || e.arr !== arr || e.len !== arr.length || e.v !== version) { e = { arr, len: arr.length, v: version, valor: fn(arr) }; derivados.set(col, e); }
+  return e.valor;
+}
+
 // Memoriza el resultado de fn durante el render actual (o hasta el próximo cambio de datos).
 export function enPasada(clave, fn) {
   if (pasada.has(clave)) return pasada.get(clave);

@@ -4,6 +4,7 @@ import { iso, today } from './utils.js';
 import { toast } from './modal.js';
 import { saveFile } from './backup.js';
 import { resumenGeneral } from './calc.js';
+import { textoReemplazo } from './gastos-vigentes.js';
 
 const SHEET_LABELS = { cars: 'Autos', drivers: 'Choferes', payments: 'Cobros', gastos: 'Gastos', proveedores: 'Proveedores', sanciones: 'Sanciones', prospectos: 'Prospectos', inspecciones: 'Inspecciones', mantenimientos: 'Mantenimiento', multas: 'Multas', depositos: 'Depositos', siniestros: 'Siniestros', gastosrecurrentes: 'Gastos recurrentes', repuestos: 'Stock repuestos' };
 
@@ -35,7 +36,7 @@ export async function exportarExcel() {
     ]);
     XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
     COLS.forEach(col => {
-      const rows = (S[col] || []).map(limpiar);
+      const rows = (S[col] || []).map(o => Object.assign(limpiar(o), col === 'gastos' && textoReemplazo(o) ? { noSuma: textoReemplazo(o) } : {}));
       const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ sinDatos: true }]);
       XLSX.utils.book_append_sheet(wb, ws, (SHEET_LABELS[col] || col).slice(0, 31));
     });

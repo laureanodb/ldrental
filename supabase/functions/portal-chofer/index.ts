@@ -29,6 +29,7 @@ import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared
 import { pagosDelContrato, pendienteOtras, atrasoOtras } from '../_shared/cobros-contrato.js';
 import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO, saldoDeDeposito } from '../_shared/depositos.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { analizarGastos, cargosDeSeguro } from '../_shared/gastos-vigentes.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro', [METODO_DEPOSITO]: NOMBRE_METODO_DEPOSITO };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
@@ -521,8 +522,9 @@ Deno.serve(async (req) => {
       .map((m: any) => ({ fecha: m.fecha, monto: +m.monto || 0, estado: m.estado, numeroActa: m.numeroActa || '', fechaLimitePago: m.fechaLimitePago || '', desde: m.asignadaPorFecha || m.fechaLimitePago || m.fecha || '' }));
     const cfg = (settingsRow && settingsRow.data) || {};
     // Seguro que paga la empresa y le cobra al chofer: cargos a su nombre menos lo que pagó.
-    const seguroCargado = (gastosRaw || []).map((r: any) => r.data || {}).filter((g: any) => g.categoria === 'seguro' && g.recuperaDe === driverId)
-      .reduce((a: number, g: any) => a + (+g.costo || 0), 0);
+    // Con las mismas reglas que la app: si hay recibo, se cobra el recibo y no el estimado.
+    const segurosDelChofer = cargosDeSeguro(analizarGastos((gastosRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data))).porCargo, driverId);
+    const seguroCargado = segurosDelChofer.reduce((a: number, g: any) => a + (+g.costo || 0), 0);
     const seguroPagado = payments.filter((p: any) => p.tipo === 'seguro').reduce((a: number, p: any) => a + (+p.monto || 0), 0);
 
     // Medianoche (UTC) del día de hoy en Argentina, igual que las fechas AAAA-MM-DD que se comparan con diasEntre.
@@ -628,7 +630,7 @@ Deno.serve(async (req) => {
       alquiler: Math.max(0, ...autos.filter((a: any) => a.moneda === 'ARS' && a.debt > 0 && a.monto).map((a: any) => a.debt / a.monto)),
       multas: multasTotal > 0 ? semanas(multas.map((m: any) => m.desde).filter(Boolean).sort()[0] || '') : 0,
       adelantos: adelantos > 0 ? semanas(desdeImpago((d.adelantos || []).filter((x: any) => +x.monto > 0).map((x: any) => ({ desde: x.vence || x.fecha, monto: +x.monto })), -(d.adelantos || []).filter((x: any) => +x.monto < 0).reduce((a: number, x: any) => a + (+x.monto || 0), 0))) : 0,
-      seguro: seguroPend > 0 ? semanas(desdeImpago((gastosRaw || []).map((r: any) => r.data || {}).filter((g: any) => g.categoria === 'seguro' && g.recuperaDe === driverId).map((g: any) => ({ desde: g.fecha, monto: +g.costo || 0 })), seguroPagado)) : 0,
+      seguro: seguroPend > 0 ? semanas(desdeImpago(segurosDelChofer.map((g: any) => ({ desde: g.fecha, monto: +g.costo || 0 })), seguroPagado)) : 0,
       otras: otras > 0 ? semanas(desdeImpago(otrasAtraso.items, otrasAtraso.pagado)) : 0,
     };
     const deudaUSD = autos.filter((a: any) => a.moneda === 'USD').reduce((s: number, a: any) => s + a.debt, 0);

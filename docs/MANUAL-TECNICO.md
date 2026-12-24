@@ -94,6 +94,13 @@ portal y bot). El cobro queda con tipo `cargo` e `imputadoACargo` (el saldo se c
 y con `fueraDeContrato: true`, que hace que nunca cuente para el contrato actual del auto. Los contratos viejos cerrados
 sin deuda anotada se calculan en `src/deuda-cierre-viejo.js` y se anotan a mano desde "Revisar tramos".
 
+**Gastos vigentes (seguro y patente):** la app crea un estimado por auto, categoría y mes (`src/recurrentes.js`,
+`generadoAuto`, id fijo `auto-<auto>-<categoría>-<mes>`; los generales, `recurrente-<id>-<mes>`) con `save(..., { soloSiFalta: true })`,
+que nunca pisa uno que ya existe. El recibo real (`mesCorresponde`, `mesesCubre`) lo reemplaza al leer: el estimado queda
+en la base sin cambios. La regla está solo en `supabase/functions/_shared/gastos-vigentes.js` (app, portal y bot). **Toda suma
+de gastos sale de ahí** (en la app, `src/gastos-vigentes.js`), nunca de `S.gastos`: `vigentes` para totales y `porCargo`
+para separar lo que se le cobra al chofer, porque el recibo sigue a cargo de quien tenía el estimado (`recuperaDe`).
+
 ## Funciones de Supabase
 
 | Función | Para qué | Sin usuario |

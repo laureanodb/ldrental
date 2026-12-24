@@ -9,6 +9,7 @@ import { GASTO_CATS, nombreMetodo } from '../constants.js';
 import { de } from '../memo.js';
 import { canVerFinanzas } from '../roles.js';
 import { saveFile } from '../backup.js';
+import { vigentes } from '../gastos-vigentes.js';
 
 const TIPO_COBRO = { alquiler: 'Alquiler semanal', cuota: 'Cuota de financiación', seguro: 'Seguro', otro: 'Otro' };
 const cat = k => (GASTO_CATS.find(x => x[0] === k) || [0, k || 'Otro'])[1];
@@ -40,7 +41,7 @@ function datosMes(mes) {
     };
   });
   const proveedorDe = id => (de('proveedores', 'id', id)[0] || {}).nombre || '';
-  const egresos = S.gastos.filter(g => enMes(g.fecha) && (+g.costo || 0) > 0).map(g => ({
+  const egresos = vigentes().filter(g => enMes(g.fecha) && (+g.costo || 0) > 0).map(g => ({
     Fecha: g.fecha, Comprobante: g.facturaNumero || '', Proveedor: g.proveedor || '', CUIT: g.facturaCuit || '', Patente: (de('cars', 'id', g.carId)[0] || {}).patente || 'General',
     Categoría: cat(g.categoria), Detalle: g.descripcion || '', 'Con factura': g.sinFactura ? 'No' : 'Sí', 'Monto en pesos': r2(g.costo),
   })).concat(S.mantenimientos.filter(m => enMes(m.fecha) && (+m.costo || 0) > 0).map(m => ({

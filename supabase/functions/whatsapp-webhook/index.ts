@@ -52,7 +52,8 @@ import { desdeReal } from '../_shared/tramos.js';
 import { IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA } from '../_shared/leer-factura.js';
 import { ARCHIVO, limpiarArchivo } from '../_shared/leer-comprobante.js';
 import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
-import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
+import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, leerPeriodo, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
+import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCategoriaFija, esEstimado, esSeguroRecuperable, mesesDelGasto, textoMeses } from '../_shared/gastos-vigentes.js';
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
@@ -262,7 +263,13 @@ async function cargar(): Promise<any> {
   nombres.forEach((n, i) => { D[n] = datos[i]; });
   D.todos = D.cars.map(normCar);
   D.cars = D.todos.filter((c: any) => !c.vendido);
+  analizar(D);
   return D;
+}
+// Los gastos que cuentan (misma regla que la app). Todas las sumas salen de D.cargos, no de D.gastos.
+function analizar(D: any): void {
+  const { porCargo, reemplazos } = analizarGastos(D.gastos);
+  D.cargos = porCargo; D.reemplazos = reemplazos;
 }
 async function guardar(u: Usuario, col: string, obj: any): Promise<void> {
   const data = Object.assign({}, obj); delete data.id;
@@ -352,9 +359,8 @@ function calc(D: any, c: any, hoy: string): any {
   return r;
 }
 // Seguro que paga la empresa y le cobra al chofer (auto con seguroPaga = 'recupera').
-function esSeguroRecuperable(g: any): boolean { return g.categoria === 'seguro' && Boolean(g.recuperaDe); }
 function seguroPendiente(D: any, driverId: string): number {
-  const cargado = D.gastos.filter((g: any) => esSeguroRecuperable(g) && g.recuperaDe === driverId).reduce((a: number, g: any) => a + (+g.costo || 0), 0);
+  const cargado = cargosDeSeguro(D.cargos, driverId).reduce((a: number, g: any) => a + (+g.costo || 0), 0);
   const pagado = D.payments.filter((p: any) => p.tipo === 'seguro' && p.choferId === driverId).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
   return Math.max(0, cargado - pagado);
 }
@@ -466,7 +472,7 @@ function sumaPagos(L: any[]): { ars: number; usd: number } {
 }
 function lineaPesosDolares(x: { ars: number; usd: number }): string { return !x.ars && x.usd ? dolares(x.usd) : pesos(x.ars) + (x.usd ? ' + ' + dolares(x.usd) : ''); }
 function gastosDe(D: any, desde: string, hasta: string, carId?: string): any[] {
-  const g = D.gastos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && (carId === undefined || x.carId === carId) && !esSeguroRecuperable(x))
+  const g = D.cargos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && (carId === undefined || x.carId === carId) && !esSeguroRecuperable(x))
     .map((x: any) => ({ fecha: x.fecha, costo: +x.costo || 0, cat: x.categoria || 'otro', desc: x.descripcion || '' }));
   const m = D.mantenimientos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && (carId === undefined || x.carId === carId))
     .map((x: any) => ({ fecha: x.fecha, costo: +x.costo || 0, cat: 'mantenimiento', desc: x.label || x.item || 'Mantenimiento' }));
@@ -474,7 +480,7 @@ function gastosDe(D: any, desde: string, hasta: string, carId?: string): any[] {
 }
 function rentabilidadAuto(D: any, c: any): any {
   const cobrado = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro').reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-  const gastos = D.gastos.filter((g: any) => g.carId === c.id && !esSeguroRecuperable(g)).reduce((a: number, g: any) => a + (+g.costo || 0), 0) +
+  const gastos = D.cargos.filter((g: any) => g.carId === c.id && !esSeguroRecuperable(g)).reduce((a: number, g: any) => a + (+g.costo || 0), 0) +
     D.mantenimientos.filter((m: any) => m.carId === c.id).reduce((a: number, m: any) => a + (+m.costo || 0), 0);
   const usd = c.tipo === 'financiado';
   return { cobrado, gastos, neta: usd ? null : cobrado - gastos, usd, costoCompra: +c.costoCompra || 0 };
@@ -738,7 +744,7 @@ function ayudaCargar(u: Usuario): string {
     L.push('🛡️ *Pago de seguro:* cobré seguro 45000 AB123CD');
   }
   if (puede(u, 'cobrar')) L.push('   📎 También podés mandar la foto o el PDF de la transferencia: leo los datos y busco al chofer. Si escribís abajo el chofer, la patente o el monto, uso eso.');
-  L.push('🧾 *Gasto:* gasto 25000 aceite AB123CD', '   Sin patente queda como gasto general.', '   🧾 También podés mandar la foto del ticket (o el PDF) y lo cargo solo.');
+  L.push('🧾 *Gasto:* gasto 25000 aceite AB123CD', '   Sin patente queda como gasto general.', '   Seguro o patente de otro mes, o de varios: gasto 90000 seguro AB123CD noviembre y diciembre.','   🧾 También podés mandar la foto del ticket (o el PDF) y lo cargo solo.');
   L.push('🛣️ *Kilometraje:* km AB123CD 123456');
   L.push('🔧 *Service hecho:* service AB123CD aceite km 123456 45000');
   L.push('📅 *Vencimiento renovado:* vtv AB123CD 15/03/2027', '   También: seguro, impuesto, cédula, oblea, hidráulica, habilitación.');
@@ -1118,12 +1124,15 @@ function gastosMes(D: any, hoy: string): string {
 function gastosAuto(D: any, c: any, hoy: string): string {
   const mes = gastosDe(D, hoy.slice(0, 8) + '01', hoy, c.id);
   const anio = gastosDe(D, hoy.slice(0, 4) + '-01-01', hoy, c.id);
-  const ult = gastosDe(D, '0000-01-01', hoy, c.id).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
+  // Los estimados que ya no cuentan se muestran, pero no están en las sumas de arriba.
+  const sinSumar = D.gastos.filter((g: any) => g.carId === c.id && g.fecha <= hoy && D.reemplazos.has(g) && !esSeguroRecuperable(g))
+    .map((g: any) => ({ fecha: g.fecha, costo: +g.costo || 0, cat: g.categoria, desc: g.descripcion || '', nota: D.reemplazos.get(g).duplicado ? ' (estimado repetido, no suma)' : ' (estimado reemplazado por el recibo, no suma)' }));
+  const ult = gastosDe(D, '0000-01-01', hoy, c.id).concat(sinSumar).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
   const suma = (L: any[]) => L.reduce((a, g) => a + g.costo, 0);
   return ['🧾 *Gastos de ' + c.patente + '*', '',
     'Este mes: ' + pesos(suma(mes)), 'En ' + hoy.slice(0, 4) + ': ' + pesos(suma(anio)),
     ult.length ? '\nÚltimos:' : '\nNo tiene gastos cargados.',
-    ...ult.map(g => '• ' + fechaCorta(g.fecha) + ' ' + (g.desc || (g.cat === 'mantenimiento' ? 'Mantenimiento' : GASTO_LABEL[g.cat] || g.cat)) + ': ' + pesos(g.costo)),
+    ...ult.map(g => '• ' + fechaCorta(g.fecha) + ' ' + (g.desc || (g.cat === 'mantenimiento' ? 'Mantenimiento' : GASTO_LABEL[g.cat] || g.cat)) + ': ' + pesos(g.costo) + (g.nota || '')),
   ].join('\n');
 }
 function rentabilidad(D: any, c: any, hoy: string): string {
@@ -1456,16 +1465,20 @@ function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy
   if (!puede(u, 'cargar')) return [txt(sinPermiso())];
   const c = buscarAuto(D, t);
   const f = leerFecha(t, hoy);
-  const resto = quitar(sinPatente(t, c), f?.texto);
+  let resto = quitar(sinPatente(t, c), f?.texto);
+  const cat = buscarCat(resto, GASTO_CATS);
+  const categoria = cat ? cat[0] : 'otro';
+  const dia = f ? f.fecha : hoy;
+  const per = c && esCategoriaFija(categoria) ? leerPeriodo(resto, dia) : null;
+  if (per) resto = per.resto;
   const nums = leerNumeros(resto).filter(n => !n.km);
   if (!nums.length) return [txt('Me faltó el monto. Por ejemplo: *gasto 25000 aceite AB123CD*')];
   const monto = nums[0].valor;
-  const cat = buscarCat(resto, GASTO_CATS);
-  const categoria = cat ? cat[0] : 'otro';
   // La descripción es lo que queda del mensaje original sin el verbo, el monto, la patente ni la fecha.
   let desc = textoOriginal.replace(/^\s*(gasto|gasté|gaste|gastamos|pagué|pague|pagamos|compré|compre|compramos)(?=[\s:,]|$)[:,\s]*/i, '');
   if (c) desc = sinPatente(desc, c);
   desc = quitarFecha(desc, f);
+  if (per) desc = leerPeriodo(desc, dia).resto;
   desc = desc.replace(/\$?\s*\d[\d.,]*\s*(k|mil|millones?)?\b/i, ' ').replace(/^\s*(de|en|por|para)\s+/i, '');
   desc = capital(limpiarEspacios(desc.replace(/\s+(de|en|por|para|al|del)\s*$/i, '')));
   if (f && f.fecha > hoy) return [txt('La fecha del gasto no puede ser futura.')];
@@ -1473,8 +1486,13 @@ function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy
     '🧾 ' + pesos(monto) + ' · ' + (cat ? cat[1] : 'Otro gasto'),
     desc ? '📝 ' + desc : '',
     '🚗 ' + (c ? tituloAuto(c) : 'Gasto general (sin auto)'),
-    '📅 ' + fecha(f ? f.fecha : hoy)].filter(Boolean).join('\n');
-  return [pedirConfirmacion(texto, { a: 'gasto', c: c ? c.id : '', m: monto, f: f ? f.fecha : hoy, k: categoria, n: recortar(desc, 90), i: uid() }, 'Registrar')];
+    '📅 ' + fecha(dia), per ? textoPeriodo(dia, per) : ''].filter(Boolean).join('\n');
+  return [pedirConfirmacion(texto, { a: 'gasto', c: c ? c.id : '', m: monto, f: dia, k: categoria, n: recortar(desc, 90), i: uid(), ...(per && per.mes ? { mc: per.mes } : {}), ...(per && per.meses ? { mm: per.meses } : {}) }, 'Registrar')];
+}
+// A qué mes queda cargado un seguro o una patente. Si no lo escribió, es el de la fecha: se le dice cómo cambiarlo.
+function textoPeriodo(dia: string, per: any): string {
+  return '🗓️ Corresponde a ' + textoMeses(mesesDelGasto({ fecha: dia, mesCorresponde: per.mes, mesesCubre: per.meses })) +
+    (per.mes || per.meses ? '' : '\n_Si es de otro mes, mandalo de nuevo con el mes (ej: "noviembre" o "2 meses")._');
 }
 function prepararKm(u: Usuario, D: any, t: string): Salida[] {
   if (!puede(u, 'cargar')) return [txt(sinPermiso())];
@@ -1721,13 +1739,20 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     const id = idDeGasto(a);
     if (D.gastos.some((g: any) => g.id === id)) return [txt('Ese gasto ya estaba registrado 👍')];
     const g: any = { id, carId: a.c || '', categoria: a.k || 'otro', fecha: a.f, costo: a.m, km: a.q || '', proveedor: a.p || '', descripcion: a.n || '', sinFactura: false, reclamoSeguro: false, reclamoEstado: '', origen: 'whatsapp' };
+    Object.assign(g, camposPeriodo(g, a.mc, a.mm));
+    const aCargo = choferDelSeguro(c, g, hoy);
+    if (aCargo) g.recuperaDe = aCargo;
     let avisoFoto = '';
     if (a.md) {
       try { const f = await subirMediaWhatsApp(a.md); g.files = [{ id: f.id, name: 'factura-' + (c && c.patente ? c.patente + '-' : '') + a.f + '.' + EXT[f.type], cat: 'factura', type: f.type, size: f.size, fecha: hoy }]; avisoFoto = '\n📎 Ticket guardado.'; }
       catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; }
     }
     await guardar(u, 'gastos', g);
-    const listo = '✅ Gasto registrado: ' + pesos(a.m) + ' (' + (GASTO_LABEL[g.categoria] || 'Otro gasto') + ')' + (c ? ' en ' + (c.patente || tituloAuto(c)) : ' como gasto general') + '.' + avisoFoto;
+    D.gastos.push(g); analizar(D);
+    const reemplazados = D.gastos.filter((x: any) => D.reemplazos.has(x) && D.reemplazos.get(x).por === g);
+    if (reemplazados.length) avisoFoto += '\n🔁 Reemplaza el estimado de ' + reemplazados.map((x: any) => textoMeses(mesesDelGasto(x))).filter((x: string, i: number, L: string[]) => L.indexOf(x) === i).join(', ') + '.';
+    D.cargos.filter((x: any) => x.id === g.id && esSeguroRecuperable(x)).forEach((x: any) => { avisoFoto += '\n🛡️ Se le cobra a ' + (nombreChofer(D, x.recuperaDe) || 'su chofer') + ': ' + pesos(+x.costo) + '.'; });
+    const listo ='✅ Gasto registrado: ' + pesos(a.m) + ' (' + (GASTO_LABEL[g.categoria] || 'Otro gasto') + ')' + (c ? ' en ' + (c.patente || tituloAuto(c)) : ' como gasto general') + '.' + avisoFoto;
     const kmActual = c ? +c.km || 0 : 0;
     if (!c || !a.q || a.q <= kmActual) return [txt(listo)];
     return [botones(listo + '\n\n🛣️ ¿Actualizo también el kilometraje? ' + (kmActual ? num(kmActual) + ' km → ' : '') + '*' + num(a.q) + ' km*' +
@@ -1861,7 +1886,7 @@ async function leerArchivo(mediaId: string): Promise<any> {
   }
 }
 // Lo que el usuario escribió junto a la foto: pisa lo que dice el ticket.
-function leerTextoGasto(t: string, caption: string, c: any, hoy: string, totalLeido: number): any {
+function leerTextoGasto(t: string, caption: string, c: any, hoy: string, leido: any): any {
   // "patente AB123CD" señala el auto, no la categoría "Patente / impuesto".
   const sinAuto = (s: string) => {
     let x = c ? sinPatente(s, c) : s;
@@ -1871,10 +1896,13 @@ function leerTextoGasto(t: string, caption: string, c: any, hoy: string, totalLe
   };
   const f = leerFecha(sinAuto(t), hoy);
   const resto = quitar(sinAuto(t), f?.texto).replace(/\b\d{4,5}-\d{6,8}\b/g, ' ');
-  const nums = leerNumeros(resto);
   const cat = buscarCat(resto, GASTO_CATS);
+  const delTicket = leido && /^\d{4}-\d{2}-\d{2}$/.test(leido.fecha || '') && leido.fecha <= hoy ? leido.fecha : hoy;
+  const per = esCategoriaFija(cat ? cat[0] : leido ? leido.categoria : '') ? leerPeriodo(resto, f ? f.fecha : delTicket) : { mes: '', meses: 0, resto };
+  const nums = leerNumeros(per.resto);
   return {
-    monto: montoDeTexto(nums.filter(n => !n.km).map(n => n.valor), totalLeido),
+    mes: per.mes, meses: per.meses,
+    monto: montoDeTexto(nums.filter(n => !n.km).map(n => n.valor), leido ? leido.total : 0),
     km: (nums.find(n => n.km) || { valor: 0 }).valor,
     fecha: f ? f.fecha : '',
     categoria: cat ? cat[0] : '',
@@ -1891,11 +1919,12 @@ function confirmarGastoFoto(D: any, leido: any, c: any, mediaId: string, avisos:
   const A = avisos.slice();
   const kmActual = c ? +c.km || 0 : 0;
   if (g.km && kmActual && g.km < kmActual) A.push('Los km del ticket son menos que los ' + num(kmActual) + ' que ya tiene el auto.');
-  const dup = buscarDuplicado(D.gastos, { ...g, carId: c ? c.id : '' });
+  // Igual al estimado no es un duplicado: es el recibo que lo reemplaza.
+  const dup = buscarDuplicado(D.gastos.filter((x: any) => !esEstimado(x)), { ...g, carId: c ? c.id : '' });
   if (dup) A.push('*Posible duplicado:* ya hay un gasto de ' + pesos(+dup.costo) + ' del ' + fecha(String(dup.fecha).slice(0, 10)) + [dup.proveedor, dup.descripcion].filter(Boolean).map((x: string) => ' · ' + recortar(x, 60)).join('') + '.');
   const texto = ['¿Registro este gasto?\n', ...textoGasto(g),
     '🚗 ' + (c ? tituloAuto(c) : 'Gasto general (sin auto)') + (delTicket ? ' · patente leída del ticket' : ''),
-    '📅 ' + fecha(g.fecha), g.km ? '🛣️ ' + num(g.km) + ' km' : '', '📎 Con el ticket adjunto',
+    '📅 ' + fecha(g.fecha), c && esCategoriaFija(g.categoria) ? textoPeriodo(g.fecha, g) : '', g.km ? '🛣️ ' + num(g.km) + ' km' : '', '📎 Con el ticket adjunto',
     A.length ? '\n' + A.map(x => '⚠️ ' + x).join('\n') : ''].filter(Boolean).join('\n');
   return botones(texto, [{ id, titulo: 'Registrar' }, { id: 'no', titulo: 'Cancelar' }]);
 }
@@ -1916,7 +1945,7 @@ function listaAutosGasto(D: any, g: any, mediaId: string, desde = 0, avisos: str
 // (bitácora, documento o ayuda); `fallo` dice que la IA está configurada pero no lo pudo leer.
 function gastoDesdeArchivo(D: any, leido: any, t: string, caption: string, c: any, mediaId: string, hoy: string, comandoConAuto: boolean): { salidas?: Salida[]; fallo?: boolean } {
   const dice = diceGasto(t);
-  const texto = leerTextoGasto(t, caption, c, hoy, leido ? leido.total : 0);
+  const texto = leerTextoGasto(t, caption, c, hoy, leido);
   const gastoEscrito = dice && texto.monto > 0;
   if (!leido && !gastoEscrito) {
     if (c && (!dice || comandoConAuto)) return { fallo: Boolean(ia) };
@@ -2244,7 +2273,7 @@ Comandos (PATENTE = patente del catálogo; NOMBRE = nombre del chofer como figur
 - buscar TEXTO   (marca, modelo, color o número de flota)
 - cobre MONTO PATENTE [efectivo|transferencia|mp] [FECHA]   (registra un cobro; agregá "a cuenta" o "parcial" si corresponde, y el nombre del chofer si lo dice)
 - cobre seguro MONTO PATENTE   (el chofer pagó el seguro del auto, que se cobra aparte en pesos)
-- gasto MONTO DESCRIPCION [PATENTE] [FECHA]
+- gasto MONTO DESCRIPCION [PATENTE] [FECHA]   (si es seguro o patente y dice el mes o cuántos meses cubre, agregalo al final: "noviembre", "noviembre y diciembre", "2 meses")
 - km PATENTE KILOMETROS
 - recordame FECHA TEXTO
 - use CANTIDAD NOMBRE_DEL_REPUESTO [PATENTE]   (descuenta stock)

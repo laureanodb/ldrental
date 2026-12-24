@@ -24,7 +24,7 @@ export function crearBaseFalsa(inicial = {}) {
     constructor(t) { this.t = t; this.op = 'select'; this.filtros = []; this.payload = null; this.modo = ''; this.devolver = false; this.rango = null; }
     select() { if (this.op === 'select') this.op = 'select'; else this.devolver = true; return this; }
     insert(v) { this.op = 'insert'; this.payload = v; return this; }
-    upsert(v) { this.op = 'upsert'; this.payload = v; return this; }
+    upsert(v, o) { this.op = 'upsert'; this.payload = v; this.sinPisar = Boolean(o && o.ignoreDuplicates); return this; }
     update(v) { this.op = 'update'; this.payload = v; return this; }
     delete() { this.op = 'delete'; return this; }
     eq(k, v) { this.filtros.push(r => campo(r, k) === v); return this; }
@@ -47,7 +47,8 @@ export function crearBaseFalsa(inicial = {}) {
       const coinciden = () => L.filter(r => this.filtros.every(f => f(r)));
       let out, total = null;
       if (this.op === 'insert' || this.op === 'upsert') {
-        const filas = (Array.isArray(this.payload) ? this.payload : [this.payload]).map(r => Object.assign({ updated_at: ahora() }, copia(r)));
+        const filas = (Array.isArray(this.payload) ? this.payload : [this.payload]).map(r => Object.assign({ updated_at: ahora() }, copia(r)))
+          .filter(r => !(this.sinPisar && L.some(x => x.id === r.id))); // como Supabase: lo que ya existe no se toca ni se devuelve
         filas.forEach(r => {
           if (!r.id) r.id = 'auto-' + (L.length + 1);
           const i = L.findIndex(x => x.id === r.id);
