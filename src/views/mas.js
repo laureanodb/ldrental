@@ -26,6 +26,7 @@ import { TAMANOS_LETRA, tamanoLetra } from '../preferencias.js';
 import { anotarPantalla } from '../rutas.js';
 import { multasPendientesCount } from '../calc.js';
 import { htmlSegurosFlota } from '../forms/seguros.js';
+import { viewParaCorregir } from '../forms/para-corregir-ui.js';
 
 const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', cruce: 'cobros' };
 export function goMas(v) {
@@ -146,6 +147,7 @@ export function viewMas() {
   if (v === 'tablero') return backBar('Tablero semanal') + viewTablero();
   if (v === 'ajustes') return backBar('Ajustes') + ajustesCard();
   if (v === 'backup') return backBar('Copia de seguridad') + backupCard();
+  if (v === 'paracorregir') return backBar('Para corregir') + viewParaCorregir();
   if (v === 'saluddatos') return backBar('Salud de los datos') + saludDatosCard();
   if (v === 'google') return backBar('Google') + googleCard();
   if (v === 'cruce' && canVerFinanzas()) return backBar('Cruce con Mercado Pago / banco') + viewCruce();
@@ -159,6 +161,7 @@ export function viewMas() {
   h += grupo('Flota', [
     // En la compu, Choferes ya está en el menú de la izquierda; en el celular se llega desde acá.
     ['Choferes y compradores', "go('choferes')", null, 'solo-celu'],
+    ['Para corregir (datos que faltan o no cierran)', "goMas('paracorregir')"],
     ...(isAdmin() ? [['Marcar compradores de autos financiados (vista previa antes de cambiar)', 'reclasificarCompradoresView()']] : []),
     ...(isAdmin() ? [['Historial de choferes: preparar asignaciones e importar planillas', 'historialImportarView()'], ['Revisar tramos del historial', 'revisarTramosView()'], ['Revisar depósitos', 'revisarDepositosView()']] : []),
     ...(puedeRevisarDatos() ? [['Revisar datos', 'revisarDatosView()']] : []),
