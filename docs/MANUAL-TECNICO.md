@@ -101,6 +101,10 @@ repite por 6 horas (`HORAS_ENTRE_AVISOS`) y ese control es la fila `avisos-error
 acción `avisar_error` de `usuarios-admin`; el portal guarda sus fallas (respuestas 500 y errores de pantalla) en `app_errores`,
 con `pantalla: 'Portal del chofer'`. No frena la respuesta y falla en silencio.
 
+**Revisión diaria:** al abrir la app, `session.js` corre "Para corregir" una vez por día si el usuario es administrador
+(`programarRevisionDiaria`), con todo cargado y después de dibujar. El resultado queda en ese celular (`localStorage`,
+`ld-revision-diaria`); qué se guarda y cómo se reconoce un aviso nuevo está en `src/revision-diaria.js`. No modifica datos.
+
 **Papelera:** `settings.papelera`, con las reglas de `_shared/papelera.js`. Los ajustes se suben enteros: antes de subirlos,
 la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pisarlo.
 

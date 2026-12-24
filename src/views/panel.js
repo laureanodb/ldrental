@@ -221,7 +221,7 @@ function paraHacerHoy(deudores, urg) {
   // Tres bloques: quién debe, qué vence esta semana y qué falta completar (sin repetir avisos).
   const corregir = resumenParaCorregir();
   const completar = corregir ? ['<div class="hoy-fila tap" onclick="goMas(\'paracorregir\')"><span class="hoy-av" aria-hidden="true"></span><div class="hoy-t"><div class="hoy-n">' + corregir.titulo + '</div>' +
-    '<div class="hoy-s small muted">' + corregir.detalle + '</div></div><button class="btn sec sm hoy-cobrar" onclick="event.stopPropagation();goMas(\'paracorregir\')">Ver</button>' + hoyMas(false) + '</div>'] : [];
+    '<div class="hoy-s small muted">' + corregir.detalle + '</div>' + (corregir.nuevos ? '<div class="hoy-d"><span class="badge b-warn">' + corregir.nuevos + '</span></div>' : '') + '</div><button class="btn sec sm hoy-cobrar" onclick="event.stopPropagation();goMas(\'paracorregir\')">Ver</button>' + hoyMas(false) + '</div>'] : [];
   const bloque = (titulo, L) => (L.length ? '<div class="sec-t hoy-sec" style="margin:10px 0 2px">' + titulo + '</div>' + L.join('') : '');
   return '<div class="card"><div class="row between" style="margin-bottom:2px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
     (nDeben ? '<div class="small muted" style="margin-bottom:6px">' + nDeben + (nDeben === 1 ? ' chofer debe ' : ' choferes deben ') + '<b style="color:var(--debt)">' + money(totalDeben) + '</b></div>' : '<div style="height:6px"></div>') +
