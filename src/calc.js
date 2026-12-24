@@ -20,7 +20,9 @@ import { alertasPortal } from './forms/portal-pedidos.js';
 import { alertasExtra } from './alertas-extra.js';
 import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, montoMensual, cuotasMensuales, fechaMes, registraPagosEnApp, siguePagosEnApp, pagosDesdeFinanciado, vencidoDesde, cargosVencidosDesde } from './financiados.js';
 import { kmHistorialAjustado } from './km.js';
-import { costoSalida, enPeriodo, prepararRentabilidad } from '../supabase/functions/_shared/rentabilidad.js';
+import { compararNetos, costoSalida, enPeriodo, filaTablero, netoPrincipal, prepararRentabilidad, sumarNetos } from '../supabase/functions/_shared/rentabilidad.js';
+import { esEnDolares, sumarPorMoneda, textoMonedas } from '../supabase/functions/_shared/dolar.js';
+import { claveSerieDolar, cotizar } from './dolar.js';
 import { esCategoriaFija, esSeguroRecuperable, mesesDelGasto, segurosACargoDe, textoReemplazo, vigentes, vigentesDeAuto } from './gastos-vigentes.js';
 
 export const isContract = c => c.tipo === 'alquiler' || c.tipo === 'financiado';
@@ -148,15 +150,15 @@ export function segmentoMasRentable() {
   const grupos = {};
   S.cars.filter(c => c.tipo !== 'financiado' && (c.marca || c.modelo)).forEach(c => {
     const key = [c.marca, c.modelo].filter(Boolean).join(' ') || 'Sin marca/modelo';
-    const { neto } = rentabilidadAuto(c);
-    if (neto == null) return;
-    if (!grupos[key]) grupos[key] = { key, total: 0, n: 0 };
-    grupos[key].total += neto; grupos[key].n++;
+    const r = rentabilidadAuto(c);
+    if (r.neto != null) (grupos[key] = grupos[key] || []).push(r);
   });
-  const filas = Object.values(grupos).map(g => ({ key: g.key, promedio: g.total / g.n, n: g.n }));
+  // En dólares si se pueden comparar todos; si a alguno le falta la cotización, todos en pesos.
+  const L = Object.keys(grupos).map(key => Object.assign({ key }, sumarNetos(grupos[key]))), enUSD = L.every(g => g.enUSD.neto != null);
+  const filas = L.map(g => ({ key: g.key, promedio: (enUSD ? g.enUSD.neto : g.neto) / g.n, n: g.n }));
   if (!filas.length) return null;
   filas.sort((a, b) => b.promedio - a.promedio);
-  return { mejor: filas[0], peor: filas.length > 1 ? filas[filas.length - 1] : null };
+  return { moneda: enUSD ? 'USD' : 'ARS', mejor: filas[0], peor: filas.length > 1 ? filas[filas.length - 1] : null };
 }
 export function cumpleCriterioDesafio(driverId, criterio) {
   const mesActual = iso(today()).slice(0, 7);
@@ -224,8 +226,7 @@ export function tableroSemanal() {
   const desde = new Date(hoy); desde.setDate(desde.getDate() - 7);
   const desdeIso = iso(desde), hastaIso = iso(hoy);
   return activeCars().filter(c => c.choferId && isContract(c)).map(c => {
-    const p = enPeriodo(rentabilidadAuto(c), desdeIso, hastaIso);
-    return { c, cobrado: c.tipo === 'financiado' ? p.usd : p.cobrado, gasto: p.gastos, neto: p.neto, deuda: calc(c).debt };
+    return Object.assign(filaTablero(c, rentabilidadAuto(c), desdeIso, hastaIso), { deuda: calc(c).debt });
   });
 }
 export function contratoVencimiento(c) {
@@ -832,7 +833,7 @@ export function autoBajaRentabilidadSostenida(c) {
   if (c.tipo === 'financiado' || !c.inicio) return false;
   if (days(parse(c.inicio), today()) < 90) return false;
   const r = rentabilidadAuto(c);
-  return r.neto != null && r.neto < 0;
+  return r.neto != null && netoPrincipal(r) < 0;
 }
 export function diasSinCobrosGlobal() {
   if (!S.payments.length) return null;
@@ -954,8 +955,7 @@ export function diasEnTaller(c) {
 export function resumenAnual(year) {
   const inicio = year + '-01-01', fin = year + '-12-31';
   const enRango = S.payments.filter(p => p.fecha >= inicio && p.fecha <= fin);
-  const cobrado = enRango.filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-  const cobradoUSD = enRango.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
+  const { ars: cobrado, usd: cobradoUSD } = sumarPorMoneda(enRango);
   const gastos = vigentes().filter(g => g.fecha >= inicio && g.fecha <= fin).reduce((a, g) => a + (+g.costo || 0), 0) +
     S.mantenimientos.filter(m => m.fecha >= inicio && m.fecha <= fin).reduce((a, m) => a + (+m.costo || 0), 0);
   return { year, cobrado, cobradoUSD, gastos, neta: cobrado - gastos };
@@ -1014,7 +1014,7 @@ export function sugerenciasAnticipacionVenc() {
   return VENC.map(v => ({ tipo: v[0], label: v[1], dias: promedioAnticipacionVenc(v[0]) })).filter(x => x.dias != null);
 }
 export function rentabilidadPorChofer() {
-  return activeCars().filter(c => c.choferId && c.tipo !== 'financiado').map(c => ({ c, driverId: c.choferId, neto: rentabilidadAuto(c).neto })).filter(x => x.neto != null).sort((a, b) => b.neto - a.neto);
+  return activeCars().filter(c => c.choferId && c.tipo !== 'financiado').map(c => { const { neto, enUSD, incompleto } = rentabilidadAuto(c); return { c, driverId: c.choferId, neto, enUSD, incompleto }; }).filter(x => x.neto != null).sort(compararNetos);
 }
 export function montoSugeridoGasto(categoria) {
   const G = vigentes().filter(g => g.categoria === categoria).slice(-5);
@@ -1096,8 +1096,8 @@ export function repartoSocios(c) {
   const rent = rentabilidadAuto(c);
   if (rent.neto == null) return null;
   const asignadoPct = socios.reduce((a, s) => a + (+s.pct || 0), 0);
-  const filas = socios.map(s => ({ id: s.id, nombre: s.nombre, pct: +s.pct || 0, monto: rent.neto * ((+s.pct || 0) / 100) }));
-  return { neto: rent.neto, socios: filas, asignadoPct, sinAsignarPct: Math.max(0, 100 - asignadoPct) };
+  const filas = socios.map(s => ({ id: s.id, nombre: s.nombre, pct: +s.pct || 0, monto: rent.neto * ((+s.pct || 0) / 100), montoUSD: rent.enUSD.neto == null ? null : rent.enUSD.neto * ((+s.pct || 0) / 100) }));
+  return { neto: rent.neto, enUSD: rent.enUSD, socios: filas, asignadoPct, sinAsignarPct: Math.max(0, 100 - asignadoPct) };
 }
 // Seguro y patente, sean el estimado o el recibo que lo reemplaza.
 const esGastoFijoAuto = g => esCategoriaFija(g.categoria);
@@ -1105,7 +1105,7 @@ const esGastoFijoAuto = g => esCategoriaFija(g.categoria);
 const COLS_RENTABILIDAD = ['cars', 'drivers', 'payments', 'gastos', 'mantenimientos', 'repuestos', 'siniestros', 'multas', 'depositos'];
 const rentabilidad = () => {
   const hoy = iso(today());
-  return derivadoDeVarias('rentabilidad', COLS_RENTABILIDAD, hoy, () => prepararRentabilidad(Object.assign({ hoy }, Object.fromEntries(COLS_RENTABILIDAD.map(k => [k, S[k] || []])),
+  return derivadoDeVarias('rentabilidad', COLS_RENTABILIDAD, hoy + '|' + claveSerieDolar(), () => prepararRentabilidad(Object.assign({ hoy, cotizar }, Object.fromEntries(COLS_RENTABILIDAD.map(k => [k, S[k] || []])),
     { gastos: (S.gastos || []).concat((S.pendientes || {}).gastos || []) }))); // los pendientes no suman, pero se sabe que existen
 };
 export const rentabilidadAuto = c => rentabilidad().auto(c);
@@ -1154,19 +1154,23 @@ export function lineaDeTiempoAuto(c) {
   if (c.vendido && c.fechaVenta) out.push({ fecha: c.fechaVenta, texto: 'Auto vendido' });
   return out.filter(x => x.fecha).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 25);
 }
-// Mes de mejor y de peor resultado neto: [AAAA-MM, neto].
+// Mes de mejor y de peor resultado neto: [AAAA-MM, neto]. En dólares si se pueden convertir todos los meses; si no, en
+// pesos (`moneda`), sin comparar unos con otros.
 export function mejorPeorMesAuto(c) {
   const r = rentabilidadAuto(c);
   if (r.incompleto) return null;
   const meses = [...new Set(r.movimientos.map(x => x.fecha.slice(0, 7)).filter(Boolean))];
   if (meses.length < 2) return null;
-  const entries = meses.map(m => [m, enPeriodo(r, m + '-01', m + '-31').neto]).sort((a, b) => b[1] - a[1]);
-  return { mejor: entries[0], peor: entries[entries.length - 1] };
+  const L = meses.map(m => [m, enPeriodo(r, m + '-01', m + '-31')]), enUSD = L.every(x => x[1].enUSD.neto != null);
+  const entries = L.map(([m, p]) => [m, enUSD ? p.enUSD.neto : p.neto]).sort((a, b) => b[1] - a[1]);
+  return { mejor: entries[0], peor: entries[entries.length - 1], moneda: enUSD ? 'USD' : 'ARS' };
 }
 // Lo que lleva puesto el auto: la compra y todos sus gastos, cada uno una vez.
 export function costoTotalAuto(c) {
-  const { invertido, gastos, gastosPor } = rentabilidadAuto(c);
-  return { invertido, gastos, gastosPor, total: (invertido || 0) + gastos };
+  const { invertido, gastos, gastosPor, enUSD: U, compra } = rentabilidadAuto(c), sinCompra = !compra && U.compra == null;
+  // En dólares, solo si se pudo convertir todo. Sin costo de compra cargado, son los gastos.
+  const totalUSD = U.gastos == null || (U.invertido == null && !sinCompra) ? null : (U.invertido || 0) + U.gastos;
+  return { invertido, gastos, gastosPor, total: (invertido || 0) + gastos, invertidoUSD: U.invertido, totalUSD };
 }
 export function autosConGastoExcesivo() {
   const cars = activeCars().filter(c => !c.aReemplazar);
@@ -1219,7 +1223,7 @@ export function flujoCajaReal(nMeses) {
   for (let i = nMeses - 1; i >= 0; i--) {
     const d = new Date(t.getFullYear(), t.getMonth() - i, 1);
     const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    const cobrado = cobrosEnPlata().filter(p => (p.fecha || '').slice(0, 7) === key && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
+    const cobrado = sumarPorMoneda(cobrosEnPlata().filter(p => (p.fecha || '').slice(0, 7) === key)).ars;
     const gastos = vigentes().filter(g => (g.fecha || '').slice(0, 7) === key).reduce((a, g) => a + (+g.costo || 0), 0) +
       S.mantenimientos.filter(m => (m.fecha || '').slice(0, 7) === key).reduce((a, m) => a + (+m.costo || 0), 0);
     out.push({ label: d.toLocaleDateString('es-AR', { month: 'short' }), cobrado, gastos, neto: cobrado - gastos });
@@ -1276,19 +1280,18 @@ export function comparativaChoferes() {
     const hist = carHistoryForDriver(d.id);
     const desde = hist.reduce((min, h) => (!min || h.desde < min ? h.desde : min), null);
     const antiguedadDias = desde ? days(parse(desde), today()) : 0;
-    const monedaDeuda = de('cars', 'choferId', d.id).some(c => c.choferId === d.id && registraPagosEnApp(c)) ? 'USD' : 'ARS';
-    return { driverId: d.id, nombre: d.nombre, antiguedadDias, totalPagado: driverTotalPagado(d.id), deuda: driverDebt(d.id), monedaDeuda, score: driverScore(d.id) };
+    const pagado = driverPagadoPorMoneda(d.id);
+    return { driverId: d.id, nombre: d.nombre, antiguedadDias, totalPagado: pagado.ars, totalPagadoUSD: pagado.usd, deuda: driverDebt(d.id), textoDeuda: textoDeudaChofer(d.id), score: driverScore(d.id) };
   });
 }
 export function comparativaAutos() {
   return activeCars().filter(c => c.tipo !== 'financiado').map(c => {
     const rent = rentabilidadAuto(c);
-    return { c, neto: rent.neto, km: +c.km || 0, diasTaller: diasEnTaller(c) };
+    return { c, neto: rent.neto, enUSD: rent.enUSD, incompleto: rent.incompleto, km: +c.km || 0, diasTaller: diasEnTaller(c) };
   });
 }
 export function resumenGeneral() {
-  const cobrado = S.payments.filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-  const cobradoUSD = S.payments.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
+  const { ars: cobrado, usd: cobradoUSD } = sumarPorMoneda(S.payments);
   const gastos = vigentes().reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.reduce((a, m) => a + (+m.costo || 0), 0);
   const deudaTotal = activeCars().filter(c => isContract(c) && c.tipo !== 'financiado').reduce((a, c) => a + calc(c).debt, 0);
   const deudaTotalUSD = activeCars().filter(c => c.tipo === 'financiado' && registraPagosEnApp(c)).reduce((a, c) => a + calc(c).debt, 0);
@@ -1298,15 +1301,18 @@ export function resumenGeneral() {
     choferesActivos: S.drivers.filter(d => !d.inactivo && !d.prospecto).length,
   };
 }
+// El retorno se compara en dólares: en pesos, la inflación hace ver mejor al que se compró antes.
 export function rankingRoiAutos() {
-  return activeCars().map(c => ({ c, roi: rentabilidadAuto(c).roi })).filter(x => x.roi != null).sort((a, b) => b.roi - a.roi);
+  return activeCars().map(c => { const r = rentabilidadAuto(c); return { c, roi: r.enUSD.roi, roiPesos: r.roi }; }).filter(x => x.roi != null).sort((a, b) => b.roi - a.roi);
 }
+// Los que tienen retorno en pesos pero les falta alguna cotización: van aparte, con el motivo.
+export const autosSinRoiEnDolares = () => activeCars().map(c => ({ c, r: rentabilidadAuto(c) })).filter(x => x.r.enUSD.roi == null && x.r.roi != null).map(({ c, r }) => ({ c, roiPesos: r.roi, incompleto: r.enUSD.incompleto }));
 export function porcentajePerdidaGanancia() {
   const rows = activeCars().map(c => rentabilidadAuto(c)).filter(r => r.neto != null);
   if (!rows.length) return null;
   // Un auto sin cobros ni gastos no está en ganancia ni en pérdida: "sin movimientos".
   const sinMov = rows.filter(r => !r.movimientos.length).length;
-  const ganancia = rows.filter(r => r.neto > 0).length, perdida = rows.filter(r => r.neto < 0).length;
+  const ganancia = rows.filter(r => netoPrincipal(r) > 0).length, perdida = rows.filter(r => netoPrincipal(r) < 0).length;
   return { total: rows.length, ganancia, perdida, sinMovimientos: sinMov, pctGanancia: Math.round(ganancia / rows.length * 100) };
 }
 export function saludChoferes() {
@@ -1314,7 +1320,7 @@ export function saludChoferes() {
     const pend = S.multas.filter(m => (m.estado === 'pendiente' || m.estado === 'vencida') && (responsableMulta(m) || {}).choferId === d.id);
     const multas = pend.length, multasPorFecha = pend.filter(m => !m.choferId).length;
     const siniestros = de('siniestros', 'choferId', d.id).filter(s => s.choferId === d.id).length;
-    return { driverId: d.id, nombre: d.nombre, score: driverScore(d.id), deuda: driverDebt(d.id), multas, multasPorFecha, siniestros };
+    return { driverId: d.id, nombre: d.nombre, score: driverScore(d.id), deuda: driverDebt(d.id), textoDeuda: textoDeudaChofer(d.id), multas, multasPorFecha, siniestros };
   });
 }
 export function alertasTendencia() {
@@ -1348,9 +1354,11 @@ export function proyeccionRentabilidadTendencia() {
   const promedioMensual = meses.reduce((a, b) => a + b, 0) / meses.length;
   return { promedioMensual, proyeccion3: promedioMensual * 3, proyeccion6: promedioMensual * 6, proyeccion12: promedioMensual * 12 };
 }
-export function driverTotalPagado(driverId) {
-  return de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-}
+// Lo que pagó un chofer, sin mezclar monedas: { ars, usd }.
+export const driverPagadoPorMoneda = driverId => sumarPorMoneda(de('payments', 'choferId', driverId).filter(p => p.choferId === driverId));
+export const driverTotalPagado = driverId => driverPagadoPorMoneda(driverId).ars;
+// Lo que debe, cada parte en su moneda: "US$ 60 y $ 5.000".
+export const textoDeudaChofer = driverId => { const t = deudaPorTipo(driverId); return textoMonedas({ ars: t.ars, usd: t.cuotas }, money, moneyUSD); };
 export function driverWeeksInfo(driverId) {
   const cars = de('cars', 'choferId', driverId).filter(c => c.choferId === driverId && isContract(c) && c.inicio && siguePagosEnApp(c));
   let totalWeeks = 0, lateWeeks = 0;
@@ -1388,7 +1396,7 @@ export function promedioIngresos3MesesChofer(driverId) {
     const desde = iso(new Date(t.getFullYear(), t.getMonth() - i, 1));
     const hasta = iso(new Date(t.getFullYear(), t.getMonth() - i + 1, 0));
     de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.fecha >= desde && p.fecha <= hasta).forEach(p => {
-      if (p.tipo === 'cuota') totalUSD += (+p.monto || 0); else total += (+p.monto || 0);
+      if (esEnDolares(p)) totalUSD += (+p.monto || 0); else total += (+p.monto || 0);
     });
   }
   return { promedio: Math.round(total / 3), promedioUSD: Math.round(totalUSD / 3) };
@@ -1418,14 +1426,14 @@ function pagosDelMes(offsetMeses) {
   return S.payments.filter(p => (p.fecha || '').slice(0, 7) === key);
 }
 export function cobradoDelMes(offsetMeses) {
-  return pagosDelMes(offsetMeses).filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
+  return sumarPorMoneda(pagosDelMes(offsetMeses)).ars;
 }
 export function cobradoDelMesUSD(offsetMeses) {
-  return pagosDelMes(offsetMeses).filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
+  return sumarPorMoneda(pagosDelMes(offsetMeses)).usd;
 }
 export function cobradoDelMesPorMetodo(offsetMeses) {
   const out = {};
-  pagosDelMes(offsetMeses).filter(p => p.tipo !== 'cuota').forEach(p => {
+  pagosDelMes(offsetMeses).filter(p => !esEnDolares(p)).forEach(p => {
     const m = p.metodo || 'sin_especificar';
     out[m] = (out[m] || 0) + (+p.monto || 0);
   });

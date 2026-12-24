@@ -4,6 +4,7 @@ import { val, uid, iso, today, esc } from '../utils.js';
 import { TIPOS } from '../constants.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
+import { faltaMoneda, selectorMoneda } from '../moneda-ui.js';
 import { carForm } from './car.js';
 import { driverForm } from './driver.js';
 import { patenteValida, avisarUnaVez } from '../validar.js';
@@ -39,6 +40,9 @@ export function altaRapidaAutoForm() {
     '<div><label class="f"><span>Inicio del contrato' + ob + '</span><input id="nr_inicio" type="date" value="' + iso(today()) + '"></label>' + errDiv('nr_inicio') + '</div></div>' +
     '<div class="small muted" style="margin:-4px 0 10px">Si todavía no tiene chofer, dejalo como <b>Disponible</b> y lo asignás después.</div>' +
   '</div>' +
+  '<div class="two"><label class="f"><span>Costo de compra <small>opcional</small></span><input id="nr_costoCompra" inputmode="decimal"></label>' +
+  '<div>' + selectorMoneda('nr_costoCompraMoneda', 'Moneda del costo') + errDiv('nr_costoCompraMoneda') + '</div></div>' +
+  '<label class="f"><span>Fecha de compra <small>opcional: con el dólar de ese día se calcula la rentabilidad</small></span><input id="nr_fechaCompra" type="date"></label>' +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarAltaRapidaAuto()">Crear auto</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>';
   openModal(h);
   onAltaRapidaAutoTipo();
@@ -72,8 +76,12 @@ export async function guardarAltaRapidaAuto() {
   if (conContrato && !choferId) return errorEn('nr_chofer', 'Elegí el chofer (o creá uno nuevo). Si todavía no tiene, poné el Estado en Disponible');
   if (conContrato && !(monto > 0)) return errorEn('nr_monto', 'Poné el monto semanal');
   if (conContrato && !inicio) return errorEn('nr_inicio', 'Poné la fecha de inicio del contrato');
+  const costoCompra = Math.max(0, +String(val('nr_costoCompra')).replace(/\./g, '').replace(',', '.') || 0);
+  if (faltaMoneda('nr_costoCompraMoneda', costoCompra)) return errorEn('nr_costoCompraMoneda', 'Elegí si el costo de compra está en pesos o en dólares');
   const o = {
     ...datosTituloPendiente(),
+    ...(costoCompra ? { costoCompra, costoCompraMoneda: val('nr_costoCompraMoneda') } : {}),
+    ...(val('nr_fechaCompra') ? { fechaCompra: val('nr_fechaCompra') } : {}),
     id: uid(), patente, marca, modelo, anio: String(anio), cilindrada, color: val('nr_color').trim(), tipo, choferId,
     inicio, monto,
     historialChoferes: choferId ? [{ choferId, desde: inicio, hasta: null }] : [],

@@ -2,7 +2,7 @@ import { telWa } from '../telefono.js';
 import { $, esc, money, moneyUSD, fdate } from '../utils.js';
 import { S } from '../state.js';
 import { openModal } from '../modal.js';
-import { plate, driverName, carById, alertaService, driverDebt, kmUltimaSemana } from '../calc.js';
+import { plate, driverName, carById, alertaService, driverDebt, textoDeudaChofer, kmUltimaSemana } from '../calc.js';
 import { TIPOS_INFRACCION, TIPOS_SINIESTRO, STOCK_CATEGORIAS } from '../constants.js';
 import { settings } from '../settings.js';
 
@@ -53,7 +53,7 @@ export function doSearch() {
     const esChofer = rows.length && rows[0].nombre !== undefined;
     el.innerHTML = '<div class="sec-t">' + smart.label + ' (' + rows.length + ')</div>' +
       (rows.length ? rows.map(x => esChofer ?
-        '<div class="card tap" onclick="driverForm(\'' + x.id + '\')">' + esc(x.nombre) + (driverDebt(x.id) ? ' <span class="small" style="color:var(--bad)">' + money(driverDebt(x.id)) + '</span>' : '') + '</div>' :
+        '<div class="card tap" onclick="driverForm(\'' + x.id + '\')">' + esc(x.nombre) + (driverDebt(x.id) ? ' <span class="small" style="color:var(--bad)">' + esc(textoDeudaChofer(x.id)) + '</span>' : '') + '</div>' :
         '<div class="card tap" onclick="carForm(\'' + x.id + '\')">' + plate(x.patente) + ' <span class="small muted">' + esc([x.marca, x.modelo].filter(Boolean).join(' ')) + '</span></div>'
       ).join('') : '<div class="small muted">Nada coincide con este filtro ahora.</div>');
     return;

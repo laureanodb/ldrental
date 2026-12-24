@@ -1,9 +1,30 @@
 // Cómo se muestra el resultado de un auto (la cuenta está en supabase/functions/_shared/rentabilidad.js).
-import { esc, money } from './utils.js';
+// El dato principal va en dólares, con los pesos al lado. Si falta alguna cotización van los pesos y el motivo.
+import { esc, money, moneyUSD } from './utils.js';
 
-// El neto en plata o, si no se puede calcular, por qué.
-export const textoNeto = r => (r.neto == null ? esc(r.incompleto) : money(r.neto));
-export const netoHtml = r => (r.neto == null ? '<span class="small muted" style="text-align:right">' + esc(r.incompleto) + '</span>' : '<b style="color:' + (r.neto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(r.neto) + '</b>');
+const color = n => 'color:' + (n >= 0 ? 'var(--ok)' : 'var(--bad)');
+const enDolares = r => (r.enUSD && r.enUSD.neto != null ? r.enUSD.neto : null);
+const faltaDolar = r => (r.enUSD && r.enUSD.incompleto) || '';
+// "US$ 120 ($ 150.000)", o solo pesos si no se pudo convertir.
+export const dosMonedas = (usd, ars) => (usd == null ? (ars == null ? '—' : money(ars)) : moneyUSD(usd) + (ars == null ? '' : ' (' + money(ars) + ')'));
+// Lo mismo para HTML, con los pesos más chicos.
+export const dosMonedasHtml = (usd, ars) => (usd == null || ars == null ? dosMonedas(usd, ars) : moneyUSD(usd) + ' <span class="small muted" style="font-weight:400">' + money(ars) + '</span>');
+
+// El neto en plata o, si no se puede calcular, por qué. Sin etiquetas: sirve para el PDF y las planillas.
+export const textoNeto = r => (r.neto == null ? r.incompleto : dosMonedas(enDolares(r), r.neto) + (enDolares(r) == null && faltaDolar(r) ? ' (' + faltaDolar(r) + ')' : ''));
+export function netoHtml(r) {
+  if (r.neto == null) return '<span class="small muted" style="text-align:right">' + esc(r.incompleto) + '</span>';
+  const usd = enDolares(r);
+  if (usd != null) return '<span style="text-align:right"><b style="' + color(usd) + '">' + moneyUSD(usd) + '</b> <span class="small muted" style="white-space:nowrap">' + money(r.neto) + '</span></span>';
+  return '<span style="text-align:right"><b style="' + color(r.neto) + '">' + money(r.neto) + '</b>' + (faltaDolar(r) ? '<div class="small muted">' + esc(faltaDolar(r)) + '</div>' : '') + '</span>';
+}
+// El retorno en dólares o, si no se puede, por qué. El de pesos va siempre aclarado: con inflación no dice lo mismo.
+export function textoRoi(r) {
+  if (r.enUSD.roi != null) return r.enUSD.roi + '% en dólares' + (r.roi != null ? ' (' + r.roi + '% en pesos)' : '');
+  if (r.roi == null) return '—';
+  return r.roi + '% en pesos (' + (faltaDolar(r) || 'sin dato en dólares') + ')';
+}
+export { textoPago } from '../supabase/functions/_shared/rentabilidad.js';
 // Los datos que faltan o que no cierran: siempre al lado del resultado.
 export function revisarHtml(r) {
   if (!r.revisar.length) return '';

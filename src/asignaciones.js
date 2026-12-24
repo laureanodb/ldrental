@@ -134,20 +134,25 @@ export function desgloseCobradoPorChofer(c) {
   if (!c || !(c.historialChoferes || []).some(h => h && h.choferId)) return [];
   const L = asignacionesDeAuto(c);
   const por = {};
-  const fila = id => por[id] || (por[id] = { choferId: id, cobrado: 0, gastos: 0 });
+  const fila = id => por[id] || (por[id] = { choferId: id, cobrado: 0, gastos: 0, usd: 0, neto: 0 }); // `cobrado` en pesos, `usd` las cuotas
   const contiene = (a, f) => a.desde <= f && (!a.hasta || f <= a.hasta);
   // Los mismos movimientos que la rentabilidad del auto, cada uno en su chofer.
-  const M = rentabilidadAuto(c).movimientos;
-  M.filter(x => x.clase === 'ingreso' || x.clase === 'recupero').forEach(x => {
+  // `netoUSD` va solo si todo lo de ese chofer tiene la cotización de su día.
+  const R = rentabilidadAuto(c), M = R.movimientos, enUSD = {};
+  const sumarUSD = (ch, usd) => { enUSD[ch] = usd == null || enUSD[ch] === null ? null : (enUSD[ch] || 0) + usd; };
+  M.filter(x => x.clase !== 'gasto').forEach(x => {
     const p = x.pago, a = p && asignacionDePago(p);
     const ch = p && p.asignacionId && a && a.id === p.asignacionId ? a.choferId : (x.choferId || (a && contiene(a, x.fecha) ? a.choferId : ''));
-    if (ch) fila(ch).cobrado += x.monto;
+    if (ch) { fila(ch)[x.clase === 'usd' ? 'usd' : 'cobrado'] += x.monto; sumarUSD(ch, x.usd); }
   });
   // Gastos: la multa cobrada a un chofer va con él; el resto, al tramo de su fecha (el activo primero, después los cerrados).
   const orden = L.slice().sort((x, y) => (x.estado === 'activa' ? 0 : x.hasta ? 1 : 2) - (y.estado === 'activa' ? 0 : y.hasta ? 1 : 2));
   M.filter(x => x.clase === 'gasto').forEach(x => {
     const ch = x.choferId || (orden.find(a => contiene(a, x.fecha)) || {}).choferId;
-    if (ch) fila(ch).gastos += x.monto;
+    if (ch) { fila(ch).gastos += x.monto; sumarUSD(ch, x.usd == null ? null : -x.usd); }
   });
-  return Object.values(por).map(x => Object.assign(x, { neto: x.cobrado - x.gastos })).sort((a, b) => b.cobrado - a.cobrado);
+  // Quien lo tiene (o tuvo) financiado no tiene neto: sus cobros se siguen en Kuotta y no se restan pesos a dólares.
+  const deCuotas = new Set((c.historialChoferes || []).filter(h => h && h.tipoContrato === 'financiado').map(h => h.choferId).concat(c.tipo === 'financiado' || c.tipoPrevioTaller === 'financiado' ? [c.choferId] : []));
+  return Object.values(por).map(({ usd, ...x }) => Object.assign(x, { neto: usd || deCuotas.has(x.choferId) ? null : x.cobrado - x.gastos }, usd ? { cobradoUSD: usd } : enUSD[x.choferId] != null && !deCuotas.has(x.choferId) ? { netoUSD: Math.round(enUSD[x.choferId] * 100) / 100 } : {}))
+    .sort((a, b) => b.cobrado - a.cobrado || (b.cobradoUSD || 0) - (a.cobradoUSD || 0));
 }

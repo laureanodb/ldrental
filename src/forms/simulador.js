@@ -8,6 +8,7 @@ import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
+import { precioSugeridoUSD } from '../moneda-ui.js';
 
 const PRESETS = [6, 12, 18, 24, 30, 36, 42, 48, 60];
 const PLAZOS_DEFAULT = [{ meses: 12, tasa: 25 }, { meses: 24, tasa: 28 }, { meses: 36, tasa: 32 }, { meses: 48, tasa: 36 }];
@@ -42,14 +43,16 @@ let simCarId = '';
 export function simuladorFinanciacionForm(carId) {
   simCarId = carId || '';
   const c = carId ? de('cars', 'id', carId)[0] : null;
+  const sugerido = c ? precioSugeridoUSD(c) : { usd: null, nota: '' };
   plazos = plazosGuardados();
   const autos = S.cars.filter(x => !x.vendido).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   const h = '<h3>Simulador de financiación</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Cuotas semanales en dólares, con interés sobre saldo. Cambiá la tasa de cada plazo y mirá cómo queda la cuota.</div>' +
     '<label class="f"><span>Auto <small>opcional</small></span><select id="sf_car" onchange="simuladorElegirAuto(this.value)"><option value="">Sin elegir</option>' +
       autos.map(x => '<option value="' + x.id + '"' + (x.id === simCarId ? ' selected' : '') + '>' + esc(x.patente) + (x.marca || x.modelo ? ' · ' + esc([x.marca, x.modelo, x.anio].filter(Boolean).join(' ')) : '') + '</option>').join('') + '</select></label>' +
-    '<div class="two"><label class="f"><span>Precio del auto (US$)</span><input id="sf_precio" inputmode="decimal" value="' + esc(c ? (c.valorMercado || c.costoCompra || '') : '') + '" oninput="simuladorCalcular()"></label>' +
+    '<div class="two"><label class="f"><span>Precio del auto (US$)</span><input id="sf_precio" inputmode="decimal" value="' + esc(sugerido.usd || '') + '" oninput="simuladorCalcular()"></label>' +
     '<label class="f"><span>Anticipo (US$)</span><input id="sf_anticipo" inputmode="decimal" value="0" oninput="simuladorCalcular()"></label></div>' +
+    '<div class="small muted" id="sf_precio_nota" style="margin:-4px 0 8px">' + esc(sugerido.nota) + '</div>' +
     '<label class="f"><span>Gastos que se suman a la financiación (US$) <small>opcional: transferencia, gestoría…</small></span><input id="sf_gastos" inputmode="decimal" value="0" oninput="simuladorCalcular()"></label>' +
     '<div class="sec-t">Plazos y tasa anual en dólares</div><div id="sf_plazos"></div>' +
     '<div id="sf_res"></div>' +
@@ -94,7 +97,10 @@ export function simuladorAgregarPlazo() {
 export function simuladorElegirAuto(id) {
   simCarId = id;
   const c = de('cars', 'id', id)[0];
-  if (c && (c.valorMercado || c.costoCompra)) $('#sf_precio').value = c.valorMercado || c.costoCompra;
+  const s = c ? precioSugeridoUSD(c) : { usd: null, nota: '' };
+  // Si el valor está en pesos y no se puede pasar a dólares, el campo queda vacío y la nota dice por qué.
+  if (s.usd || s.nota) $('#sf_precio').value = s.usd || '';
+  const nota = document.getElementById('sf_precio_nota'); if (nota) nota.textContent = s.nota;
   simuladorCalcular();
 }
 function leerEntradas() {

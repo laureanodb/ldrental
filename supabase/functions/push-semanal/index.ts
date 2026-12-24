@@ -10,6 +10,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { esperadoAlquiler } from '../_shared/tarifas.js';
 import { pagosDelContrato } from '../_shared/cobros-contrato.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { sumarPorMoneda } from '../_shared/dolar.js';
 
 const AVISO_DIAS = 15;
 // Los mismos vencimientos que la app (VENC en src/constants.js): el GNC son dos campos, oblea y prueba hidráulica.
@@ -43,10 +44,7 @@ Deno.serve(async () => {
     const cars = carsRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
     const payments = paymentsRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
 
-    const cobradoSemana = payments.filter((p: any) => p.tipo !== 'cuota' && p.fecha >= haceSieteDiasIso)
-      .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-    const cobradoSemanaUSD = payments.filter((p: any) => p.tipo === 'cuota' && p.fecha >= haceSieteDiasIso)
-      .reduce((a: number, p: any) => a + (+p.monto || 0), 0);
+    const { ars: cobradoSemana, usd: cobradoSemanaUSD } = sumarPorMoneda(payments.filter((p: any) => p.fecha >= haceSieteDiasIso));
 
     let deudaTotal = 0, deudaTotalUSD = 0;
     for (const c of cars) {

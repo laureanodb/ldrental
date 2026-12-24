@@ -8,6 +8,7 @@ import { de } from '../memo.js';
 import { calc, driverName, badge } from '../calc.js';
 import { esMensual, montoMensual, cuotasMensuales, totalPlan, cargosFinanciados, cargoVencido } from '../financiados.js';
 import { cotizacion } from '../dolar.js';
+import { compraDelAuto } from '../moneda-ui.js';
 import { INCOMPLETO } from '../../supabase/functions/_shared/rentabilidad.js';
 
 const carDe = id => de('cars', 'id', id)[0];
@@ -101,7 +102,8 @@ export async function borrarCargoFinanciado(carId, xid) {
 export function rankingFinanciaciones() {
   return S.cars.filter(c => c.tipo === 'financiado' && c.inicio && +c.monto > 0 && !c.vendido && c.choferId && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo).map(c => {
     const i = calc(c);
-    const puesto = +c.costoCompraUSD || 0;
+    // Sin el costo en dólares, el de compra pasado con el dólar de ese día (si la moneda está confirmada).
+    const k = compraDelAuto(c), puesto = +c.costoCompraUSD || (k.hay && !k.confirmar && k.compra.usd) || 0;
     const anticipo = +c.anticipo || 0;
     const total = i.total + anticipo;
     const cobrado = i.paid + anticipo;

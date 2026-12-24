@@ -12,7 +12,7 @@ import { iniciarAlertasSupervisor, detenerAlertasSupervisor } from './admin-aler
 import { brandH1, cargarSettingsServidor, settings } from './settings.js';
 import { generarGastosRecurrentes } from './recurrentes.js';
 import { checkChangelog } from './changelog.js';
-import { cargarDolar } from './dolar.js';
+import { cargarDolar, cargarSerieDolar } from './dolar.js';
 import { biometricRegistrado } from './biometric.js';
 import { tocarDatos } from './memo.js';
 import { nuevaContrasenaForm } from './forms/contrasena.js';
@@ -85,9 +85,11 @@ export async function start() {
       if (document.visibilityState !== 'visible' || !S.user) return;
       cargarSettingsServidor().then(changed => { if (changed) render(); verificarCierreForzado(); });
       cargarSensibles().then(hay => { if (hay) render(); });
+      cargarSerieDolar().then(cambio => { if (cambio) render(); });
     });
   }
   cargarDolar().then(() => render());
+  cargarSerieDolar().then(cambio => { if (cambio) render(); }); // por detrás: la app no la espera
   const resto = COLS.filter(c => !PRIORITY_COLS.includes(c));
   Promise.all(resto.map(load)).then(() => { render(); generarGastosRecurrentes(); suscribirEnVivo(); });
   vigilarVuelta();

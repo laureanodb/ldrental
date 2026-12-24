@@ -2,7 +2,7 @@ import { telWa } from '../telefono.js';
 import { $, esc, val, uid, money, moneyUSD, fdate, iso, today } from '../utils.js';
 import { S } from '../state.js';
 import { DOCS, RATINGS, MULTA_ESTADOS, ETAPAS_PROSPECTO, ONBOARDING_ITEMS, CANALES_PROSPECTO, METODOS_PAGO, COMUNICACION_TIPOS } from '../constants.js';
-import { estadoPlan, seguroPendiente, seguroPendienteDesde, plate, driverDebt, deudaPorTipo, textoDesglose, otrasDeudasDetalle, otrasSaldoTotal,carHistoryForDriver, driverScore, multasDeChofer, estadoMultaCls, badge, saldoDeposito, desgloseDepositoChofer, gruposDuplicadosLedger, depositosDeChofer, saldoSemanaAdelantada, semanaAdelantadaDeChofer, sugerirAptoFinanciar, driverEnRiesgo, driverCalificaBono, puntosLicencia, metodoPreferidoChofer, estadoGeneralChofer, promedioIngresos3MesesChofer, encuestasDeChofer, promedioNpsChofer, desafiosCumplidos, vs } from '../calc.js';
+import { estadoPlan, seguroPendiente, seguroPendienteDesde, plate, driverDebt, textoDeudaChofer, deudaPorTipo, textoDesglose, otrasDeudasDetalle, otrasSaldoTotal,carHistoryForDriver, driverScore, multasDeChofer, estadoMultaCls, badge, saldoDeposito, desgloseDepositoChofer, gruposDuplicadosLedger, depositosDeChofer, saldoSemanaAdelantada, semanaAdelantadaDeChofer, sugerirAptoFinanciar, driverEnRiesgo, driverCalificaBono, puntosLicencia, metodoPreferidoChofer, estadoGeneralChofer, promedioIngresos3MesesChofer, encuestasDeChofer, promedioNpsChofer, desafiosCumplidos, vs } from '../calc.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { renderFiles, purgeFiles } from '../files.js';
@@ -149,9 +149,8 @@ export function driverForm(id) {
   if (ex) financiacion += seccionComprobantesPortal(d);
   if (ex) {
     const cars = de('cars', 'choferId', d.id).filter(c => c.choferId === d.id); const debt = driverDebt(d.id); const score = driverScore(d.id);
-    const mon = cars.some(c => c.registrarPagosEnApp && c.tipo === 'financiado') ? moneyUSD : money;
     financiacion += '<div class="card"><div class="row between"><span class="muted">Autos</span><span>' + (cars.length ? cars.map(c => plate(c.patente)).join(' ') : 'Ninguno') + '</span></div>' +
-    '<div class="row between"><span class="muted">Deuda</span><b style="color:' + (debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + mon(debt) + '</b></div>' +
+    '<div class="row between"><span class="muted">Deuda</span><b style="color:' + (debt > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + textoDeudaChofer(d.id) + '</b></div>' +
     (debt > 0 ? '<div class="small muted" style="text-align:right;margin:-2px 0 4px">' + esc(textoDesglose(deudaPorTipo(d.id))) + '</div>' : '') +
     // Saldos separados del alquiler: cuotas / otras deudas (con lo que falta de cuotas futuras) y multas.
     (() => {

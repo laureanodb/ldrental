@@ -1,4 +1,5 @@
-import { val, uid, esc, money } from '../utils.js';
+import { val, uid, esc } from '../utils.js';
+import { dosMonedas, dosMonedasHtml, textoNeto } from '../rentabilidad-ui.js';
 import { save } from '../data.js';
 import { carById, rentabilidadAuto, repartoSocios } from '../calc.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -41,10 +42,10 @@ export async function reporteSocios(carId) {
     doc.setFontSize(15); doc.text(settings.companyName || 'LD Rental', margin, y); y += 8;
     doc.setFontSize(12); doc.text('Reparto de socios — ' + (c.patente || ''), margin, y); y += 10;
     doc.setFontSize(10);
-    doc.text('Rentabilidad neta acumulada: ' + Math.round(r.neto).toLocaleString('es-AR'), margin, y); y += 8;
+    doc.text('Rentabilidad neta acumulada: ' + textoNeto(r), margin, y); y += 8;
     r.socios.forEach(s => {
       doc.text(s.nombre + ' (' + s.pct + '%)', margin, y);
-      doc.text(Math.round(s.monto).toLocaleString('es-AR'), margin + 130, y);
+      doc.text(dosMonedas(s.montoUSD, s.monto), margin + 110, y);
       y += 7;
     });
     if (r.sinAsignarPct > 0) { y += 2; doc.setTextColor(140); doc.text('Sin asignar: ' + r.sinAsignarPct + '%', margin, y); doc.setTextColor(0); }
@@ -63,7 +64,8 @@ export function seccionSocios(c) {
   } else if (!r) {
     h += '<div class="small muted" style="margin-bottom:8px">' + 'No se calcula el reparto: ' + rentabilidadAuto(c).incompleto + '.' + '</div>';
   } else {
-    h += r.socios.map(s => '<div class="card row between small"><span>' + esc(s.nombre) + ' (' + s.pct + '%)</span><span class="row" style="gap:8px"><b style="color:' + (s.monto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(s.monto) + '</b>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarSocio(\'' + c.id + '\',\'' + s.id + '\'))">Quitar</button>' : '') + '</span></div>').join('');
+    h += r.socios.map(s => '<div class="card row between small"><span>' + esc(s.nombre) + ' (' + s.pct + '%)</span><span class="row" style="gap:8px"><b style="color:' + ((s.montoUSD ?? s.monto) >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + dosMonedasHtml(s.montoUSD, s.monto) + '</b>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarSocio(\'' + c.id + '\',\'' + s.id + '\'))">Quitar</button>' : '') + '</span></div>').join('');
+    if (r.enUSD.incompleto) h += '<div class="small muted">' + esc(r.enUSD.incompleto) + '</div>';
     if (r.sinAsignarPct > 0) h += '<div class="small muted" style="margin:4px 0 8px">Sin asignar: ' + r.sinAsignarPct + '%</div>';
   }
   h += '<div class="row" style="margin:8px 0 20px"><button class="btn sec grow" onclick="socioForm(\'' + c.id + '\')">+ Agregar socio</button>' +

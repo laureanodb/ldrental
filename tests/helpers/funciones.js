@@ -49,9 +49,10 @@ function clienteDe(db, errorAlLeer) {
    `voz` (recibe el formulario del pedido de transcripción y devuelve el texto "escuchado", o tira error) habilita las
    notas de voz; los pedidos quedan en `pedidosVoz`. `comando` (recibe el texto) devuelve el comando que "entiende" la IA. `secrets` suma o pisa variables de entorno.
    `envioFalla` (recibe el mensaje que sale por WhatsApp) devuelve el error de Meta si tiene que rechazarlo, o lo tira si se corta la red.
+   `dolar` (recibe la dirección) devuelve la serie de argentinadatos, o tira error; sin esto es como no tener internet. Los pedidos quedan en `pedidosDolar`.
    `errorAlLeer` (recibe la tabla y desde qué fila se pide) devuelve el error de la base ({ message, code }) si esa lectura tiene que fallar. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer } = {}) {
-  const subidas = [], pedidosIA = [], pedidosVoz = [];
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar } = {}) {
+  const subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = [], estados = []; let atender = null;
   const Deno = { env: { get: k => env[k] }, serve: h => { atender = h; } };
@@ -66,6 +67,11 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
       pedidosVoz.push({ url: String(u), clave: o.headers.Authorization, datos: o.body });
       const text = await voz(o.body);
       return { ok: true, status: 200, json: async () => ({ text }) };
+    }
+    if (String(u).startsWith('https://api.argentinadatos.com/')) {
+      pedidosDolar.push({ url: String(u), conLimite: Boolean(o && o.signal) });
+      if (!dolar) throw new Error('sin internet');
+      return { ok: true, status: 200, json: async () => dolar(String(u)) };
     }
     const medio = String(u).split('/').pop();
     if (medios[medio]) return String(u).startsWith('http://archivo/') ? { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } : { ok: true, json: async () => ({ url: 'http://archivo/' + medio, mime_type: medios[medio] }) };
@@ -82,7 +88,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     estados.push(r.status);
     try { return JSON.parse(r.body); } catch (e) { return r.body; }
   };
-  return { pedir, mensajes, pushes, estados, subidas, pedidosIA, pedidosVoz };
+  return { pedir, mensajes, pushes, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar };
 }
 let n = 0;
 // Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document | audio }), o el botón "Confirmar" de una acción.

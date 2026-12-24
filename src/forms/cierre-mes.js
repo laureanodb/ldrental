@@ -7,14 +7,15 @@ import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
 import { isAdmin } from '../roles.js';
 import { vigentes } from '../gastos-vigentes.js';
+import { sumarPorMoneda } from '../../supabase/functions/_shared/dolar.js';
 
 const nombreMes = m => { const t = new Date(m + '-02').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }); return t.charAt(0).toUpperCase() + t.slice(1); };
 function resumen(m) {
   const P = S.payments.filter(p => String(p.fecha).slice(0, 7) === m);
   const G = vigentes().filter(g => String(g.fecha).slice(0, 7) === m);
+  const T = sumarPorMoneda(P);
   return {
-    cobradoARS: P.filter(p => p.tipo !== 'cuota').reduce((s, p) => s + (+p.monto || 0), 0),
-    cobradoUSD: P.filter(p => p.tipo === 'cuota').reduce((s, p) => s + (+p.monto || 0), 0),
+    cobradoARS: T.ars, cobradoUSD: T.usd,
     gastos: G.reduce((s, g) => s + (+g.costo || 0), 0), nCobros: P.length, nGastos: G.length,
     pendientesAprobacion: ((S.pendientes || {}).gastos || []).filter(g => String(g.fecha).slice(0, 7) === m).length,
   };

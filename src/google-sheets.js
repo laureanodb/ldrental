@@ -5,6 +5,7 @@ import { TIPOS_INFRACCION, MULTA_ESTADOS } from './constants.js';
 import { toast } from './modal.js';
 import { mantenimientosFiltrados } from './views/mantenimiento.js';
 import { de } from './memo.js';
+import { esEnDolares } from '../supabase/functions/_shared/dolar.js';
 
 const SHEET_ID_KEY = 'flota-sheet-id';
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
@@ -37,10 +38,10 @@ async function obtenerOCrearPlanilla() {
 export async function syncSheetsUI() {
   try {
     const id = await obtenerOCrearPlanilla();
-    const rows = [['Fecha', 'Patente', 'Chofer', 'Tipo', 'Monto', 'Método', 'Nota']];
+    const rows = [['Fecha', 'Patente', 'Chofer', 'Tipo', 'Monto', 'Método', 'Nota', 'Moneda']];
     S.payments.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(p => {
       const c = carById(p.carId);
-      rows.push([p.fecha, c ? c.patente : '', driverName(p.choferId), p.tipo, p.monto, p.metodo || '', p.nota || '']);
+      rows.push([p.fecha, c ? c.patente : '', driverName(p.choferId), p.tipo, p.monto, p.metodo || '', p.nota || '', esEnDolares(p) ? 'USD' : 'ARS']);
     });
     await googleFetch(SHEETS_BASE + '/' + id + '/values/A1:Z' + (rows.length + 1) + '?valueInputOption=RAW', {
       method: 'PUT',

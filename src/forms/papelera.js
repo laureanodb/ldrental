@@ -56,7 +56,7 @@ export async function restaurarPapelera(id) {
     ok = await save('cars', Object.assign({}, c, { ordenes: (c.ordenes || []).filter(o => o.id !== x.obj.id).concat([x.obj]) }));
   } else {
     if ((S[x.col] || []).some(r => r.id === x.obj.id)) { toast('Ese registro ya existe, no hace falta recuperarlo'); }
-    else ok = await save(x.col, x.obj);
+    else ok = await save(x.col, x.obj, { talCual: true });
   }
   if (!ok) return;
   saveSettings({ papelera: vigentes().filter(v => v.id !== id) });

@@ -10,7 +10,7 @@ import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { actualizarKm } from './car.js';
 import { leerDocumento } from '../ia.js';
-import { cotizacion, textoCotizacion } from '../dolar.js';
+import { cotizacion, cotizar, textoCotizacion } from '../dolar.js';
 import { subirArchivoSuelto } from '../files.js';
 import { de } from '../memo.js';
 import { esMensual, montoMensual } from '../financiados.js';
@@ -53,6 +53,7 @@ function avisosDelActual(c) {
 }
 export function avisoMontoCobro() {
   const auto = carById(val('p_car'));
+  dolarSegunFecha();
   if (auto) pintarAnterior('p', auto, datosAnterior());
   const quien = document.getElementById('p_deQuien');
   if (quien && quien.value !== 'actual') { const a = document.getElementById('p_montoAviso'); if (a) a.style.display = 'none'; return; }
@@ -190,9 +191,26 @@ function actualizarPesosBox() {
   const esCuota = $('#p_tipo').value === 'cuota';
   box.style.display = esCuota ? '' : 'none';
   if (!esCuota) return;
-  const cot = cotizacion();
-  if (!val('p_cot') && cot) $('#p_cot').value = cot.valor;
-  $('#p_cotInfo').textContent = cot ? textoCotizacion() + (cot.manual ? '' : ' (cotización del día)') : 'Sin cotización del día: escribí a cuánto tomás el dólar.';
+  const cot = dolarDelCobro();
+  if (cot && (!val('p_cot') || +val('p_cot') === dolarPuesto)) { $('#p_cot').value = cot.valor; dolarPuesto = cot.valor; }
+  $('#p_cotInfo').textContent = cot ? cot.texto : 'Sin cotización del día: escribí a cuánto tomás el dólar.';
+}
+// El dólar de la fecha del cobro. Si es de otro día y no se consigue, se propone el de hoy pero se avisa.
+let dolarPuesto = 0, fechaDolar = ''; // el valor que puso la app: si el usuario escribió otro, no se toca
+function dolarDelCobro() {
+  const fecha = val('p_fecha'), hoy = cotizacion();
+  if (!fecha || fecha === iso(today())) return hoy && { valor: hoy.valor, nombre: textoCotizacion(), texto: textoCotizacion() + (hoy.manual ? '' : ' (cotización del día)') };
+  const x = cotizar(fecha);
+  if (x) { const t = 'Dólar del ' + fdate(x.fecha) + ': ' + money(x.valor); return { valor: x.valor, nombre: t, texto: t }; }
+  const t = textoCotizacion() + '. Ojo: es el dólar de hoy, no el del ' + fdate(fecha);
+  return hoy && { valor: hoy.valor, nombre: textoCotizacion() + ' (de hoy, no del ' + fdate(fecha) + ')', texto: t + '. Si lo tomaste a otro valor, escribilo.' };
+}
+// Al cambiar la fecha de una cuota cambia el dólar propuesto y, si pagó en pesos, la cuenta.
+function dolarSegunFecha() {
+  if (val('p_tipo') !== 'cuota' || val('p_fecha') === fechaDolar) return;
+  fechaDolar = val('p_fecha');
+  actualizarPesosBox();
+  if (+val('p_pesos')) onPayPesos();
 }
 // Financiados: la cuota se lleva en dólares. Si pagó en pesos, se escribe lo que dio y el dólar, y se convierte.
 export function monedaCobro(m) {
@@ -335,9 +353,8 @@ export async function savePay(btn, otro) {
   const comp = comprobantePortal;
   if (comp) o.files = [{ id: comp.id, name: (comp.driverId ? 'comprobante-portal-' : 'comprobante-') + comp.fecha + '.' + (String(comp.type || '').split('/')[1] || 'jpg').replace('jpeg', 'jpg'), cat: 'comprobante', type: comp.type, size: comp.size, fecha: comp.fecha }];
   if (comprobanteRef) o.comprobanteRef = comprobanteRef;
-  // Dólar del día guardado en cada cuota, para que los números viejos no cambien con el dólar de hoy.
-  if (tipo === 'cuota' && cotizacion()) { o.cotizacionDia = cotizacion().valor; o.cotizacionDiaNombre = textoCotizacion(); }
-  if (tipo === 'cuota' && +val('p_pesos') > 0 && +val('p_cot') > 0) { o.pesos = +val('p_pesos'); o.cotizacion = +val('p_cot'); o.cotizacionNombre = (cotizacion() && +val('p_cot') === cotizacion().valor) ? textoCotizacion() : 'Dólar a mano'; }
+  // El dólar del día lo agrega save() a todos los cobros nuevos (ver dolar.js), según la fecha cargada.
+  if (tipo === 'cuota' && +val('p_pesos') > 0 && +val('p_cot') > 0) { o.pesos = +val('p_pesos'); o.cotizacion = +val('p_cot'); const x = dolarDelCobro(); o.cotizacionNombre = x && +val('p_cot') === x.valor ? x.nombre : 'Dólar a mano'; }
   const km = val('p_km');
   if (!(await save('payments', o))) return;
   comprobantePortal = null; comprobanteRef = '';

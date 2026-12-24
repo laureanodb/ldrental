@@ -12,8 +12,10 @@ import { seccionConsultaAuto } from './consulta-multas.js';
 import { camposOrigenCompra, datosOrigenCompra, seccionPrecioMinimo } from './compras.js';
 import { camposFinanciado, seccionCargosFinanciados, onFrecuencia, datosFinanciado } from './financiados-ui.js';
 import { registraPagosEnApp } from '../financiados.js';
-import { FALTA_COSTO } from '../../supabase/functions/_shared/rentabilidad.js';
-import { netoHtml, revisarHtml } from '../rentabilidad-ui.js';
+import { FALTA_COSTO, INCOMPLETO } from '../../supabase/functions/_shared/rentabilidad.js';
+import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
+import { dosMonedas, dosMonedasHtml, netoHtml, revisarHtml } from '../rentabilidad-ui.js';
+import { datoMoneda, faltaMoneda, mercadoVsInvertido, notaHtml, selectorMoneda } from '../moneda-ui.js';
 import { seccionPapeles, seccionCedulas, seccionVtv, seccionBateria, seccionCubiertas, seccionValorMercado, campoSeguroApps, seccionCodigosFalla, badgeAutoProblema, completarAuto } from './auto-extra.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -152,10 +154,8 @@ export function carForm(id) {
 
   /* ---- Datos ---- */
   let datos = ex ? seccionPapeles(c) + seccionPatenteAuto(c) + seccionDanos(c) + seccionActas(c) + seccionFichaModelo(c) : '';
-  if (ex && c.tipo !== 'financiado' && c.valorMercado && c.costoCompra) {
-    const dif = c.valorMercado - c.costoCompra;
-    datos += '<div class="card row between"><span class="muted">Valor de mercado vs. invertido</span><b style="color:' + (dif >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(dif) + '</b></div>';
-  }
+  const mvi = ex && c.tipo !== 'financiado' ? mercadoVsInvertido(c) : null;
+  if (mvi) datos += '<div class="card row between"><span class="muted">Valor de mercado vs. invertido' + notaHtml(mvi.nota) + '</span><b style="text-align:right;color:' + ((mvi.usd ?? mvi.ars) >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + dosMonedasHtml(mvi.usd, mvi.ars) + '</b></div>';
   datos += botonTituloAuto(ex);
   datos += botonesGrupos('auto');
   datos += grupo('auto', 'ident', 'Identificación', 'patente, marca, modelo, km y estado', ('<div class="two"><label class="f"><span>Patente</span><input id="c_patente" value="' + esc(c.patente) + '" autocapitalize="characters"></label>' +
@@ -174,13 +174,16 @@ export function carForm(id) {
   '<label class="f"><span>Kilometraje actual' + (ex && (c.kmHistorial || []).length ? ' <a class="tap small" style="text-decoration:underline;font-weight:400" onclick="kmHistorialView(\'' + c.id + '\')">historial</a>' : '') + '</span><input id="c_km" inputmode="numeric" value="' + esc(c.km) + '"></label>' +
   '<label class="f"><span>Estado</span><select id="c_tipo" data-orig="' + esc(ex ? c.tipo : '') + '" onchange="onTipo(this)">' + Object.keys(TIPOS).map(k => '<option value="' + k + '"' + (c.tipo === k ? ' selected' : '') + '>' + TIPOS[k] + '</option>').join('') + '</select></label>' +
   '</div>'), true);
-  datos += grupo('auto', 'compra', 'Compra, valor y costos', 'precio, a quién se compró, valor de mercado, patente mensual', ('<label class="f"><span>Costo de compra</span><input id="c_costocompra" inputmode="decimal" value="' + esc(c.costoCompra || '') + '"></label>' +
+  datos += grupo('auto', 'compra', 'Compra, valor y costos', 'precio, a quién se compró, valor de mercado, patente mensual', ('<div class="two"><label class="f"><span>Costo de compra</span><input id="c_costocompra" inputmode="decimal" value="' + esc(c.costoCompra || '') + '"></label>' +
+  selectorMoneda('c_costocompraMoneda', 'Moneda del costo', c.costoCompra, c.costoCompraMoneda) + '</div>' +
+  '<div class="small muted" style="margin:-4px 0 8px">Se pasa de una moneda a la otra con el dólar de la fecha de compra.</div>' +
   camposOrigenCompra(c) +
-  '<label class="f"><span>Valor de mercado actual</span><input id="c_valormercado" inputmode="decimal" value="' + esc(c.valorMercado || '') + '"></label>' + (ex ? seccionValorMercado(c) : '') +
+  '<label class="f"><span>Valor de mercado actual <small>en pesos</small></span><input id="c_valormercado" inputmode="decimal" value="' + esc(c.valorMercado || '') + '"></label>' + (ex ? seccionValorMercado(c) : '') +
   '<div class="two"><label class="f"><span>Fecha de compra</span><input id="c_fechaCompra" type="date" value="' + esc(c.fechaCompra) + '"></label>' +
   '<label class="f"><span>Dónde se compró</span><input id="c_dondeCompro" value="' + esc(c.dondeCompro) + '"></label></div>' +
   '<div class="two"><label class="f"><span>Gastos de patentamiento <small>opcional</small></span><input id="c_gastosPatentamiento" inputmode="decimal" value="' + esc(c.gastosPatentamiento || '') + '"></label>' +
-  '<label class="f"><span>Titular registral <small>si no es la empresa</small></span><input id="c_titularRegistral" value="' + esc(c.titularRegistral) + '"></label></div>' +
+  selectorMoneda('c_gastosPatentamientoMoneda', 'Moneda del patentamiento', c.gastosPatentamiento, c.gastosPatentamientoMoneda) + '</div>' +
+  '<label class="f"><span>Titular registral <small>si no es la empresa</small></span><input id="c_titularRegistral" value="' + esc(c.titularRegistral) + '"></label>' +
   '<div class="sec-t">Costos mensuales</div>' +
   '<div class="small muted" style="margin:-4px 0 8px">Si cargás un monto mensual de patente, la app genera el gasto automáticamente cada mes (dejalo en 0 para no generarlo).' + (!isAdmin() ? ' Solo un administrador puede editar estos montos.' : '') + '</div>' +
   '<div class="two">' +
@@ -323,9 +326,10 @@ export function carForm(id) {
     const mp = canVerFinanzas() && mejorPeorMesAuto(c); // es el neto: solo quien ve las finanzas
     if (mp) {
       const mesLabel = k => new Date(k + '-02').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-      contrato += '<div class="sec-t">Mejor y peor mes (neto)</div><div class="card">' +
-      '<div class="row between small"><span class="muted">Mejor: ' + esc(mesLabel(mp.mejor[0])) + '</span><b style="color:' + (mp.mejor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(mp.mejor[1]) + '</b></div>' +
-      '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:' + (mp.peor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(mp.peor[1]) + '</b></div></div>';
+      const plata = mp.moneda === 'USD' ? moneyUSD : money;
+      contrato += '<div class="sec-t">Mejor y peor mes (neto' + (mp.moneda === 'USD' ? ', en dólares' : ', en pesos') + ')</div><div class="card">' +
+      '<div class="row between small"><span class="muted">Mejor: ' + esc(mesLabel(mp.mejor[0])) + '</span><b style="color:' + (mp.mejor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + plata(mp.mejor[1]) + '</b></div>' +
+      '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:' + (mp.peor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + plata(mp.peor[1]) + '</b></div></div>';
     }
   }
   contrato += '<div id="contrato"><label class="f"><span id="lblpersona">' + rolDeAuto(c) + '</span><select id="c_chofer" data-prev="' + esc(c.choferId || '') + '"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '"' : '') + ' onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;' + (c.choferId ? 'if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'' : '') + '"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + S.drivers.filter(d => (!d.inactivo && !d.prospecto) || d.id === c.choferId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' + casillaComprador('c', c.tipo) +
@@ -430,11 +434,12 @@ export function carForm(id) {
     /* ---- Historial ---- */
     hist += seccionPrecioMinimo(c);
     if (c.vendido && c.precioVenta) {
-      const r = rentabilidadAuto(c), fila = (l, v) => '<div class="row between small"><span class="muted">' + l + '</span><span>' + v + '</span></div>';
+      const r = rentabilidadAuto(c), U = r.enUSD, fila =(l, v) => '<div class="row between small"><span class="muted">' + l + '</span><span>' + v + '</span></div>';
       hist += '<div class="card"><div class="sec-t" style="margin-top:0">Resultado de la venta</div>' +
-        fila('Compra y patentamiento', r.invertido ? money(r.invertido) : FALTA_COSTO) + fila('Ingresos', money(r.ingresos)) + (r.recuperos ? fila('Recuperado del chofer', money(r.recuperos)) : '') +
-        fila('Gastos', money(r.gastos)) + fila('Precio de venta', money(r.precioVenta)) +
-        '<div class="row between" style="margin-top:6px"><b>Resultado</b>' + netoHtml({ neto: r.resultadoVenta, incompleto: r.incompleto || FALTA_COSTO }) + '</div>' + revisarHtml(r) + '</div>';
+        fila('Compra y patentamiento', r.invertido || U.invertido ? dosMonedas(U.invertido, r.invertido) : FALTA_COSTO) + fila('Ingresos', r.ingresosUSD ? textoMonedas({ ars: r.ingresos, usd: r.ingresosUSD }, money, moneyUSD) : dosMonedas(U.ingresos, r.ingresos)) + (r.recuperos ? fila('Recuperado del chofer', dosMonedas(U.recuperos, r.recuperos)) : '') +
+        fila('Gastos', dosMonedas(U.gastos, r.gastos)) + fila('Precio de venta', money(r.precioVenta)) +
+        '<div class="row between" style="margin-top:6px"><b>Resultado</b>' + (r.resultadoVenta == null && U.resultadoVenta != null ? '<b style="color:' + (U.resultadoVenta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + moneyUSD(U.resultadoVenta) + '</b>' :
+          netoHtml({ neto: r.resultadoVenta, incompleto: r.incompleto || (U.invertido && r.invertido == null ? 'falta la cotización del día de la compra' : FALTA_COSTO), enUSD: { neto: U.resultadoVenta, incompleto: U.incompleto || 'sin dato en dólares: falta la cotización del día de la compra o de la venta' } })) + '</div>' + revisarHtml(r) + '</div>';
     }
     const LT = lineaDeTiempoAuto(c);
     if (LT.length) {
@@ -451,15 +456,17 @@ export function carForm(id) {
     const H = (c.historialChoferes || []).slice().sort((a, b) => String(b.desde || '').localeCompare(String(a.desde || '')));
     if (H.length || c.choferId) {
       const totalHistorico = isAdmin() ? rentabilidadAuto(c) : null;
-      hist += historialChoferesHtml(c) + (totalHistorico != null ? '<div class="small muted" style="margin:-2px 0 10px">Total cobrado en este auto (alquiler, cuotas y anticipos): ' + ([totalHistorico.ingresosUSD ? moneyUSD(totalHistorico.ingresosUSD) : '', totalHistorico.ingresos || !totalHistorico.ingresosUSD ? money(totalHistorico.ingresos) : ''].filter(Boolean).join(' y ')) + '</div>' : '');
-      if (isAdmin() && c.tipo !== 'financiado') {
+      hist += historialChoferesHtml(c) + (totalHistorico != null ? '<div class="small muted" style="margin:-2px 0 10px">Total cobrado en este auto (alquiler, cuotas y anticipos): ' + textoMonedas({ ars: totalHistorico.ingresos, usd: totalHistorico.ingresosUSD }, money, moneyUSD) + '</div>' : '');
+      // Un auto que pasó de alquilado a financiado muestra a cada chofer en su moneda.
+      if (isAdmin()) {
         const desglose = desgloseCobradoPorChofer(c);
         if (desglose.length > 1) {
           const maxCobrado = Math.max(...desglose.map(x => x.cobrado), 1);
           hist += '<div class="small muted" style="margin:8px 0 4px">Cobrado y rentabilidad por chofer</div>' +
-          desglose.map(x => '<div style="margin-bottom:8px"><div class="row between small"><span>' + esc(driverName(x.choferId) || 'Chofer eliminado') + '</span><b>' + money(x.cobrado) + '</b></div>' +
-          '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:3px 0"><div style="width:' + Math.round(x.cobrado / maxCobrado * 100) + '%;height:100%;background:var(--teal)"></div></div>' +
-          '<div class="small muted">Rentabilidad neta: <b style="color:' + (x.neto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(x.neto) + '</b></div></div>').join('');
+          desglose.map(x => '<div style="margin-bottom:8px"><div class="row between small"><span>' + esc(driverName(x.choferId) || 'Chofer eliminado') + '</span><b>' + textoMonedas({ ars: x.cobrado, usd: x.cobradoUSD }, money, moneyUSD) + '</b></div>' +
+          // La barra compara pesos con pesos: quien solo pagó cuotas en dólares no la lleva.
+          (x.cobradoUSD && !x.cobrado ? '' : '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:3px 0"><div style="width:' + Math.round(x.cobrado / maxCobrado * 100) + '%;height:100%;background:var(--teal)"></div></div>') +
+          '<div class="small muted">Rentabilidad neta: ' + netoHtml({ neto: x.neto, incompleto: INCOMPLETO, enUSD: { neto: x.netoUSD } }) + '</div></div>').join('');
         }
       }
     }
@@ -600,8 +607,10 @@ async function guardarFichaAuto(btn, id) {
   if (poliza && S.cars.some(x => x.id !== id && String(x.polizaNumero || '').trim() === poliza)) { toast('Ya existe un auto con ese número de póliza'); return; }
   const vin = val('c_vin').trim();
   if (vin && S.cars.some(x => x.id !== id && String(x.vin || '').trim().toUpperCase() === vin.toUpperCase())) { toast('Ya existe un auto con ese VIN/chasis'); return; }
-  let tipo = val('c_tipo'), con = tipo === 'alquiler' || tipo === 'financiado';
   const ex = de('cars', 'id', id)[0];
+  if (faltaMoneda('c_costocompraMoneda', +val('c_costocompra'), ex && ex.costoCompra)) { toast('Elegí si el costo de compra está en pesos o en dólares'); return; }
+  if (faltaMoneda('c_gastosPatentamientoMoneda', +val('c_gastosPatentamiento'), ex && ex.gastosPatentamiento)) { toast('Elegí si el patentamiento está en pesos o en dólares'); return; }
+  let tipo = val('c_tipo'), con = tipo === 'alquiler' || tipo === 'financiado';
   // Alquilado o financiado sin chofer: no se puede cobrar a nadie. En vez de trabar el guardado,
   // avisa una vez y, si se confirma, lo guarda como Disponible con el monto como valor de referencia.
   // Si el auto ya estaba así y este guardado no cambia estado ni financiación (papeles, VTV, notas…),
@@ -669,6 +678,7 @@ async function guardarFichaAuto(btn, id) {
     tituloTransferido: document.getElementById('c_tituloTransferido') ? document.getElementById('c_tituloTransferido').checked : ((ex && ex.tituloTransferido) || false),
     tituloTransferidoFecha: document.getElementById('c_tituloTransferidoFecha') ? val('c_tituloTransferidoFecha') : ((ex && ex.tituloTransferidoFecha) || ''),
     numeroFlota: val('c_numflota'), combustible: val('c_combustible'), km: val('c_km'), costoCompra: +val('c_costocompra') || 0,
+    ...datoMoneda('c_costocompraMoneda', 'costoCompraMoneda', +val('c_costocompra'), ex), ...datoMoneda('c_gastosPatentamientoMoneda', 'gastosPatentamientoMoneda', +val('c_gastosPatentamiento'), ex),
     valorMercado: +val('c_valormercado') || 0,
     polizaNumero: val('c_poliza'), aseguradora: val('c_aseguradora') === 'Otro' ? val('c_aseguradoraOtro') : val('c_aseguradora'),
     seguroPaga: document.getElementById('c_seguroPaga') ? val('c_seguroPaga') : seguroPaga(ex), seguroMensual: nuevoSeguro, patenteMensual: nuevaPatente, mantenimientoMensualEstimado: +val('c_mantenimientoMensualEstimado') || 0, gastoFijoHistorial,

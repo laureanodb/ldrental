@@ -7,6 +7,7 @@ import { render } from './nav.js';
 import { esc } from './utils.js';
 import { carById, driverName, cobrosEnPlata } from './calc.js';
 import { isAdmin } from './roles.js';
+import { esEnDolares } from '../supabase/functions/_shared/dolar.js';
 import { settings, saveSettings, SYNC_KEYS } from './settings.js';
 import { movimientosCajaChica, restaurarCajaChica } from './forms/caja-chica.js';
 
@@ -93,8 +94,8 @@ export async function doRestore() {
 
 export async function exportCSV() {
   const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
-  const rows = [['Fecha', 'Patente', 'Chofer', 'Tipo', 'Monto', 'Nota']];
-  S.payments.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(p => { const c = carById(p.carId); rows.push([p.fecha, c ? c.patente : '', driverName(p.choferId), p.tipo, p.monto, p.nota || '']); });
+  const rows = [['Fecha', 'Patente', 'Chofer', 'Tipo', 'Monto', 'Nota', 'Moneda']];
+  S.payments.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(p => { const c = carById(p.carId); rows.push([p.fecha, c ? c.patente : '', driverName(p.choferId), p.tipo, p.monto, p.nota || '', esEnDolares(p) ? 'USD' : 'ARS']); });
   const csv = '﻿' + rows.map(r => r.map(q).join(',')).join('\n');
   try { await saveFile('cobros-' + iso(today()) + '.csv', csv, 'text/csv'); }
   catch (e) { if (!e || e.code !== 'declined') toast('No se pudo exportar'); }
@@ -130,7 +131,7 @@ export async function archivarCobrosViejos() {
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
     if (viejos.length) {
-      const rows = viejos.map(p => { const c = carById(p.carId); return { Fecha: p.fecha, Patente: c ? c.patente : '', Chofer: driverName(p.choferId), Tipo: p.tipo, Monto: p.monto, Metodo: p.metodo || '', Nota: p.nota || '' }; });
+      const rows = viejos.map(p => { const c = carById(p.carId); return { Fecha: p.fecha, Patente: c ? c.patente : '', Chofer: driverName(p.choferId), Tipo: p.tipo, Monto: p.monto, Metodo: p.metodo || '', Nota: p.nota || '', Moneda: esEnDolares(p) ? 'USD' : 'ARS' }; });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Cobros archivados');
     }
     if (encViejas.length) {

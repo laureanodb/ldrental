@@ -8,6 +8,7 @@ import { modoConsultaActivo, rolSoloLectura } from './consulta.js';
 import { tocarDatos } from './memo.js';
 import { isAdmin } from './roles.js';
 import { settings } from './settings.js';
+import { conCotizacion } from './dolar.js';
 import { anotarCambios } from './historial-cambios.js';
 import { alPapelera } from './forms/papelera.js';
 import { camposCambiados, combinar, preguntarConflicto } from './conflictos.js';
@@ -17,6 +18,8 @@ import { esRecibo, mesesDelGasto } from '../supabase/functions/_shared/gastos-vi
 /* Gastos y mantenimientos que superan el monto de aprobación, cargados por alguien que no es
    administrador, quedan en S.pendientes hasta que se aprueban: no cuentan en ningún número. */
 const CON_APROBACION = ['gastos', 'mantenimientos'];
+// Los registros nuevos de estas tablas guardan el dólar de su día (ver dolar.js).
+const CON_COTIZACION = ['payments', 'gastos', 'mantenimientos'];
 const esPendiente = o => Boolean(o && o.pendienteAprobacion);
 function pendientesDe(col) { if (!S.pendientes) S.pendientes = {}; return S.pendientes[col] || (S.pendientes[col] = []); }
 const todasDe = col => (CON_APROBACION.includes(col) ? S[col].concat(pendientesDe(col)) : S[col]);
@@ -182,13 +185,15 @@ export async function load(col) {
   }
 }
 /* `soloSiFalta`: para lo que la app crea sola con id fijo. Si ese registro ya existe (acá o en el servidor, porque lo
-   creó otro celular) no lo toca y devuelve false: nunca pisa un importe corregido a mano, tampoco desde la cola. */
-export async function save(col, obj, { soloSiFalta = false } = {}) {
+   creó otro celular) no lo toca y devuelve false: nunca pisa un importe corregido a mano, tampoco desde la cola.
+   `talCual`: para lo que se recupera de la papelera, que vuelve como estaba, sin agregarle la cotización del dólar. */
+export async function save(col, obj, { soloSiFalta = false, talCual = false } = {}) {
   if (modoConsultaActivo()) { toast(rolSoloLectura() ? 'Tu usuario es de solo lectura: no puede cargar ni cambiar datos' : 'No se puede guardar: modo solo consulta activado', 'error'); return false; }
   const base = todasDe(col).find(x => x.id === obj.id);
   if (soloSiFalta && base) return false;
   const cerrado = mesCerrado(col, obj) || mesCerrado(col, base);
   if (cerrado && !isAdmin()) { toast(nombreMes(cerrado) + ' está cerrado: solo un administrador puede cambiar sus cobros y gastos.', 'error'); return false; }
+  if (CON_COTIZACION.includes(col) && !talCual) obj = conCotizacion(obj, base);
   if (necesitaAprobacion(col, obj)) {
     obj = Object.assign({}, obj, { pendienteAprobacion: true, solicitadoPor: (S.user && S.user.email) || '', solicitadoFecha: new Date().toISOString().slice(0, 10) });
     setTimeout(() => toast('Supera el monto de aprobación: queda pendiente hasta que lo apruebe un administrador'), 80);

@@ -4,7 +4,7 @@ import { activeCars, calc, isContract, rentabilidadAuto, estadoGeneralAuto, dias
 import { openModal } from '../modal.js';
 import { canVerFinanzas } from '../roles.js';
 import { de } from '../memo.js';
-import { revisarHtml, textoNeto } from '../rentabilidad-ui.js';
+import { dosMonedas, revisarHtml, textoNeto, textoPago, textoRoi } from '../rentabilidad-ui.js';
 
 function selectAuto(id, sel) {
   return '<select id="' + id + '" onchange="renderComparacionAutos()"><option value="">Elegir auto…</option>' +
@@ -41,7 +41,9 @@ export function renderComparacionAutos() {
   h += filaComparacion('Chofer', a.choferId ? esc(driverName(a.choferId)) : 'Sin chofer', b.choferId ? esc(driverName(b.choferId)) : 'Sin chofer');
   h += filaComparacion('Monto semanal', isContract(a) ? monA(a.monto) : '—', isContract(b) ? monB(b.monto) : '—');
   const dA = calc(a).debt, dB = calc(b).debt;
-  h += filaComparacion('Deuda actual', money(dA), money(dB), dA, dB, false);
+  // Una en pesos y otra en dólares no se comparan.
+  const mismaMoneda = monA === monB;
+  h += filaComparacion('Deuda actual', monA(dA), monB(dB), mismaMoneda ? dA : null, mismaMoneda ? dB : null, false);
   const kmA = +a.km || 0, kmB = +b.km || 0;
   h += filaComparacion('Kilometraje', kmA.toLocaleString('es-AR') + ' km', kmB.toLocaleString('es-AR') + ' km', kmA, kmB, false);
   const gmA = gastoMantenimientoAuto(a), gmB = gastoMantenimientoAuto(b);
@@ -50,10 +52,12 @@ export function renderComparacionAutos() {
   h += filaComparacion('Días en taller', dtA + '', dtB + '', dtA, dtB, false);
   h += filaComparacion('Estado general', estLabel[estadoGeneralAuto(a)], estLabel[estadoGeneralAuto(b)]);
   if (canVerFinanzas()) {
-    const rA = rentabilidadAuto(a), rB = rentabilidadAuto(b), roi = r => (r.roi == null ? '—' : r.roi + '%');
-    h += filaComparacion('Rentabilidad neta', textoNeto(rA), textoNeto(rB), rA.neto, rB.neto, true);
-    h += filaComparacion('Retorno (ROI)', roi(rA), roi(rB), rA.roi, rB.roi, true);
-    h += filaComparacion('Recuperar lo invertido', esc(rA.pago.texto), esc(rB.pago.texto));
+    // El ganador sale de los dólares; si a alguno le falta la cotización, de los pesos de los dos.
+    const rA = rentabilidadAuto(a), rB = rentabilidadAuto(b), en = k => (rA.enUSD[k] != null && rB.enUSD[k] != null ? [rA.enUSD[k], rB.enUSD[k]] : [rA[k], rB[k]]);
+    h += filaComparacion('Rentabilidad neta', esc(textoNeto(rA)), esc(textoNeto(rB)), ...en('neto'), true);
+    h += filaComparacion('Invertido', dosMonedas(rA.enUSD.invertido, rA.invertido), dosMonedas(rB.enUSD.invertido, rB.invertido));
+    h += filaComparacion('Retorno (ROI)', esc(textoRoi(rA)), esc(textoRoi(rB)), ...en('roi'), true);
+    h += filaComparacion('Recuperar lo invertido', esc(textoPago(rA)), esc(textoPago(rB)));
     h += filaComparacion('Datos', revisarHtml(rA) || 'completos', revisarHtml(rB) || 'completos');
   }
   el.innerHTML = h;

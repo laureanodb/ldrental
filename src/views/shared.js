@@ -4,7 +4,7 @@ import { save } from '../data.js';
 import { esc, val, fdate, iso, today } from '../utils.js';
 import { badge, usoDeDatos, saludDeDatos , alerts } from '../calc.js';
 import { settings, saveSettings } from '../settings.js';
-import { CASAS_DOLAR, cotizacion, textoCotizacion, cargarDolar } from '../dolar.js';
+import { CASAS_DOLAR, cotizacion, textoCotizacion, cargarDolar, cargarSerieDolar } from '../dolar.js';
 import { PANEL_KPIS, FEATURES_TOGGLEABLES } from '../constants.js';
 import { snooze } from '../snooze.js';
 import { isEnTramite, marcarEnTramite, quitarEnTramite } from '../tramite.js';
@@ -206,7 +206,7 @@ export async function guardarTodoAjustes() {
   if (document.getElementById('a_tipoDolar')) Object.assign(patch, { tipoDolar: val('a_tipoDolar'), dolarPrecio: val('a_dolarPrecio'), dolarManual: +val('a_dolarManual') || 0 });
   saveSettings(patch);
   olvidarCambiosAjustes();
-  if (dolar) await cargarDolar(true);
+  if (dolar) { await cargarDolar(true); cargarSerieDolar().then(cambioSerie => { if (cambioSerie) render(); }); }
   if (cambio('pp_')) await guardarPreferenciasPush();
   if (cambiados.includes('a_pushHora')) await guardarHorarioPush();
   toast('Ajustes guardados'); render();
@@ -216,10 +216,10 @@ export function descartarCambiosAjustes() { olvidarCambiosAjustes(); render(); t
 export const saveAjustes = guardarTodoAjustes;
 function dolarCard() {
   const c = cotizacion();
-  return '<div class="card"><b>Dólar para los financiados</b><div class="small muted" style="margin:4px 0 10px">Se usa para mostrar en pesos la deuda de las cuotas y para convertir a dólares una cuota que te pagan en pesos.' + (c ? ' Hoy: <b>' + esc(textoCotizacion()) + '</b>.' : ' Todavía no se pudo traer la cotización.') + '</div>' +
+  return '<div class="card"><b>Dólar</b><div class="small muted" style="margin:4px 0 10px">Se usa para mostrar en pesos la deuda de las cuotas, para convertir a dólares una cuota que te pagan en pesos y para medir la rentabilidad en dólares (cada movimiento, con el dólar de su día).' + (c ? ' Hoy: <b>' + esc(textoCotizacion()) + '</b>.' : ' Todavía no se pudo traer la cotización.') + '</div>' +
   '<div class="two"><label class="f"><span>Cotización</span><select id="a_tipoDolar">' + CASAS_DOLAR.map(x => '<option value="' + x[0] + '"' + ((settings.tipoDolar || 'blue') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Valor</span><select id="a_dolarPrecio"><option value="venta"' + (settings.dolarPrecio !== 'compra' ? ' selected' : '') + '>Venta</option><option value="compra"' + (settings.dolarPrecio === 'compra' ? ' selected' : '') + '>Compra</option></select></label></div>' +
-  '<label class="f"><span>Fijar un valor a mano <small>opcional, deja de usar la cotización del día</small></span><input id="a_dolarManual" inputmode="decimal" value="' + (+settings.dolarManual || '') + '"></label>' +
+  '<label class="f"><span>Fijar un valor a mano <small>opcional, deja de usar la cotización del día; no cambia los movimientos viejos</small></span><input id="a_dolarManual" inputmode="decimal" value="' + (+settings.dolarManual || '') + '"></label>' +
   '</div>';
 }
 export const guardarDolarAjustes = guardarTodoAjustes;

@@ -5,7 +5,7 @@ import { settings } from '../src/settings.js';
 import { tocarDatos } from '../src/memo.js';
 import { setQueue } from '../src/offline.js';
 import { money } from '../src/utils.js';
-import { costoTotalAuto, gastosRepuestosPorAuto, gastosSinAuto, mejorPeorMesAuto, porcentajePerdidaGanancia, rankingRoiAutos, rentabilidadAuto, repartoSocios, tableroSemanal } from '../src/calc.js';
+import { autosSinRoiEnDolares, costoTotalAuto, gastosRepuestosPorAuto, gastosSinAuto, mejorPeorMesAuto, porcentajePerdidaGanancia, rankingRoiAutos, rentabilidadAuto, repartoSocios, tableroSemanal } from '../src/calc.js';
 import { desgloseCobradoPorChofer } from '../src/asignaciones.js';
 import { viewReportes } from '../src/views/reportes.js';
 import { listTablero } from '../src/views/tablero.js';
@@ -19,7 +19,7 @@ import { cargarFuncion, whatsapp } from './helpers/funciones.js';
 const HOY = '2026-12-22';
 const copia = x => JSON.parse(JSON.stringify(x));
 const COLS = ['cars', 'drivers', 'payments', 'gastos', 'mantenimientos', 'repuestos', 'siniestros', 'multas', 'depositos'];
-const auto = o => ({ id: 'a1', patente: 'AA111AA', tipo: 'alquiler', choferId: 'ana', inicio: '2025-12-22', monto: 100, costoCompra: 1000, fechaCompra: '2025-12-22', ...o });
+const auto = o => ({ id: 'a1', patente: 'AA111AA', tipo: 'alquiler', choferId: 'ana', inicio: '2025-12-22', monto: 100, costoCompra: 1000, costoCompraMoneda: 'ARS', gastosPatentamientoMoneda: 'ARS', fechaCompra: '2025-12-22', ...o });
 const datos = (o = {}) => ({ ...Object.fromEntries(COLS.map(k => [k, []])), cars: [auto()], drivers: [{ id: 'ana', nombre: 'Ana Prueba' }], hoy: HOY, ...o });
 const cuenta = (o, id = 'a1') => { const D = datos(o); return prepararRentabilidad(D).auto(D.cars.find(c => c.id === id)); };
 let n = 0;
@@ -258,7 +258,10 @@ describe('la app y el bot', () => {
   it('en la app, todas las cuentas del auto salen de ahí', () => {
     const c = auto1('a1'), r = rentabilidadAuto(c);
     expect(costoTotalAuto(c)).toMatchObject({ invertido: 10500, gastos: 920, total: 11420 }); // el siniestro pasado a gasto, una vez
-    expect(rankingRoiAutos()).toEqual([{ c, roi: r.roi }]);
+    // El ranking es en dólares: sin cotizaciones no hay ROI en dólares y el auto va aparte, con el motivo.
+    expect(rankingRoiAutos()).toEqual([]);
+    expect(autosSinRoiEnDolares()).toEqual([{ c, roiPesos: r.roi, incompleto: r.enUSD.incompleto }]);
+    expect(r.enUSD).toMatchObject({ roi: null, neto: null, incompleto: expect.stringMatching(/^incompleto en dólares: \d+ movimientos sin cotización$/) });
     expect(porcentajePerdidaGanancia()).toMatchObject({ total: 2, ganancia: 2 });
     expect(repartoSocios(c).socios[0].monto).toBe(r.neto / 2);
     expect(precioMinimoVenta(c)).toMatchObject({ costo: 10500, rendido: 4630, sinPerder: 5870 });
