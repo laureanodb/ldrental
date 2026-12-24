@@ -1,6 +1,6 @@
 import { val, uid, esc, money } from '../utils.js';
 import { save } from '../data.js';
-import { carById, repartoSocios } from '../calc.js';
+import { carById, rentabilidadAuto, repartoSocios } from '../calc.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { settings } from '../settings.js';
 import { canDelete } from '../roles.js';
@@ -10,7 +10,7 @@ export function socioForm(carId) {
   const c = carById(carId);
   if (!c) { toast('Auto no encontrado'); return; }
   const h = '<h3>Agregar socio inversor — ' + esc(c.patente) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:12px">El % se calcula sobre la rentabilidad neta acumulada del auto (cobrado menos gastos). No aplica a autos financiados.</div>' +
+  '<div class="small muted" style="margin-bottom:12px">El % se calcula sobre la rentabilidad neta acumulada del auto (cobrado y recuperado menos gastos, sin descontar la compra). No aplica a autos financiados: sus cobros se siguen en Kuotta.</div>' +
   '<label class="f"><span>Nombre</span><input id="sc_nombre"></label>' +
   '<label class="f"><span>Participación <small>%</small></span><input id="sc_pct" inputmode="decimal"></label>' +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarSocio(\'' + c.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
@@ -41,7 +41,7 @@ export async function reporteSocios(carId) {
     doc.setFontSize(15); doc.text(settings.companyName || 'LD Rental', margin, y); y += 8;
     doc.setFontSize(12); doc.text('Reparto de socios — ' + (c.patente || ''), margin, y); y += 10;
     doc.setFontSize(10);
-    doc.text('Rentabilidad neta acumulada: ' + Math.round(r.neta).toLocaleString('es-AR'), margin, y); y += 8;
+    doc.text('Rentabilidad neta acumulada: ' + Math.round(r.neto).toLocaleString('es-AR'), margin, y); y += 8;
     r.socios.forEach(s => {
       doc.text(s.nombre + ' (' + s.pct + '%)', margin, y);
       doc.text(Math.round(s.monto).toLocaleString('es-AR'), margin + 130, y);
@@ -61,7 +61,7 @@ export function seccionSocios(c) {
   if (!socios.length) {
     h += '<div class="small muted" style="margin-bottom:8px">Sin socios cargados en este auto.</div>';
   } else if (!r) {
-    h += '<div class="small muted" style="margin-bottom:8px">' + (c.tipo === 'financiado' ? 'No aplica a autos financiados.' : 'Sin datos de rentabilidad todavía.') + '</div>';
+    h += '<div class="small muted" style="margin-bottom:8px">' + 'No se calcula el reparto: ' + rentabilidadAuto(c).incompleto + '.' + '</div>';
   } else {
     h += r.socios.map(s => '<div class="card row between small"><span>' + esc(s.nombre) + ' (' + s.pct + '%)</span><span class="row" style="gap:8px"><b style="color:' + (s.monto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(s.monto) + '</b>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarSocio(\'' + c.id + '\',\'' + s.id + '\'))">Quitar</button>' : '') + '</span></div>').join('');
     if (r.sinAsignarPct > 0) h += '<div class="small muted" style="margin:4px 0 8px">Sin asignar: ' + r.sinAsignarPct + '%</div>';

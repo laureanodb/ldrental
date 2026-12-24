@@ -57,6 +57,7 @@ import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCateg
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { INCOMPLETO, NOMBRE_CATEGORIA, enPeriodo, prepararRentabilidad } from '../_shared/rentabilidad.js';
 import { normalizarTelAR } from '../_shared/telefono.js';
 import { AUDIOS, MODELO_VOZ, URL_TRANSCRIPCION, limpiarTranscripcion, pedidoTranscripcion } from '../_shared/voz.js';
 
@@ -240,14 +241,16 @@ function etiquetaUsuario(u: Usuario): string { return 'WhatsApp +' + u.tel + (u.
 
 const sb = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
 const TABLAS_OBLIGATORIAS = ['cars', 'drivers', 'payments'];
-const TABLAS_OPCIONALES = ['gastos', 'mantenimientos', 'multas', 'depositos', 'repuestos', 'proveedores', 'recordatorios'];
+const TABLAS_OPCIONALES = ['gastos', 'mantenimientos', 'multas', 'depositos', 'repuestos', 'proveedores', 'recordatorios', 'siniestros'];
 
-async function tabla(nombre: string, opcional: boolean): Promise<any[]> {
+// `sinLeer`: las opcionales que fallaron, para avisar que una cuenta puede estar incompleta.
+async function tabla(nombre: string, opcional: boolean, sinLeer: string[]): Promise<any[]> {
   try {
-    return (await leerTabla(sb, nombre)).map((r: any) => Object.assign({ id: r.id }, r.data));
+    return (await leerTabla(sb, nombre, { opcional })).map((r: any) => Object.assign({ id: r.id }, r.data));
   } catch (e) {
     if (!opcional) throw e;
     console.log((e as Error).message);
+    sinLeer.push(nombre);
     return [];
   }
 }
@@ -258,8 +261,8 @@ function normCar(c: any): any {
 }
 async function cargar(): Promise<any> {
   const nombres = TABLAS_OBLIGATORIAS.concat(TABLAS_OPCIONALES);
-  const datos = await Promise.all(nombres.map(n => tabla(n, TABLAS_OPCIONALES.includes(n))));
-  const D: any = {};
+  const D: any = { sinLeer: [] };
+  const datos = await Promise.all(nombres.map(n => tabla(n, TABLAS_OPCIONALES.includes(n), D.sinLeer)));
   nombres.forEach((n, i) => { D[n] = datos[i]; });
   D.todos = D.cars.map(normCar);
   D.cars = D.todos.filter((c: any) => !c.vendido);
@@ -471,19 +474,18 @@ function sumaPagos(L: any[]): { ars: number; usd: number } {
   };
 }
 function lineaPesosDolares(x: { ars: number; usd: number }): string { return !x.ars && x.usd ? dolares(x.usd) : pesos(x.ars) + (x.usd ? ' + ' + dolares(x.usd) : ''); }
-function gastosDe(D: any, desde: string, hasta: string, carId?: string): any[] {
-  const g = D.cargos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && (carId === undefined || x.carId === carId) && !esSeguroRecuperable(x))
+// Los gastos de toda la flota en un período, con los generales. Los de un auto salen de rentabilidadAuto.
+function gastosDe(D: any, desde: string, hasta: string): any[] {
+  const g = D.cargos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && !esSeguroRecuperable(x))
     .map((x: any) => ({ fecha: x.fecha, costo: +x.costo || 0, cat: x.categoria || 'otro', desc: x.descripcion || '' }));
-  const m = D.mantenimientos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && (carId === undefined || x.carId === carId))
+  const m = D.mantenimientos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && !x.pendienteAprobacion)
     .map((x: any) => ({ fecha: x.fecha, costo: +x.costo || 0, cat: 'mantenimiento', desc: x.label || x.item || 'Mantenimiento' }));
   return g.concat(m);
 }
-function rentabilidadAuto(D: any, c: any): any {
-  const cobrado = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro').reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-  const gastos = D.cargos.filter((g: any) => g.carId === c.id && !esSeguroRecuperable(g)).reduce((a: number, g: any) => a + (+g.costo || 0), 0) +
-    D.mantenimientos.filter((m: any) => m.carId === c.id).reduce((a: number, m: any) => a + (+m.costo || 0), 0);
-  const usd = c.tipo === 'financiado';
-  return { cobrado, gastos, neta: usd ? null : cobrado - gastos, usd, costoCompra: +c.costoCompra || 0 };
+// La misma cuenta que la app (_shared/rentabilidad.js). D.cars no tiene los vendidos: se pasan todos.
+function rentabilidadAuto(D: any, c: any, hoy: string): any {
+  if (!D.rentabilidad) D.rentabilidad = prepararRentabilidad({ ...D, cars: D.todos, hoy });
+  return D.rentabilidad.auto(c);
 }
 function stockBajo(D: any): any[] {
   return D.repuestos.filter((r: any) => !r.inactivo && (+r.stockActual || 0) <= (+r.stockMinimo || 0))
@@ -1030,16 +1032,15 @@ function financiados(D: any, hoy: string): string {
 function tablero(D: any, hoy: string): string {
   const desde = sumarDias(hoy, -7);
   const L = D.cars.filter((c: any) => c.choferId && esContrato(c)).map((c: any) => {
-    const cobrado = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro' && p.fecha >= desde && p.fecha <= hoy).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-    const gasto = gastosDe(D, desde, hoy, c.id).reduce((a: number, g: any) => a + g.costo, 0);
-    return { c, cobrado, gasto, neto: cobrado - gasto, deuda: calc(D, c, hoy).debt };
-  }).sort((a: any, b: any) => a.neto - b.neto);
+    const p = enPeriodo(rentabilidadAuto(D, c, hoy), desde, hoy);
+    return { c, cobrado: c.tipo === 'financiado' ? p.usd : p.cobrado, gasto: p.gastos, neto: p.neto, deuda: calc(D, c, hoy).debt };
+  }).sort((a: any, b: any) => (a.neto ?? Infinity) - (b.neto ?? Infinity) || 0);
   if (!L.length) return 'No hay autos trabajando.';
-  const total = L.reduce((a: number, x: any) => a + (x.c.tipo === 'financiado' ? 0 : x.neto), 0);
+  const total = L.reduce((a: number, x: any) => a + (x.neto || 0), 0);
   return ['📋 *Tablero de los últimos 7 días* (peor neto primero)', '',
     ...L.map((x: any) => {
       const mon = monedaDe(x.c);
-      return '• *' + x.c.patente + '* ' + nombreChofer(D, x.c.choferId) + '\n   cobrado ' + mon(x.cobrado) + ' · gastos ' + pesos(x.gasto) + (x.c.tipo === 'financiado' ? '' : ' · neto ' + pesos(x.neto)) + (x.deuda > 0 ? ' · debe ' + mon(x.deuda) : '');
+      return '• *' + x.c.patente + '* ' + nombreChofer(D, x.c.choferId) + '\n   cobrado ' + mon(x.cobrado) + ' · gastos ' + pesos(x.gasto) + ' · ' + (x.neto == null ? INCOMPLETO : 'neto ' + pesos(x.neto)) + (x.deuda > 0 ? ' · debe ' + mon(x.deuda) : '');
     }),
     '', 'Neto en pesos de la semana: ' + pesos(total),
   ].join('\n');
@@ -1122,47 +1123,44 @@ function gastosMes(D: any, hoy: string): string {
     '', 'Mes pasado completo: ' + pesos(ant)].join('\n');
 }
 function gastosAuto(D: any, c: any, hoy: string): string {
-  const mes = gastosDe(D, hoy.slice(0, 8) + '01', hoy, c.id);
-  const anio = gastosDe(D, hoy.slice(0, 4) + '-01-01', hoy, c.id);
+  const r = rentabilidadAuto(D, c, hoy);
+  const L = r.movimientos.filter((x: any) => x.clase === 'gasto' && x.fecha <= hoy).map((x: any) => ({ fecha: x.fecha, costo: x.monto, cat: x.cat, desc: x.texto }));
   // Los estimados que ya no cuentan se muestran, pero no están en las sumas de arriba.
   const sinSumar = D.gastos.filter((g: any) => g.carId === c.id && g.fecha <= hoy && D.reemplazos.has(g) && !esSeguroRecuperable(g))
     .map((g: any) => ({ fecha: g.fecha, costo: +g.costo || 0, cat: g.categoria, desc: g.descripcion || '', nota: D.reemplazos.get(g).duplicado ? ' (estimado repetido, no suma)' : ' (estimado reemplazado por el recibo, no suma)' }));
-  const ult = gastosDe(D, '0000-01-01', hoy, c.id).concat(sinSumar).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
-  const suma = (L: any[]) => L.reduce((a, g) => a + g.costo, 0);
+  const ult = L.concat(sinSumar).sort((a: any, b: any) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
   return ['🧾 *Gastos de ' + c.patente + '*', '',
-    'Este mes: ' + pesos(suma(mes)), 'En ' + hoy.slice(0, 4) + ': ' + pesos(suma(anio)),
+    'Este mes: ' + pesos(enPeriodo(r, hoy.slice(0, 8) + '01', hoy).gastos), 'En ' + hoy.slice(0, 4) + ': ' + pesos(enPeriodo(r, hoy.slice(0, 4) + '-01-01', hoy).gastos),
     ult.length ? '\nÚltimos:' : '\nNo tiene gastos cargados.',
-    ...ult.map(g => '• ' + fechaCorta(g.fecha) + ' ' + (g.desc || (g.cat === 'mantenimiento' ? 'Mantenimiento' : GASTO_LABEL[g.cat] || g.cat)) + ': ' + pesos(g.costo) + (g.nota || '')),
+    ...ult.map((g: any) => '• ' + fechaCorta(g.fecha) + ' ' + (g.desc || GASTO_LABEL[g.cat] || NOMBRE_CATEGORIA[g.cat as keyof typeof NOMBRE_CATEGORIA] || g.cat) + ': ' + pesos(g.costo) + (g.nota || '')),
   ].join('\n');
 }
 function rentabilidad(D: any, c: any, hoy: string): string {
-  const r = rentabilidadAuto(D, c);
-  const desde = hoy.slice(0, 8) + '01';
-  const cobMes = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro' && p.fecha >= desde && p.fecha <= hoy).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-  const gasMes = gastosDe(D, desde, hoy, c.id).reduce((a, g) => a + g.costo, 0);
-  if (r.usd) {
-    return ['📈 *' + c.patente + '* (financiado)', '', 'Cobrado desde el inicio: ' + dolares(r.cobrado), 'Gastos: ' + pesos(r.gastos),
-      'Este mes: cobrado ' + dolares(cobMes) + ' · gastos ' + pesos(gasMes), '', 'Como cobra en dólares y gasta en pesos, no calculo un neto.'].join('\n');
-  }
-  return ['📈 *Rentabilidad de ' + c.patente + '*\n',
-    'Desde que lo tenés: cobrado ' + pesos(r.cobrado) + ' · gastos ' + pesos(r.gastos) + ' · *neto ' + pesos(r.neta) + '*',
-    'Este mes: cobrado ' + pesos(cobMes) + ' · gastos ' + pesos(gasMes) + ' · neto ' + pesos(cobMes - gasMes),
-    r.costoCompra ? 'Recuperó el ' + Math.round(r.neta / r.costoCompra * 100) + '% de lo que costó (' + pesos(r.costoCompra) + ').' : '',
-  ].filter(Boolean).join('\n');
+  const r = rentabilidadAuto(D, c, hoy), mes = enPeriodo(r, hoy.slice(0, 8) + '01', hoy);
+  const dudas = r.revisar.length ? ['', '⚠️ *Datos para revisar* (' + r.revisar.length + ')', ...r.revisar.slice(0, 6).map((x: any) => '• ' + x.texto), r.revisar.length > 6 ? '… y ' + (r.revisar.length - 6) + ' más: están en la app, en Reportes.' : null] : [];
+  const cobros = (x: any) => { const usd = x.usd || x.ingresosUSD; return [usd ? dolares(usd) : '', x.ingresos || !usd ? pesos(x.ingresos) : ''].filter(Boolean).join(' y '); };
+  const recuperos = (x: any) => (x.recuperos ? ' · recuperado del chofer ' + pesos(x.recuperos) : '');
+  const desde = r.desde ? 'Desde el ' + fecha(r.desde) : 'Desde que lo tenés';
+  return ['📈 *Rentabilidad de ' + c.patente + '*' + (c.tipo === 'financiado' ? ' (financiado)' : ''), '',
+    desde + ': ingresos ' + cobros(r) + recuperos(r) + ' · gastos ' + pesos(r.gastos) + (r.neto == null ? '' : ' · *neto ' + pesos(r.neto) + '*'),
+    'Este mes: ingresos ' + cobros(mes) + recuperos(mes) + ' · gastos ' + pesos(mes.gastos) + (mes.neto == null ? '' : ' · neto ' + pesos(mes.neto)),
+    r.promedio == null ? null : 'Neto por mes: ' + pesos(r.promedio) + ' · últimos 6 meses ' + pesos(r.promedio6),
+    r.roi == null ? null : 'Invertiste ' + pesos(r.invertido) + ' · retorno ' + String(r.roi).replace('.', ',') + '%' + (r.falta > 0 ? ' · falta recuperar ' + pesos(r.falta) : ''),
+    r.incompleto ? '*' + INCOMPLETO + '*' : 'Lo invertido: ' + r.pago.texto + '.',
+    r.deposito > 0 ? 'Depósito guardado (no es ingreso): ' + pesos(r.deposito) : null,
+    ...dudas,
+  ].filter(x => x !== null).join('\n');
 }
 function rankingRentabilidad(D: any, hoy: string): string {
-  const desde = hoy.slice(0, 8) + '01';
-  const L = D.cars.filter((c: any) => c.tipo !== 'financiado').map((c: any) => {
-    const r = rentabilidadAuto(D, c);
-    const mes = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro' && p.fecha >= desde).reduce((a: number, p: any) => a + (+p.monto || 0), 0) -
-      gastosDe(D, desde, hoy, c.id).reduce((a, g) => a + g.costo, 0);
-    return { c, neta: r.neta, mes };
-  }).sort((a: any, b: any) => b.neta - a.neta);
-  if (!L.length) return 'No hay autos para comparar.';
-  const linea = (x: any, i: number) => (i + 1) + '. ' + x.c.patente + ' ' + descAuto(x.c) + ': ' + pesos(x.neta) + ' (este mes ' + pesos(x.mes) + ')';
-  if (L.length <= 8) return ['🏆 *Rentabilidad neta por auto* (desde que lo tenés)', '', ...L.map(linea)].join('\n');
-  return ['🏆 *Rentabilidad neta por auto* (desde que lo tenés)', '', 'Los mejores:', ...L.slice(0, 4).map(linea), '', 'Los peores:',
-    ...L.slice(-4).reverse().map((x: any, i: number) => linea(x, L.length - 1 - i))].join('\n');
+  const todos = D.cars.map((c: any) => { const r = rentabilidadAuto(D, c, hoy); return { c, neto: r.neto, mes: enPeriodo(r, hoy.slice(0, 8) + '01', hoy).neto, dudas: r.revisar.length }; });
+  const L = todos.filter((x: any) => x.neto != null).sort((a: any, b: any) => b.neto - a.neto), sin = todos.filter((x: any) => x.neto == null);
+  if (!todos.length) return 'No hay autos para comparar.';
+  const linea = (x: any, i: number) => (i + 1) + '. ' + x.c.patente + ' ' + descAuto(x.c) + ': ' + pesos(x.neto) + ' (este mes ' + pesos(x.mes) + ')' + (x.dudas ? ' ⚠️' : '');
+  const pie = [sin.length ? '\n' + sin.map((x: any) => x.c.patente).join(', ') + ': ' + INCOMPLETO : null, L.some((x: any) => x.dudas) ? '\n⚠️ Tiene datos para revisar: escribí *rentabilidad* y la patente.' : null].filter(x => x !== null);
+  const titulo = '🏆 *Rentabilidad neta por auto* (desde la compra)';
+  if (L.length <= 8) return [titulo, '', ...L.map(linea), ...pie].join('\n');
+  return [titulo, '', 'Los mejores:', ...L.slice(0, 4).map(linea), '', 'Los peores:',
+    ...L.slice(-4).reverse().map((x: any, i: number) => linea(x, L.length - 1 - i)), ...pie].join('\n');
 }
 function stock(D: any): string {
   if (!D.repuestos.length) return '📦 No hay repuestos cargados en el stock.';

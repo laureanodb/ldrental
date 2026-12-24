@@ -28,7 +28,7 @@ export async function exportarExcel() {
       { concepto: 'Cobrado total (pesos, alquileres)', valor: r.cobrado },
       { concepto: 'Cobrado total (dólares, financiados)', valor: r.cobradoUSD },
       { concepto: 'Gastos totales (gastos + mantenimiento, pesos)', valor: r.gastos },
-      { concepto: 'Rentabilidad neta (pesos)', valor: r.neta },
+      { concepto: 'Cobrado menos gastos, toda la flota (pesos)', valor: r.neta },
       { concepto: 'Deuda total de choferes (pesos, alquileres)', valor: r.deudaTotal },
       { concepto: 'Deuda total de financiados (dólares)', valor: r.deudaTotalUSD },
       { concepto: 'Autos activos', valor: r.autosActivos },

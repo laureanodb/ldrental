@@ -2,9 +2,9 @@ import { S } from './state.js';
 import { money, moneyUSD, fdate, today } from './utils.js';
 import { settings } from './settings.js';
 import { toast } from './modal.js';
-import { resumenGeneral, resumenAnual, rankingRoiAutos, porcentajePerdidaGanancia, alertasTendencia, proyeccionRentabilidadTendencia, saludChoferes, activeCars, valorStock, repuestosBajoStock } from './calc.js';
+import { gastosSinAuto, rentabilidadAuto, resumenGeneral, resumenAnual, rankingRoiAutos, porcentajePerdidaGanancia, alertasTendencia, proyeccionRentabilidadTendencia, saludChoferes, activeCars, valorStock, repuestosBajoStock } from './calc.js';
 import { saldoAutoseguro } from './autoseguro.js';
-import { de } from './memo.js';
+import { INCOMPLETO } from '../supabase/functions/_shared/rentabilidad.js';
 import { membrete, pies, proximoNumero } from './membrete.js';
 
 export async function descargarReporteEjecutivo() {
@@ -21,7 +21,7 @@ export async function descargarReporteEjecutivo() {
   linea('Cobrado total (alquileres)', money(r.cobrado));
   if (r.cobradoUSD) linea('Cobrado total (financiados)', moneyUSD(r.cobradoUSD));
   linea('Gastos totales', money(r.gastos));
-  linea('Rentabilidad neta', money(r.neta));
+  linea('Cobrado menos gastos (toda la flota)', money(r.neta));
   linea('Deuda de choferes', money(r.deudaTotal));
   if (r.deudaTotalUSD) linea('Deuda de financiados', moneyUSD(r.deudaTotalUSD));
   linea('Autos activos', r.autosActivos);
@@ -43,6 +43,16 @@ export async function descargarReporteEjecutivo() {
     linea('A 12 meses', money(p.proyeccion12));
   }
 
+  const rent = activeCars().map(c => rentabilidadAuto(c)), completos = rent.filter(x => x.neto != null), sinAuto = gastosSinAuto();
+  if (rent.length) {
+    titulo('Resultado de los autos activos');
+    linea('Neto de ' + completos.length + (completos.length === 1 ? ' auto' : ' autos'), money(completos.reduce((a, x) => a + x.neto, 0)));
+    if (sinAuto.total) linea('Gastos generales (aparte, sin repartir)', money(sinAuto.total));
+    if (completos.length < rent.length) linea('Financiados: ' + (rent.length - completos.length), INCOMPLETO);
+    const dudas = rent.reduce((a, x) => a + x.revisar.length, 0);
+    if (dudas) linea('Datos para revisar', dudas + ' (detalle en Reportes)');
+  }
+
   const pg = porcentajePerdidaGanancia();
   if (pg) {
     titulo('Flota en ganancia vs. pérdida');
@@ -50,9 +60,9 @@ export async function descargarReporteEjecutivo() {
     if (pg.perdida) linea('En pérdida', pg.perdida + ' de ' + pg.total);
   }
 
-  const totalesAuto = activeCars().map(c => ({ c, total: de('payments', 'carId', c.id).filter(p => p.carId === c.id).reduce((a, p) => a + (+p.monto || 0), 0) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 10);
+  const totalesAuto = activeCars().map(c => ({ c, total: rentabilidadAuto(c).ingresos })).filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 10);
   if (totalesAuto.length) {
-    titulo('Total histórico cobrado por auto (todos los choferes)');
+    titulo('Total histórico de alquileres y anticipos por auto (pesos)');
     totalesAuto.forEach(x => linea(x.c.patente || 'Auto', money(x.total)));
   }
 

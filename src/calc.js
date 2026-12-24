@@ -12,7 +12,7 @@ import { days, parse, today, iso, esc, fdate, money, moneyUSD, num1 } from './ut
 import { settings } from './settings.js';
 import { snoozedHasta, isSnoozed } from './snooze.js';
 import { isEnTramite } from './tramite.js';
-import { de, enPasada } from './memo.js';
+import { de, derivadoDeVarias, enPasada } from './memo.js';
 import { stockBajoPanol, tipoDe } from './panol.js';
 import { alertasAuto, textoTurnoVtv } from './calc-auto.js';
 import { alertasControl } from './forms/control.js';
@@ -20,7 +20,8 @@ import { alertasPortal } from './forms/portal-pedidos.js';
 import { alertasExtra } from './alertas-extra.js';
 import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, montoMensual, cuotasMensuales, fechaMes, registraPagosEnApp, siguePagosEnApp, pagosDesdeFinanciado, vencidoDesde, cargosVencidosDesde } from './financiados.js';
 import { kmHistorialAjustado } from './km.js';
-import { cargosDeAuto, esCategoriaFija, esSeguroRecuperable, mesesDelGasto, segurosACargoDe, textoReemplazo, vigentes, vigentesDeAuto } from './gastos-vigentes.js';
+import { costoSalida, enPeriodo, prepararRentabilidad } from '../supabase/functions/_shared/rentabilidad.js';
+import { esCategoriaFija, esSeguroRecuperable, mesesDelGasto, segurosACargoDe, textoReemplazo, vigentes, vigentesDeAuto } from './gastos-vigentes.js';
 
 export const isContract = c => c.tipo === 'alquiler' || c.tipo === 'financiado';
 export { registraPagosEnApp, siguePagosEnApp };
@@ -147,10 +148,10 @@ export function segmentoMasRentable() {
   const grupos = {};
   S.cars.filter(c => c.tipo !== 'financiado' && (c.marca || c.modelo)).forEach(c => {
     const key = [c.marca, c.modelo].filter(Boolean).join(' ') || 'Sin marca/modelo';
-    const neta = rentabilidadAuto(c).neta;
-    if (neta == null) return;
+    const { neto } = rentabilidadAuto(c);
+    if (neto == null) return;
     if (!grupos[key]) grupos[key] = { key, total: 0, n: 0 };
-    grupos[key].total += neta; grupos[key].n++;
+    grupos[key].total += neto; grupos[key].n++;
   });
   const filas = Object.values(grupos).map(g => ({ key: g.key, promedio: g.total / g.n, n: g.n }));
   if (!filas.length) return null;
@@ -223,10 +224,8 @@ export function tableroSemanal() {
   const desde = new Date(hoy); desde.setDate(desde.getDate() - 7);
   const desdeIso = iso(desde), hastaIso = iso(hoy);
   return activeCars().filter(c => c.choferId && isContract(c)).map(c => {
-    const cobrado = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo !== 'seguro' && p.fecha >= desdeIso && p.fecha <= hastaIso).reduce((a, p) => a + (+p.monto || 0), 0);
-    const gasto = cargosDeAuto(c.id).filter(g => !esSeguroRecuperable(g) && g.fecha >= desdeIso && g.fecha <= hastaIso).reduce((a, g) => a + (+g.costo || 0), 0) +
-      de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id && m.fecha >= desdeIso && m.fecha <= hastaIso).reduce((a, m) => a + (+m.costo || 0), 0);
-    return { c, cobrado, gasto, neto: cobrado - gasto, deuda: calc(c).debt };
+    const p = enPeriodo(rentabilidadAuto(c), desdeIso, hastaIso);
+    return { c, cobrado: c.tipo === 'financiado' ? p.usd : p.cobrado, gasto: p.gastos, neto: p.neto, deuda: calc(c).debt };
   });
 }
 export function contratoVencimiento(c) {
@@ -833,7 +832,7 @@ export function autoBajaRentabilidadSostenida(c) {
   if (c.tipo === 'financiado' || !c.inicio) return false;
   if (days(parse(c.inicio), today()) < 90) return false;
   const r = rentabilidadAuto(c);
-  return r.neta != null && r.neta < 0;
+  return r.neto != null && r.neto < 0;
 }
 export function diasSinCobrosGlobal() {
   if (!S.payments.length) return null;
@@ -1015,7 +1014,7 @@ export function sugerenciasAnticipacionVenc() {
   return VENC.map(v => ({ tipo: v[0], label: v[1], dias: promedioAnticipacionVenc(v[0]) })).filter(x => x.dias != null);
 }
 export function rentabilidadPorChofer() {
-  return activeCars().filter(c => c.choferId && c.tipo !== 'financiado').map(c => Object.assign({ c, driverId: c.choferId }, rentabilidadAuto(c))).sort((a, b) => b.neta - a.neta);
+  return activeCars().filter(c => c.choferId && c.tipo !== 'financiado').map(c => ({ c, driverId: c.choferId, neto: rentabilidadAuto(c).neto })).filter(x => x.neto != null).sort((a, b) => b.neto - a.neto);
 }
 export function montoSugeridoGasto(categoria) {
   const G = vigentes().filter(g => g.categoria === categoria).slice(-5);
@@ -1036,7 +1035,7 @@ export function movimientosSalidaPorAuto(carId) {
   return out.sort((a, b) => b.m.fecha.localeCompare(a.m.fecha));
 }
 export function gastosRepuestosPorAuto(carId) {
-  return movimientosSalidaPorAuto(carId).reduce((a, x) => a + (+x.m.cantidad || 0) * (+x.m.costoUnitario || +x.r.costoUnitario || 0), 0);
+  return movimientosSalidaPorAuto(carId).reduce((a, x) => a + costoSalida(x.r, x.m), 0);
 }
 export function rankingGastoRepuestosPorAuto() {
   return activeCars().map(c => ({ c, gasto: gastosRepuestosPorAuto(c.id) })).filter(x => x.gasto > 0).sort((a, b) => b.gasto - a.gasto);
@@ -1095,23 +1094,23 @@ export function repartoSocios(c) {
   const socios = c.socios || [];
   if (!socios.length) return null;
   const rent = rentabilidadAuto(c);
-  if (rent.moneda === 'USD' || rent.neta == null) return null;
+  if (rent.neto == null) return null;
   const asignadoPct = socios.reduce((a, s) => a + (+s.pct || 0), 0);
-  const filas = socios.map(s => ({ id: s.id, nombre: s.nombre, pct: +s.pct || 0, monto: rent.neta * ((+s.pct || 0) / 100) }));
-  return { neta: rent.neta, socios: filas, asignadoPct, sinAsignarPct: Math.max(0, 100 - asignadoPct) };
+  const filas = socios.map(s => ({ id: s.id, nombre: s.nombre, pct: +s.pct || 0, monto: rent.neto * ((+s.pct || 0) / 100) }));
+  return { neto: rent.neto, socios: filas, asignadoPct, sinAsignarPct: Math.max(0, 100 - asignadoPct) };
 }
 // Seguro y patente, sean el estimado o el recibo que lo reemplaza.
 const esGastoFijoAuto = g => esCategoriaFija(g.categoria);
-export function rentabilidadAuto(c) {
-  const cobrado = de('payments', 'carId', c.id).filter(p => p.carId === c.id && p.tipo !== 'seguro').reduce((a, p) => a + (+p.monto || 0), 0);
-  const gastosCar = cargosDeAuto(c.id).filter(g => !esSeguroRecuperable(g));
-  const gastosFijos = gastosCar.filter(esGastoFijoAuto).reduce((a, g) => a + (+g.costo || 0), 0);
-  const gastosVariables = gastosCar.filter(g => !esGastoFijoAuto(g)).reduce((a, g) => a + (+g.costo || 0), 0) +
-    de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).reduce((a, m) => a + (+m.costo || 0), 0);
-  const gastos = gastosFijos + gastosVariables;
-  const moneda = c.tipo === 'financiado' ? 'USD' : 'ARS';
-  return { cobrado, gastos, gastosFijos, gastosVariables, neta: moneda === 'USD' ? null : cobrado - gastos, netaSinFijos: moneda === 'USD' ? null : cobrado - gastosVariables, costoCompra: +c.costoCompra || 0, moneda };
-}
+// La cuenta está en _shared/rentabilidad.js (la misma que usa el bot): acá solo se le pasan los datos de la app.
+const COLS_RENTABILIDAD = ['cars', 'drivers', 'payments', 'gastos', 'mantenimientos', 'repuestos', 'siniestros', 'multas', 'depositos'];
+const rentabilidad = () => {
+  const hoy = iso(today());
+  return derivadoDeVarias('rentabilidad', COLS_RENTABILIDAD, hoy, () => prepararRentabilidad(Object.assign({ hoy }, Object.fromEntries(COLS_RENTABILIDAD.map(k => [k, S[k] || []])),
+    { gastos: (S.gastos || []).concat((S.pendientes || {}).gastos || []) }))); // los pendientes no suman, pero se sabe que existen
+};
+export const rentabilidadAuto = c => rentabilidad().auto(c);
+// Gastos sin auto: van aparte, no se reparten entre los autos.
+export const gastosSinAuto = () => rentabilidad().generales;
 export function gastosFijosMensuales(c) {
   const seguro = seguroPaga(c) === 'empresa' ? (+c.seguroMensual || 0) : 0, patente = +c.patenteMensual || 0, mantenimientoEstimado = +c.mantenimientoMensualEstimado || 0;
   return { seguro, patente, mantenimientoEstimado, total: seguro + patente + mantenimientoEstimado };
@@ -1132,23 +1131,6 @@ export function comparacionGastoFijo(c) {
     const difPct = promedioReal ? Math.round(Math.abs(actual - promedioReal) / promedioReal * 100) : 0;
     return { categoria: cat, actual, promedioReal, difPct, distinto: difPct >= 15 };
   }).filter(Boolean);
-}
-export function resultadoVenta(c) {
-  if (!c.vendido || !c.precioVenta) return null;
-  const rent = rentabilidadAuto(c);
-  if (rent.moneda === 'USD') return null;
-  const resultado = rent.cobrado - rent.gastos - rent.costoCompra + (+c.precioVenta || 0);
-  return { resultado, cobrado: rent.cobrado, gastos: rent.gastos, costoCompra: rent.costoCompra, precioVenta: +c.precioVenta || 0 };
-}
-export function puntoEquilibrio(c) {
-  if (c.tipo === 'financiado') return null;
-  const costoCompra = +c.costoCompra || 0;
-  if (!costoCompra) return null;
-  const cobrado = rentabilidadAuto(c).cobrado;
-  const falta = costoCompra - cobrado;
-  if (falta <= 0) return { recuperado: true, falta: 0, semanas: 0 };
-  const monto = +c.monto || 0;
-  return { recuperado: false, falta, semanas: monto > 0 ? Math.ceil(falta / monto) : null };
 }
 export function gastoMantenimientoAuto(c) {
   return de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).reduce((a, m) => a + (+m.costo || 0), 0);
@@ -1172,20 +1154,19 @@ export function lineaDeTiempoAuto(c) {
   if (c.vendido && c.fechaVenta) out.push({ fecha: c.fechaVenta, texto: 'Auto vendido' });
   return out.filter(x => x.fecha).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 25);
 }
+// Mes de mejor y de peor resultado neto: [AAAA-MM, neto].
 export function mejorPeorMesAuto(c) {
-  const porMes = {};
-  de('payments', 'carId', c.id).filter(p => p.carId === c.id).forEach(p => { const k = p.fecha.slice(0, 7); porMes[k] = (porMes[k] || 0) + (+p.monto || 0); });
-  const entries = Object.entries(porMes);
-  if (entries.length < 2) return null;
-  entries.sort((a, b) => b[1] - a[1]);
+  const r = rentabilidadAuto(c);
+  if (r.incompleto) return null;
+  const meses = [...new Set(r.movimientos.map(x => x.fecha.slice(0, 7)).filter(Boolean))];
+  if (meses.length < 2) return null;
+  const entries = meses.map(m => [m, enPeriodo(r, m + '-01', m + '-31').neto]).sort((a, b) => b[1] - a[1]);
   return { mejor: entries[0], peor: entries[entries.length - 1] };
 }
+// Lo que lleva puesto el auto: la compra y todos sus gastos, cada uno una vez.
 export function costoTotalAuto(c) {
-  const gastos = vigentesDeAuto(c.id).reduce((a, g) => a + (+g.costo || 0), 0);
-  const mant = de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).reduce((a, m) => a + (+m.costo || 0), 0);
-  const siniestros = de('siniestros', 'carId', c.id).filter(s => s.carId === c.id).reduce((a, s) => a + (+s.costoTaller || 0), 0);
-  const costoCompra = +c.costoCompra || 0;
-  return { costoCompra, gastos, mant, siniestros, total: costoCompra + gastos + mant + siniestros };
+  const { invertido, gastos, gastosPor } = rentabilidadAuto(c);
+  return { invertido, gastos, gastosPor, total: (invertido || 0) + gastos };
 }
 export function autosConGastoExcesivo() {
   const cars = activeCars().filter(c => !c.aReemplazar);
@@ -1254,8 +1235,8 @@ export function mapaCalorGastos(nMeses) {
   }
   const cars = activeCars();
   const filas = cars.map(c => {
-    const gastosAuto = vigentesDeAuto(c.id).concat(de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id));
-    const valores = meses.map(m => gastosAuto.filter(g => (g.fecha || '').slice(0, 7) === m.key).reduce((a, g) => a + (+g.costo || 0), 0));
+    const r = rentabilidadAuto(c);
+    const valores = meses.map(m => enPeriodo(r, m.key + '-01', m.key + '-31').gastos);
     return { c, valores, total: valores.reduce((a, v) => a + v, 0) };
   }).filter(f => f.total > 0).sort((a, b) => b.total - a.total);
   const max = Math.max(1, ...filas.flatMap(f => f.valores));
@@ -1302,7 +1283,7 @@ export function comparativaChoferes() {
 export function comparativaAutos() {
   return activeCars().filter(c => c.tipo !== 'financiado').map(c => {
     const rent = rentabilidadAuto(c);
-    return { c, neta: rent.neta, cobrado: rent.cobrado, gastos: rent.gastos, km: +c.km || 0, diasTaller: diasEnTaller(c) };
+    return { c, neto: rent.neto, km: +c.km || 0, diasTaller: diasEnTaller(c) };
   });
 }
 export function resumenGeneral() {
@@ -1318,17 +1299,14 @@ export function resumenGeneral() {
   };
 }
 export function rankingRoiAutos() {
-  return activeCars().filter(c => c.tipo !== 'financiado' && c.costoCompra).map(c => {
-    const r = rentabilidadAuto(c);
-    return { c, roi: r.neta != null ? Math.round(r.neta / c.costoCompra * 1000) / 10 : null, neta: r.neta };
-  }).filter(x => x.roi != null).sort((a, b) => b.roi - a.roi);
+  return activeCars().map(c => ({ c, roi: rentabilidadAuto(c).roi })).filter(x => x.roi != null).sort((a, b) => b.roi - a.roi);
 }
 export function porcentajePerdidaGanancia() {
-  const rows = activeCars().filter(c => c.tipo !== 'financiado').map(c => rentabilidadAuto(c)).filter(r => r.neta != null);
+  const rows = activeCars().map(c => rentabilidadAuto(c)).filter(r => r.neto != null);
   if (!rows.length) return null;
   // Un auto sin cobros ni gastos no está en ganancia ni en pérdida: "sin movimientos".
-  const sinMov = rows.filter(r => !(+r.cobrado) && !(+r.gastos)).length;
-  const ganancia = rows.filter(r => r.neta > 0).length, perdida = rows.filter(r => r.neta < 0).length;
+  const sinMov = rows.filter(r => !r.movimientos.length).length;
+  const ganancia = rows.filter(r => r.neto > 0).length, perdida = rows.filter(r => r.neto < 0).length;
   return { total: rows.length, ganancia, perdida, sinMovimientos: sinMov, pctGanancia: Math.round(ganancia / rows.length * 100) };
 }
 export function saludChoferes() {

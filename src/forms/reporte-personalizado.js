@@ -25,7 +25,7 @@ const COLUMNAS = [
   ['diasTaller', 'Días en taller', c => diasEnTaller(c)],
   ['costoCompra', 'Costo de compra', c => +c.costoCompra || 0],
   ['valorMercado', 'Valor de mercado', c => +c.valorMercado || 0],
-  ['rentabilidad', 'Rentabilidad neta', c => (canVerFinanzas() && c.tipo !== 'financiado') ? rentabilidadAuto(c).neta : ''],
+  ['rentabilidad', 'Rentabilidad neta', c => canVerFinanzas() ? rentabilidadAuto(c).neto ?? rentabilidadAuto(c).incompleto : ''],
 ];
 
 let seleccion = ['patente', 'marca', 'chofer', 'monto', 'deuda', 'estadoGeneral'];

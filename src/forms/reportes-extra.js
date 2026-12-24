@@ -188,7 +188,7 @@ function metricasNegocio() {
   const hace = n => iso(new Date(today().getFullYear(), today().getMonth() - n, 1));
   const cobradoMes = n => S.payments.filter(p => p.fecha >= hace(n) && p.fecha < hace(n - 1) && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
   const gastoMes = n => vigentes().filter(g => g.fecha >= hace(n) && g.fecha < hace(n - 1)).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(m => m.fecha >= hace(n) && m.fecha < hace(n - 1)).reduce((a, m) => a + (+m.costo || 0), 0);
-  const rent = flota.map(c => rentabilidadAuto(c)).filter(r => r.neta != null);
+  const rent = flota.map(c => rentabilidadAuto(c)).filter(r => r.neto != null);
   const urgentes = alerts().filter(a => a.d <= 0).length;
   const st = servicesATiempo(3).reduce((a, r) => ({ h: a.h + r.hechos, t: a.t + r.aTiempo }), { h: 0, t: 0 });
   return {
@@ -196,7 +196,7 @@ function metricasNegocio() {
     ocupacionPct: flota.length ? Math.round(contrato.length / flota.length * 100) : 0,
     choferesActivos: activos, choferesConDeuda: atrasados, deudaAlquileres: Math.round(deudaARS),
     cobrado: [3, 2, 1].map(cobradoMes), gastado: [3, 2, 1].map(gastoMes),
-    autosConPerdida: rent.filter(r => r.neta < 0).length, avisosVencidos: urgentes,
+    autosConPerdida: rent.filter(r => r.neto < 0).length, avisosVencidos: urgentes,
     servicesATiempoPct: st.h ? Math.round(st.t / st.h * 100) : null,
     reclamosAbiertos: S.drivers.reduce((a, d) => a + (d.reclamos || []).filter(r => r.estado === 'abierto').length, 0),
   };

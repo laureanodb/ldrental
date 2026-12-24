@@ -4,6 +4,7 @@ import { activeCars, calc, isContract, rentabilidadAuto, estadoGeneralAuto, dias
 import { openModal } from '../modal.js';
 import { canVerFinanzas } from '../roles.js';
 import { de } from '../memo.js';
+import { revisarHtml, textoNeto } from '../rentabilidad-ui.js';
 
 function selectAuto(id, sel) {
   return '<select id="' + id + '" onchange="renderComparacionAutos()"><option value="">Elegir auto…</option>' +
@@ -48,9 +49,12 @@ export function renderComparacionAutos() {
   const dtA = diasEnTaller(a), dtB = diasEnTaller(b);
   h += filaComparacion('Días en taller', dtA + '', dtB + '', dtA, dtB, false);
   h += filaComparacion('Estado general', estLabel[estadoGeneralAuto(a)], estLabel[estadoGeneralAuto(b)]);
-  if (canVerFinanzas() && a.tipo !== 'financiado' && b.tipo !== 'financiado') {
-    const rA = rentabilidadAuto(a), rB = rentabilidadAuto(b);
-    h += filaComparacion('Rentabilidad neta', money(rA.neta), money(rB.neta), rA.neta, rB.neta, true);
+  if (canVerFinanzas()) {
+    const rA = rentabilidadAuto(a), rB = rentabilidadAuto(b), roi = r => (r.roi == null ? '—' : r.roi + '%');
+    h += filaComparacion('Rentabilidad neta', textoNeto(rA), textoNeto(rB), rA.neto, rB.neto, true);
+    h += filaComparacion('Retorno (ROI)', roi(rA), roi(rB), rA.roi, rB.roi, true);
+    h += filaComparacion('Recuperar lo invertido', esc(rA.pago.texto), esc(rB.pago.texto));
+    h += filaComparacion('Datos', revisarHtml(rA) || 'completos', revisarHtml(rB) || 'completos');
   }
   el.innerHTML = h;
 }

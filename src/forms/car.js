@@ -4,7 +4,7 @@ import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { TIPOS, VENC, COMBUSTIBLES, GASTO_CATS, MULTA_ESTADOS, MOTIVOS_REEMPLAZO, TIPOS_SINIESTRO, SINIESTRO_ESTADOS, ASEGURADORAS, TRANSMISIONES, COBERTURAS_SEGURO, ELEMENTOS_SEGURIDAD, CUMPLIMIENTO_NORMATIVO_ITEMS, RECLAMO_SEGURO_ESTADOS, STOCK_UNIDADES } from '../constants.js';
-import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, resultadoVenta, fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
+import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, rentabilidadAuto,fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
 import { seccionOrdenes } from './ordenes.js';
 import { seccionTurnos } from './portal-pedidos.js';
 import { campoGpsId } from './gps.js';
@@ -12,6 +12,8 @@ import { seccionConsultaAuto } from './consulta-multas.js';
 import { camposOrigenCompra, datosOrigenCompra, seccionPrecioMinimo } from './compras.js';
 import { camposFinanciado, seccionCargosFinanciados, onFrecuencia, datosFinanciado } from './financiados-ui.js';
 import { registraPagosEnApp } from '../financiados.js';
+import { FALTA_COSTO } from '../../supabase/functions/_shared/rentabilidad.js';
+import { netoHtml, revisarHtml } from '../rentabilidad-ui.js';
 import { seccionPapeles, seccionCedulas, seccionVtv, seccionBateria, seccionCubiertas, seccionValorMercado, campoSeguroApps, seccionCodigosFalla, badgeAutoProblema, completarAuto } from './auto-extra.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -318,12 +320,12 @@ export function carForm(id) {
       }
     }
     if (canVerFinanzas() && !featureOculta('socios')) contrato += seccionSocios(c);
-    const mp = mejorPeorMesAuto(c);
+    const mp = canVerFinanzas() && mejorPeorMesAuto(c); // es el neto: solo quien ve las finanzas
     if (mp) {
       const mesLabel = k => new Date(k + '-02').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-      contrato += '<div class="sec-t">Mejor y peor mes</div><div class="card">' +
-      '<div class="row between small"><span class="muted">Mejor: ' + esc(mesLabel(mp.mejor[0])) + '</span><b style="color:var(--ok)">' + money(mp.mejor[1]) + '</b></div>' +
-      '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:var(--bad)">' + money(mp.peor[1]) + '</b></div></div>';
+      contrato += '<div class="sec-t">Mejor y peor mes (neto)</div><div class="card">' +
+      '<div class="row between small"><span class="muted">Mejor: ' + esc(mesLabel(mp.mejor[0])) + '</span><b style="color:' + (mp.mejor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(mp.mejor[1]) + '</b></div>' +
+      '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:' + (mp.peor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(mp.peor[1]) + '</b></div></div>';
     }
   }
   contrato += '<div id="contrato"><label class="f"><span id="lblpersona">' + rolDeAuto(c) + '</span><select id="c_chofer" data-prev="' + esc(c.choferId || '') + '"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '"' : '') + ' onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;' + (c.choferId ? 'if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'' : '') + '"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + S.drivers.filter(d => (!d.inactivo && !d.prospecto) || d.id === c.choferId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' + casillaComprador('c', c.tipo) +
@@ -428,15 +430,11 @@ export function carForm(id) {
     /* ---- Historial ---- */
     hist += seccionPrecioMinimo(c);
     if (c.vendido && c.precioVenta) {
-      const r = resultadoVenta(c);
-      if (r) {
-        hist += '<div class="card"><div class="sec-t" style="margin-top:0">Resultado de la venta</div>' +
-        '<div class="row between small"><span class="muted">Costo de compra</span><span>' + money(r.costoCompra) + '</span></div>' +
-        '<div class="row between small"><span class="muted">Cobrado en alquiler</span><span>' + money(r.cobrado) + '</span></div>' +
-        '<div class="row between small"><span class="muted">Gastos</span><span>' + money(r.gastos) + '</span></div>' +
-        '<div class="row between small"><span class="muted">Precio de venta</span><span>' + money(r.precioVenta) + '</span></div>' +
-        '<div class="row between" style="margin-top:6px"><b>Resultado</b><b style="color:' + (r.resultado >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(r.resultado) + '</b></div></div>';
-      }
+      const r = rentabilidadAuto(c), fila = (l, v) => '<div class="row between small"><span class="muted">' + l + '</span><span>' + v + '</span></div>';
+      hist += '<div class="card"><div class="sec-t" style="margin-top:0">Resultado de la venta</div>' +
+        fila('Compra y patentamiento', r.invertido ? money(r.invertido) : FALTA_COSTO) + fila('Ingresos', money(r.ingresos)) + (r.recuperos ? fila('Recuperado del chofer', money(r.recuperos)) : '') +
+        fila('Gastos', money(r.gastos)) + fila('Precio de venta', money(r.precioVenta)) +
+        '<div class="row between" style="margin-top:6px"><b>Resultado</b>' + netoHtml({ neto: r.resultadoVenta, incompleto: r.incompleto || FALTA_COSTO }) + '</div>' + revisarHtml(r) + '</div>';
     }
     const LT = lineaDeTiempoAuto(c);
     if (LT.length) {
@@ -452,8 +450,8 @@ export function carForm(id) {
     hist += '<button class="btn sec block" style="margin-bottom:20px" onclick="traspasoForm(\'' + c.id + '\')">Traspaso (cambiar chofer con checklist)</button>';
     const H = (c.historialChoferes || []).slice().sort((a, b) => String(b.desde || '').localeCompare(String(a.desde || '')));
     if (H.length || c.choferId) {
-      const totalHistorico = isAdmin() ? de('payments', 'carId', c.id).filter(p => p.carId === c.id).reduce((a, p) => a + (+p.monto || 0), 0) : null;
-      hist += historialChoferesHtml(c) + (totalHistorico != null ? '<div class="small muted" style="margin:-2px 0 10px">Total cobrado en este auto: ' + (c.tipo === 'financiado' ? moneyUSD(totalHistorico) : money(totalHistorico)) + '</div>' : '');
+      const totalHistorico = isAdmin() ? rentabilidadAuto(c) : null;
+      hist += historialChoferesHtml(c) + (totalHistorico != null ? '<div class="small muted" style="margin:-2px 0 10px">Total cobrado en este auto (alquiler, cuotas y anticipos): ' + ([totalHistorico.ingresosUSD ? moneyUSD(totalHistorico.ingresosUSD) : '', totalHistorico.ingresos || !totalHistorico.ingresosUSD ? money(totalHistorico.ingresos) : ''].filter(Boolean).join(' y ')) + '</div>' : '');
       if (isAdmin() && c.tipo !== 'financiado') {
         const desglose = desgloseCobradoPorChofer(c);
         if (desglose.length > 1) {
@@ -461,7 +459,7 @@ export function carForm(id) {
           hist += '<div class="small muted" style="margin:8px 0 4px">Cobrado y rentabilidad por chofer</div>' +
           desglose.map(x => '<div style="margin-bottom:8px"><div class="row between small"><span>' + esc(driverName(x.choferId) || 'Chofer eliminado') + '</span><b>' + money(x.cobrado) + '</b></div>' +
           '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:3px 0"><div style="width:' + Math.round(x.cobrado / maxCobrado * 100) + '%;height:100%;background:var(--teal)"></div></div>' +
-          '<div class="small muted">Rentabilidad neta: <b style="color:' + (x.neta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(x.neta) + '</b></div></div>').join('');
+          '<div class="small muted">Rentabilidad neta: <b style="color:' + (x.neto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(x.neto) + '</b></div></div>').join('');
         }
       }
     }

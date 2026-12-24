@@ -9,6 +9,7 @@ import { render } from '../nav.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { registrarExportable } from '../exportar.js';
 import { linkActaValido } from '../../supabase/functions/_shared/multas-csv.js';
+import { PAGO_MULTA } from '../../supabase/functions/_shared/rentabilidad.js';
 import { pendientes, activas } from '../forms/consulta-multas.js';
 import { settings } from '../settings.js';
 import { canDelete, isAdmin } from '../roles.js';
@@ -140,6 +141,7 @@ export function pagarMultasForm() {
   openModal('<h3>Marcar ' + aPagar.length + (aPagar.length === 1 ? ' multa' : ' multas') + ' como pagada' + (aPagar.length === 1 ? '' : 's') + '</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Total: ' + money(total) + '. Quedan en estado "Pagada" con la fecha de pago que pongas. No cambia la deuda de ningún chofer.</div>' +
     '<label class="f"><span>Fecha de pago</span><input id="mp_fecha" type="date" value="' + iso(today()) + '" onchange="infoRecargoMultas()"></label>' +
+    '<label class="f"><span>Las pagó <small>opcional: si las pagaste vos, cuentan como gasto del auto</small></span><select id="mp_pagadaPor">' + PAGO_MULTA.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="chk"><input type="checkbox" id="mp_recargo" checked onchange="infoRecargoMultas()"><span>Sumar el recargo (' + settings.multaRecargoPct + '%) a las que se pagaron después de la fecha límite</span></label>' +
     '<div id="mp_info" class="small muted" style="margin:6px 0 12px"></div>' +
     '<div class="row"><button class="btn grow" onclick="pagarMultasEnBloque()">Marcar como pagadas</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>');
@@ -156,11 +158,12 @@ export async function pagarMultasEnBloque() {
   const fechaPago = (document.getElementById('mp_fecha') || {}).value;
   if (!fechaPago) { toast('Poné la fecha de pago', 'error'); return; }
   const conRecargo = (document.getElementById('mp_recargo') || {}).checked;
+  const pagadaPor = (document.getElementById('mp_pagadaPor') || {}).value || '';
   let ok = 0;
   for (const m of aPagar) {
     const actual = de('multas', 'id', m.id)[0]; if (!actual || actual.estado === 'pagada') continue;
     const recargo = conRecargo ? recargoMulta(actual, fechaPago) : 0;
-    if (await save('multas', Object.assign({}, actual, { estado: 'pagada', fechaPago, recargo }))) ok++;
+    if (await save('multas', Object.assign({}, actual, { estado: 'pagada', fechaPago, recargo }, pagadaPor ? { pagadaPor } : {}))) ok++;
   }
   aPagar = [];
   closeModal();

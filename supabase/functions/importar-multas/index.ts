@@ -101,7 +101,7 @@ Deno.serve(async req => {
         if (r.error) continue;
         await sb.from('multas').update({ data: { ...(() => { const x = { ...m }; delete x.id; return x; })(), descontada: true }, updated_at: ahora() }).eq('id', m.id);
       } else {
-        const r = await sb.from('depositos').insert(fila({ id: nuevoId(), driverId: m.choferId, fecha: hoyAR(), monto: total, tipo: 'descuento_multa', nota }));
+        const r = await sb.from('depositos').insert(fila({ id: nuevoId(), driverId: m.choferId, fecha: hoyAR(), monto: total, tipo: 'descuento_multa', multaId: m.id, nota }));
         if (r.error) continue;
         await sb.from('multas').update({ data: { ...(() => { const x = { ...m }; delete x.id; return x; })(), descontadaDeposito: true }, updated_at: ahora() }).eq('id', m.id);
       }

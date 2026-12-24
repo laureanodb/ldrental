@@ -101,6 +101,13 @@ en la base sin cambios. La regla está solo en `supabase/functions/_shared/gasto
 de gastos sale de ahí** (en la app, `src/gastos-vigentes.js`), nunca de `S.gastos`: `vigentes` para totales y `porCargo`
 para separar lo que se le cobra al chofer, porque el recibo sigue a cargo de quien tenía el estimado (`recuperaDe`).
 
+**Rentabilidad por auto:** la única cuenta está en `supabase/functions/_shared/rentabilidad.js`, para la app (`rentabilidadAuto`
+en `src/calc.js`) y el bot. `neto = ingresos + recuperos − gastos`, desde la compra; `enPeriodo` da la misma cuenta entre dos
+fechas. No sumar cobros o gastos de un auto por otro lado. Lo dudoso no se corrige ni se inventa: va en `revisar`. Los financiados
+(o que lo fueron) tienen `neto: null` e `incompleto`, porque sus cobros están en Kuotta. Los gastos sin auto van en `generales`.
+Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'panol'` en el cobro de una venta del pañol, y `multaId` /
+`siniestroId` en el descuento del depósito; los registros viejos se reconocen por la nota o el monto.
+
 ## Funciones de Supabase
 
 | Función | Para qué | Sin usuario |

@@ -80,7 +80,7 @@ export const GLOSARIO = [
   ['Orden de trabajo (OT)', 'Un trabajo del taller propio: tareas, repuestos, horas y fotos.'],
   ['Pañol', 'El depósito de repuestos, insumos y herramientas.'],
   ['Autoseguro', 'Fondo propio para cubrir daños chicos sin usar el seguro.'],
-  ['Rentabilidad', 'Lo que dejó un auto: cobrado menos gastos, mantenimiento, seguro y multas a cargo tuyo.'],
+  ['Rentabilidad', 'Lo que dejó un auto desde que lo compraste: alquileres más lo recuperado del chofer (multas, daños), menos gastos, mantenimiento, repuestos del pañol, siniestros, seguro y multas a cargo tuyo.'],
   ['Copia de seguridad', 'Archivo con todos los datos. Guardalo en un lugar seguro; sirve para recuperar todo si pasa algo.'],
   ['Modo práctica', 'La app con datos de ejemplo para aprender. Nada se guarda.'],
   ['Modo solo consulta', 'Bloquea los cambios por un rato, por ejemplo para mostrar la app sin riesgo.'],

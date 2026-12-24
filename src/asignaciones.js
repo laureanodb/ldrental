@@ -6,11 +6,10 @@
 import { S } from './state.js';
 import { iso, today } from './utils.js';
 import { de } from './memo.js';
-import { deudaPorTipo, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
+import { deudaPorTipo, rentabilidadAuto, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
 import { tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
 import { armarSaldo, contratoVigente, deudaAlquiler, esAlquilerVigente, otrasSinEsteCierre, autoConCambioDeChofer as cambiarChofer } from '../supabase/functions/_shared/cierre-contrato.js';
 import { desdeReal, diaAnterior } from './tramos.js';
-import { vigentesDeAuto } from './gastos-vigentes.js';
 import { depositoAFavorAlSalir, depositosSinAsignarDeChofer, montoAcordadoTramo } from './depositos-contrato.js';
 
 const idTramo = (c, h, i) => h.id || (c.id + ':h' + i);
@@ -137,15 +136,18 @@ export function desgloseCobradoPorChofer(c) {
   const por = {};
   const fila = id => por[id] || (por[id] = { choferId: id, cobrado: 0, gastos: 0 });
   const contiene = (a, f) => a.desde <= f && (!a.hasta || f <= a.hasta);
-  de('payments', 'carId', c.id).filter(p => p.carId === c.id).forEach(p => {
-    const a = asignacionDePago(p);
-    const ch = p.asignacionId && a && a.id === p.asignacionId ? a.choferId : (p.choferId || (a && contiene(a, String(p.fecha || '')) ? a.choferId : ''));
-    if (ch) fila(ch).cobrado += +p.monto || 0;
+  // Los mismos movimientos que la rentabilidad del auto, cada uno en su chofer.
+  const M = rentabilidadAuto(c).movimientos;
+  M.filter(x => x.clase === 'ingreso' || x.clase === 'recupero').forEach(x => {
+    const p = x.pago, a = p && asignacionDePago(p);
+    const ch = p && p.asignacionId && a && a.id === p.asignacionId ? a.choferId : (x.choferId || (a && contiene(a, x.fecha) ? a.choferId : ''));
+    if (ch) fila(ch).cobrado += x.monto;
   });
-  // Gastos: al tramo vigente en la fecha (el activo primero, después los cerrados con fin).
+  // Gastos: la multa cobrada a un chofer va con él; el resto, al tramo de su fecha (el activo primero, después los cerrados).
   const orden = L.slice().sort((x, y) => (x.estado === 'activa' ? 0 : x.hasta ? 1 : 2) - (y.estado === 'activa' ? 0 : y.hasta ? 1 : 2));
-  const gastoA = (f, monto) => { const a = orden.find(x => contiene(x, String(f || ''))); if (a) fila(a.choferId).gastos += +monto || 0; };
-  vigentesDeAuto(c.id).forEach(g => gastoA(g.fecha, g.costo));
-  de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id).forEach(m => gastoA(m.fecha, m.costo));
-  return Object.values(por).map(x => Object.assign(x, { neta: x.cobrado - x.gastos })).sort((a, b) => b.cobrado - a.cobrado);
+  M.filter(x => x.clase === 'gasto').forEach(x => {
+    const ch = x.choferId || (orden.find(a => contiene(a, x.fecha)) || {}).choferId;
+    if (ch) fila(ch).gastos += x.monto;
+  });
+  return Object.values(por).map(x => Object.assign(x, { neto: x.cobrado - x.gastos })).sort((a, b) => b.cobrado - a.cobrado);
 }
