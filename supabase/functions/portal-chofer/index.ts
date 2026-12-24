@@ -19,6 +19,8 @@
 // - aviso_atraso: avisa que se atrasa con el pago y qué día paga.
 // - devolucion: avisa qué día devuelve el auto.
 // - aceptar_terminos: el chofer acepta los términos de uso del portal (fecha, hora e IP).
+// - error_pantalla: la manda sola la página si se rompe en el celular del chofer.
+// Si algo falla de nuestro lado, queda en "Errores de la app" y se avisa a los administradores (_shared/aviso-errores.js).
 // Cada acción tiene un límite por día, y el link deja de andar si el chofer está de baja o venció.
 // El GET también anota cuándo abrió el portal (para saber si vio el link que le mandaron).
 // Todo valida que el auto sea del chofer y avisa a la empresa con una notificación.
@@ -31,6 +33,9 @@ import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO, saldoDeDeposito } from '../_sh
 import { leerTabla } from '../_shared/leer-tabla.js';
 import { anotarEnServidor } from '../_shared/historial-cambios.js';
 import { analizarGastos, cargosDeSeguro } from '../_shared/gastos-vigentes.js';
+import { mandarPush, prepararPush } from '../_shared/push.js';
+import { sinDatosSensibles } from '../_shared/fallos-bot.js';
+import { avisarError, enSegundoPlano } from '../_shared/aviso-errores.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro', [METODO_DEPOSITO]: NOMBRE_METODO_DEPOSITO };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
@@ -72,7 +77,7 @@ const hoyIso = () => fechaAR();
 const txt = (v: unknown, max = 300) => String(v || '').trim().slice(0, max);
 const nuevoId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 16);
 // Sube una imagen en base64 al bucket y devuelve el path, o un error para el chofer.
-async function subirImagen(sb: any, dataUrl: string, prefijo: string): Promise<{ path?: string; type?: string; size?: number; error?: string }> {
+async function subirImagen(sb: any, dataUrl: string, prefijo: string): Promise<{ path?: string; type?: string; size?: number; error?: string; status?: number }> {
   const m = String(dataUrl || '').match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
   if (!m) return { error: 'Foto inválida' };
   const bytes = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0));
@@ -80,7 +85,7 @@ async function subirImagen(sb: any, dataUrl: string, prefijo: string): Promise<{
   const ext = m[1] === 'image/png' ? 'png' : m[1] === 'image/webp' ? 'webp' : 'jpg';
   const path = new Date().getFullYear() + '/' + prefijo + '-' + crypto.randomUUID() + '.' + ext;
   const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: m[1], upsert: false });
-  if (up.error) return { error: 'No se pudo subir: ' + up.error.message };
+  if (up.error) return { error: 'No se pudo subir: ' + up.error.message, status: 500 };
   return { path, type: m[1], size: bytes.byteLength };
 }
 // Auto del chofer (valida que esté asignado a él). Acepta el id o la patente.
@@ -145,7 +150,7 @@ async function motivoLinkCerrado(sb: any, d: any): Promise<string> {
   return '';
 }
 // Freno a los abusos: cuántas veces por día se puede hacer cada cosa desde el portal.
-const LIMITE_DIA: Record<string, number> = { reclamo: 5, gasto: 10, aviso_atraso: 3, comprobante: 10, documento: 6, problema: 5, auxilio: 5, service: 3, foto: 20, km: 10, tablero: 20, encuesta: 3, opinion: 10, actualizar_datos: 3, devolucion: 3, firmar_contrato: 5 };
+const LIMITE_DIA: Record<string, number> = { reclamo: 5, gasto: 10, aviso_atraso: 3, comprobante: 10, documento: 6, problema: 5, auxilio: 5, service: 3, foto: 20, km: 10, tablero: 20, encuesta: 3, opinion: 10, actualizar_datos: 3, devolucion: 3, firmar_contrato: 5, error_pantalla: 5 };
 const LIMITE_TOTAL_DIA = 80;
 function excedeLimite(d: any, accion: string): string {
   if (accion === 'aceptar_terminos') return '';
@@ -212,30 +217,41 @@ const isoLocal = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).p
 
 async function avisarPush(sb: any, title: string, body: string) {
   try {
-    const vapidPublic = Deno.env.get('VAPID_PUBLIC_KEY');
-    const vapidPrivate = Deno.env.get('VAPID_PRIVATE_KEY');
-    if (!vapidPublic || !vapidPrivate) return;
-    const vapidSubject = Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@example.com';
-    webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate);
-    const subs = await leerTabla(sb, 'push_subscriptions', { columnas: 'id,endpoint,p256dh,auth' });
-    for (const s of subs) {
-      try {
-        await webpush.sendNotification(
-          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          JSON.stringify({ title, body, url: './' })
-        );
-      } catch (e: any) {
-        if (e && (e.statusCode === 404 || e.statusCode === 410)) await sb.from('push_subscriptions').delete().eq('id', s.id);
-      }
-    }
+    if (!prepararPush(webpush, (k: string) => Deno.env.get(k))) return;
+    await mandarPush(sb, webpush, await leerTabla(sb, 'push_subscriptions', { columnas: 'id,endpoint,p256dh,auth' }), { title, body });
   } catch (e) { /* best-effort */ }
 }
 
+// Lo que se sabe del pedido, por si falla. `mensaje`: el error que mandó la pantalla del chofer (acción error_pantalla).
+type Pedido = { sb?: any; quien?: string; accion?: string; mensaje?: string; navegador?: string };
+// Deja la falla en Más → "Errores de la app" y avisa a los administradores. Corre después de responderle al chofer.
+async function registrarFalla(p: Pedido, mensaje: string) {
+  const texto = sinDatosSensibles(mensaje) || 'error desconocido', accion = p.accion || 'abrir el portal';
+  const guardar = async () => {
+    const { error } = await p.sb.from('app_errores').insert({ data: { mensaje: texto, pila: '', donde: accion, pantalla: 'Portal del chofer', version: VERSION, usuario: p.quien || '', navegador: p.navegador || '', fecha: new Date().toISOString() } });
+    if (error) throw new Error(error.message);
+  };
+  await Promise.all([
+    guardar().catch(e => console.log('No se pudo anotar la falla del portal:', String(e))),
+    avisarError({ sb: p.sb, webpush, env: (k: string) => Deno.env.get(k), falla: { origen: 'portal', mensaje: texto, donde: accion, quien: p.quien, pantalla: accion } }),
+  ]);
+}
+
 Deno.serve(async (req) => {
+  const p: Pedido = { navegador: (req.headers.get('user-agent') || '').slice(0, 200) };
+  const r = await atender(req, p);
+  // Los 4xx son avisos para el chofer (link vencido, foto inválida); los 500 son fallas nuestras.
+  if (p.mensaje) enSegundoPlano(registrarFalla(p, p.mensaje));
+  else if (r.status >= 500 && p.sb) enSegundoPlano(r.clone().json().then((j: any) => registrarFalla(p, j.error)));
+  return r;
+});
+
+async function atender(req: Request, p: Pedido): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
   const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const sb = createClient(supabaseUrl, serviceKey);
+  p.sb = sb;
 
   if (req.method === 'POST') {
     try {
@@ -250,6 +266,7 @@ Deno.serve(async (req) => {
       const cerrado = await motivoLinkCerrado(sb, d);
       if (cerrado) return json({ ok: false, error: cerrado }, 403);
       const accion = String(body.accion || '');
+      p.quien = d.nombre || ''; p.accion = txt(accion, 40);
       const limite = excedeLimite(d, accion);
       if (limite) return json({ ok: false, error: limite }, 429);
       if (accion !== 'aceptar_terminos') await guardarChofer(sb, driverId, (x: any) => ({ portalUso: sumarUso(x, accion) })).catch(() => '');
@@ -258,6 +275,8 @@ Deno.serve(async (req) => {
         const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 60);
         const err = await guardarChofer(sb, driverId, () => ({ terminosAceptados: { version, fecha: new Date().toISOString(), ip } }));
         if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
+      } else if (accion === 'error_pantalla') {
+        p.mensaje = txt(body.mensaje, 300);
       } else if (accion === 'service') {
         const row = await autoDelChofer(sb, driverId, String(body.carId || ''), txt(body.patente, 20));
         if (!row) return json({ ok: false, error: 'Elegí tu auto' }, 400);
@@ -276,7 +295,7 @@ Deno.serve(async (req) => {
         const fotos: any[] = [];
         for (const img of (Array.isArray(body.fotos) ? body.fotos : []).slice(0, 3)) {
           const r = await subirImagen(sb, img, 'falla');
-          if (r.error) return json({ ok: false, error: r.error }, 400);
+          if (r.error) return json({ ok: false, error: r.error }, r.status || 400);
           fotos.push({ id: r.path, name: 'falla-' + hoyIso() + '.jpg', type: r.type, fecha: hoyIso() });
         }
         const todos = await leerTabla(sb, 'cars');
@@ -296,7 +315,7 @@ Deno.serve(async (req) => {
         const row = await autoDelChofer(sb, driverId, String(body.carId || ''));
         if (!row) return json({ ok: false, error: 'Elegí tu auto' }, 400);
         const r = await subirImagen(sb, String(body.imagen || ''), 'tablero');
-        if (r.error) return json({ ok: false, error: r.error }, 400);
+        if (r.error) return json({ ok: false, error: r.error }, r.status || 400);
         let lectura: any = null;
         try {
           const resp = await fetch(supabaseUrl + '/functions/v1/leer-documento', { method: 'POST', headers: { Authorization: 'Bearer ' + serviceKey, apikey: serviceKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'tablero', path: r.path }) });
@@ -366,7 +385,7 @@ Deno.serve(async (req) => {
         let foto: any = null;
         if (body.imagen) {
           const up = await subirImagen(sb, String(body.imagen), 'ticket-chofer');
-          if (up.error) return json({ ok: false, error: up.error }, 400);
+          if (up.error) return json({ ok: false, error: up.error }, up.status || 400);
           foto = { id: up.path, type: up.type };
         }
         const categoria = ['repuestos', 'service', 'otro'].includes(String(body.categoria)) ? String(body.categoria) : 'otro';
@@ -510,6 +529,7 @@ Deno.serve(async (req) => {
     if (d.portalDesactivado) return json({ ok: false, error: 'El acceso al portal está desactivado temporalmente' }, 403);
     const cerrado = await motivoLinkCerrado(sb, d);
     if (cerrado) return json({ ok: false, error: cerrado, cerrado: true }, 403);
+    p.quien = d.nombre || '';
     // Anota la visita (como mucho una vez cada 10 minutos) para que la empresa sepa si vio el link.
     if (!d.portalVisto || Date.now() - Date.parse(d.portalVisto) > 10 * 60 * 1000) {
       await guardarChofer(sb, driverId, (x: any) => ({ portalVisto: new Date().toISOString(), portalVisitas: (+x.portalVisitas || 0) + 1 })).catch(() => '');
@@ -716,4 +736,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ ok: false, error: String(e) }, 500);
   }
-});
+}

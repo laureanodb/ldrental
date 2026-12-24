@@ -75,7 +75,7 @@ function pushCard() {
   if (!cache.checked) refrescarPushEstado();
   const on = cache.estado === 'activo';
   const bloqueado = cache.estado === 'bloqueado';
-  return '<div class="card"><div class="row between"><div><div>Notificaciones push</div><div class="small muted">' + (bloqueado ? 'Bloqueadas en el navegador. Habilitalas en los ajustes del sitio.' : 'Un resumen diario de vencimientos, deudas y multas.') + '</div></div>' +
+  return '<div class="card"><div class="row between"><div><div>Notificaciones push</div><div class="small muted">' + (bloqueado ? 'Bloqueadas en el navegador. Habilitalas en los ajustes del sitio.' : 'Un resumen diario de vencimientos, deudas y multas.' + (isAdmin() ? ' También un aviso en el momento si falla la app, el bot o el portal.' : '')) + '</div></div>' +
   (bloqueado ? '' : '<button class="btn sec sm" onclick="' + (on ? 'desactivarPush()' : 'activarPush()') + '">' + (on ? 'Desactivar' : 'Activar') + '</button>') + '</div>' +
   (on ? '<div style="margin-top:10px"><div class="small muted" style="margin-bottom:6px">Qué querés que te avise el resumen diario</div>' +
   '<label class="chk"><input type="checkbox" id="pp_venc"' + (cache.prefs.vencimientos !== false ? ' checked' : '') + '><span>Vencimientos urgentes</span></label>' +

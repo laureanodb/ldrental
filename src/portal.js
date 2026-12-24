@@ -2,6 +2,7 @@ import { telWa } from './telefono.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { esc, money, moneyUSD, fdate, today, parse, days } from './utils.js';
 import { brandH1, settings } from './settings.js';
+import { esCorteDeConexion } from '../supabase/functions/_shared/aviso-errores.js';
 import { bannersPortal, avisoAtrasoHtml, seccionesFinalesPortal, conectarExtra } from './portal-extra.js';
 
 const TEMA_KEY = 'portal-tema';
@@ -32,8 +33,23 @@ function pantalla(app, inner, j) {
 
 let PORTAL_ID = '', PORTAL_TOKEN = '';
 
+// Si la página se rompe en el celular del chofer, se le avisa a la empresa. El chofer no ve nada distinto.
+const erroresAvisados = new Set();
+function avisarErrorPantalla(mensaje) {
+  const m = String(mensaje || '').slice(0, 300);
+  // Después de publicar una versión nueva puede faltar un archivo viejo: se arregla solo al recargar.
+  if (!m || esCorteDeConexion(m) || /dynamically imported module|module script/i.test(m) || erroresAvisados.has(m) || erroresAvisados.size >= 3) return;
+  erroresAvisados.add(m);
+  postPortal({ accion: 'error_pantalla', mensaje: m });
+}
+function instalarAvisoErrores() {
+  window.addEventListener('error', e => avisarErrorPantalla(e.message || (e.error && e.error.message)));
+  window.addEventListener('unhandledrejection', e => avisarErrorPantalla(e.reason && (e.reason.message || String(e.reason))));
+}
+
 export async function initPortal(driverId, token) {
   PORTAL_ID = driverId; PORTAL_TOKEN = token;
+  instalarAvisoErrores();
   aplicarTemaGuardado();
   const nav = document.getElementById('nav'); if (nav) nav.style.display = 'none';
   const app = document.getElementById('app');

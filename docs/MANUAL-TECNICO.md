@@ -95,6 +95,12 @@ ese guardado falla, queda solo en el log). Se ven en `src/forms/cargas-bot.js`. 
 `origen: 'bot_resuelta'` y el id del fallo en `de`, porque la tabla no tiene política para modificar. Reglas en
 `_shared/fallos-bot.js`. En el bot, un error que se contesta sin llegar a `procesar` se suma con `anotarFallo(u, …)`.
 
+**Aviso de errores:** un error nuevo de la app, el bot o el portal manda una push a los administradores activos que tienen las
+notificaciones activadas (`push_subscriptions.user_id` + `profiles`). Todo está en `_shared/aviso-errores.js`: el mismo error no se
+repite por 6 horas (`HORAS_ENTRE_AVISOS`) y ese control es la fila `avisos-errores` de `app_settings`. La app lo pide con la
+acción `avisar_error` de `usuarios-admin`; el portal guarda sus fallas (respuestas 500 y errores de pantalla) en `app_errores`,
+con `pantalla: 'Portal del chofer'`. No frena la respuesta y falla en silencio.
+
 **Papelera:** `settings.papelera`, con las reglas de `_shared/papelera.js`. Los ajustes se suben enteros: antes de subirlos,
 la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pisarlo.
 
@@ -158,7 +164,7 @@ dólar de hoy (dolarapi, `cotizacion()`) solo vale para cosas de hoy, y la panta
 | `postulacion` | Formulario público para sumarse (trampa anti-robots, 3 por hora por conexión). | sí |
 | `gps-webhook` | Recibe posiciones del GPS (clave propia). | sí |
 | `leer-documento` | Lee títulos, pólizas, facturas y comprobantes con IA (secreto `ANTHROPIC_API_KEY`). | no |
-| `usuarios-admin` | Cambiar contraseñas y crear usuarios (solo administrador). | no |
+| `usuarios-admin` | Cambiar contraseñas y crear usuarios (solo administrador). También manda el aviso de un error de la app, que puede pedir cualquier usuario activo. | no |
 | `importar-multas` | Carga de multas en lote por API (JSON), con las mismas reglas que Multas → Importar CSV (`supabase/functions/_shared/multas-csv.js`). Autenticación: header `x-api-key` con el secreto `MULTAS_API_TOKEN`, o la sesión de un usuario activo. `"simular": true` prueba sin guardar. | sí (se protege sola) |
 | `facturar-arca` | Facturación electrónica con ARCA (WSAA + WSFEv1). Genera la clave y el pedido de certificado; guarda clave, certificado y ticket en `arca_config` (sin acceso desde la app). Homologación por defecto. | no |
 | `push-diario`, `push-semanal` | Notificaciones. | tarea programada |

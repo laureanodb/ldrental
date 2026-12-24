@@ -43,6 +43,7 @@
 // Supabase).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
+import webpush from 'npm:web-push@3.6.7';
 import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO, aFavorDeposito, desgloseDeposito, esCobroConDeposito, saldoDeDeposito, textoSaldoDeposito } from '../_shared/depositos.js';
 import { vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
 import { pagosDelContrato, pendienteOtras } from '../_shared/cobros-contrato.js';
@@ -58,6 +59,7 @@ import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fo
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
 import { armarFallo } from '../_shared/fallos-bot.js';
+import { avisarError, enSegundoPlano } from '../_shared/aviso-errores.js';
 import { anotarEnServidor, conLimite, leerAntes } from '../_shared/historial-cambios.js';
 import { HORAS_DESHACER, diceNo, diceSi, estadoParte, idCargas, marcarDeshecha, parteDeCambio, pideDeshacer, preguntaVigente, revertir, sumarCarga, ultimaCarga } from '../_shared/deshacer-carga.js';
 import { DIAS_PAPELERA, sumarAPapelera } from '../_shared/papelera.js';
@@ -310,11 +312,13 @@ async function auditar(u: Usuario, col: string, id: string, accion = 'guardado')
 const textoError = (e: any): string => (e && e.message) || String(e || 'error desconocido');
 function anotarFallo(u: Usuario, que: string, e?: any): void { (u.fallos = u.fallos || []).push(e === undefined ? que : que + ': ' + textoError(e)); }
 // Deja en app_errores el mensaje que falló, para "Cargas del bot que fallaron" de la app. Se llama después de responder
-// y nunca tira error: si no se puede guardar, queda solo en el log, como antes.
+// y nunca tira error: si no se puede guardar, queda solo en el log, como antes. Además avisa a los administradores con
+// una push, sin esperarla: los mensajes que siguen no se demoran.
 async function guardarFallo(u: Usuario, m: any): Promise<void> {
   if (!u.fallos || !u.fallos.length) return;
   try {
     const data = armarFallo({ m, quien: u.nombre || '+' + u.tel, errores: u.fallos, entendido: u.entendido, parcial: Boolean(u.cambios && u.cambios.length) });
+    enSegundoPlano(avisarError({ sb, webpush, env, falla: { origen: 'bot', mensaje: data.mensaje, quien: data.quien } }));
     const { error } = await conLimite(sb.from('app_errores').insert({ data })) as any;
     if (error) throw new Error(error.message);
   } catch (e) { console.log('No se pudo anotar el fallo del bot:', String(e)); }

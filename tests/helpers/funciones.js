@@ -31,7 +31,7 @@ function clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar, puedeBorrar,
         if (t === 'audit_log') auditoria.push(...[].concat(o));
         return { error: null };
       },
-      upsert: async o => { const L = tabla(t), n = { id: o.id, ...o.data }, i = L.findIndex(x => x.id === o.id); versiones.set(n, o.updated_at); if (i >= 0) L[i] = n; else L.push(n); return { error: null }; },
+      upsert: async (o, op) => { const L = tabla(t), n = { id: o.id, ...o.data }, i = L.findIndex(x => x.id === o.id); if (i >= 0 && op && op.ignoreDuplicates) return { error: null }; versiones.set(n, o.updated_at); if (i >= 0) L[i] = n; else L.push(n); return { error: null }; },
       then: (ok, mal) => Promise.resolve(cambio && antesDeGuardar && antesDeGuardar(t, cambio)).then(() => {
         const filas = tabla(t).filter(x => filtros.every(f => f(x)));
         // Como en la base, `data` se reemplaza entero: un campo que no viene deja de estar.
@@ -64,17 +64,18 @@ function clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar, puedeBorrar,
    `antesDeGuardar` (recibe la tabla y { data, updated_at }) corre justo antes de cada update, para simular que otro guarda en el medio.
    `base` es el cliente que usa la función: sirve para mirar la versión (updated_at) de un registro o guardar como si fuera otro.
    `puedeBorrar` son las tablas donde la función puede borrar (sin esto, intentarlo es un error). Lo que se anota en audit_log queda en `auditoria`.
+   `pushFalla` (recibe la suscripción) devuelve el error si ese aviso no se puede mandar. En `destinos` queda a qué endpoint fue cada aviso.
    `usuario` ({ id, email }) es el de la sesión, y `arca` (recibe el pedido) devuelve la respuesta de ARCA. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar, puedeBorrar = [], erroresFalla } = {}) {
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar, puedeBorrar = [], erroresFalla, pushFalla } = {}) {
   const auditoria = [], subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
-  const mensajes = [], pushes = [], estados = []; let atender = null;
+  const mensajes = [], pushes = [], destinos = [], estados = []; let atender = null;
   const Deno = { env: { get: k => env[k] }, serve: h => { atender = h; } };
   const responderIA = async p => { pedidosIA.push(p); if (comando && p.tools) return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'comando', input: { comando: comando(p.messages[0].content) } }] }; return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(await ia(p)) }] }; };
   const mensajesIA = { create: responderIA, stream: p => ({ finalMessage: () => responderIA(p) }) };
   const storage = { from: () => ({ createSignedUrl: async path => ({ data: { signedUrl: 'http://firmado/' + path }, error: null }), upload: async (path, bytes, o) => { if (subidaFalla) return { error: { message: 'sin espacio' } }; if (subidas.some(x => x.path === path)) return { error: { message: 'The resource already exists' } }; subidas.push({ path, size: bytes.byteLength, type: o.contentType }); return { error: null }; } }) };
   class ErrorIA extends Error {}
-  const libreria = Object.assign(function () { this.messages = mensajesIA; this.beta = { messages: mensajesIA }; }, { AuthenticationError: class extends ErrorIA {}, RateLimitError: class extends ErrorIA {}, APIError: ErrorIA, setVapidDetails() {}, sendNotification: async (_s, b) => { pushes.push(JSON.parse(b).body); } });
+  const libreria = Object.assign(function () { this.messages = mensajesIA; this.beta = { messages: mensajesIA }; }, { AuthenticationError: class extends ErrorIA {}, RateLimitError: class extends ErrorIA {}, APIError: ErrorIA, setVapidDetails() {}, sendNotification: async (s, b) => { const mal = pushFalla && await pushFalla(s); if (mal) throw mal; destinos.push(s.endpoint); pushes.push(JSON.parse(b).body); } });
   const base = Object.assign(clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar, puedeBorrar, auditoria, erroresFalla), { storage, auth: { getUser: async () => ({ data: { user: usuario } }) } });
   const dobles = { createClient: () => base, libreria };
   const fetchDoble = async (u, o) => {
@@ -96,7 +97,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     if (error) return { ok: false, status: 400, text: async () => JSON.stringify({ error: { message: error } }) };
     return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
   };
-  new Function('Deno', '__dobles', 'fetch', 'Response', codigo(nombre))(Deno, dobles, fetchDoble, class { constructor(b, o) { this.body = b; this.status = (o && o.status) || 200; } });
+  new Function('Deno', '__dobles', 'fetch', 'Response', codigo(nombre))(Deno, dobles, fetchDoble, class { constructor(b, o) { this.body = b; this.status = (o && o.status) || 200; } clone() { return this; } async json() { return JSON.parse(this.body); } });
   const pedir = async (url = 'http://f/', { method = 'GET', body, clave = '', crudo, headers = {} } = {}) => {
     let leido = false; // como en un pedido real, el cuerpo se puede leer una sola vez
     const leer = x => { if (leido) throw new TypeError('Body already consumed'); leido = true; return x; };
@@ -104,7 +105,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     estados.push(r.status);
     try { return JSON.parse(r.body); } catch (e) { return r.body; }
   };
-  return { pedir, mensajes, pushes, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, auditoria, base };
+  return { pedir, mensajes, pushes, destinos, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, auditoria, base };
 }
 let n = 0;
 // Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document | audio }), o el botón "Confirmar" de una acción.
