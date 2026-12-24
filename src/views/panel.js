@@ -1,9 +1,10 @@
 import { S, ui } from '../state.js';
 import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
 import { sinPersonaTexto } from '../personas.js';
+import { saludDeDatos } from '../calc.js';
 import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
 import { nombreMetodo, TIPOS } from '../constants.js';
-import { settings } from '../settings.js';
+import { settings, verHerramientasAvanzadas } from '../settings.js';
 import { alertRow } from './shared.js';
 import { isSnoozed, snooze } from '../snooze.js';
 import { render } from '../nav.js';
@@ -78,7 +79,8 @@ export function viewPanel() {
   // Los demás indicadores elegidos en Ajustes van en una línea aparte, más chica.
   const principales = ['deuda', 'autosCalle', 'vencUrgentes', 'autosDisponibles'];
   const extras = ((settings.panelKpis && settings.panelKpis.length) ? settings.panelKpis : Object.keys(kpis)).filter(k => kpis[k] && !principales.includes(k));
-  const filaExtras = cls => extras.length ? '<div class="kpis-extra ' + cls + '">' + extras.map(k => kpis[k]).join('') + '</div>' : '';
+  const avanzadas = verHerramientasAvanzadas();
+  const filaExtras = cls => avanzadas && extras.length ? '<div class="kpis-extra ' + cls + '">' + extras.map(k => kpis[k]).join('') + '</div>' : '';
   h += filaExtras('solo-compu-flex');
   if (ui.showDesgloseCobrado) {
     const porMetodo = cobradoDelMesPorMetodo(0);
@@ -89,11 +91,11 @@ export function viewPanel() {
   h += '<div class="dos-col">' + paraHacerHoy(deudores, urg) + cobranzaPorAuto(act) + '</div>';
   h += filaExtras('solo-celu-flex');
   h += tablaFlota(flota);
-  h += '<div class="card tap row between" style="margin:12px 0" onclick="goMas(\'tablero\')"><div><b>Tablero semanal por auto</b><div class="small muted">Cobrado, gasto y ganancia de los últimos 7 días</div></div><span class="muted">›</span></div>';
-  h += tarjetaMetas();
-  h += notaInternaCard();
-  h += seccionSemanaAdelantada(act);
-  const ef = resumenEstadoFlota();
+  // Panel simple: lo de abajo (tablero, metas, nota interna, semana adelantada, flota de un vistazo, agenda)
+  // se ve solo con las herramientas avanzadas activadas (Más → Mostrar las herramientas avanzadas).
+  if (avanzadas) h += '<div class="card tap row between" style="margin:12px 0" onclick="goMas(\'tablero\')"><div><b>Tablero semanal por auto</b><div class="small muted">Cobrado, gasto y ganancia de los últimos 7 días</div></div><span class="muted">›</span></div>';
+  if (avanzadas) h += tarjetaMetas() + notaInternaCard() + seccionSemanaAdelantada(act);
+  const ef = avanzadas ? resumenEstadoFlota() : { total: 0 };
   if (ef.total) {
     h += '<div class="card" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:6px">Flota de un vistazo · ' + ef.total + ' auto' + (ef.total === 1 ? '' : 's') + '</div>' +
     '<div class="row" style="flex-wrap:wrap;gap:6px 12px">' + Object.keys(TIPOS).filter(k => ef.porTipo[k]).map(k => '<span class="small">' + ef.porTipo[k] + ' ' + esc(TIPOS[k].toLowerCase()) + '</span>').join('') + '</div>' +
@@ -103,7 +105,7 @@ export function viewPanel() {
     (ef.porEstado.bad ? '<span class="small" style="color:var(--bad)">● ' + ef.porEstado.bad + ' vencidos</span>' : '') +
     '</div></div>';
   }
-  h += tarjetaMetaSemanal() + tarjetaMisTareas() + '<button class="btn sec block" style="margin-bottom:12px" onclick="agendaView()">Agenda de hoy y mañana</button>';
+  if (avanzadas) h += tarjetaMetaSemanal() + tarjetaMisTareas() + '<button class="btn sec block" style="margin-bottom:12px" onclick="agendaView()">Agenda de hoy y mañana</button>';
   const finProx = financiacionesProximas(4);
   if (finProx.length) {
     h += '<h2>Financiaciones por terminar</h2>' + finProx.map(x => '<div class="card tap row between" onclick="carForm(\'' + x.c.id + '\')"><div><div>' + plate(x.c.patente) + '</div><div class="small muted">' + esc(driverName(x.c.choferId)) + '</div></div><div class="right"><b>' + x.restantes + '</b><div class="small muted">' + (x.restantes === 1 ? 'cuota' : 'cuotas') + '</div></div></div>').join('');
@@ -187,7 +189,7 @@ function hoyMas(conMas) {
 }
 // "Para hacer hoy": quién debe (con Cobrar), vencimientos urgentes y multas por pagar (con Ver).
 function paraHacerHoy(deudores, urg) {
-  const filas = [];
+  const filas = [], vence = [];
   // Una fila por chofer con lo que debe en total (alquiler, multas, adelantos, seguro, otras) y el desglose abajo.
   // El color de la pastilla sigue las semanas de atraso del alquiler. En el celular se desliza para
   // Llamar, WhatsApp o Plan de pagos; el botón "⋯" hace lo mismo.
@@ -205,19 +207,26 @@ function paraHacerHoy(deudores, urg) {
       '<button class="btn sm hoy-cobrar" onclick="payForm(' + (c ? '\'' + c.id + '\'' : '') + ')">Cobrar</button>' + hoyMas(acc) + '</div></div>');
   });
   // Multas asignadas que vencen ante el organismo en los próximos 7 días: cobrárselas al chofer antes del recargo.
-  multasPorVencer().forEach(({ m, d, c, dias }) => filas.push('<div class="hoy-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre) + '</div>' +
+  multasPorVencer().forEach(({ m, d, c, dias }) => vence.push('<div class="hoy-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre) + '</div>' +
     '<div class="hoy-s small muted">Multa' + (m.numeroActa ? ' acta ' + esc(m.numeroActa) : '') + ' vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fdate(m.fechaLimitePago)) + ': cobrásela antes del recargo</div>' +
     '<div class="hoy-d"><span class="badge b-warn">' + money(m.monto) + '</span></div></div>' +
     '<button class="btn sm hoy-cobrar" onclick="cobrarMulta(' + (c ? '\'' + c.id + '\'' : 'null') + ',' + (+m.monto || 0) + ')">Cobrar</button>' + hoyMas(false) + '</div>'));
   const abrir = a => a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'driver' ? "driverForm('" + a.id + "')" : "go('venc')";
-  urg.filter(a => a.kind !== 'driver' || !deudores.some(m => m.d.id === a.id)).slice(0, 6).forEach(a => filas.push('<div class="hoy-fila"><span class="hoy-av" aria-hidden="true"></span><div class="hoy-t"><div class="hoy-n">' + esc(a.who) + '</div>' +
+  urg.filter(a => a.kind !== 'driver' || !deudores.some(m => m.d.id === a.id)).slice(0, 6).forEach(a => vence.push('<div class="hoy-fila"><span class="hoy-av" aria-hidden="true"></span><div class="hoy-t"><div class="hoy-n">' + esc(a.who) + '</div>' +
     (a.sub ? '<div class="hoy-s small muted" title="' + esc(a.sub) + '">' + esc(a.sub) + '</div>' : '') +
     '<div class="hoy-d"><span class="badge b-' + (a.cls === 'bad' ? 'bad' : 'warn') + '">' + esc(a.t) + '</span></div></div>' +
     '<button class="btn sec sm hoy-cobrar" onclick="' + abrir(a) + '">Ver</button>' + hoyMas(false) + '</div>'));
   const nDeben = deudores.length, totalDeben = deudores.reduce((a, x) => a + x.t.ars, 0);
+  // Tres bloques: quién debe, qué vence esta semana y qué falta completar (sin repetir avisos).
+  const nSalud = saludDeDatos().length;
+  const completar = nSalud ? ['<div class="hoy-fila tap" onclick="goMas(\'saluddatos\')"><span class="hoy-av" aria-hidden="true"></span><div class="hoy-t"><div class="hoy-n">' + nSalud + (nSalud === 1 ? ' dato para completar o corregir' : ' datos para completar o corregir') + '</div>' +
+    '<div class="hoy-s small muted">Seguros sin fecha, montos que faltan, estados que no cierran…</div></div><button class="btn sec sm hoy-cobrar" onclick="event.stopPropagation();goMas(\'saluddatos\')">Ver</button>' + hoyMas(false) + '</div>'] : [];
+  const bloque = (titulo, L) => (L.length ? '<div class="sec-t hoy-sec" style="margin:10px 0 2px">' + titulo + '</div>' + L.join('') : '');
   return '<div class="card"><div class="row between" style="margin-bottom:2px"><b>Para hacer hoy</b>' + (urg.length > 6 ? '<a class="tap small" onclick="go(\'venc\')">Ver los ' + urg.length + ' avisos</a>' : '') + '</div>' +
     (nDeben ? '<div class="small muted" style="margin-bottom:6px">' + nDeben + (nDeben === 1 ? ' chofer debe ' : ' choferes deben ') + '<b style="color:var(--debt)">' + money(totalDeben) + '</b></div>' : '<div style="height:6px"></div>') +
-    (filas.length ? filas.join('') : '<div class="small muted" style="padding:8px 0">Nada pendiente: todos al día y sin vencimientos urgentes.</div>') + '</div>';
+    (filas.length || vence.length || completar.length
+      ? bloque('Quién debe', filas) + bloque('Vencido o vence esta semana', vence) + bloque('Para completar', completar)
+      : '<div class="small muted" style="padding:8px 0">Nada pendiente: todos al día y sin vencimientos urgentes.</div>') + '</div>';
 }
 // Líneas visibles (sin pasar el mouse, en el celular no hay tooltip) para un chofer que debe más que el
 // alquiler: "Alquiler LHD404: $9.000.000" (lo mismo que la ficha) y "Otras deudas del chofer: Multas $210.000".
