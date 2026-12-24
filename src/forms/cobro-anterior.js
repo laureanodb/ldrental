@@ -7,7 +7,6 @@ import { esc, money, fdate, iso, today } from '../utils.js';
 import { driverName } from '../calc.js';
 import { de } from '../memo.js';
 import { tramosCerrados, planImputacion, camposCobroCerrado, opcionesDePago } from '../imputacion-cierre.js';
-import { esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
 
 const ACTUAL = 'actual';
 const driverDe = id => de('drivers', 'id', id)[0];
@@ -48,6 +47,11 @@ export function pintarAnterior(prefijo, c, { fecha, monto, activa, choferId }) {
   document.getElementById(prefijo + '_deQuien').value = v;
 }
 
+// A nombre de quién va a quedar el pago con lo elegido hasta ahora.
+export function choferDelPago(prefijo, c, { fecha, activa, choferId }) {
+  const t = activa && opcionesAnteriores(c, fecha, choferId).tramos.find(x => x.ref === elegido(prefijo));
+  return t ? t.choferId : c.choferId;
+}
 /* Lo elegido al guardar: { falta: true } si hay que elegir y no se eligió; null si es del chofer actual;
    si no, { choferId, campos, plan, avisos } para armar el cobro del chofer anterior. */
 export function anteriorElegido(prefijo, c, datos) {
@@ -59,8 +63,6 @@ export function anteriorElegido(prefijo, c, datos) {
   if (v === ACTUAL) return null;
   const t = tramos.find(x => x.ref === v); if (!t) return { falta: true };
   const plan = planDe(c, t, monto), avisos = plan.aviso ? [plan.aviso] : [];
-  const igual = S.payments.find(p => p.carId === c.id && p.choferId === t.choferId && p.fecha === fecha && +p.monto === +monto && (p.tipo === 'alquiler' || p.tipo === 'cargo') && !esCobroConDeposito(p));
-  if (igual) avisos.unshift('ya hay un cobro igual de ' + driverName(t.choferId) + ' (' + fdate(fecha) + ', ' + money(monto) + '): si es el mismo, no lo cargues de nuevo.');
   return { choferId: t.choferId, campos: camposCobroCerrado(t, plan), plan, avisos };
 }
 // Avisos que piden tocar el botón otra vez. Si cambia algo (monto, fecha, chofer), vuelve a pedirlo.

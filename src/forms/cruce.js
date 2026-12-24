@@ -13,8 +13,9 @@ import { toast } from '../modal.js';
 import { save } from '../data.js';
 import { render } from '../nav.js';
 import { leerDocumento, archivoADataUrl } from '../ia.js';
-import { payForm, onPayTipo } from './payment.js';
+import { payForm, onPayTipo, avisoMontoCobro } from './payment.js';
 import { esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
+import { mismaOperacion } from '../../supabase/functions/_shared/cobro-duplicado.js';
 
 const CR = { nombre: '', filas: null, cols: null, map: null, movimientos: [], problemas: {}, origen: 'transferencia', ignorados: new Set(), cargando: '' };
 
@@ -156,7 +157,7 @@ export function cruzar(movs, pagos) {
   entradas.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(m => {
     const chofer = choferEnTexto(m.descripcion);
     const cands = libres.filter(p => !usados.has(p.id) && Math.abs((+p.monto || 0) - m.monto) < 1 && cerca(p.fecha, m.fecha) <= 4)
-      .map(p => ({ p, score: (m.referencia && p.comprobanteRef && String(p.comprobanteRef) === String(m.referencia) ? -100 : 0) + (chofer && p.choferId === chofer.id ? -10 : 0) + cerca(p.fecha, m.fecha) }))
+      .map(p => ({ p, score: (m.referencia && mismaOperacion(p, { ref: m.referencia }) ? -100 : 0) + (chofer && p.choferId === chofer.id ? -10 : 0) + cerca(p.fecha, m.fecha) }))
       .sort((a, b) => a.score - b.score);
     if (cands.length) { usados.add(cands[0].p.id); ok.push({ m, p: cands[0].p }); }
     else faltan.push(Object.assign({ chofer }, m));
@@ -184,6 +185,7 @@ export function cruceCobrar(i) {
   set('p_nota', ('Resumen: ' + (m.referencia ? 'op. ' + m.referencia + ' · ' : '') + m.descripcion).slice(0, 160));
   const info = document.getElementById('p_ia');
   if (info) { info.style.color = 'var(--muted)'; info.textContent = 'Datos tomados del resumen' + (c ? '' : ': elegí el auto') + '. Revisá antes de guardar.'; }
+  avisoMontoCobro(); // avisa si ese movimiento ya está cargado
 }
 export function cruceIgnorar(i) { CR.ignorados.add(i); render(); }
 export async function cruceConfirmar() {

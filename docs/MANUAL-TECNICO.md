@@ -103,6 +103,11 @@ portal y bot). El cobro queda con tipo `cargo` e `imputadoACargo` (el saldo se c
 y con `fueraDeContrato: true`, que hace que nunca cuente para el contrato actual del auto. Los contratos viejos cerrados
 sin deuda anotada se calculan en `src/deuda-cierre-viejo.js` y se anotan a mano desde "Revisar tramos".
 
+**Cobros duplicados:** la única regla está en `supabase/functions/_shared/cobro-duplicado.js` (Registrar cobro, comprobante del
+portal, cobro repartido, importación, cruce con el banco y bot). Mismo número de operación (`comprobanteRef` o el que diga la
+nota) o mismo archivo es la misma transferencia: la app pide confirmar. Mismo monto, fecha y chofer solo avisa. Se compara contra
+`cobrosCargados` (cobros más depósitos y semanas adelantadas), y un cobro repartido se mira por el total de su `grupoCobro`.
+
 **Gastos vigentes (seguro y patente):** la app crea un estimado por auto, categoría y mes (`src/recurrentes.js`,
 `generadoAuto`, id fijo `auto-<auto>-<categoría>-<mes>`; los generales, `recurrente-<id>-<mes>`) con `save(..., { soloSiFalta: true })`,
 que nunca pisa uno que ya existe. El recibo real (`mesCorresponde`, `mesesCubre`) lo reemplaza al leer: el estimado queda

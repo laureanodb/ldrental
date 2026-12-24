@@ -9,6 +9,7 @@ export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sa
 export const CHANGELOG = [
   { v: '2027-01-15', items: [
     'Portal del chofer: las fotos, los comprobantes, los documentos y la firma del contrato que manda el chofer ya no se pierden si en ese momento tenías abierta la ficha del auto o del chofer y la guardabas.',
+    'Una misma transferencia ya no entra dos veces sin que te enteres: si el número de operación (leído del comprobante o escrito en la nota, por ejemplo "Op. 123456") ya está cargado, la app te muestra el cobro que ya está y te pregunta antes de guardar. Vale para Registrar cobro, el comprobante del portal y Cobro repartido; al importar pagos queda marcado como posible duplicado. Si solo coinciden el monto, la fecha y el chofer, avisa sin frenarte.',
   ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',

@@ -1,7 +1,7 @@
 // Cobro a partir de la foto o el PDF de un comprobante mandado por WhatsApp: reglas puras, sin red ni base.
 // Las usa whatsapp-webhook. JavaScript puro, sin dependencias, para poder testearlas.
 import { fechaReal } from './gasto-foto.js';
-import { esCobroConDeposito } from './depositos.js';
+import { refLimpia } from './cobro-duplicado.js';
 
 const sinAcentos = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const espacios = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -121,18 +121,8 @@ export function armarCobro(pago, texto, hoy) {
 
 /* ---------- Duplicados ---------- */
 
-const refLimpia = r => String(r || '').replace(/[^A-Za-z0-9._/-]/g, '').slice(0, 40);
-const refComparable = r => refLimpia(r).toLowerCase().replace(/[^a-z0-9]/g, '');
-// Los cobros que la app reparte en varios conceptos guardan el número solo en la nota ("Op. 123").
-const refDePago = p => p.comprobanteRef || (String(p.nota || '').match(/\bOp\. (\S+)/) || [])[1];
-// Mismo número de operación, o mismo monto + fecha + chofer. Devuelve { pago, porRef } o null.
-export function buscarCobroDuplicado(pagos, x) {
-  const ref = refComparable(x.ref);
-  const porRef = ref.length >= 4 && pagos.find(p => refComparable(refDePago(p)) === ref);
-  if (porRef) return { pago: porRef, porRef: true };
-  const igual = pagos.find(p => !esCobroConDeposito(p) && p.choferId === x.choferId && String(p.fecha || '').slice(0, 10) === x.fecha && Math.abs((+p.monto || 0) - x.monto) < 0.01);
-  return igual ? { pago: igual, porRef: false } : null;
-}
+// La regla está en cobro-duplicado.js, compartida con la app.
+export { buscarCobroDuplicado, cobrosCargados } from './cobro-duplicado.js';
 
 /* ---------- La acción que viaja en cada fila de la lista ---------- */
 

@@ -13,6 +13,7 @@ import { leerFechaTexto, fechaAmbigua, revisarOrdenFechas, fechaDMA, textoConFec
 import { desdeReal, tramoContiene } from './tramos.js';
 import { tramosCerrados, tramosCerradosEnFecha, mejorTramo, fueAlquiler, planImputacion, camposCobroCerrado, marcaDeAjeno } from './imputacion-cierre.js';
 import { esCobroConDeposito } from '../supabase/functions/_shared/depositos.js';
+import { buscarCobroDuplicado, cobrosCargados, mismaOperacion, refsDeCobro } from '../supabase/functions/_shared/cobro-duplicado.js';
 
 export const PLANILLAS = {
   tramos: { titulo: 'Tramos de choferes por auto', columnas: ['patente', 'chofer', 'inicio', 'fin', 'tarifa_semanal', 'tarifa_desde', 'deposito', 'semana_adelantada', 'observaciones'], obligatorias: ['patente', 'chofer', 'inicio'] },
@@ -86,7 +87,7 @@ export function planificar(tipo, filasCrudas, ctx) {
   const aviso = (f, msg, extra) => avisos.push(Object.assign({ fila: f._fila, msg, datos: datosFila(f) }, extra || {}));
   // Registros que ya estaban en la base: cada uno cubre una sola fila (dos cobros iguales reales se respetan).
   const usados = new Set();
-  const posiblesDuplicados = [];
+  const posiblesDuplicados = [], operaciones = []; // operaciones: las filas del archivo que traen número de operación
   const planDe = (choferId, c, tramo, monto, payments) => planImputacion({ driver: ctx.drivers.find(d => d.id === choferId), payments, c, tramo, monto, hoy: ctx.hoy });
   // Fechas que podrían estar en mes/día: lo dice el archivo entero, no una fila suelta.
   const orden = revisarOrdenFechas(filas.flatMap(fechasDeFila));
@@ -192,16 +193,22 @@ export function planificar(tipo, filasCrudas, ctx) {
       const tipoDep = { deposito: 'garantia', adelanto: 'semana_adelantada' }[conc.valor];
       // Ya cargado: el mismo auto, chofer, fecha, monto y tipo (si hay varios, se prefiere el del mismo medio).
       // Los depósitos viejos no guardaban el auto: se aceptan sin auto o con el mismo auto.
-      const candidatos = tipoPago
+      // Con números de operación distintos son dos transferencias, aunque coincida todo lo demás.
+      const propia = { nota }, conNumero = refsDeCobro(propia).length > 0, otraOperacion = p => conNumero && refsDeCobro(p).length > 0 && !mismaOperacion(p, propia);
+      const candidatos = (tipoPago
         ? ctx.payments.filter(p => !usados.has('p' + p.id) && p.carId === c.id && p.choferId === ch.id && p.fecha === fecha.valor && +p.monto === monto.valor && !esCobroConDeposito(p) && (p.tipo === tipoPago || (tipoPago === 'alquiler' && p.imputadoACargo)))
-        : ctx.depositos.filter(x => !usados.has('d' + x.id) && x.driverId === ch.id && (!x.carId || x.carId === c.id) && x.fecha === fecha.valor && +x.monto === monto.valor && (x.tipo || 'garantia') === tipoDep);
+        : ctx.depositos.filter(x => !usados.has('d' + x.id) && x.driverId === ch.id && (!x.carId || x.carId === c.id) && x.fecha === fecha.valor && +x.monto === monto.valor && (x.tipo || 'garantia') === tipoDep)).filter(p => !otraOperacion(p));
       // Repetida dentro del mismo archivo (mismo auto, chofer, fecha, monto y concepto): puede ser un pago
       // real repetido (ej. mismo día, otro medio) o una fila copiada dos veces. No se saltea en silencio:
       // queda como "posible duplicado" y el administrador decide si la carga.
       const clave = ['p', c.id, ch.id, fecha.valor, monto.valor, conc.valor].join('|');
       const repetida = vistos.has(clave);
       vistos.add(clave);
-      const ya = candidatos.find(x => x.metodo === metodo) || candidatos[0];
+      // El mismo número en otra fila es una transferencia repartida en varios conceptos; si cambia el chofer o la
+      // fecha, o se repite el concepto, decide el administrador.
+      const mismaOp = operaciones.find(o => mismaOperacion(o, propia) && (o.choferId !== ch.id || o.fecha !== fecha.valor || (o.carId === c.id && o.conc === conc.valor)));
+      if (conNumero) operaciones.push({ nota, choferId: ch.id, fecha: fecha.valor, carId: c.id, conc: conc.valor, fila: f._fila });
+      const ya = candidatos.find(p => mismaOperacion(p, propia)) || candidatos.find(p => p.metodo === metodo) || candidatos[0];
       if (ya) { usados.add((tipoPago ? 'p' : 'd') + ya.id); aviso(f, c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ' ' + monto.valor + ': ya estaba cargado, se saltea', { ya: true }); return; }
       // Tramo del chofer en ese auto en la fecha del pago (para atar el cobro a su asignación).
       const delChofer = cerrado ? [cerrado.h] : (a.historialChoferes || []).filter(h => h.choferId === ch.id && (h.desde ? tramoContiene(a, h, fecha.valor) : !h.hasta || fecha.valor <= h.hasta));
@@ -225,10 +232,26 @@ export function planificar(tipo, filasCrudas, ctx) {
         accion = { tipo: 'pago', fila: f._fila, datos: datosFila(f), pago, texto: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ': ' + { alquiler: 'semana', cuota: 'cuota', cargo: 'cuota de otra deuda', multa: 'multa' }[tipoPago] + ' ' + monto.valor };
         if (cerrado && tipoPago === 'alquiler') accion.cierre = { tramo: cerrado, car: a, fila: f };
       }
+      if (mismaOp) { posiblesDuplicados.push({ fila: f._fila, datos: datosFila(f), accion, msg: accion.texto + ': mismo número de operación que la fila ' + mismaOp.fila + ' del archivo' }); return; }
       if (repetida) { posiblesDuplicados.push({ fila: f._fila, datos: datosFila(f), accion, msg: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ' ' + monto.valor + ' (' + conc.valor + ', ' + metodo + '): igual a otra fila del archivo' }); return; }
       acciones.push(accion);
     }
   });
+  // Lo que ya está cargado de otra forma (otro monto, auto o concepto, o como cobro repartido), con la regla de toda la app.
+  // No se mira lo que ya corresponde a otra fila del archivo. Mismo número de operación: no se carga salvo que se tilde.
+  // Solo mismo monto, fecha y chofer: se avisa, porque puede ser otro pago.
+  if (tipo === 'pagos') {
+    const libres = cobrosCargados(ctx.payments, ctx.depositos).filter(p => !usados.has((p.deDeposito ? 'd' : 'p') + p.id));
+    acciones.splice(0).forEach(a => {
+      const o = a.pago || a.deposito, dup = buscarCobroDuplicado(libres, { monto: o.monto, fecha: o.fecha, choferId: o.choferId || o.driverId, nota: o.nota });
+      if (!dup) { acciones.push(a); return; }
+      const p = dup.pago, quien = (ctx.drivers.find(d => d.id === p.choferId) || {}).nombre;
+      const msg = a.texto + ': ya hay un cobro ' + (dup.porRef ? 'con ese número de operación' : 'por el mismo monto') + ' (' + p.monto + ' del ' + String(p.fecha || '').slice(0, 10) + (quien ? ' de ' + quien : '') + ')';
+      if (dup.porRef || p.partes || (p.carId === o.carId && p.tipo === o.tipo)) posiblesDuplicados.push({ fila: a.fila, datos: a.datos, accion: a, msg });
+      else { acciones.push(a); avisos.push({ fila: a.fila, datos: a.datos, msg: msg + '. Se carga igual: revisá que no sea el mismo' }); }
+    });
+    posiblesDuplicados.sort((a, b) => (+a.fila || 0) - (+b.fila || 0));
+  }
   // Pagos de contratos cerrados: cada uno baja el saldo que pasó a otras deudas, en el orden del archivo y sin
   // pasarse (cuentan los cobros guardados y los de las otras filas a otras deudas). Los posibles duplicados van al final.
   const aOtras = acciones.filter(x => x.pago && x.pago.tipo === 'cargo').map(x => x.pago);

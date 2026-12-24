@@ -18,13 +18,14 @@ import { idAsignacionActiva, asignacionActiva, asignacionesDeChofer } from '../a
 import { actualEnFecha, tramosCerradosEnFecha } from '../imputacion-cierre.js';
 import { estadoDepositoTramo, datosAsignacionParaDeposito } from '../depositos-contrato.js';
 import { canVerFinanzas } from '../roles.js';
-import { pintarAnterior, anteriorElegido, confirmarAvisos, autosConSaldoAnterior, opcionesAnteriores } from './cobro-anterior.js';
+import { pintarAnterior, anteriorElegido, confirmarAvisos, autosConSaldoAnterior, opcionesAnteriores, choferDelPago } from './cobro-anterior.js';
+import { pintarDuplicado, confirmarDuplicado } from './cobro-duplicado.js';
 
 // Comprobante que se adjunta al próximo cobro guardado: el que subió el chofer
 // desde el portal (trae driverId) o una foto/PDF que se sube desde el formulario.
 let comprobantePortal = null;
-// Número de operación leído con IA, para avisar si el mismo comprobante se usa dos veces.
-let comprobanteRef = '';
+// Número de operación leído con IA, para avisar si el mismo comprobante se usa dos veces, y la nota que se armó con él.
+let comprobanteRef = '', notaLeida = '';
 // Carga en tanda: después de "Guardar y cargar otro" el formulario vuelve con la
 // misma fecha y método, y el próximo auto que todavía no tiene cobro esta semana.
 const cobrosSeguidos = { n: 0, resumen: [], fecha: '', metodo: '', hechos: [], continuar: false };
@@ -51,10 +52,17 @@ function avisosDelActual(c) {
   }
   return out;
 }
+// Lo que se compara con lo ya cargado: el número leído, el que esté en la nota y el archivo adjunto.
+const datosDuplicado = choferId => ({ monto: +val('p_monto') || 0, fecha: val('p_fecha'), choferId, ref: comprobanteRef, nota: val('p_nota'), archivo: comprobantePortal && comprobantePortal.id });
+export function avisoDuplicadoCobro() {
+  const c = carById(val('p_car'));
+  if (c) pintarDuplicado('p', datosDuplicado(choferDelPago('p', c, datosAnterior())));
+}
 export function avisoMontoCobro() {
   const auto = carById(val('p_car'));
   dolarSegunFecha();
   if (auto) pintarAnterior('p', auto, datosAnterior());
+  avisoDuplicadoCobro();
   const quien = document.getElementById('p_deQuien');
   if (quien && quien.value !== 'actual') { const a = document.getElementById('p_montoAviso'); if (a) a.style.display = 'none'; return; }
   const el = document.getElementById('p_montoAviso'); if (!el) return;
@@ -89,7 +97,7 @@ export function payForm(carId, comprobante) {
   if (delPortal) cars.push(delPortal);
   if (!cars.length) { toast('Primero cargá un auto alquilado o financiado con chofer'); return; }
   comprobantePortal = comprobante || null;
-  comprobanteRef = '';
+  comprobanteRef = ''; notaLeida = '';
   const siguiente = cobrosSeguidos.n ? cars.find(x => !cobrosSeguidos.hechos.includes(x.id) && calc(x).debt > 0) || cars.find(x => !cobrosSeguidos.hechos.includes(x.id)) : null;
   const c = cars.find(x => x.id === carId) || siguiente || cars[0];
   const h = '<h3>Registrar cobro' + (cobrosSeguidos.n ? ' <small class="muted">(' + (cobrosSeguidos.n + 1) + '°)</small>' : '') + '</h3>' +
@@ -102,6 +110,7 @@ export function payForm(carId, comprobante) {
   '<label class="f"><span>Fecha</span><input id="p_fecha" type="date" value="' + iso(today()) + '" onchange="avisoMontoCobro()"></label></div>' +
   '<div id="p_anterior" class="card small" style="margin-bottom:10px;display:none"></div>' +
   '<div id="p_montoAviso" class="small" style="margin:-6px 0 10px;display:none"></div>' +
+  '<div id="p_duplicado" class="small" style="margin:-6px 0 10px;color:var(--warn);display:none"></div>' +
   '<div id="p_pesosBox" class="card small" style="display:none;margin-bottom:10px">' +
   '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><span>Pagó en</span><button type="button" class="btn sm" id="p_enUsd" onclick="monedaCobro(\'USD\')">Dólares</button><button type="button" class="btn sec sm" id="p_enArs" onclick="monedaCobro(\'ARS\')">Pesos</button></div>' +
   '<div id="p_pesosCampos" style="display:none"><div class="two"><label class="f"><span>Pesos que te dio</span><input id="p_pesos" inputmode="decimal" oninput="onPayPesos()"></label>' +
@@ -112,7 +121,7 @@ export function payForm(carId, comprobante) {
   '<label class="chk"><input type="checkbox" id="p_acuenta" onchange="avisoMontoCobro()"><span>El monto no coincide con el semanal (a cuenta, adelanto de varias semanas, etc.)</span></label>' +
   '<label class="chk"><input type="checkbox" id="p_generaradelanto"><span>Si sobra plata después de cubrir la deuda, generar semana adelantada con el resto <small>(en alquiler, lo que sobra queda a cuenta de las próximas semanas sin tildar esto)</small></span></label>' +
   '<label class="f"><span>Km actual <small>opcional</small></span><input id="p_km" inputmode="numeric" placeholder="' + esc(c.km || '') + '"></label>' +
-  '<label class="f"><span>Nota</span><input id="p_nota"></label>' +
+  '<label class="f"><span>Nota</span><input id="p_nota" oninput="avisoDuplicadoCobro()"></label>' +
   '<div class="row"><button class="btn grow" onclick="savePay(this)">Guardar cobro</button><button class="btn sec" onclick="savePay(this,true)" title="Guarda este cobro y abre otro con la misma fecha y método">Guardar y cargar otro</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +
   (cobrosSeguidos.n ? '<div class="small muted" style="margin-top:8px">Llevás ' + cobrosSeguidos.n + ' cobro' + (cobrosSeguidos.n === 1 ? '' : 's') + ' cargado' + (cobrosSeguidos.n === 1 ? '' : 's') + ' seguidos: ' + esc(cobrosSeguidos.resumen.join(', ')) + '</div>' : '');
   openModal(h); onPayCar();
@@ -129,6 +138,10 @@ export async function leerComprobanteCobro() {
   if (inp) inp.value = '';
   if (!r) { if (st) st.textContent = ''; return; }
   comprobantePortal = Object.assign({ fecha: iso(today()) }, r);
+  // Es otro comprobante: lo leído del anterior ya no vale.
+  comprobanteRef = '';
+  if (notaLeida && val('p_nota') === notaLeida) $('#p_nota').value = '';
+  notaLeida = '';
   await leerComprobanteEnCobro(r.id);
 }
 async function leerComprobanteEnCobro(path) {
@@ -165,15 +178,11 @@ export function aplicarLecturaComprobante(d) {
     else if (dias > 30) avisos.push('El comprobante es de hace ' + dias + ' días.');
   }
   if (['transferencia', 'mercadopago', 'efectivo'].includes(d.metodo)) $('#p_metodo').value = d.metodo;
-  if (d.referencia) {
-    comprobanteRef = d.referencia;
-    const usado = S.payments.find(p => p.comprobanteRef && p.comprobanteRef === d.referencia);
-    if (usado) avisos.push('Este comprobante (op. ' + d.referencia + ') ya se usó en un cobro del ' + fdate(usado.fecha) + (usado.choferId ? ' de ' + driverName(usado.choferId) : '') + '.');
-  }
+  if (d.referencia) comprobanteRef = d.referencia; // si ya está cargado, lo muestra avisoMontoCobro
   const chofer = c ? driverName(ajeno ? quienSubio() : c.choferId) : '';
   if (d.pagador && chofer && !mismaPersona(d.pagador, chofer)) avisos.push('Lo pagó ' + d.pagador + ', no ' + chofer + '.');
   if (d.observaciones) avisos.push(d.observaciones);
-  if (!val('p_nota') && (d.referencia || d.pagador)) $('#p_nota').value = [d.referencia ? 'Op. ' + d.referencia : '', d.pagador ? 'de ' + d.pagador : ''].filter(Boolean).join(' · ');
+  if (!val('p_nota') && (d.referencia || d.pagador)) $('#p_nota').value = notaLeida = [d.referencia ? 'Op. ' + d.referencia : '', d.pagador ? 'de ' + d.pagador : ''].filter(Boolean).join(' · ');
   const leido = [d.monto ? (d.moneda === 'USD' ? moneyUSD(d.monto) : money(d.monto)) : '', d.fecha ? 'del ' + fdate(d.fecha) : '', d.pagador ? 'de ' + d.pagador : ''].filter(Boolean).join(' ');
   st.style.color = avisos.length ? 'var(--warn)' : 'var(--ok)';
   st.innerHTML = '✓ Leído con IA: ' + esc(leido || 'sin datos claros') + '. Revisá antes de guardar.' + avisos.map(a => '<div>⚠ ' + esc(a) + '</div>').join('');
@@ -281,7 +290,24 @@ export function onPayCar() {
   ['p_parcial', 'p_acuenta', 'p_generaradelanto'].forEach(id => { const el = document.getElementById(id); if (el && el.parentElement) el.parentElement.style.display = (t === 'alquiler' || t === 'cuota') ? '' : 'none'; });
 }
 let payAnomaloArmed = null;
+let guardando = false; // un doble toque en "Guardar" no carga el cobro dos veces
 export async function savePay(btn, otro) {
+  if (guardando) { toast('Ya se está guardando el cobro…', 'ok'); return; }
+  try { await guardarCobro(btn, otro); } finally { guardando = false; }
+}
+// Último paso antes de guardar: si la transferencia ya está cargada, pregunta.
+async function puedeGuardar(choferId) {
+  if (!(await confirmarDuplicado(datosDuplicado(choferId))) || guardando || !document.getElementById('p_car')) return false;
+  return (guardando = true);
+}
+const adjunto = comp => [{ id: comp.id, name: (comp.driverId ? 'comprobante-portal-' : 'comprobante-') + comp.fecha + '.' + (String(comp.type || '').split('/')[1] || 'jpg').replace('jpeg', 'jpg'), cat: 'comprobante', type: comp.type, size: comp.size, fecha: comp.fecha }];
+// Con el cobro guardado, el comprobante del portal queda revisado, sea del tipo que sea el cobro.
+async function cerrarComprobante(comp, pagoId) {
+  comprobantePortal = null; comprobanteRef = '';
+  const dr = comp && comp.driverId && de('drivers', 'id', comp.driverId)[0];
+  if (dr) await save('drivers', Object.assign({}, dr, { comprobantesPortal: (dr.comprobantesPortal || []).map(x => x.id === comp.id ? Object.assign({}, x, { revisado: true, pagoId }) : x) }));
+}
+async function guardarCobro(btn, otro) {
   const c = carById(val('p_car')); const monto = +val('p_monto');
   if (!c) { toast('Elegí un auto'); return; }
   if (!monto || monto <= 0) { toast('Poné el monto cobrado'); return; }
@@ -297,7 +323,12 @@ export async function savePay(btn, otro) {
     if (c.tipo !== 'alquiler' || !c.choferId) { toast('El depósito es solo para autos de alquiler con chofer', 'error'); return; }
     const asig = datosAsignacionParaDeposito(c, val('p_fecha'));
     const o = Object.assign({ id: uid(), driverId: c.choferId, fecha: val('p_fecha'), monto, tipo: 'garantia', metodo: val('p_metodo'), nota: val('p_nota') || 'Cobro de depósito' }, asig);
+    const comp = comprobantePortal;
+    if (comp) o.files = adjunto(comp);
+    if (comprobanteRef) o.comprobanteRef = comprobanteRef;
+    if (!(await puedeGuardar(c.choferId))) return;
     if (!(await save('depositos', o))) return;
+    await cerrarComprobante(comp, o.id);
     resetCobrosSeguidos();
     toast('Depósito registrado. No baja la deuda de alquiler.', 'ok');
     closeModal();
@@ -316,10 +347,11 @@ export async function savePay(btn, otro) {
     if (!pl.partes.length) { toast('No hay deuda de este tipo para aplicar', 'error'); return; }
     if (pl.sobra > 0) { toast('Sobran ' + money(pl.sobra) + ': cambiá el monto o elegí Automático', 'error'); return; }
     const comp = comprobantePortal;
-    const files = comp ? [{ id: comp.id, name: (comp.driverId ? 'comprobante-portal-' : 'comprobante-') + comp.fecha + '.' + (String(comp.type || '').split('/')[1] || 'jpg').replace('jpeg', 'jpg'), cat: 'comprobante', type: comp.type }] : null;
-    const hechos = await registrarCobroAplicado(c, monto, val('p_tipo'), { fecha: val('p_fecha'), metodo: val('p_metodo'), nota: val('p_nota'), files });
+    const files = comp ? adjunto(comp) : null;
+    if (!(await puedeGuardar(c.choferId))) return;
+    const hechos = await registrarCobroAplicado(c, monto, val('p_tipo'), { fecha: val('p_fecha'), metodo: val('p_metodo'), nota: val('p_nota'), files, comprobanteRef });
     if (!hechos.length) return;
-    comprobantePortal = null; comprobanteRef = '';
+    await cerrarComprobante(comp, hechos[0].id);
     resetCobrosSeguidos();
     openModal('<h3>Cobro registrado</h3><div class="small muted" style="margin-bottom:14px">' + money(monto) + ' aplicados a: ' + esc(textoPlan(pl)) + '.</div>' +
       '<div class="row"><button class="btn grow" onclick="reciboCompartir(\'' + hechos[0].id + '\')">Compartir recibo</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>');
@@ -351,17 +383,14 @@ export async function savePay(btn, otro) {
   if (ant) Object.assign(o, ant.campos); // chofer, tramo e imputación del contrato cerrado
   if (distinto) { o.montoEsperado = corresponde; o.montoDistinto = true; }
   const comp = comprobantePortal;
-  if (comp) o.files = [{ id: comp.id, name: (comp.driverId ? 'comprobante-portal-' : 'comprobante-') + comp.fecha + '.' + (String(comp.type || '').split('/')[1] || 'jpg').replace('jpeg', 'jpg'), cat: 'comprobante', type: comp.type, size: comp.size, fecha: comp.fecha }];
+  if (comp) o.files = adjunto(comp);
   if (comprobanteRef) o.comprobanteRef = comprobanteRef;
   // El dólar del día lo agrega save() a todos los cobros nuevos (ver dolar.js), según la fecha cargada.
   if (tipo === 'cuota' && +val('p_pesos') > 0 && +val('p_cot') > 0) { o.pesos = +val('p_pesos'); o.cotizacion = +val('p_cot'); const x = dolarDelCobro(); o.cotizacionNombre = x && +val('p_cot') === x.valor ? x.nombre : 'Dólar a mano'; }
   const km = val('p_km');
+  if (!(await puedeGuardar(o.choferId))) return;
   if (!(await save('payments', o))) return;
-  comprobantePortal = null; comprobanteRef = '';
-  if (comp && comp.driverId) {
-    const dr = de('drivers', 'id', comp.driverId)[0];
-    if (dr) await save('drivers', Object.assign({}, dr, { comprobantesPortal: (dr.comprobantesPortal || []).map(x => x.id === comp.id ? Object.assign({}, x, { revisado: true, pagoId: o.id }) : x) }));
-  }
+  await cerrarComprobante(comp, o.id);
   if (excedente > 0) {
     await save('depositos', { id: uid(), driverId: c.choferId, fecha: val('p_fecha'), monto: excedente, tipo: 'semana_adelantada', nota: 'Generado desde un cobro' });
   }
