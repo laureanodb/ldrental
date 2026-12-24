@@ -120,7 +120,8 @@ la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pis
 empresa con el chofer; pasa a ser ingreso recién cuando se aplica a una deuda: un movimiento `aplicacion`
 (negativo, con `paymentId`) más un cobro con `metodo: 'deposito'`, que no es plata nueva (no va a la caja ni al
 cruce con el banco). Los dos se borran juntos (`src/deposito-aplicado.js`). Lo que se devuelve es un movimiento
-`devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato.
+`devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato; `panelDepositos` arma con eso la pantalla
+"Depósitos en custodia" (`src/views/depositos.js`) y la diferencia con el total de Reportes.
 
 **Cierre de contrato:** hay una sola lógica, `supabase/functions/_shared/cierre-contrato.js` (app y bot). Cierra
 el tramo con su `saldoFinal`, pasa el alquiler adeudado a `cargosOtros` del chofer que se va (id fijo
@@ -153,6 +154,11 @@ fechas. No sumar cobros o gastos de un auto por otro lado. Lo dudoso no se corri
 Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'panol'` en el cobro de una venta del pañol, y `multaId` /
 `siniestroId` en el descuento del depósito; los registros viejos se reconocen por la nota o el monto.
 
+**Resultado por mes:** `resultadoPorMes` (`src/calc.js`, con `porMes()` de `rentabilidad.js`) agrupa por mes los mismos movimientos de
+la rentabilidad más los gastos generales: `quedo = entro − salio − generales`. Las compras para el pañol van aparte (`panol`), porque
+se cuentan como gasto del auto cuando se usan. La pantalla es `src/views/resultado-mes.js`. No es lo mismo que Cierre de mes, que
+suma todos los cobros y los gastos cargados sin esas reglas.
+
 **Tocar un total:** `totalTocable` (`src/rentabilidad-ui.js`) hace tocable un número y `src/forms/detalle-total.js` muestra lo que lo
 forma. La función que calcula el número devuelve también lo que sumó (`movimientos` en `enPeriodo`, `cobros` en `cobrosDelMes`,
 `alquileres` y `cuotas` en `metaSemanal`): para abrir otro total, hacer lo mismo y nunca volver a filtrar o sumar aparte.
@@ -164,8 +170,13 @@ son `null`). Cada movimiento se pasa con el dólar de su día: primero el guarda
 cobro), después la serie de argentinadatos (último día hábil anterior, hasta `MAX_DIAS_ATRAS`); si no hay, queda sin convertir. El
 dólar de hoy (dolarapi, `cotizacion()`) solo vale para cosas de hoy, y la pantalla lo aclara. La app guarda la serie en
 `localStorage` (`flota-dolar-hist-<casa>`) y la pide una vez por día; el bot, en memoria y con 4 segundos de límite. `save` agrega
-`cotizacionDia` a los cobros, gastos y mantenimientos nuevos, nunca a los viejos. Moneda de la compra: `costoCompraMoneda` y
-`gastosPatentamientoMoneda` (`ARS` / `USD`); sin ese dato son pesos "a confirmar". Los formularios usan `src/moneda-ui.js`.
+`cotizacionDia` a los cobros, gastos y mantenimientos nuevos, nunca a los viejos. Moneda de la compra: `costoCompraMoneda`,
+`gastosPatentamientoMoneda` y `costoTransferenciaMoneda` (`ARS` / `USD`); sin ese dato son pesos "a confirmar". Lo invertido es
+compra + patentamiento + `costoTransferencia` (ponerlo a nombre de LD; con `yaTransferido` no suma). `tituloTransferido` es otra
+cosa: la transferencia al chofer que terminó de pagar un financiado. Los formularios usan `src/moneda-ui.js`.
+
+**Carga guiada:** `src/carga-guiada.js` dice qué datos de plata le faltan a cada auto y `src/forms/carga-guiada-ui.js` los pide de a
+uno. La vista previa es `rentabilidadAuto` sobre una copia del auto con los cambios, y solo guarda (con `save`) al confirmar.
 
 ## Funciones de Supabase
 

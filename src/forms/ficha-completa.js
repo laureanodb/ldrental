@@ -6,6 +6,7 @@ import { esc } from '../utils.js';
 import { openModal } from '../modal.js';
 import { isContract } from '../calc.js';
 import { de } from '../memo.js';
+import { tarjetaCargaGuiada } from './carga-guiada-ui.js';
 
 const tiene = v => v != null && String(v).trim() !== '' && v !== 0;
 const archivo = (x, cats) => (x.files || []).some(f => cats.includes(f.cat));
@@ -78,6 +79,7 @@ export function datosFaltantesView(p) {
   if (!filas.length) { openModal(h + '<div class="card">Todavía no hay ' + (pestaña === 'autos' ? 'autos' : 'choferes') + ' cargados.</div><button class="btn sec block" onclick="closeModal()">Cerrar</button>'); return; }
   h += '<div class="grid" style="margin-bottom:10px"><div class="kpi"><div class="n" style="color:' + color(prom) + '">' + prom + '%</div><div class="l">Completo en promedio</div></div>' +
     '<div class="kpi"><div class="n">' + completos + ' de ' + filas.length + '</div><div class="l">Con la ficha completa</div></div></div>';
+  if (pestaña === 'autos') h += tarjetaCargaGuiada();
   if (top.length) h += '<div class="card" style="margin-bottom:10px"><div class="small muted" style="margin-bottom:4px">Lo que más falta</div>' +
     top.map(([n, k]) => '<div class="row between small" style="padding:2px 0"><span>' + esc(n) + '</span><b>' + k + (pestaña === 'autos' ? (k === 1 ? ' auto' : ' autos') : (k === 1 ? ' chofer' : ' choferes')) + '</b></div>').join('') + '</div>';
   h += filas.map(f => '<div class="card tap" onclick="' + f.abrir + '"><div class="row between" style="gap:10px"><div style="min-width:0"><b>' + esc(f.nombre) + '</b>' + (f.sub ? ' <span class="small muted">' + esc(f.sub) + '</span>' : '') + '</div>' +

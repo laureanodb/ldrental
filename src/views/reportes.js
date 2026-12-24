@@ -99,7 +99,7 @@ function seccionRentabilidad() {
     '<div class="row between small muted" style="margin-top:4px"><span>' + totalTocable('Ingresos ' + textoMonedas({ ars: r.ingresos, usd: r.ingresosUSD }, money, moneyUSD), 'auto-ingresos', r.c.id, r.ingresos || r.ingresosUSD) + '</span><span>' + totalTocable('Gastos ' + money(r.gastos), 'auto-gastos', r.c.id, r.gastos) + '</span></div>' +
     (r.recuperos ? linea('Recuperado del chofer (multas, daños, otros)', totalTocable(money(r.recuperos), 'auto-recuperos', r.c.id)) : '') +
     (r.neto != null && r.gastosFijos ? linea('Sin gastos fijos (seguro/patente), en pesos', money(r.neto + r.gastosFijos)) : '') +
-    (r.invertido || r.enUSD.invertido ? linea('Invertido (compra y patentamiento)' + (r.monedaSinConfirmar ? ' · confirmá la moneda' : ''), dosMonedas(r.enUSD.invertido, r.invertido)) : '') +
+    (r.invertido || r.enUSD.invertido ? linea('Invertido (compra, patentamiento y transferencia)' + (r.monedaSinConfirmar ? ' · confirmá la moneda' : ''), dosMonedas(r.enUSD.invertido, r.invertido)) : '') +
     (r.roi != null || r.enUSD.roi != null ? linea('Retorno (ROI)', esc(textoRoi(r))) + (r.falta > 0 || r.enUSD.falta > 0 ? linea('Falta recuperar', dosMonedas(r.enUSD.falta, r.falta)) : '') : '') +
     (r.promedio != null ? linea('Neto por mes', dosMonedas(r.enUSD.promedio, r.promedio)) + linea('Neto por mes, últimos 6 meses', dosMonedas(r.enUSD.promedio6, r.promedio6)) : '') +
     (r.incompleto ? '' : '<div class="small muted">Lo invertido: ' + esc(textoPago(r)) + '</div>') +
@@ -139,7 +139,7 @@ function seccionPasivosChofer() {
   '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:' + Math.round(deposito / max * 100) + '%;background:var(--teal)"></div></div>' +
   '<div class="row between small"><span class="muted">Semana adelantada disponible</span><b>' + money(adelanto) + '</b></div>' +
   '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 0"><div style="height:100%;width:' + Math.round(adelanto / max * 100) + '%;background:var(--ok)"></div></div>' +
-  '</div>';
+  '<button class="btn sec sm block" style="margin-top:12px" onclick="goMas(\'depositos\')">Ver los depósitos contrato por contrato</button></div>';
 }
 function seccionComparacionTipos() {
   if (!canVerFinanzas()) return '';
@@ -273,7 +273,7 @@ function seccionCostoTotalAuto() {
   const rows = activeCars().map(c => Object.assign({ c }, costoTotalAuto(c))).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
   if (!rows.length) return '';
   return '<h2>Costo total por auto</h2>' + rows.map(x => '<div class="card"><div class="row between"><span>' + plate(x.c.patente) + '</span><b>' + (x.invertido == null && x.invertidoUSD ? moneyUSD(x.invertidoUSD) + ' y ' + money(x.gastos) : dosMonedasHtml(x.totalUSD, x.total)) + '</b></div>' +
-  '<div class="small muted" style="margin-top:4px">' + [x.invertido || x.invertidoUSD ? 'Compra y patentamiento ' + dosMonedas(x.invertidoUSD, x.invertido) : FALTA_COSTO].concat(Object.keys(x.gastosPor).map(k => esc(NOMBRE_CATEGORIA[k] || k) + ' ' + money(x.gastosPor[k]))).join(' · ') + '</div></div>').join('');
+  '<div class="small muted" style="margin-top:4px">' + [x.invertido || x.invertidoUSD ? 'Compra, patentamiento y transferencia ' + dosMonedas(x.invertidoUSD, x.invertido) : FALTA_COSTO].concat(Object.keys(x.gastosPor).map(k => esc(NOMBRE_CATEGORIA[k] || k) + ' ' + money(x.gastosPor[k]))).join(' · ') + '</div></div>').join('');
 }
 function seccionMantenimiento() {
   const rows = activeCars().map(c => ({ c, total: gastoMantenimientoAuto(c) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
@@ -525,7 +525,7 @@ function seccionRangoPersonalizado() {
 export function viewReportes() {
   if (!S.cars.length) return '<h1>Reportes</h1><p class="sub">Rentabilidad, comparativas y proyecciones</p><div class="card empty">Cargá autos y cobros para ver reportes acá.</div>';
   let h = '<h1>Reportes</h1><p class="sub">Rentabilidad, comparativas y proyecciones</p>';
-  if (canVerFinanzas()) h += '<div class="row" style="margin-bottom:14px"><button class="btn sec grow" onclick="descargarReporteEjecutivo()">Descargar reporte ejecutivo (PDF)</button></div>';
+  if (canVerFinanzas()) h += '<div class="row" style="margin-bottom:14px"><button class="btn sec grow" onclick="descargarReporteEjecutivo()">Descargar reporte ejecutivo (PDF)</button><button class="btn sec grow" onclick="goMas(\'resultadomes\')">Resultado por mes</button></div>';
   h += seccionIndiceSalud();
   h += seccionAlertasTendencia();
   h += seccionFlujoCajaReal();

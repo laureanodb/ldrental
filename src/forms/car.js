@@ -4,7 +4,7 @@ import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { TIPOS, VENC, COMBUSTIBLES, GASTO_CATS, MULTA_ESTADOS, MOTIVOS_REEMPLAZO, TIPOS_SINIESTRO, SINIESTRO_ESTADOS, ASEGURADORAS, TRANSMISIONES, COBERTURAS_SEGURO, ELEMENTOS_SEGURIDAD, CUMPLIMIENTO_NORMATIVO_ITEMS, RECLAMO_SEGURO_ESTADOS, STOCK_UNIDADES } from '../constants.js';
-import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, rentabilidadAuto,fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
+import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, rentabilidadAuto,fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, avisosMontoMensual, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
 import { seccionOrdenes } from './ordenes.js';
 import { seccionTurnos } from './portal-pedidos.js';
 import { campoGpsId } from './gps.js';
@@ -127,6 +127,22 @@ function tabpanel(tab, visible, content) {
   return '<div class="tabpanel" data-scope="auto" data-tab="' + tab + '"' + (visible ? '' : ' style="display:none"') + '>' + content + '</div>';
 }
 
+// La transferencia a nombre de LD cuando se compra. No es "Título transferido al chofer" (tituloTransferido), que es la del financiado.
+export function camposTransferencia(c) {
+  return '<label class="chk"><input type="checkbox" id="c_yaTransferido" onchange="document.getElementById(\'transferenciaBox\').style.display=this.checked?\'none\':\'\'"' + (c.yaTransferido ? ' checked' : '') + '><span>Ya vino transferido <small>cuando lo compraste ya estaba a nombre de LD: no hubo costo</small></span></label>' +
+    '<div class="two" id="transferenciaBox"' + (c.yaTransferido ? ' style="display:none"' : '') + '><label class="f"><span>Transferencia a nombre de LD <small>lo que costó, opcional</small></span><input id="c_costoTransferencia" inputmode="decimal" value="' + esc(c.costoTransferencia || '') + '"></label>' +
+    selectorMoneda('c_costoTransferenciaMoneda', 'Moneda de la transferencia', c.costoTransferencia, c.costoTransferenciaMoneda) + '</div>';
+}
+// A un auto viejo no le agrega estos campos si no se cargó nada.
+function datosTransferencia(ex) {
+  const yaTransferido = document.getElementById('c_yaTransferido').checked, costoTransferencia = yaTransferido ? 0 : Math.max(0, +val('c_costoTransferencia') || 0);
+  const tenia = k => Boolean(ex && k in ex);
+  return {
+    ...(yaTransferido || tenia('yaTransferido') ? { yaTransferido } : {}), ...(costoTransferencia || tenia('costoTransferencia') ? { costoTransferencia } : {}),
+    ...datoMoneda('c_costoTransferenciaMoneda', 'costoTransferenciaMoneda', costoTransferencia, ex),
+  };
+}
+
 export function carForm(id) {
   const ex = de('cars', 'id', id)[0];
   const c = ex || { tipo: 'disponible', inicio: iso(today()) };
@@ -184,6 +200,7 @@ export function carForm(id) {
   '<label class="f"><span>Dónde se compró</span><input id="c_dondeCompro" value="' + esc(c.dondeCompro) + '"></label></div>' +
   '<div class="two"><label class="f"><span>Gastos de patentamiento <small>opcional</small></span><input id="c_gastosPatentamiento" inputmode="decimal" value="' + esc(c.gastosPatentamiento || '') + '"></label>' +
   selectorMoneda('c_gastosPatentamientoMoneda', 'Moneda del patentamiento', c.gastosPatentamiento, c.gastosPatentamientoMoneda) + '</div>' +
+  camposTransferencia(c) +
   '<label class="f"><span>Titular registral <small>si no es la empresa</small></span><input id="c_titularRegistral" value="' + esc(c.titularRegistral) + '"></label>' +
   '<div class="sec-t">Costos mensuales</div>' +
   '<div class="small muted" style="margin:-4px 0 8px">Si cargás un monto mensual de patente, la app genera el gasto automáticamente cada mes (dejalo en 0 para no generarlo).' + (!isAdmin() ? ' Solo un administrador puede editar estos montos.' : '') + '</div>' +
@@ -437,7 +454,7 @@ export function carForm(id) {
     if (c.vendido && c.precioVenta) {
       const r = rentabilidadAuto(c), U = r.enUSD, fila =(l, v) => '<div class="row between small"><span class="muted">' + l + '</span><span>' + v + '</span></div>';
       hist += '<div class="card"><div class="sec-t" style="margin-top:0">Resultado de la venta</div>' +
-        fila('Compra y patentamiento', r.invertido || U.invertido ? dosMonedas(U.invertido, r.invertido) : FALTA_COSTO) + fila('Ingresos', r.ingresosUSD ? textoMonedas({ ars: r.ingresos, usd: r.ingresosUSD }, money, moneyUSD) : dosMonedas(U.ingresos, r.ingresos)) + (r.recuperos ? fila('Recuperado del chofer', dosMonedas(U.recuperos, r.recuperos)) : '') +
+        fila('Compra, patentamiento y transferencia', r.invertido || U.invertido ? dosMonedas(U.invertido, r.invertido) : FALTA_COSTO) + fila('Ingresos', r.ingresosUSD ? textoMonedas({ ars: r.ingresos, usd: r.ingresosUSD }, money, moneyUSD) : dosMonedas(U.ingresos, r.ingresos)) + (r.recuperos ? fila('Recuperado del chofer', dosMonedas(U.recuperos, r.recuperos)) : '') +
         fila('Gastos', dosMonedas(U.gastos, r.gastos)) + fila('Precio de venta', money(r.precioVenta)) +
         '<div class="row between" style="margin-top:6px"><b>Resultado</b>' + resultadoVentaHtml(r) + '</div>' + revisarHtml(r) + '</div>';
     }
@@ -611,6 +628,8 @@ async function guardarFichaAuto(btn, id) {
   const ex = de('cars', 'id', id)[0];
   if (faltaMoneda('c_costocompraMoneda', +val('c_costocompra'), ex && ex.costoCompra)) { toast('Elegí si el costo de compra está en pesos o en dólares'); return; }
   if (faltaMoneda('c_gastosPatentamientoMoneda', +val('c_gastosPatentamiento'), ex && ex.gastosPatentamiento)) { toast('Elegí si el patentamiento está en pesos o en dólares'); return; }
+  const transferencia = datosTransferencia(ex);
+  if (faltaMoneda('c_costoTransferenciaMoneda', transferencia.costoTransferencia, ex && ex.costoTransferencia)) { toast('Elegí si la transferencia está en pesos o en dólares'); return; }
   let tipo = val('c_tipo'), con = tipo === 'alquiler' || tipo === 'financiado';
   // Alquilado o financiado sin chofer: no se puede cobrar a nadie. En vez de trabar el guardado,
   // avisa una vez y, si se confirma, lo guarda como Disponible con el monto como valor de referencia.
@@ -644,12 +663,7 @@ async function guardarFichaAuto(btn, id) {
   });
   const nuevoSeguro = +val('c_seguroMensual') || 0, nuevaPatente = +val('c_patenteMensual') || 0;
   if (isAdmin()) {
-    const otrosSeguro = S.cars.filter(x => x.id !== id && +x.seguroMensual > 0).map(x => +x.seguroMensual);
-    const otrasPatente = S.cars.filter(x => x.id !== id && +x.patenteMensual > 0).map(x => +x.patenteMensual);
-    const promSeguro = otrosSeguro.length ? otrosSeguro.reduce((a, x) => a + x, 0) / otrosSeguro.length : null;
-    const promPatente = otrasPatente.length ? otrasPatente.reduce((a, x) => a + x, 0) / otrasPatente.length : null;
-    if (nuevoSeguro && promSeguro && nuevoSeguro > promSeguro * 5) avisos.push('el seguro mensual parece muy alto comparado con el resto de la flota (¿ceros de más?)');
-    if (nuevaPatente && promPatente && nuevaPatente > promPatente * 5) avisos.push('la patente mensual parece muy alta comparada con el resto de la flota (¿ceros de más?)');
+    avisos.push(...avisosMontoMensual(id, nuevoSeguro, nuevaPatente));
   }
   // Km: si baja o el salto es imposible, se avisa; si se confirma, queda como corrección (no cuenta como km recorridos).
   const motivoKm = ex ? motivoKmRaro(ultimaLecturaKm(ex), +val('c_km') || 0, hoy) : '';
@@ -675,7 +689,7 @@ async function guardarFichaAuto(btn, id) {
     anticipo: tipo === 'financiado' ? (+val('c_anticipo') || 0) : 0, notas: val('c_notas'),
     ...datosDeudaInicial(ex, con, choferId, tipo),
     ...(tipo === 'financiado' ? datosFinanciado() : { frecuencia: '' }),
-    ...datosOrigenCompra(),
+    ...datosOrigenCompra(), ...transferencia,
     tituloTransferido: document.getElementById('c_tituloTransferido') ? document.getElementById('c_tituloTransferido').checked : ((ex && ex.tituloTransferido) || false),
     tituloTransferidoFecha: document.getElementById('c_tituloTransferidoFecha') ? val('c_tituloTransferidoFecha') : ((ex && ex.tituloTransferidoFecha) || ''),
     numeroFlota: val('c_numflota'), combustible: val('c_combustible'), km: val('c_km'), costoCompra: +val('c_costocompra') || 0,

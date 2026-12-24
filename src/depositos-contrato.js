@@ -159,6 +159,38 @@ export function depositosPorCobrarTotal() {
   return t;
 }
 
+// Lo que pone un movimiento en 'recibido', 'descontado', 'devuelto' o 'custodia': la misma cuenta, sobre ese movimiento solo.
+export const parteDeposito = (m, parte) => desgloseDeposito([m])[parte];
+
+/* Todo lo que hay en custodia, contrato por contrato (panel "Depósitos en custodia"). Solo lectura.
+   Cada movimiento cae una sola vez: en su contrato (asignacionDeDeposito) o en `sinAsignar`, junto por chofer. Se arma en
+   una pasada, como en revisar-datos.js. `total` = contratos + sin asignar.
+   Reportes (totalDepositosFlota) suma el saldo de cada chofer sin contar los negativos ni a quien no está en la lista:
+   `negativos` y `sinFicha` son esa diferencia. total = Reportes + negativos + sinFicha. */
+export function panelDepositos() {
+  const porTramo = new Map(), porChofer = new Map(), sueltos = new Map();
+  const poner = (M, k, m) => { if (M.has(k)) M.get(k).push(m); else M.set(k, [m]); };
+  const movimientos = (S.depositos || []).filter(esMovimientoDeposito);
+  movimientos.forEach(m => {
+    const a = asignacionDeDeposito(m);
+    if (a) poner(porTramo, a.carId + '|' + a.id, m); else poner(sueltos, m.driverId || '', m);
+    poner(porChofer, m.driverId || '', m);
+  });
+  const contratos = (S.cars || []).filter(c => c && c.tipo !== 'financiado').flatMap(c => asignacionesDeAuto(c).map(a => {
+    const k = c.id + '|' + a.id, L = porTramo.get(k) || [];
+    porTramo.delete(k);
+    return { clave: 'contrato|' + k, tramo: a, movimientos: L, ...numerosDeposito(a.depositoAcordado, L, a.estado === 'cerrada') };
+  }).filter(x => x.acordado || x.movimientos.length || (!x.cerrado && c.tipo === 'alquiler' && !c.vendido)));
+  const sinAsignar = [...sueltos].map(([driverId, L]) => ({ clave: 'suelto|' + driverId, driverId, movimientos: L, ...desgloseDeposito(L) }));
+  const conFicha = new Set((S.drivers || []).map(d => d.id));
+  const saldos = [...porChofer].map(([driverId, L]) => ({ driverId, saldo: saldoDeDeposito(L) }));
+  return {
+    contratos, sinAsignar, total: { movimientos, ...desgloseDeposito(movimientos) }, totalSinAsignar: desgloseDeposito([...sueltos.values()].flat()),
+    negativos: saldos.filter(x => conFicha.has(x.driverId) && x.saldo < 0),
+    sinFicha: saldoDeDeposito(movimientos.filter(m => !conFicha.has(m.driverId))),
+  };
+}
+
 export function textoEstadoDeposito(e, fmt = n => '$' + Math.round(n).toLocaleString('es-AR')) {
   if (!e) return '';
   if (e.cerrado) return 'recibido ' + fmt(e.recibido) + ' · descontado o aplicado ' + fmt(e.descontado) + ' · devuelto ' + fmt(e.devuelto) + ' · ' + (e.custodia < 0 ? '' : 'en custodia ') + textoSaldoDeposito(e, fmt);

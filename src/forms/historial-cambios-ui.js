@@ -31,6 +31,7 @@ const NOMBRES = {
   tarifas: 'Tarifas', tarifasInicio: 'Inicio de las tarifas', historialChoferes: 'Historial de choferes', cargosOtros: 'Otras deudas',
   adelantos: 'Adelantos', montoHistorial: 'Historial de montos', ajustesDeuda: 'Ajustes de deuda', corteDeuda: 'Deuda en cero',
   deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV',
+  costoTransferencia: 'Costo de la transferencia a nombre de LD', costoTransferenciaMoneda: 'Moneda de la transferencia', yaTransferido: 'Ya vino transferido', tituloTransferido: 'Título transferido al chofer',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
   total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
   factura: 'Factura', docs: 'Documentación', docsPortal: 'Documentos del portal', comprobantesPortal: 'Comprobantes del portal', cambiosPendientes: 'Datos a aprobar',

@@ -76,18 +76,24 @@ export function enDosMonedas(monto, enUSD, valor) {
   return enUSD ? { usd: m, ars: valor > 0 ? cent(m * valor) : null } : { ars: m, usd: valor > 0 ? cent(m / valor) : null };
 }
 
-/* Lo que costó el auto, con el dólar de la fecha de compra. `costoCompraMoneda` y `gastosPatentamientoMoneda`: 'ARS' o
-   'USD'. Los autos viejos no lo tienen: se toman en pesos y `confirmar` queda en true. Si hay costoCompraUSD, ese es el
-   valor en dólares. */
+/* Lo que costó el auto, con el dólar de la fecha de compra. `costoCompraMoneda`, `gastosPatentamientoMoneda` y
+   `costoTransferenciaMoneda`: 'ARS' o 'USD'. Los autos viejos no lo tienen: se toman en pesos, `sinMoneda` dice cuáles y
+   `confirmar` queda en true. Si hay costoCompraUSD, ese es el valor en dólares.
+   `costoTransferencia` es ponerlo a nombre de LD; con `yaTransferido` no hubo costo. `tituloTransferido` es otra cosa: la
+   transferencia al chofer que termina de pagar un financiado. */
 const MONEDAS = ['ARS', 'USD'];
 export function compraDe(c, cotizar) {
   const costo = Math.max(0, num(c.costoCompra)), fijo = Math.max(0, num(c.costoCompraUSD)), otros = Math.max(0, num(c.gastosPatentamiento));
+  const transf = c.yaTransferido ? 0 : Math.max(0, num(c.costoTransferencia));
   const valor = ((cotizar && cotizar(c.fechaCompra)) || {}).valor || 0, costoUSD = c.costoCompraMoneda === 'USD';
   const compra = enDosMonedas(fijo || costo, Boolean(fijo) || costoUSD, valor);
   if (fijo && costo && !costoUSD) compra.ars = cent(costo);
+  const sinMoneda = [['costo de compra', costo, c.costoCompraMoneda], ['patentamiento', otros, c.gastosPatentamientoMoneda], ['transferencia', transf, c.costoTransferenciaMoneda]]
+    .filter(x => x[1] > 0 && !MONEDAS.includes(x[2])).map(x => x[0]);
   return {
     hay: Boolean(costo || fijo), compra, patentamiento: enDosMonedas(otros, c.gastosPatentamientoMoneda === 'USD', otros ? valor : 1),
-    confirmar: (costo > 0 && !MONEDAS.includes(c.costoCompraMoneda)) || (otros > 0 && !MONEDAS.includes(c.gastosPatentamientoMoneda)),
+    transferencia: enDosMonedas(transf, c.costoTransferenciaMoneda === 'USD', transf ? valor : 1),
+    sinMoneda, confirmar: sinMoneda.length > 0,
     distintos: Boolean(fijo && costo && costoUSD && Math.abs(fijo - costo) >= 1),
   };
 }
