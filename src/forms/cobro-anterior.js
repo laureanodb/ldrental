@@ -1,39 +1,39 @@
-// Cobro manual de un chofer anterior: si la fecha cae en un contrato ya cerrado de ese auto, se pregunta de
-// quién es el pago antes de guardar (nunca se asigna en silencio al chofer actual). Lo usan "Registrar cobro"
-// (prefijo p) y "Cobro repartido" (prefijo cr).
+// Cobro manual de un chofer anterior: si el pago puede ser de un contrato ya cerrado de ese auto, se pregunta de
+// quién es antes de guardar (nunca se asigna en silencio al chofer actual). Lo usan "Registrar cobro" y el comprobante
+// del portal (prefijo p) y "Cobro repartido" (prefijo cr). Qué contratos se ofrecen y a qué deuda va cada pago se decide
+// en supabase/functions/_shared/imputacion-cierre.js, igual que en la importación y en el bot.
 import { S } from '../state.js';
 import { esc, money, fdate, iso, today } from '../utils.js';
 import { driverName } from '../calc.js';
 import { de } from '../memo.js';
-import { tramosCerrados, tramosCerradosEnFecha, planImputacion, camposImputacion } from '../imputacion-cierre.js';
+import { tramosCerrados, planImputacion, camposCobroCerrado, opcionesDePago } from '../imputacion-cierre.js';
+import { esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
 
 const ACTUAL = 'actual';
 const driverDe = id => de('drivers', 'id', id)[0];
 const planDe = (c, t, monto) => planImputacion({ driver: driverDe(t.choferId), payments: S.payments, c, tramo: t, monto, hoy: iso(today()) });
 
-// Contratos cerrados de otros choferes a los que puede ir un pago de ese día: el que corría en esa fecha y,
-// como opción, los que todavía deben su saldo de alquiler pasado a otras deudas.
-export function opcionesAnteriores(c, fecha) {
-  if (!c) return { enFecha: [], tramos: [] };
-  const enFecha = fecha ? tramosCerradosEnFecha(c, fecha).filter(t => t.choferId !== c.choferId || fecha < (c.inicio || '')) : [];
-  const conSaldo = tramosCerrados(c).filter(t => t.choferId !== c.choferId && planDe(c, t, 1).estado === 'imputa');
-  return { enFecha, tramos: enFecha.concat(conSaldo.filter(t => !enFecha.some(x => x.ref === t.ref))) };
+// `choferId`: quién pagó, si se sabe (el que subió el comprobante desde el portal).
+export const opcionesAnteriores = (c, fecha, choferId) => opcionesDePago({ c, fecha, choferId, drivers: S.drivers, payments: S.payments, hoy: iso(today()) });
+/* Autos (fuera de `yaEstan`) con un chofer anterior al que se le puede cargar un pago: el que todavía debe el saldo de su
+   contrato, también si el auto se vendió, o el de un cierre viejo sin deuda anotada si el auto quedó sin chofer. */
+export function autosConSaldoAnterior(yaEstan = []) {
+  const sirve = (c, t) => { const e = planDe(c, t, 1).estado; return e === 'imputa' || (e === 'sin-saldo-final' && !c.choferId && !c.vendido); };
+  return S.cars.filter(c => !yaEstan.includes(c) && tramosCerrados(c).some(t => !t.financiado && t.choferId !== c.choferId && sirve(c, t)));
 }
-// Autos sin chofer hoy, pero con un chofer anterior que todavía debe el saldo de su contrato.
-export const autosConSaldoAnterior = () => S.cars.filter(c => !c.choferId && !c.vendido && tramosCerrados(c).some(t => planDe(c, t, 1).estado === 'imputa'));
 
 const elegido = prefijo => (document.getElementById(prefijo + '_deQuien') || {}).value || '';
 const caja = prefijo => document.getElementById(prefijo + '_anterior');
 // Redibuja la pregunta. `activa` = el cobro es de alquiler. Conserva lo elegido si sigue siendo válido.
-export function pintarAnterior(prefijo, c, { fecha, monto, activa }) {
+export function pintarAnterior(prefijo, c, { fecha, monto, activa, choferId }) {
   const el = caja(prefijo); if (!el) return;
-  const { enFecha, tramos } = activa ? opcionesAnteriores(c, fecha) : { enFecha: [], tramos: [] };
+  const { enFecha, tramos, obligatorio, sugerido } = activa ? opcionesAnteriores(c, fecha, choferId) : { tramos: [] };
   if (!tramos.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
-  const obligatorio = Boolean(enFecha.length || !c.choferId);
   const prev = elegido(prefijo), [autoAntes, fechaAntes] = (el.dataset.clave || '|').split('|');
   // Con otro auto se vuelve a elegir; con otra fecha se conserva el chofer anterior ya elegido, pero no "el actual".
   const sigue = autoAntes === c.id && (prev === ACTUAL ? fechaAntes === fecha && c.choferId : tramos.some(t => t.ref === prev));
   let v = sigue ? prev : '';
+  if (!v && choferId && sugerido) v = sugerido.ref; // se sabe quién pagó
   if (!v && !obligatorio) v = ACTUAL;
   el.dataset.clave = c.id + '|' + fecha; el.style.display = '';
   const t = tramos.find(x => x.ref === v);
@@ -50,17 +50,18 @@ export function pintarAnterior(prefijo, c, { fecha, monto, activa }) {
 
 /* Lo elegido al guardar: { falta: true } si hay que elegir y no se eligió; null si es del chofer actual;
    si no, { choferId, campos, plan, avisos } para armar el cobro del chofer anterior. */
-export function anteriorElegido(prefijo, c, { fecha, monto, activa }) {
+export function anteriorElegido(prefijo, c, datos) {
+  const { fecha, monto, activa, choferId } = datos;
   if (!activa) return null;
-  pintarAnterior(prefijo, c, { fecha, monto, activa });
-  const { enFecha, tramos } = opcionesAnteriores(c, fecha), v = elegido(prefijo);
-  if (!v) return enFecha.length || (tramos.length && !c.choferId) ? { falta: true } : null;
+  pintarAnterior(prefijo, c, datos);
+  const { tramos, obligatorio } = opcionesAnteriores(c, fecha, choferId), v = elegido(prefijo);
+  if (!v) return obligatorio ? { falta: true } : null;
   if (v === ACTUAL) return null;
   const t = tramos.find(x => x.ref === v); if (!t) return { falta: true };
   const plan = planDe(c, t, monto), avisos = plan.aviso ? [plan.aviso] : [];
-  const igual = S.payments.find(p => p.carId === c.id && p.choferId === t.choferId && p.fecha === fecha && +p.monto === +monto && (p.tipo === 'alquiler' || p.tipo === 'cargo'));
+  const igual = S.payments.find(p => p.carId === c.id && p.choferId === t.choferId && p.fecha === fecha && +p.monto === +monto && (p.tipo === 'alquiler' || p.tipo === 'cargo') && !esCobroConDeposito(p));
   if (igual) avisos.unshift('ya hay un cobro igual de ' + driverName(t.choferId) + ' (' + fdate(fecha) + ', ' + money(monto) + '): si es el mismo, no lo cargues de nuevo.');
-  return { choferId: t.choferId, campos: Object.assign({ choferId: t.choferId, tipo: 'alquiler' }, t.id ? { asignacionId: t.id } : {}, camposImputacion(plan, t.choferId)), plan, avisos };
+  return { choferId: t.choferId, campos: camposCobroCerrado(t, plan), plan, avisos };
 }
 // Avisos que piden tocar el botón otra vez. Si cambia algo (monto, fecha, chofer), vuelve a pedirlo.
 let armado = '';

@@ -48,11 +48,12 @@ export function tarifasAlCerrar(c, h) {
   return tarifasContrato(c);
 }
 
-// Campos comunes de cualquier cierre: inicio real (dejando anotado el guardado) y tarifas del contrato.
+// Campos comunes de cualquier cierre: inicio real (dejando anotado el guardado) y tarifas del contrato. Los de un
+// financiado quedan marcados: sus cuotas van en dólares y no pasan a otras deudas.
 export function camposAlCerrar(c, h) {
   const real = desdeReal(c, h);
   return Object.assign({ desde: real }, real !== (h.desde || '') ? { desdeGuardado: h.desde || '' } : {},
-    c.tipo === 'alquiler' && c.inicio ? { tarifas: tarifasAlCerrar(c, h), inicioContrato: c.inicio } : {});
+    c.tipo === 'alquiler' && c.inicio ? { tarifas: tarifasAlCerrar(c, h), inicioContrato: c.inicio } : c.tipo === 'financiado' ? { tipoContrato: 'financiado' } : {});
 }
 
 const DIA = 86400000;

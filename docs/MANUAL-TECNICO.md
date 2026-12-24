@@ -88,6 +88,12 @@ el tramo con su `saldoFinal`, pasa el alquiler adeudado a `cargosOtros` del chof
 deuda del chofer, después el auto. La liquidación final (`src/liquidacion.js`) usa ese cierre, aplica el depósito
 con ids fijos y guarda su avance en `driver.liquidacion` para poder continuarla si se corta.
 
+**Pagos después del cierre:** de qué contrato es un pago y qué deuda baja se decide en
+`supabase/functions/_shared/imputacion-cierre.js` (Registrar cobro, cobro repartido, importación, comprobante del
+portal y bot). El cobro queda con tipo `cargo` e `imputadoACargo` (el saldo se calcula mirando los cobros, no se copia)
+y con `fueraDeContrato: true`, que hace que nunca cuente para el contrato actual del auto. Los contratos viejos cerrados
+sin deuda anotada se calculan en `src/deuda-cierre-viejo.js` y se anotan a mano desde "Revisar tramos".
+
 ## Funciones de Supabase
 
 | Función | Para qué | Sin usuario |

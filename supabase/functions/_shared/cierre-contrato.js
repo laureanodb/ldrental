@@ -88,7 +88,7 @@ function autoCerrado(c, op) {
     });
     if (i < 0) {
       const f = finDeTramo(c.inicio, op);
-      H = H.concat([Object.assign({ id: refTramoAbierto(c), choferId: c.choferId, desde: c.inicio || f.hasta }, f, { estado: 'cerrada', tarifas: alq ? tarifasAlCerrar(v) : [], inicioContrato: c.inicio || '' }, deAlquiler, saldo ? { saldoFinal: saldo } : {})]);
+      H = H.concat([Object.assign({ id: refTramoAbierto(c), choferId: c.choferId, desde: c.inicio || f.hasta }, f, { estado: 'cerrada', tarifas: alq ? tarifasAlCerrar(v) : [], inicioContrato: c.inicio || '' }, v.tipo === 'financiado' ? { tipoContrato: 'financiado' } : {}, deAlquiler, saldo ? { saldoFinal: saldo } : {})]);
     }
   }
   return Object.assign({}, c, sinContratoAnterior(), {

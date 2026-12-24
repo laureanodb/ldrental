@@ -10,7 +10,7 @@ import { carForm, editarFichaAuto, saveCar } from '../src/forms/car.js';
 import { confirmarVenta, delCar, venderAutoForm } from '../src/forms/car-acciones.js';
 import { asignarChoferForm, guardarAsignacionChofer, quitarChofer, quitarAutoDeChofer } from '../src/forms/asignacion.js';
 import { actualizarLiquidacion, addConceptoRow, confirmarLiquidacion, delDriver, liquidacionForm, toggleInactivo } from '../src/forms/driver.js';
-import { delPay, toggleDepositado } from '../src/forms/payment.js';
+import { avisoMontoCobro, delPay, payForm, savePay, toggleDepositado } from '../src/forms/payment.js';
 import { delDeposito, delSemanaAdelantada } from '../src/forms/deposito.js';
 import { restaurarPapelera } from '../src/forms/papelera.js';
 import { cruzar } from '../src/forms/cruce.js';
@@ -116,6 +116,32 @@ describe('cada camino deja la deuda en quien corresponde', () => {
     expect(A()).toMatchObject({ choferId: '', tipo: 'disponible' });
     expect(D().cargosOtros).toBeUndefined();
   });
+});
+
+describe('un pago que entra después baja esa deuda, haya sido como haya sido el cierre', () => {
+  const FINAL = { 'Liquidación final': [async () => { liquidacionForm('ana'); await confirmarLiquidacion('ana'); }, ''] };
+  const desdeLaApp = async () => {
+    payForm('a1'); poner('p_tipo', 'alquiler'); poner('p_monto', '100000'); poner('p_fecha', '2026-12-10'); avisoMontoCobro();
+    poner('p_deQuien', 't1'); await savePay({});
+  };
+  const desdeElBot = async () => {
+    const db = { ...Object.fromEntries(COLS.map(k => [k, JSON.parse(JSON.stringify(S[k]))])), gastos: [], mantenimientos: [], repuestos: [], proveedores: [], recordatorios: [] };
+    const f = cargarFuncion('whatsapp-webhook', db);
+    await whatsapp(f, { texto: 'cobré 100000 AA111AA 10/12/2026 Ana' });
+    const boton = JSON.parse(f.mensajes.at(-1)).interactive.action.buttons[0].reply;
+    expect(boton.title).toBe('Registrar');
+    await whatsapp(f, { accion: JSON.parse(boton.id.slice(3)) });
+    COLS.forEach(k => { S[k] = db[k]; }); tocarDatos();
+  };
+  Object.entries({ ...CAMINOS, ...FINAL }).forEach(([nombre, [hacer, nuevo]]) => Object.entries({ app: desdeLaApp, bot: desdeElBot }).forEach(([lado, pagar]) => it(nombre + ' (' + lado + ')', async () => {
+    await hacer();
+    expect([A().choferId, driverDebt('ana')]).toEqual([nuevo, 315000]);
+    await pagar();
+    expect(S.payments).toHaveLength(1);
+    expect(S.payments[0]).toMatchObject({ choferId: 'ana', carId: 'a1', tipo: 'cargo', monto: 100000, asignacionId: 't1', fueraDeContrato: true, imputadoACargo: { driverId: 'ana', cargoId: 'saldo-t1', monto: 100000 } });
+    expect(driverDebt('ana')).toBe(215000);
+    if (nuevo) expect([calc(A()).paid, driverDebt('beto')]).toEqual([0, 0]);
+  })));
 });
 
 describe('si falla a mitad de camino', () => {

@@ -63,7 +63,7 @@ export async function guardarCobroRepartido(carId) {
   if (!total) { toast('Poné el monto de al menos una parte', 'error'); return; }
   const fecha = val('cr_fecha') || iso(today()), metodo = val('cr_metodo'), nota = val('cr_nota').trim();
   const ant = anteriorElegido('cr', c, Object.assign(datosAnterior(P), { fecha }));
-  if (ant && ant.falta) { toast('Elegí de quién es la parte de alquiler: ese día el auto lo tenía otro chofer', 'error'); return; }
+  if (ant && ant.falta) { toast('Elegí de quién es la parte de alquiler: ese día el auto no lo tenía solo el chofer actual', 'error'); return; }
   if (ant) {
     if (total !== P.alquiler) { toast('Lo del chofer anterior va solo: cargá en este cobro la parte de alquiler y las demás en otro.', 'error'); return; }
     const aviso = confirmarAvisos(ant.avisos, ['cr', c.id, ant.choferId, fecha, P.alquiler].join('|'));

@@ -11,7 +11,8 @@ import { agregarTarifa, tarifasContrato } from '../supabase/functions/_shared/ta
 import { cerrarTramosViejos } from './asignaciones.js';
 import { leerFechaTexto, fechaAmbigua, revisarOrdenFechas } from './fechas.js';
 import { desdeReal, tramoContiene } from './tramos.js';
-import { tramosCerrados, tramosCerradosEnFecha, planImputacion, camposImputacion } from './imputacion-cierre.js';
+import { tramosCerrados, tramosCerradosEnFecha, mejorTramo, fueAlquiler, planImputacion, camposCobroCerrado, marcaDeAjeno } from './imputacion-cierre.js';
+import { esCobroConDeposito } from '../supabase/functions/_shared/depositos.js';
 
 export const PLANILLAS = {
   tramos: { titulo: 'Tramos de choferes por auto', columnas: ['patente', 'chofer', 'inicio', 'fin', 'tarifa_semanal', 'tarifa_desde', 'deposito', 'semana_adelantada', 'observaciones'], obligatorias: ['patente', 'chofer', 'inicio'] },
@@ -86,6 +87,7 @@ export function planificar(tipo, filasCrudas, ctx) {
   // Registros que ya estaban en la base: cada uno cubre una sola fila (dos cobros iguales reales se respetan).
   const usados = new Set();
   const posiblesDuplicados = [];
+  const planDe = (choferId, c, tramo, monto, payments) => planImputacion({ driver: ctx.drivers.find(d => d.id === choferId), payments, c, tramo, monto, hoy: ctx.hoy });
   // Fechas que podrían estar en mes/día: lo dice el archivo entero, no una fila suelta.
   const orden = revisarOrdenFechas(filas.flatMap(fechasDeFila));
 
@@ -183,14 +185,15 @@ export function planificar(tipo, filasCrudas, ctx) {
       const metodo = leerMedio(f.medio_de_pago), nota = f.observaciones || '';
       const a = auto(c);
       // Pago de un contrato ya cerrado de ese chofer en ese auto (para imputarlo a su saldo; se resuelve al final).
-      const cerrado = conc.valor === 'semana' ? tramosCerradosEnFecha(a, fecha.valor, ch.id).sort((x, y) => (y.h.saldoFinal ? 1 : 0) - (x.h.saldoFinal ? 1 : 0))[0] : null;
-      const deAlquiler = Boolean(cerrado && cerrado.h.saldoFinal);
-      const tipoPago = { semana: c.tipo === 'financiado' && !deAlquiler ? 'cuota' : 'alquiler', cargo: 'cargo', multa: 'multa' }[conc.valor];
+      const cerrado = conc.valor === 'semana' ? mejorTramo(tramosCerradosEnFecha(a, fecha.valor, ch.id), t => planDe(ch.id, a, t, 1, ctx.payments).estado) : null;
+      // Vale el tipo de ese contrato, no el que tiene el auto hoy.
+      const deCuotas = (cerrado && cerrado.financiado) || (c.tipo === 'financiado' && !(cerrado && fueAlquiler(cerrado)));
+      const tipoPago = { semana: deCuotas ? 'cuota' : 'alquiler', cargo: 'cargo', multa: 'multa' }[conc.valor];
       const tipoDep = { deposito: 'garantia', adelanto: 'semana_adelantada' }[conc.valor];
       // Ya cargado: el mismo auto, chofer, fecha, monto y tipo (si hay varios, se prefiere el del mismo medio).
       // Los depósitos viejos no guardaban el auto: se aceptan sin auto o con el mismo auto.
       const candidatos = tipoPago
-        ? ctx.payments.filter(p => !usados.has('p' + p.id) && p.carId === c.id && p.choferId === ch.id && p.fecha === fecha.valor && +p.monto === monto.valor && (p.tipo === tipoPago || (tipoPago === 'alquiler' && p.imputadoACargo)))
+        ? ctx.payments.filter(p => !usados.has('p' + p.id) && p.carId === c.id && p.choferId === ch.id && p.fecha === fecha.valor && +p.monto === monto.valor && !esCobroConDeposito(p) && (p.tipo === tipoPago || (tipoPago === 'alquiler' && p.imputadoACargo)))
         : ctx.depositos.filter(x => !usados.has('d' + x.id) && x.driverId === ch.id && (!x.carId || x.carId === c.id) && x.fecha === fecha.valor && +x.monto === monto.valor && (x.tipo || 'garantia') === tipoDep);
       // Repetida dentro del mismo archivo (mismo auto, chofer, fecha, monto y concepto): puede ser un pago
       // real repetido (ej. mismo día, otro medio) o una fila copiada dos veces. No se saltea en silencio:
@@ -210,7 +213,7 @@ export function planificar(tipo, filasCrudas, ctx) {
       if (tipoDep) {
         accion = { tipo: 'deposito', fila: f._fila, datos: datosFila(f), deposito: Object.assign({ id: uid(), driverId: ch.id, carId: c.id, fecha: fecha.valor, monto: monto.valor, tipo: tipoDep, nota: nota || 'Importado', metodo, importado: true }, tramo ? { asignacionId: tramo.id } : {}), texto: c.patente + ' · ' + ch.nombre + ' ' + fecha.valor + ': ' + (tipoDep === 'garantia' ? 'depósito' : 'semana adelantada') + ' ' + monto.valor };
       } else {
-        const pago = Object.assign({ id: uid(), carId: c.id, choferId: ch.id, fecha: fecha.valor, monto: monto.valor, tipo: tipoPago, metodo, nota, depositado: false, importado: true }, tramo ? { asignacionId: tramo.id } : {});
+        const pago = Object.assign({ id: uid(), carId: c.id, choferId: ch.id, fecha: fecha.valor, monto: monto.valor, tipo: tipoPago, metodo, nota, depositado: false, importado: true }, tramo ? { asignacionId: tramo.id } : {}, conc.valor === 'semana' ? marcaDeAjeno(a, ch.id) : {});
         if (tipoPago === 'multa') {
           // Las multas se pagan enteras: se marcan las pendientes del chofer, la más vieja primero, si el monto cierra justo.
           let resto = monto.valor; const ids = [];
@@ -231,10 +234,9 @@ export function planificar(tipo, filasCrudas, ctx) {
   const aOtras = acciones.filter(x => x.pago && x.pago.tipo === 'cargo').map(x => x.pago);
   acciones.concat(posiblesDuplicados.map(d => d.accion)).filter(x => x.cierre).forEach(x => {
     const { tramo, car, fila } = x.cierre; delete x.cierre;
-    const driver = ctx.drivers.find(d => d.id === x.pago.choferId);
-    const pl = planImputacion({ driver, payments: ctx.payments.concat(aOtras), c: car, tramo, monto: x.pago.monto, hoy: ctx.hoy });
+    const pl = planDe(x.pago.choferId, car, tramo, x.pago.monto, ctx.payments.concat(aOtras));
+    Object.assign(x.pago, camposCobroCerrado(tramo, pl));
     if (pl.estado === 'imputa') {
-      Object.assign(x.pago, camposImputacion(pl, driver.id));
       aOtras.push(x.pago);
       x.texto += ' → ' + pl.texto;
     }
