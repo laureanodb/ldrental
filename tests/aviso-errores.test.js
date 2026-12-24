@@ -4,6 +4,7 @@ import { HORAS_ENTRE_AVISOS, claveDeError, textoAviso } from '../supabase/functi
 import { cargarFuncion, whatsapp } from './helpers/funciones.js';
 import { crearBaseFalsa } from './helpers/base-falsa.js';
 import { S, setSb } from '../src/state.js';
+import { settings } from '../src/settings.js';
 import { reportarError } from '../src/errores.js';
 import { initPortal } from '../src/portal.js';
 
@@ -11,6 +12,7 @@ const HORA = 3600e3, INICIO = Date.parse('2027-01-15T12:00:00Z');
 let db, fondo;
 // Espera lo que las funciones dejaron corriendo después de responder.
 const terminar = async () => { while (fondo.length) await fondo.shift(); };
+const ENCENDIDO = { id: 'main', avisosErrores: 'encendido' };
 const pasar = horas => vi.setSystemTime(Date.now() + horas * HORA);
 
 beforeEach(() => {
@@ -18,7 +20,7 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {}); vi.spyOn(console, 'warn').mockImplementation(() => {});
   fondo = []; globalThis.EdgeRuntime = { waitUntil: p => { fondo.push(p); } };
   db = {
-    app_settings: [], app_errores: [], payments: [], gastos: [],
+    app_settings: [{ ...ENCENDIDO }], app_errores: [], payments: [], gastos: [],
     cars: [{ id: 'c1', patente: 'AB123CD', tipo: 'alquiler', choferId: 'd1', inicio: '2027-01-01', monto: 100000 }],
     drivers: [{ id: 'd1', nombre: 'Ana Prueba', portalToken: 'tok' }],
     profiles: [{ id: 'u1', rol: 'admin', activo: true }, { id: 'u2', rol: 'supervisor', activo: true }, { id: 'u3', rol: 'empleado', activo: true }, { id: 'u4', rol: 'lectura', activo: true }, { id: 'u5', rol: 'admin', activo: false }],
@@ -34,7 +36,7 @@ const ORIGENES = {
   // El bot trabaja después de contestarle a Meta: fondo[0] es atender el mensaje; la push va aparte.
   bot: { armar: o => cargarFuncion('whatsapp-webhook', db, { ...sinPagos, ...o }), fallar: async f => { const antes = f.mensajes.length; await whatsapp(f, { texto: 'cobré 100000 AB123CD' }); await fondo[0]; return f.mensajes.slice(antes).join().includes('Tuve un problema'); }, ok: true, quien: 'Prueba' },
   portal: { armar: o => cargarFuncion('portal-chofer', db, { ...sinPagos, ...o }), fallar: f => f.pedir('http://f/?id=d1&t=tok'), ok: { ok: false, error: 'Error: No se pudo leer payments: se cortó la base' }, quien: 'Ana Prueba' },
-  app: { armar: o => cargarFuncion('usuarios-admin', db, { usuario: { id: 'u3', email: 'pedro@ejemplo.com' }, ...o }), fallar: f => f.pedir('http://f/', { method: 'POST', body: { accion: 'avisar_error', mensaje: 'x is not a function', donde: 'index.js:1', pantalla: 'autos' } }), ok: { ok: true }, quien: 'pedro@ejemplo.com' },
+  app: { armar: o => cargarFuncion('usuarios-admin', db, { usuario: { id: 'u1', email: 'pedro@ejemplo.com' }, ...o }), fallar: f => f.pedir('http://f/', { method: 'POST', body: { accion: 'avisar_error', mensaje: 'x is not a function', donde: 'index.js:1', pantalla: 'autos' } }), ok: { ok: true }, quien: 'pedro@ejemplo.com' },
 };
 
 describe.each(Object.entries(ORIGENES))('falla en: %s', (origen, o) => {
@@ -60,11 +62,38 @@ describe.each(Object.entries(ORIGENES))('falla en: %s', (origen, o) => {
   it('si la push falla, faltan las claves o no se leen los dispositivos, se responde lo mismo', async () => {
     const lee = tabla => ({ errorAlLeer: t => (t === tabla ? { message: 'sin permiso' } : origen === 'app' ? null : sinPagos.errorAlLeer(t)) });
     for (const opciones of [{ pushFalla: () => new Error('caído') }, { pushFalla: () => ({ statusCode: 410 }) }, { secrets: { VAPID_PRIVATE_KEY: '' } }, lee('push_subscriptions')]) {
-      db.app_settings = [];
+      db.app_settings = [{ ...ENCENDIDO }];
       const f = o.armar(opciones);
       expect(await fallar(f)).toEqual(o.ok);
       expect(f.pushes).toEqual([]);
     }
+  });
+});
+
+describe.each(Object.entries(ORIGENES))('interruptor, falla en: %s', (origen, o) => {
+  const APAGADOS = [['sin la fila de ajustes', []], ['sin el ajuste', [{ id: 'main', companyName: 'Flota Prueba' }]]]
+    .concat(['apagado', true, 1, 'si', '', null].map(v => ['con ' + JSON.stringify(v), [{ id: 'main', avisosErrores: v }]]));
+  it.each(APAGADOS)('%s no manda nada ni anota el turno, y responde igual', async (_, filas) => {
+    db.app_settings = filas;
+    const f = o.armar();
+    expect(await o.fallar(f)).toEqual(o.ok); await terminar();
+    expect(f.pushes).toEqual([]);
+    expect(db.app_settings.map(x => x.id)).not.toContain('avisos-errores');
+    // Al encenderlo, el mismo error avisa enseguida.
+    db.app_settings = [{ ...ENCENDIDO }];
+    await o.fallar(f); await terminar();
+    expect(f.destinos).toEqual(['cel-u1']);
+  });
+  it('si no se puede leer el ajuste, no manda nada', async () => {
+    const f = o.armar({ errorAlLeer: t => (t === 'app_settings' ? { message: 'sin permiso' } : origen === 'app' ? null : sinPagos.errorAlLeer(t)) });
+    await o.fallar(f); await terminar();
+    expect(f.pushes).toEqual([]);
+    expect(db.app_settings).toEqual([ENCENDIDO]);
+  });
+  it('avisar no toca el interruptor', async () => {
+    await o.fallar(o.armar()); await terminar();
+    expect(db.app_settings.map(x => x.id)).toContain('avisos-errores');
+    expect(db.app_settings.find(x => x.id === 'main')).toEqual(ENCENDIDO);
   });
 });
 
@@ -131,6 +160,14 @@ describe('app: quién puede pedir el aviso', () => {
     expect((await pedir({ id: 'nadie' }, aviso)).slice(1)).toEqual([403, 0]);
     expect((await pedir({ id: 'u5' }, aviso)).slice(1)).toEqual([403, 0]);
   });
+  it.each(['u2', 'u3', 'u4'])('un usuario activo que no es administrador (%s) recibe 403 y no se manda nada', async id => {
+    expect((await pedir({ id }, aviso)).slice(1)).toEqual([403, 0]);
+    expect(db.app_settings).toEqual([ENCENDIDO]);
+  });
+  it('un administrador sí puede; sin el error, 400', async () => {
+    expect(await pedir({ id: 'u1' }, aviso)).toEqual([{ ok: true }, 200, 1]);
+    expect((await pedir({ id: 'u1' }, { accion: 'avisar_error' })).slice(1)).toEqual([400, 0]);
+  });
   it('cambiar contraseñas sigue siendo solo del administrador', async () => {
     expect((await pedir({ id: 'u3' }, { accion: 'contrasena', userId: 'u1', password: '12345678' }))[1]).toBe(403);
     expect((await pedir({ id: 'u1' }, { accion: 'contrasena', userId: 'u1', password: 'corta' }))[1]).toBe(400);
@@ -173,16 +210,29 @@ describe('desde el navegador', () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="app"></div><div id="modal"></div><div id="toast"></div>';
     fetch.mockClear();
-    base = crearBaseFalsa({}); setSb(base.cliente); S.user = { id: 'u3', email: 'pedro@ejemplo.com' };
+    base = crearBaseFalsa({}); setSb(base.cliente); S.user = { id: 'u1', email: 'pedro@ejemplo.com' };
+    S.profilesEnabled = true; S.profile = { rol: 'admin', activo: true }; settings.avisosErrores = 'encendido';
     base.cliente.auth.getSession = async () => ({ data: { session: { access_token: 'sesion' } } });
   });
-  afterEach(() => { S.user = null; setSb(null); });
+  afterEach(() => { S.user = null; S.profilesEnabled = false; S.profile = null; delete settings.avisosErrores; setSb(null); });
 
   it('la app guarda el error y pide el aviso una sola vez; sin red no se rompe', async () => {
     reportarError('a is null', { donde: 'x.js:1' }); reportarError('a is null', { donde: 'x.js:1' });
     await vi.waitFor(() => expect(pedidos()).toHaveLength(1)); // el fetch de los tests siempre falla
     expect(pedidos()[0]).toEqual(['usuarios-admin', expect.objectContaining({ accion: 'avisar_error', mensaje: 'a is null', donde: 'x.js:1' })]);
     await vi.waitFor(() => expect(base.filas('app_errores')).toHaveLength(1));
+  });
+  it.each([
+    ['es supervisor', () => { S.profile = { rol: 'supervisor', activo: true }; }], ['es operador', () => { S.profile = { rol: 'empleado', activo: true }; }],
+    ['los avisos están apagados', () => { settings.avisosErrores = 'apagado'; }], ['no está el ajuste', () => { delete settings.avisosErrores; }],
+  ])('si %s, guarda el error pero no llama al servidor', async (caso, preparar) => {
+    preparar();
+    const sesion = vi.spyOn(base.cliente.auth, 'getSession');
+    reportarError('falla: ' + caso);
+    await vi.waitFor(() => expect(base.filas('app_errores')).toHaveLength(1));
+    expect(base.filas('app_errores')[0].mensaje).toBe('falla: ' + caso);
+    expect(sesion).not.toHaveBeenCalled();
+    expect(pedidos()).toEqual([]);
   });
   it('si pedir la sesión falla, el error igual queda guardado', async () => {
     base.cliente.auth.getSession = () => { throw new Error('sin sesión'); };

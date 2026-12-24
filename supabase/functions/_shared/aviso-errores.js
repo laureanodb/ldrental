@@ -1,6 +1,9 @@
 // Aviso inmediato (push web) a los administradores cuando falla la app, el bot de WhatsApp o el portal del chofer.
 // Lo usan usuarios-admin (errores de la app, que manda src/errores.js), whatsapp-webhook y portal-chofer.
 //
+// Vienen apagados: los prende un administrador en Más → Ajustes ("Avisarme cuando algo falla"). El interruptor es el ajuste
+// compartido `avisosErrores` (fila `main` de app_settings) y se revisa acá, para que valga igual en los tres.
+//
 // Para no repetir, cuándo se avisó cada error queda en la fila `avisos-errores` de app_settings:
 //   { avisos: { <clave del error>: <milisegundos del último aviso> } }
 // La clave es un resumen (hash): esa tabla la leen todos los usuarios y el texto del error es solo para administradores.
@@ -11,6 +14,15 @@ import { mandarPush, prepararPush } from './push.js';
 export const HORAS_ENTRE_AVISOS = 6;
 export const ID_AVISOS = 'avisos-errores';
 const PERIODO = HORAS_ENTRE_AVISOS * 3600e3;
+
+export const AVISOS_ENCENDIDOS = 'encendido', AVISOS_APAGADOS = 'apagado';
+// Sin el ajuste, o con cualquier otro valor, están apagados.
+export const avisosEncendidos = ajustes => Boolean(ajustes) && ajustes.avisosErrores === AVISOS_ENCENDIDOS;
+async function interruptorEncendido(sb) {
+  const { data: fila, error } = await sb.from('app_settings').select('data').eq('id', 'main').maybeSingle();
+  if (error) throw new Error(error.message);
+  return avisosEncendidos(fila && fila.data);
+}
 
 // Cortes de internet del celular: no son una falla nuestra.
 export const esCorteDeConexion = msg => /Failed to fetch|NetworkError|Load failed|network/i.test(String(msg));
@@ -67,10 +79,11 @@ async function tomarTurno(sb, clave, ahora) {
 
 /* Avisa un error y devuelve a cuántos dispositivos llegó. Nunca tira error: si algo falla, queda en el log.
    falla: { origen: 'app' | 'bot' | 'portal', mensaje, donde, quien, pantalla } · `donde` separa errores con el mismo texto.
+   Con el interruptor apagado, o si no se puede leer, no se manda ni se anota nada.
    Sin administradores suscriptos no se anota el turno: el próximo error igual se avisa. */
 export async function avisarError({ sb, webpush, env, falla, ahora = Date.now() }) {
   try {
-    if (!prepararPush(webpush, env)) return 0;
+    if (!prepararPush(webpush, env) || !(await interruptorEncendido(sb))) return 0;
     const subs = await suscripcionesDeAdmins(sb);
     if (!subs.length || !(await tomarTurno(sb, await claveDeError(falla), ahora))) return 0;
     return await mandarPush(sb, webpush, subs, textoAviso(falla));

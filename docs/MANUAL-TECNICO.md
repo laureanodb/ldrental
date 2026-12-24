@@ -101,11 +101,12 @@ ese guardado falla, queda solo en el log). Se ven en `src/forms/cargas-bot.js`. 
 `origen: 'bot_resuelta'` y el id del fallo en `de`, porque la tabla no tiene política para modificar. Reglas en
 `_shared/fallos-bot.js`. En el bot, un error que se contesta sin llegar a `procesar` se suma con `anotarFallo(u, …)`.
 
-**Aviso de errores:** un error nuevo de la app, el bot o el portal manda una push a los administradores activos que tienen las
-notificaciones activadas (`push_subscriptions.user_id` + `profiles`). Todo está en `_shared/aviso-errores.js`: el mismo error no se
+**Aviso de errores:** viene apagado. Lo enciende un administrador en Ajustes (`avisosErrores: 'encendido'` en la fila `main`; sin
+el ajuste, o si no se puede leer, no se manda nada). Encendido, un error nuevo de la app, el bot o el portal manda una push a los
+administradores activos que tienen las notificaciones activadas (`push_subscriptions.user_id` + `profiles`). Todo está en `_shared/aviso-errores.js`: el mismo error no se
 repite por 6 horas (`HORAS_ENTRE_AVISOS`) y ese control es la fila `avisos-errores` de `app_settings`. La app lo pide con la
-acción `avisar_error` de `usuarios-admin`; el portal guarda sus fallas (respuestas 500 y errores de pantalla) en `app_errores`,
-con `pantalla: 'Portal del chofer'`. No frena la respuesta y falla en silencio.
+acción `avisar_error` de `usuarios-admin`, solo si el usuario es administrador (al resto le responde 403); el portal
+guarda sus fallas (respuestas 500 y errores de pantalla) en `app_errores`, con `pantalla: 'Portal del chofer'`. No frena la respuesta y falla en silencio.
 
 **Revisión diaria:** al abrir la app, `session.js` corre "Para corregir" una vez por día si el usuario es administrador
 (`programarRevisionDiaria`), con todo cargado y después de dibujar. El resultado queda en ese celular (`localStorage`,

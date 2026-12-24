@@ -79,6 +79,6 @@ const NOMBRES = {
   notaInterna: 'nota interna', kitsPanol: 'kits del pañol', bitacoraDecisiones: 'bitácora de decisiones', metasFlota: 'metas de la flota', aprobacionUmbral: 'monto de aprobación', valorHoraMecanico: 'valor de la hora',
   mensajesProgramados: 'mensajes programados', candidatosCompra: 'autos para comprar', checklistsTrabajo: 'checklists', gpsConfig: 'GPS', bienvenidaTexto: 'mensaje de bienvenida', bienvenidaReglas: 'reglas de bienvenida',
   guiasChofer: 'guías para el chofer', fichasModelo: 'fichas por modelo', sitioEmpresa: 'página de la empresa', permisosSecciones: 'qué ve cada rol', contratoModelo: 'modelo de contrato', arca: 'ARCA',
-  multasJurisdicciones: 'dónde consultar multas', patrimonioCaja: 'caja del patrimonio', patrimonioDeudas: 'deudas del patrimonio',
+  multasJurisdicciones: 'dónde consultar multas', patrimonioCaja: 'caja del patrimonio', patrimonioDeudas: 'deudas del patrimonio', avisosErrores: 'avisos cuando algo falla',
 };
 export const nombresAjustes = claves => [...new Set([...claves].map(k => NOMBRES[k] || 'otros ajustes'))].join(', ');

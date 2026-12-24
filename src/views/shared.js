@@ -19,6 +19,7 @@ import { modoConsultaActivo, modoConsultaHasta, activarModoConsulta, desactivarM
 import { cbuValido, cuitValido, avisarUnaVez, normalizarTelAR } from '../validar.js';
 import { lineaUltimaCopia, lineaUltimaPrueba } from '../forms/prueba-copia.js';
 import { erroresDeTexto } from '../textos.js';
+import { AVISOS_APAGADOS, AVISOS_ENCENDIDOS, HORAS_ENTRE_AVISOS, avisosEncendidos } from '../../supabase/functions/_shared/aviso-errores.js';
 
 // Corrige los errores de tipeo que propone Salud de los datos: de un auto y campo, o todos.
 export async function corregirTextosAutos(carId, campo) {
@@ -75,7 +76,7 @@ function pushCard() {
   if (!cache.checked) refrescarPushEstado();
   const on = cache.estado === 'activo';
   const bloqueado = cache.estado === 'bloqueado';
-  return '<div class="card"><div class="row between"><div><div>Notificaciones push</div><div class="small muted">' + (bloqueado ? 'Bloqueadas en el navegador. Habilitalas en los ajustes del sitio.' : 'Un resumen diario de vencimientos, deudas y multas.' + (isAdmin() ? ' También un aviso en el momento si falla la app, el bot o el portal.' : '')) + '</div></div>' +
+  return '<div class="card"><div class="row between"><div><div>Notificaciones push</div><div class="small muted">' + (bloqueado ? 'Bloqueadas en el navegador. Habilitalas en los ajustes del sitio.' : 'Un resumen diario de vencimientos, deudas y multas.' + (isAdmin() ? ' También los avisos de errores, si están encendidos (abajo).' : '')) + '</div></div>' +
   (bloqueado ? '' : '<button class="btn sec sm" onclick="' + (on ? 'desactivarPush()' : 'activarPush()') + '">' + (on ? 'Desactivar' : 'Activar') + '</button>') + '</div>' +
   (on ? '<div style="margin-top:10px"><div class="small muted" style="margin-bottom:6px">Qué querés que te avise el resumen diario</div>' +
   '<label class="chk"><input type="checkbox" id="pp_venc"' + (cache.prefs.vencimientos !== false ? ' checked' : '') + '><span>Vencimientos urgentes</span></label>' +
@@ -84,6 +85,12 @@ function pushCard() {
   '</div>' : '') +
   (isAdmin() ? '<div style="margin-top:10px"><label class="f"><span>Hora del resumen <small>Argentina</small></span><input id="a_pushHora" inputmode="numeric" value="8"></label></div>' : '') +
   '</div>';
+}
+// Vale para toda la empresa, no solo para este dispositivo: se ve aunque acá no se puedan activar las push.
+function avisosErroresCard() {
+  if (!isAdmin()) return '';
+  return '<div class="card"><label class="chk"><input type="checkbox" id="a_avisosErrores"' + (avisosEncendidos(settings) ? ' checked' : '') + (modoConsultaActivo() ? ' disabled' : '') + '><span>Avisarme cuando algo falla</span></label>' +
+  '<div class="small muted">Manda una notificación en el momento si falla el bot de WhatsApp, el portal del chofer o la app de un administrador. Les llega a todos los administradores activos que tengan activadas las notificaciones push en su dispositivo. El mismo error no se repite por ' + HORAS_ENTRE_AVISOS + ' horas. Si está apagado no se manda nada: los errores igual quedan en Más → Errores de la app y en Cargas del bot que fallaron.</div></div>';
 }
 
 export function ajustesCard() {
@@ -95,6 +102,7 @@ export function ajustesCard() {
   PANEL_KPIS.map(x => '<label class="chk"><input type="checkbox" class="a_kpi" value="' + x[0] + '"' + (settings.panelKpis.includes(x[0]) ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') +
   '</div>' +
   pushCard() +
+  avisosErroresCard() +
   biometricCard() +
   (isAdmin() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Umbrales y políticas de la flota.</div>' +
   '<div class="two"><label class="f"><span>Depósito: avisar si baja de <small>%</small></span><input id="a_depPct" inputmode="numeric" value="' + settings.depositoAvisoPct + '"></label>' +
@@ -212,6 +220,9 @@ export async function guardarTodoAjustes() {
   if (document.getElementById('a_telEmergencia')) Object.assign(patch, { telefonoEmergencia: normalizarTelAR(val('a_telEmergencia')), protocoloEmergencia: val('a_protocoloEmergencia') });
   const dolar = document.getElementById('a_tipoDolar') && cambiados.some(k => /^a_(tipoDolar|dolarPrecio|dolarManual)$/.test(k));
   if (document.getElementById('a_tipoDolar')) Object.assign(patch, { tipoDolar: val('a_tipoDolar'), dolarPrecio: val('a_dolarPrecio'), dolarManual: +val('a_dolarManual') || 0 });
+  // Solo si se tocó: guardar otra cosa no tiene que prender ni apagar los avisos.
+  const avisos = document.getElementById('a_avisosErrores');
+  if (avisos && cambiados.includes('a_avisosErrores')) patch.avisosErrores = avisos.checked ? AVISOS_ENCENDIDOS : AVISOS_APAGADOS;
   saveSettings(patch);
   olvidarCambiosAjustes();
   if (dolar) { await cargarDolar(true); cargarSerieDolar().then(cambioSerie => { if (cambioSerie) render(); }); }

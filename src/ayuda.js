@@ -46,7 +46,7 @@ const VENTANAS = [
   ['Portal del chofer', 'Cómo ve el chofer su portal: color, horario de atención, términos de uso y cuánto duran los links.'],
   ['Usuarios', 'Quién usa la app y con qué permisos. Administrador: todo. Supervisor: casi todo, sin administración. Empleado: carga y consulta, sin borrar ni ver finanzas.'],
   ['Auditoría', 'Todo lo que se guardó o borró, quién y cuándo. Sirve para encontrar errores de carga.'],
-  ['Errores de la app', 'Si algo falló en el celular de alguien, aparece acá con el detalle técnico. Pasáselo a quien mantiene la app. Si tenés activadas las notificaciones, los errores nuevos te llegan al celular en el momento.'],
+  ['Errores de la app', 'Si algo falló en el celular de alguien, aparece acá con el detalle técnico. Pasáselo a quien mantiene la app. Para enterarte en el momento, un administrador puede encender "Avisarme cuando algo falla" en Más → Ajustes; les llega a los administradores con las notificaciones push activadas. Lo que le falla a un usuario que no es administrador queda acá, sin aviso.'],
   ['Cargas del bot que fallaron', 'Lo que alguien le mandó al bot de WhatsApp y no se pudo procesar: quién, qué mandó y qué error dio. Cargalo a mano si hace falta y marcalo como resuelto. Marcarlo no carga ni cambia ningún dato.'],
   ['Contrato', 'Arma el contrato con los datos del auto y el chofer. Puede firmarse en el celular o mandarse para firmar a distancia.'],
   ['Simulador', 'Probá distintos plazos y anticipos antes de ofrecer una financiación. Lo podés compartir por WhatsApp o en PDF.'],

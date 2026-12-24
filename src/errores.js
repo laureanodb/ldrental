@@ -2,20 +2,25 @@
 // y el error queda guardado en la tabla app_errores (si existe) con lo necesario para
 // arreglarlo: qué pasó, en qué pantalla, en qué versión y en qué celular. El administrador
 // los ve en Más → Errores de la app. Los del bot de WhatsApp están en la misma tabla, con data.origen, y se ven
-// aparte (forms/cargas-bot.js). Además, cada error se avisa a los administradores con una push (_shared/aviso-errores.js).
+// aparte (forms/cargas-bot.js). Además, si los avisos están encendidos en Ajustes, lo que le falla a un administrador
+// manda una push a los administradores (_shared/aviso-errores.js). Lo de los demás usuarios solo queda guardado.
 import { S, sb, ui } from './state.js';
 import { toast } from './toast.js';
 import { openModal } from './modal.js';
 import { tablaFalta, marcarTabla, esTablaFaltante } from './tablas.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { esCorteDeConexion } from '../supabase/functions/_shared/aviso-errores.js';
+import { settings } from './settings.js';
+import { isAdmin } from './roles.js';
+import { avisosEncendidos, esCorteDeConexion } from '../supabase/functions/_shared/aviso-errores.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : '';
 let enviados = 0, ultimoAviso = 0;
 const vistos = new Set();
 
 // Le pide al servidor que avise. Nadie lo espera y, si no sale, no pasa nada: el error igual queda guardado.
+// Acá solo se evitan pedidos inútiles: el control que vale es el del servidor.
 async function avisarAdministradores(falla) {
+  if (!isAdmin() || !avisosEncendidos(settings)) return;
   try {
     const { data } = await sb.auth.getSession();
     const token = data && data.session && data.session.access_token;
