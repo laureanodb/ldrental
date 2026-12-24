@@ -1,7 +1,8 @@
 // Errores de la app: si algo falla, el usuario ve un aviso claro (no una pantalla rota)
 // y el error queda guardado en la tabla app_errores (si existe) con lo necesario para
 // arreglarlo: qué pasó, en qué pantalla, en qué versión y en qué celular. El administrador
-// los ve en Más → Errores de la app.
+// los ve en Más → Errores de la app. Los del bot de WhatsApp están en la misma tabla, con data.origen, y se ven
+// aparte (forms/cargas-bot.js).
 import { S, sb, ui } from './state.js';
 import { toast } from './toast.js';
 import { openModal } from './modal.js';
@@ -50,7 +51,7 @@ export async function erroresView() {
   openModal('<h3>Errores de la app</h3><div id="er_lista" class="small muted">Cargando…</div>');
   const el = () => document.getElementById('er_lista');
   if (!sb) { el().textContent = 'No disponible.'; return; }
-  const r = await sb.from('app_errores').select('id,data,created_at').order('created_at', { ascending: false }).limit(60);
+  const r = await sb.from('app_errores').select('id,data,created_at').is('data->>origen', null).order('created_at', { ascending: false }).limit(60);
   if (!el()) return;
   if (r.error && esTablaFaltante(r.error)) marcarTabla('app_errores', true);
   if (!r.error) marcarTabla('app_errores', false);

@@ -57,7 +57,8 @@ import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCateg
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
-import { anotarEnServidor, leerAntes } from '../_shared/historial-cambios.js';
+import { armarFallo } from '../_shared/fallos-bot.js';
+import { anotarEnServidor, conLimite, leerAntes } from '../_shared/historial-cambios.js';
 import { HORAS_DESHACER, diceNo, diceSi, estadoParte, idCargas, marcarDeshecha, parteDeCambio, pideDeshacer, preguntaVigente, revertir, sumarCarga, ultimaCarga } from '../_shared/deshacer-carga.js';
 import { DIAS_PAPELERA, sumarAPapelera } from '../_shared/papelera.js';
 import { mesCerradoDe } from '../_shared/mes-cerrado.js';
@@ -219,8 +220,9 @@ function buscarCat<T extends [string, string, string[]]>(t: string, cats: T[]): 
 
 type Rol = 'admin' | 'empleado' | 'consulta';
 // `cambios`: lo que se va guardando con este mensaje, para poder deshacerlo. `pide`: la carga por la que se acaba de
-// preguntar si se deshace. Los dos son de cada mensaje (ver procesar).
-interface Usuario { tel: string; rol: Rol; nombre: string; cambios?: any[]; pide?: string }
+// preguntar si se deshace. `fallos`: lo que falló, para la lista de la app, y `entendido`, lo que dijo la nota de voz.
+// Todos son de cada mensaje (ver procesar).
+interface Usuario { tel: string; rol: Rol; nombre: string; cambios?: any[]; pide?: string; fallos?: string[]; entendido?: string }
 
 function leerUsuarios(s: string): Usuario[] {
   return s.split(',').map(x => x.trim()).filter(Boolean).map(x => {
@@ -304,6 +306,18 @@ async function auditar(u: Usuario, col: string, id: string, accion = 'guardado')
   try {
     await sb.from('audit_log').insert({ user_id: null, user_email: etiquetaUsuario(u), accion, tabla: col, registro_id: id });
   } catch (e) { console.log('No se pudo auditar:', String(e)); }
+}
+const textoError = (e: any): string => (e && e.message) || String(e || 'error desconocido');
+function anotarFallo(u: Usuario, que: string, e?: any): void { (u.fallos = u.fallos || []).push(e === undefined ? que : que + ': ' + textoError(e)); }
+// Deja en app_errores el mensaje que falló, para "Cargas del bot que fallaron" de la app. Se llama después de responder
+// y nunca tira error: si no se puede guardar, queda solo en el log, como antes.
+async function guardarFallo(u: Usuario, m: any): Promise<void> {
+  if (!u.fallos || !u.fallos.length) return;
+  try {
+    const data = armarFallo({ m, quien: u.nombre || '+' + u.tel, errores: u.fallos, entendido: u.entendido, parcial: Boolean(u.cambios && u.cambios.length) });
+    const { error } = await conLimite(sb.from('app_errores').insert({ data })) as any;
+    if (error) throw new Error(error.message);
+  } catch (e) { console.log('No se pudo anotar el fallo del bot:', String(e)); }
 }
 // Cambia un registro sin pisar lo que se guardó mientras tanto (las fotos de un álbum llegan todas juntas): solo
 // escribe si sigue en la versión leída, igual que la app; si no, lo vuelve a leer y prueba de nuevo.
@@ -706,36 +720,36 @@ async function enviarPayload(to: string, payload: any): Promise<string> {
   console.log('No se pudo enviar el mensaje:', detalle);
   try { return JSON.parse(detalle).error.message || 'error ' + r.status; } catch (_) { return 'error ' + r.status; }
 }
-async function enviar(to: string, s: Salida): Promise<void> {
+// Como enviarPayload: '' si salió todo, o el motivo de un rechazo.
+async function enviar(to: string, s: Salida): Promise<string> {
+  let mal = '';
   if (s.tipo === 'texto') {
-    for (const parte of partir(s.texto, 3900)) await enviarPayload(to, { type: 'text', text: { body: parte, preview_url: false } });
-    return;
+    for (const parte of partir(s.texto, 3900)) mal = await enviarPayload(to, { type: 'text', text: { body: parte, preview_url: false } }) || mal;
+    return mal;
   }
   if (s.tipo === 'media') {
     const media: any = { link: s.link };
     if (s.caption) media.caption = recortar(s.caption, 1000);
     if (s.clase === 'document') media.filename = s.nombre || 'documento.pdf';
-    await enviarPayload(to, { type: s.clase, [s.clase]: media });
-    return;
+    return await enviarPayload(to, { type: s.clase, [s.clase]: media });
   }
   // Los mensajes interactivos admiten hasta 1024 caracteres: si el texto es
   // más largo va primero como texto común.
   let cuerpo = s.texto;
-  if (cuerpo.length > 1024) { await enviar(to, txt(cuerpo)); cuerpo = s.tipo === 'botones' ? '¿Confirmás?' : 'Elegí una opción:'; }
+  if (cuerpo.length > 1024) { mal = await enviar(to, txt(cuerpo)); cuerpo = s.tipo === 'botones' ? '¿Confirmás?' : 'Elegí una opción:'; }
   if (s.tipo === 'botones') {
-    await enviarPayload(to, {
+    return await enviarPayload(to, {
       type: 'interactive',
       interactive: { type: 'button', body: { text: cuerpo }, action: { buttons: s.botones.map(b => ({ type: 'reply', reply: { id: b.id, title: recortar(b.titulo, 20) } })) } },
-    });
-    return;
+    }) || mal;
   }
-  await enviarPayload(to, {
+  return await enviarPayload(to, {
     type: 'interactive',
     interactive: {
       type: 'list', body: { text: cuerpo },
       action: { button: recortar(s.boton, 20), sections: [{ title: 'Opciones', rows: s.filas.slice(0, 10).map(f => Object.assign({ id: f.id, title: recortar(f.titulo, 24) }, f.desc ? { description: recortar(f.desc, 72) } : {})) }] },
     },
-  });
+  }) || mal;
 }
 async function marcarLeido(id: string): Promise<void> {
   try { await llamarGraph(WA_PHONE_ID + '/messages', { messaging_product: 'whatsapp', status: 'read', message_id: id }); } catch (_) { /* no es grave */ }
@@ -1773,7 +1787,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     let avisoFoto = '';
     if (a.md) {
       try { const f = await subirMediaWhatsApp(a.md); files.push({ id: f.id, name: 'comprobante-' + c.patente + '-' + a.f + '.' + EXT[f.type], cat: 'comprobante', type: f.type, size: f.size, fecha: hoy }); }
-      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; }
+      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; anotarFallo(u, 'No se pudo guardar la foto', e); }
     }
     const pago: any = { id, carId: c.id, choferId: c.choferId, fecha: a.f, monto: a.m, tipo: a.t === 'seguro' ? 'seguro' : c.tipo === 'alquiler' ? 'alquiler' : 'cuota', metodo: a.me || 'efectivo', parcial: Boolean(a.p), aCuenta: Boolean(a.ac), nota: ['Cargado por WhatsApp', a.r ? 'Op. ' + a.r : '', a.n ? 'de ' + a.n : ''].filter(Boolean).join(' · '), depositado: false, origen: 'whatsapp' };
     if (a.r) pago.comprobanteRef = a.r;
@@ -1811,7 +1825,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     let avisoFoto = '';
     if (a.md) {
       try { const f = await subirMediaWhatsApp(a.md); g.files = [{ id: f.id, name: 'factura-' + (c && c.patente ? c.patente + '-' : '') + a.f + '.' + EXT[f.type], cat: 'factura', type: f.type, size: f.size, fecha: hoy }]; avisoFoto = '\n📎 Ticket guardado.'; }
-      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; }
+      catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; anotarFallo(u, 'No se pudo guardar la foto', e); }
     }
     await guardar(u, 'gastos', await conCotizacion(D, g, hoy));
     D.gastos.push(g); analizar(D);
@@ -1891,6 +1905,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
       // El mismo mensaje llegó dos veces a la vez y el otro ya lo terminó.
       const ahora = (await tabla('cars', true)).find((x: any) => x.id === c.id);
       if (ahora && yaHecho(ahora)) return [txt('Ya había asignado ' + c.patente + ' a ' + d.nombre + ' con ese botón 👍')];
+      anotarFallo(u, 'No se terminó de asignar el auto', e);
       return [txt('⚠️ No terminé de asignar ' + c.patente + ' a ' + d.nombre + ': ' + ((e as Error).message || 'error desconocido') + '.' + (hecho ? '\nLo que sí quedó hecho:' + hecho : '') + '\nPodés tocar el botón de nuevo: no se duplica nada.')];
     }
     return [txt('✅ ' + c.patente + ' asignado a ' + d.nombre + ' por ' + pesos(a.m) + ' por semana. Paga ' + losDias(inicio) + '.' + hecho)];
@@ -2074,6 +2089,7 @@ async function deshacerCarga(u: Usuario, D: any, id: string): Promise<Salida[]> 
       hechas++;
     }
   } catch (e) {
+    anotarFallo(u, 'No se pudo deshacer la carga', e);
     return [txt('⚠️ No pude deshacer la carga: ' + ((e as Error).message || 'error desconocido') + '.' + (hechas ? ' Quedó a medias: escribí *deshacer* de nuevo para terminar.' : ' No hice cambios.'))];
   }
   // Los mismos avisos que da la app al administrador: cobros borrados, montos de contrato y meses cerrados.
@@ -2130,7 +2146,7 @@ async function volverAtras(u: Usuario, p: any): Promise<boolean> {
 
 // Lee la foto o el PDF: el esquema "factura" que usa la app y, si es una transferencia, además `comprobante`.
 // Devuelve null si no se pudo.
-async function leerArchivo(mediaId: string): Promise<any> {
+async function leerArchivo(u: Usuario, mediaId: string): Promise<any> {
   if (!ia) return null;
   try {
     const { bytes, tipo } = await bajarMediaWhatsApp(mediaId);
@@ -2148,10 +2164,11 @@ async function leerArchivo(mediaId: string): Promise<any> {
     // Leer una imagen tarda más que interpretar un texto.
     const opciones = { timeout: 50000 };
     const r: any = usaFallback ? await ia.beta.messages.create(params, opciones) : await ia.messages.create(params, opciones);
-    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') { console.log('IA: no pudo leer el archivo:', r.stop_reason); return null; }
+    if (r.stop_reason === 'refusal' || r.stop_reason === 'max_tokens') { console.log('IA: no pudo leer el archivo:', r.stop_reason); anotarFallo(u, 'La IA no pudo leer el archivo'); return null; }
     return limpiarArchivo(JSON.parse((r.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')));
   } catch (e) {
     console.log('IA: no se pudo leer el archivo:', String(e));
+    anotarFallo(u, 'No se pudo leer el archivo', e);
     return null;
   }
 }
@@ -2474,7 +2491,7 @@ async function archivoSuelto(u: Usuario, D: any, m: any, caption: string, t: str
   if (pideCobro && esCobro && !puede(u, 'cobrar')) return [txt(sinPermiso())];
   let nota = '';
   if (diceGasto(t) || !conComando || pideCobro) {
-    const leido = await leerArchivo(media.id);
+    const leido = await leerArchivo(u, media.id);
     if (pideCobro && !leido) return [txt('💵 No pude leer el comprobante. Mandá el archivo de nuevo con el monto y la patente escritos abajo, por ejemplo: *cobré 100000 ' + (c ? c.patente : 'AB123CD') + '*')];
     if (leido && !diceGasto(t) && (leido.comprobante || (pideCobro && esCobro))) return puede(u, 'cobrar') ? cobroDesdeArchivo(D, leido, t, c, media.id, hoy) : [txt(sinPermiso())];
     // Dijo que es un gasto y mandó la transferencia con la que lo pagó: los datos salen de ahí.
@@ -2560,7 +2577,7 @@ function catalogoIA(D: any, hoy: string): string {
   return 'Hoy es ' + DIAS_SEMANA[diaSemana(hoy)] + ' ' + fecha(hoy) + '.\n\nAutos de la flota:\n' + (autos.join('\n') || '(ninguno)') + '\n\nChoferes activos: ' + (choferes.join(', ') || '(ninguno)') +
     '\n\nRepuestos en stock: ' + (D.repuestos.filter((r: any) => !r.inactivo).map((r: any) => r.nombre).join(', ') || '(ninguno)');
 }
-async function interpretarConIA(D: any, texto: string, hoy: string): Promise<{ comando?: string; respuesta?: string } | null> {
+async function interpretarConIA(u: Usuario, D: any, texto: string, hoy: string): Promise<{ comando?: string; respuesta?: string } | null> {
   if (!ia) return null;
   const usaFallback = /^claude-(opus-5|fable-5)/.test(IA_MODEL);
   const params: any = {
@@ -2592,6 +2609,7 @@ async function interpretarConIA(D: any, texto: string, hoy: string): Promise<{ c
     else if (e instanceof Anthropic.RateLimitError) console.log('IA: límite de uso alcanzado');
     else if (e instanceof Anthropic.APIError) console.log('IA: error ' + e.status + ': ' + e.message);
     else console.log('IA: no se pudo consultar:', String(e));
+    anotarFallo(u, 'La IA no pudo interpretar el mensaje', e);
     return null;
   }
 }
@@ -2727,7 +2745,7 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
 
   const conIA = async (): Promise<Salida[] | null> => {
     if (desdeIA || !ia) return null;
-    const r = await interpretarConIA(D, texto, hoy);
+    const r = await interpretarConIA(u, D, texto, hoy);
     if (r && r.comando) {
       const salida = await responder(u, D, r.comando, true);
       if (salida.length) return salida;
@@ -2760,7 +2778,7 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
    ====================================================================== */
 
 // Pasa el audio a texto con OpenAI. Devuelve '' si no se escucha nada o si la API falla.
-async function transcribir(mediaId: string): Promise<string> {
+async function transcribir(u: Usuario, mediaId: string): Promise<string> {
   const { bytes, tipo } = await bajarMediaWhatsApp(mediaId, AUDIOS, 'Mandá una nota de voz o escribime el mensaje.');
   try {
     const r = await fetch(URL_TRANSCRIPCION, {
@@ -2769,18 +2787,20 @@ async function transcribir(mediaId: string): Promise<string> {
       body: pedidoTranscripcion(bytes, tipo, VOZ_MODEL),
       signal: AbortSignal.timeout(50000),
     });
-    if (!r.ok) { console.log('Voz: error ' + r.status + ':', await r.text()); return ''; }
+    if (!r.ok) { console.log('Voz: error ' + r.status + ':', await r.text()); anotarFallo(u, 'No se pudo pasar el audio a texto: error ' + r.status); return ''; }
     return limpiarTranscripcion(await r.json());
   } catch (e) {
     console.log('Voz: no se pudo transcribir:', String(e));
+    anotarFallo(u, 'No se pudo pasar el audio a texto', e);
     return '';
   }
 }
 async function recibirAudio(u: Usuario, m: any): Promise<Salida[]> {
   if (!VOZ_KEY) return [txt('🎧 Las notas de voz todavía no están habilitadas, perdón. Escribime el mensaje y te ayudo, o mandá *menú* para ver las opciones.')];
   if (!m.audio?.id) return [txt('No pude leer el audio.')];
-  const texto = await transcribir(m.audio.id);
+  const texto = await transcribir(u, m.audio.id);
   if (!texto) return [txt('🎧 No pude entender el audio. Probá de nuevo o escribime el mensaje.')];
+  u.entendido = texto;
   // Se manda antes de procesar: si después algo falla, igual se ve qué se entendió.
   await enviar(m.from, txt('Entendí: ' + texto));
   return await responder(u, await cargar(), texto);
@@ -2815,7 +2835,7 @@ async function procesar(m: any): Promise<void> {
   if (!autorizado) { console.log('Ignorado, número no autorizado:', m.from); return; }
   if (yaVisto(m.id)) return;
   await marcarLeido(m.id);
-  const u: Usuario = { ...autorizado, cambios: [], pide: await tomarPregunta(autorizado) };
+  const u: Usuario = { ...autorizado, cambios: [], fallos: [], pide: await tomarPregunta(autorizado) };
   let salidas: Salida[] = [];
   try {
     if (m.type === 'text') {
@@ -2838,10 +2858,18 @@ async function procesar(m: any): Promise<void> {
     }
   } catch (err) {
     console.log('Error respondiendo:', String(err));
+    anotarFallo(u, textoError(err));
     salidas = [txt('Tuve un problema: ' + ((err as Error).message || 'error desconocido') + '. Probá de nuevo en un rato.')];
   }
   await registrarCarga(u); // también si algo falló en el medio: lo que llegó a guardarse se puede deshacer
-  for (const s of salidas) await enviar(m.from, s);
+  // Si la respuesta no sale, quien escribió no se entera de nada: también queda anotado. Los demás mensajes siguen.
+  try {
+    for (const s of salidas) { const mal = await enviar(m.from, s); if (mal) anotarFallo(u, 'WhatsApp no aceptó la respuesta del bot: ' + mal); }
+  } catch (e) {
+    console.log('No se pudo mandar la respuesta:', String(e));
+    anotarFallo(u, 'No se pudo mandar la respuesta del bot', e);
+  }
+  await guardarFallo(u, m);
 }
 
 Deno.serve(async (req) => {

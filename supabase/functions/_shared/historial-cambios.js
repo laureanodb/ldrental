@@ -74,7 +74,7 @@ export function filaSinDiferencias(tabla, antes, despues, origen, quien) {
 
 /* ---------- Para las funciones del servidor ---------- */
 const ESPERA = 3000; // milisegundos: si la base no contesta, la función sigue sin el historial
-function conLimite(pedido) {
+export function conLimite(pedido) {
   let t;
   const limite = new Promise((_, mal) => { t = setTimeout(() => mal(new Error('tardó demasiado')), ESPERA); });
   return Promise.race([Promise.resolve(pedido), limite]).finally(() => clearTimeout(t));

@@ -90,6 +90,11 @@ después, en la fila `whatsapp-cargas-<teléfono>` de `app_settings` (las últim
 confirmación y saca lo creado (primero a la papelera, después se borra) o devuelve los campos modificados, solo si siguen
 como los dejó la carga. Reglas en `_shared/deshacer-carga.js`; permiso `borrar` del bot (administrador).
 
+**Fallos del bot:** si un mensaje falla, el bot contesta y después lo guarda en `app_errores` con `data.origen = 'bot'` (si
+ese guardado falla, queda solo en el log). Se ven en `src/forms/cargas-bot.js`. "Resuelta" es otra fila, con
+`origen: 'bot_resuelta'` y el id del fallo en `de`, porque la tabla no tiene política para modificar. Reglas en
+`_shared/fallos-bot.js`. En el bot, un error que se contesta sin llegar a `procesar` se suma con `anotarFallo(u, …)`.
+
 **Papelera:** `settings.papelera`, con las reglas de `_shared/papelera.js`. Los ajustes se suben enteros: antes de subirlos,
 la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pisarlo.
 
