@@ -57,14 +57,15 @@ const VENTANAS = [
 ];
 
 export const GLOSARIO = [
-  ['Alquiler semanal', 'Lo que paga el chofer por semana por usar el auto. La deuda se cuenta por semanas empezadas desde el inicio del contrato.'],
+  ['Alquiler semanal', 'Lo que paga el chofer por semana por usar el auto. Se paga los miércoles por la semana que pasó: cada miércoles vence una semana (la primera, por los días desde el inicio).'],
+  ['Recargo por pago tardío', 'Monto que se le puede cobrar al chofer cuando paga después del miércoles. No se suma solo: se carga solo si decidís cobrarlo (en el Cobro repartido o en Cargar deuda). El monto sugerido se cambia en Ajustes.'],
   ['Financiado', 'Auto que el chofer va pagando en cuotas hasta quedárselo. Tiene saldo pendiente y cantidad de cuotas.'],
   ['Deuda', 'Lo que corresponde pagar hasta hoy, menos lo pagado y los ajustes. Nunca es negativa.'],
   ['Deuda inicial', 'Lo que el chofer ya debía cuando empezaste a usar la app. Se suma desde el primer día.'],
   ['Ajuste de deuda', 'Corrección manual de la deuda (descuento o cargo extra). Queda registrado.'],
   ['Semanas de atraso', 'Deuda dividida por el alquiler semanal. "1,5 semanas" es una semana y media sin pagar.'],
   ['Depósito / garantía', 'Plata que deja el chofer al empezar. Se devuelve al final, menos lo que deba o los daños.'],
-  ['Semana adelantada', 'Una semana que el chofer paga por adelantado y se usa para cubrir un atraso.'],
+  ['Semana adelantada', 'Una semana que el chofer deja al empezar, como garantía. No baja la deuda de cada semana: se usa al devolver el auto, en el saldo final.'],
   ['Cuenta corriente', 'El detalle de todo lo que debe un chofer: alquiler, multas, seguro, daños, planes de pago.'],
   ['Plan de pagos', 'Acuerdo para pagar una deuda en partes. Cada cuota se suma a lo que debe por semana.'],
   ['Liquidación', 'El cierre de cuentas con un chofer que se va: deuda, depósito, descuentos y saldo final.'],

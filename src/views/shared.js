@@ -108,6 +108,7 @@ export function ajustesCard() {
   '<label class="f"><span>Puntos de licencia: límite de aviso</span><input id="a_puntosLimite" inputmode="numeric" value="' + settings.puntosLimite + '"></label></div>' +
   '<label class="f"><span>Auto disponible sin asignar: avisar a los <small>días</small></span><input id="a_autoParadoDias" inputmode="numeric" value="' + settings.autoParadoDias + '"></label>' +
   '<label class="f"><span>Cobros: solo admin puede borrar/editar los de más de <small>días</small></span><input id="a_cobroEdicionDias" inputmode="numeric" value="' + settings.cobroEdicionDias + '"></label>' +
+  '<label class="f"><span>Recargo por pago tardío del alquiler <small>monto sugerido; se cobra solo si lo cargás vos</small></span><input id="a_recargoAtraso" inputmode="numeric" value="' + (+settings.recargoAtrasoSugerido || 15000) + '"></label>' +
   '<label class="f"><span>Bloquear la app si no se usa por <small>minutos, en este celular (0 = nunca)</small></span><input id="a_bloqueoMin" inputmode="numeric" value="' + (settings.bloqueoMinutos === undefined ? 15 : settings.bloqueoMinutos) + '"></label>' +
   '<label class="f"><span>Avisar si el almacenamiento de archivos supera <small>MB</small></span><input id="a_almacenamientoMB" inputmode="numeric" value="' + settings.almacenamientoAvisoMB + '"></label>' +
   '<div class="two"><label class="f"><span>Vigencia de contrato de alquiler <small>meses</small></span><input id="a_vigenciaAlquiler" inputmode="numeric" value="' + settings.vigenciaContratoAlquilerMeses + '"></label>' +
@@ -179,6 +180,7 @@ function patchAjustesGenerales() {
     puntosLimite: +val('a_puntosLimite') || settings.puntosLimite,
     autoParadoDias: +val('a_autoParadoDias') || settings.autoParadoDias,
     cobroEdicionDias: +val('a_cobroEdicionDias') || settings.cobroEdicionDias,
+    recargoAtrasoSugerido: +String(val('a_recargoAtraso') || '').replace(/\D/g, '') || settings.recargoAtrasoSugerido || 15000,
     almacenamientoAvisoMB: +val('a_almacenamientoMB') || settings.almacenamientoAvisoMB,
     bloqueoMinutos: Math.max(0, Math.round(+val('a_bloqueoMin') || 0)),
     vigenciaContratoAlquilerMeses: +val('a_vigenciaAlquiler') || settings.vigenciaContratoAlquilerMeses,

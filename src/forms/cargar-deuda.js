@@ -8,8 +8,9 @@ import { save } from '../data.js';
 import { canDelete, canVerFinanzas } from '../roles.js';
 import { de } from '../memo.js';
 import { otrasPendiente, otrasDeudasDetalle } from '../calc.js';
+import { RECARGO_CONCEPTO, recargoSugerido } from '../recargo.js';
 
-const CONCEPTOS = ['Daños al auto', 'Franquicia del seguro', 'Gastos a cargo del chofer', 'Cuotas de algo que debe', 'Saldo de alquiler', 'Otra'];
+const CONCEPTOS = [RECARGO_CONCEPTO, 'Daños al auto', 'Franquicia del seguro', 'Gastos a cargo del chofer', 'Cuotas de algo que debe', 'Saldo de alquiler', 'Otra'];
 export function cargarDeudaForm(driverId) {
   if (!canVerFinanzas()) { toast('Tu usuario no puede cargar deudas', 'error'); return; }
   const d = driverId ? de('drivers', 'id', driverId)[0] : null;
@@ -19,7 +20,8 @@ export function cargarDeudaForm(driverId) {
     '<div class="small muted" style="margin-bottom:10px">Para lo que el chofer debe y no es alquiler. Suma a su deuda total y a su cuenta corriente. Las multas se cargan desde Multas.</div>' +
     (d ? '<input type="hidden" id="cd_chofer" value="' + esc(d.id) + '">' : '<label class="f"><span>Chofer</span><select id="cd_chofer">' + choferes.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>').join('') + '</select></label>') +
     '<label class="f"><span>Tipo</span><select id="cd_tipo" onchange="document.getElementById(\'cd_conceptoBox\').style.display=document.getElementById(\'cd_cuotasBox\').style.display=this.value===\'otra\'?\'\':\'none\'"><option value="otra">Otra deuda (daños, franquicia, gastos…)</option><option value="adelanto">Adelanto (plata que le diste)</option></select></label>' +
-    '<div id="cd_conceptoBox"><label class="f"><span>Concepto</span><select id="cd_concepto">' + CONCEPTOS.map(c => '<option>' + c + '</option>').join('') + '</select></label></div>' +
+    '<div id="cd_conceptoBox"><label class="f"><span>Concepto</span><select id="cd_concepto" onchange="sugerirRecargo(this.value)">' + CONCEPTOS.map(c => '<option' + (c === 'Daños al auto' ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label>' +
+    '<div id="cd_recargoNota" class="small muted" style="display:none;margin:-4px 0 10px">Solo si decidís cobrarlo: si el atraso es corto, no hace falta. No cambia la deuda de las semanas.</div></div>' +
     '<div class="two"><label class="f"><span>Monto</span><input id="cd_monto" inputmode="decimal"></label><label class="f"><span>Fecha</span><input id="cd_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
     '<label class="f"><span>Fecha para devolver / cobrar <small>opcional: el atraso cuenta desde ahí (si no, desde la fecha de carga)</small></span><input id="cd_vence" type="date"></label>' +
     '<div id="cd_cuotasBox" class="two"><label class="f"><span>Cuotas <small>opcional</small></span><input id="cd_cuotas" inputmode="numeric" placeholder="ej: 10"></label>' +
@@ -34,6 +36,12 @@ export function cargarDeudaForm(driverId) {
 function detalleCargo(driverId, id) {
   const r = otrasDeudasDetalle(driverId).find(z => z.x.id === id); if (!r) return '';
   return (r.cuotas ? ' · ' + r.cuotasVencidas + ' de ' + r.cuotas + ' cuotas vencidas (' + money(r.valorCuota) + ' c/u)' : '') + (r.pagado ? ' · pagado ' + money(r.pagado) : '') + ' · saldo ' + money(r.saldo);
+}
+// Recargo por pago tardío: propone el monto de Ajustes (se puede cambiar).
+export function sugerirRecargo(concepto) {
+  const es = concepto === RECARGO_CONCEPTO, m = document.getElementById('cd_monto'), n = document.getElementById('cd_recargoNota');
+  if (n) n.style.display = es ? '' : 'none';
+  if (es && m && !m.value) m.value = recargoSugerido();
 }
 export async function guardarDeudaCargada() {
   const d = de('drivers', 'id', val('cd_chofer'))[0]; if (!d) { toast('Elegí el chofer', 'error'); return; }
