@@ -335,21 +335,21 @@ export function prepararRentabilidad(D) {
 
 // Lo de un período (los dos días incluidos) con la misma cuenta: para "este mes", el tablero y el mejor y peor mes.
 // `cobrado` = ingresos + recuperos, en pesos. Las cuotas van aparte, en `usd`. `enUSD` es todo pasado a dólares, cuotas
-// incluidas: una suma queda en null si a alguno de sus movimientos le falta la cotización.
+// incluidas: una suma queda en null si a alguno de sus movimientos le falta la cotización. `movimientos`: los que se sumaron.
 export function enPeriodo(r, desde = '', hasta = '9999-12-31') {
   const L = r.movimientos.filter(x => x.fecha >= desde && x.fecha <= hasta), t = clase => suma(L.filter(x => x.clase === clase), x => x.monto);
   const tUSD = (...clases) => { const M = L.filter(x => clases.includes(x.clase)); return M.some(x => x.usd == null) ? null : suma(M, x => x.usd); };
   const ingresos = t('ingreso'), recuperos = t('recupero'), gastos = t('gasto'), sinCotizacion = L.filter(x => x.usd == null).length;
   const enUSD = { ingresos: tUSD('ingreso', 'usd'), recuperos: tUSD('recupero'), gastos: tUSD('gasto'), sinCotizacion, incompleto: r.incompleto || textoSinCotizar(sinCotizacion) };
   enUSD.neto = enUSD.incompleto ? null : cent(enUSD.ingresos + enUSD.recuperos - enUSD.gastos);
-  return { ingresos, recuperos, cobrado: cent(ingresos + recuperos), gastos, usd: t('usd'), neto: r.incompleto ? null : cent(ingresos + recuperos - gastos), enUSD };
+  return { ingresos, recuperos, cobrado: cent(ingresos + recuperos), gastos, usd: t('usd'), neto: r.incompleto ? null : cent(ingresos + recuperos - gastos), enUSD, movimientos: L };
 }
 
 /* ---------- Para comparar y mostrar ---------- */
 // Una fila del tablero semanal. Los gastos van siempre en pesos; a las cuotas en dólares no se les resta nada.
 export function filaTablero(c, r, desde, hasta) {
   const p = enPeriodo(r, desde, hasta);
-  return { c, cobrado: c.tipo === 'financiado' ? p.usd : p.cobrado, cobradoARS: p.cobrado, cobradoUSD: p.usd, gasto: p.gastos, neto: p.neto, enUSD: p.enUSD, incompleto: r.incompleto };
+  return { c, cobrado: c.tipo === 'financiado' ? p.usd : p.cobrado, cobradoARS: p.cobrado, cobradoUSD: p.usd, gasto: p.gastos, neto: p.neto, enUSD: p.enUSD, incompleto: r.incompleto, periodo: p };
 }
 // El neto que manda: en dólares o, si no se pudo convertir, en pesos. Sirve para el signo, nunca para sumar.
 export const netoPrincipal = r => (r.enUSD && r.enUSD.neto != null ? r.enUSD.neto : r.neto);
@@ -362,9 +362,9 @@ export function compararNetos(a, b) {
 export const peorNetoPrimero = (a, b) => (a.neto == null) - (b.neto == null) || (a.neto == null ? 0 : (a.enUSD.neto == null) - (b.enUSD.neto == null) || compararNetos(b, a));
 // Cuándo se paga, en la moneda que manda.
 export const textoPago = r => (r.enUSD.pago.estado === 'sin-cotizacion' && r.pago.estado !== 'sin-cotizacion' ? 'en pesos, ' + r.pago.texto : r.enUSD.pago.texto);
-// Suma de varios netos. En dólares queda en null si a alguno le falta la cotización.
+// Suma de varios netos. En dólares queda en null si a alguno le falta la cotización. `sumados`: los que entraron.
 export function sumarNetos(L) {
   const con = L.filter(r => r.neto != null), sinUSD = con.filter(r => !r.enUSD || r.enUSD.neto == null);
   const sinCotizacion = sinUSD.reduce((a, r) => a + ((r.enUSD || {}).sinCotizacion || 0), 0), motivo = con.length ? textoSinCotizar(sinCotizacion) : INCOMPLETO;
-  return { n: con.length, neto: con.length ? suma(con, r => r.neto) : null, incompleto: con.length ? '' : INCOMPLETO, enUSD: { neto: con.length && !sinUSD.length ? suma(con, r => r.enUSD.neto) : null, sinCotizacion, incompleto: motivo } };
+  return { n: con.length, sumados: con, neto: con.length ? suma(con, r => r.neto) : null, incompleto: con.length ? '' : INCOMPLETO, enUSD: { neto: con.length && !sinUSD.length ? suma(con, r => r.enUSD.neto) : null, sinCotizacion, incompleto: motivo } };
 }

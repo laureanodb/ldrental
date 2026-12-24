@@ -12,7 +12,7 @@ const fila = (l, v) => '<div class="row between small" style="padding:2px 0;gap:
 const conFecha = x => /^\d{4}-\d{2}-\d{2}$/.test(x.fecha);
 
 // Las cuotas en dólares nunca se suman con los pesos: con cuotas, cada parte va en su moneda.
-const textoIngresos = (ingresos, usd, enUSD) => (usd ? textoMonedas({ ars: ingresos, usd }, money, moneyUSD) : dosMonedas(enUSD.ingresos, ingresos));
+export const textoIngresos = (ingresos, usd, enUSD) => (usd ? textoMonedas({ ars: ingresos, usd }, money, moneyUSD) : dosMonedas(enUSD.ingresos, ingresos));
 
 /* ---------- Lo que costó ---------- */
 function monedaCargada(moneda) {
@@ -33,12 +33,20 @@ function tarjetaCompra(c, r) {
 
 /* ---------- Cada movimiento ---------- */
 // Una cuota está solo en dólares. Un gasto en dólares sin cotización no tiene pesos: no se muestra "$ 0".
-const montoMovimiento = x => (x.clase === 'usd' ? moneyUSD(x.monto) : dosMonedasHtml(x.usd, x.monto || null));
-function filaMovimiento(x) {
-  const categoria = NOMBRE_CATEGORIA[x.cat] || NOMBRE_CATEGORIA.otro;
-  const detalle = [conFecha(x) ? fdate(x.fecha) : 'sin fecha', x.texto === categoria ? '' : x.texto, x.choferId ? driverName(x.choferId) : '', esCobroConDeposito(x.pago) ? NOMBRE_METODO_DEPOSITO : ''].filter(Boolean);
+// `resta`: con el signo menos. `enSuMoneda`: sin los dólares al lado, para las listas cuyo total no los tiene.
+function montoMovimiento(x, { resta, enSuMoneda }) {
+  const s = resta ? -1 : 1;
+  if (x.clase === 'usd') return moneyUSD(s * x.monto);
+  if (enSuMoneda && x.monto) return money(s * x.monto);
+  return dosMonedasHtml(x.usd == null ? null : s * x.usd, x.monto ? s * x.monto : null);
+}
+// `auto`: la patente, para las listas con movimientos de varios autos. `x.nombre`: cuando no va el de la categoría.
+export function filaMovimiento(x, opciones = {}) {
+  const categoria = x.nombre || NOMBRE_CATEGORIA[x.cat] || NOMBRE_CATEGORIA.otro;
+  const detalle = [conFecha(x) ? fdate(x.fecha) : 'sin fecha', opciones.auto, x.texto === categoria ? '' : x.texto, x.choferId ? driverName(x.choferId) : '', esCobroConDeposito(x.pago) ? NOMBRE_METODO_DEPOSITO : '',
+    x.clase !== 'usd' && !x.monto ? 'sin cotización de ese día: no está sumado en los pesos' : ''].filter(Boolean);
   return '<div class="row between small" data-mov="' + x.clase + '" style="padding:6px 0;gap:10px;border-top:1px solid var(--border)"><div class="grow" style="min-width:0;overflow-wrap:anywhere">' + esc(categoria) +
-    '<div class="muted">' + detalle.map(esc).join(' · ') + '</div></div><span style="text-align:right">' + montoMovimiento(x) + '</span></div>';
+    '<div class="muted">' + detalle.map(esc).join(' · ') + '</div></div><span style="text-align:right">' + montoMovimiento(x, opciones) + '</span></div>';
 }
 // Un grupo plegado, lo más nuevo arriba. Con movimientos de varios años, cada año va plegado con su total.
 function grupoMovimientos(r, clave, titulo, clases, total, totalDe) {
@@ -46,8 +54,8 @@ function grupoMovimientos(r, clave, titulo, clases, total, totalDe) {
   if (!L.length) return '<div class="card row between small"><b>' + titulo + '</b><span class="muted">Sin movimientos</span></div>';
   const anios = new Map();
   L.forEach(x => { const a = conFecha(x) ? x.fecha.slice(0, 4) : ''; if (anios.has(a)) anios.get(a).push(x); else anios.set(a, [x]); });
-  const filas = anios.size === 1 ? L.map(filaMovimiento).join('') : [...anios].map(([a, M], i) =>
-    '<details' + (i ? '' : ' open') + '><summary class="small" style="cursor:pointer;padding:8px 0"><b>' + (a || 'Sin fecha') + '</b> <span class="muted">(' + M.length + ')' + (a ? ' · ' + totalDe(enPeriodo(r, a + '-01-01', a + '-12-31')) : '') + '</span></summary>' + M.map(filaMovimiento).join('') + '</details>').join('');
+  const filas = anios.size === 1 ? L.map(x => filaMovimiento(x)).join('') : [...anios].map(([a, M], i) =>
+    '<details' + (i ? '' : ' open') + '><summary class="small" style="cursor:pointer;padding:8px 0"><b>' + (a || 'Sin fecha') + '</b> <span class="muted">(' + M.length + ')' + (a ? ' · ' + totalDe(enPeriodo(r, a + '-01-01', a + '-12-31')) : '') + '</span></summary>' + M.map(x => filaMovimiento(x)).join('') + '</details>').join('');
   return grupo('plata', clave, titulo + ' (' + L.length + ')', total, filas);
 }
 

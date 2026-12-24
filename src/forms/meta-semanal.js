@@ -18,8 +18,8 @@ export function metaSemanal(base) {
   const filas = dias.map((f, i) => {
     let esperado = 0, esperadoUSD = 0;
     autos.forEach(c => { if (!cobroEnFecha(c, f)) return; if (c.tipo === 'financiado') esperadoUSD += esMensual(c) ? montoMensual(c) : +c.monto || 0; else esperado += +c.monto || 0; });
-    const P = S.payments.filter(p => p.fecha === f);
-    return { f, dia: DIAS[i], esperado, esperadoUSD, cobrado: P.filter(p => p.tipo === 'alquiler').reduce((s, p) => s + (+p.monto || 0), 0), cobradoUSD: P.filter(p => p.tipo === 'cuota').reduce((s, p) => s + (+p.monto || 0), 0), pasado: f <= hoy };
+    const P = S.payments.filter(p => p.fecha === f), alquileres = P.filter(p => p.tipo === 'alquiler'), cuotas = P.filter(p => p.tipo === 'cuota');
+    return { f, dia: DIAS[i], esperado, esperadoUSD, alquileres, cuotas, cobrado: alquileres.reduce((s, p) => s + (+p.monto || 0), 0), cobradoUSD: cuotas.reduce((s, p) => s + (+p.monto || 0), 0), pasado: f <= hoy };
   });
   const sum = k => filas.reduce((s, x) => s + x[k], 0);
   // Lo que ya se debía antes de esta semana (sin contar lo que vence en la semana).

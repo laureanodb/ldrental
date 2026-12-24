@@ -62,6 +62,9 @@ h2{font-size:15px;line-height:20px;font-weight:600;letter-spacing:-.01em;margin:
 .card.row>.grow{min-width:0;}
 .tap{cursor:pointer;}
 .tap:active{background:var(--soft);}
+/* Un total que se toca: subrayado punteado. El margen negativo agranda la zona para el dedo sin mover nada. */
+.ver-total{background:none;border:0;padding:8px 4px;margin:-8px -4px;text-align:inherit;letter-spacing:inherit;cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:4px;border-radius:6px;}
+.ver-total:active{background:var(--soft);}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);}
 @media (min-width:1000px){.kpi{padding:18px 20px;}}

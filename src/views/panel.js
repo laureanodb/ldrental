@@ -17,6 +17,7 @@ import { avatarChofer } from '../avatar.js';
 import { linkRecordatorio } from '../recordatorio-wa.js';
 import { de } from '../memo.js';
 import { canVerFinanzas } from '../roles.js';
+import { totalTocable } from '../rentabilidad-ui.js';
 import { depositosPorCobrarTotal } from '../depositos-contrato.js';
 
 export function viewPanel() {
@@ -51,7 +52,7 @@ export function viewPanel() {
   const ms = metaSemanal();
   const pctSem = ms.esperado > 0 ? Math.min(100, Math.round(ms.cobrado / ms.esperado * 100)) : (ms.cobrado > 0 ? 100 : 0);
   const nDeudores = deudores.length;
-  const cardCobrado = '<div class="kpi kpi-principal"><div class="l" style="margin:0 0 6px">Cobrado esta semana</div><div class="n">' + money(ms.cobrado) + '</div>' +
+  const cardCobrado = '<div class="kpi kpi-principal"><div class="l" style="margin:0 0 6px">Cobrado esta semana</div><div class="n">' + totalTocable(money(ms.cobrado), 'semana', '', ms.cobrado || ms.cobradoUSD) + '</div>' +
     '<div class="progreso" style="margin:10px 0 6px"><i style="width:' + pctSem + '%"></i></div><div class="small muted">' + pctSem + '% de ' + money(ms.esperado) + ' esperado' + (ms.esperadoUSD ? ' · cuotas ' + moneyUSD(ms.cobradoUSD) + ' de ' + moneyUSD(ms.esperadoUSD) : '') + '</div>' +
     '<div class="datos-chicos solo-celu-grid">' +
       '<div class="tap" onclick="go(\'cobros\')"><div class="dc-n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="dc-l">Deuda</div></div>' +
@@ -67,7 +68,7 @@ export function viewPanel() {
   h += '<div class="solo-celu-block" style="margin:10px 0 14px"><button class="btn block" onclick="payForm()">+ Registrar cobro</button>' +
     '<div class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px"><button class="btn sec sm" onclick="payFormACuenta()">A cuenta</button><button class="btn sec sm" onclick="gastoGeneralForm()">Gasto</button></div></div>';
   const kpis = {
-    cobrado: '<div class="kpi tap" onclick="ui.showDesgloseCobrado=!ui.showDesgloseCobrado;render()"><div class="n">' + money(cobMes) + (cobMesUSD ? '<div class="small">+ ' + moneyUSD(cobMesUSD) + '</div>' : '') + '</div><div class="l">Cobrado este mes' + (deltaMes != null ? ' <span style="color:' + (deltaMes >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (deltaMes >= 0 ? '▲' : '▼') + Math.abs(deltaMes) + '%</span>' : '') + '</div></div>',
+    cobrado: '<div class="kpi tap" onclick="ui.showDesgloseCobrado=!ui.showDesgloseCobrado;render()"><div class="n">' + totalTocable(money(cobMes) + (cobMesUSD ? '<div class="small">+ ' + moneyUSD(cobMesUSD) + '</div>' : ''), 'mes', '0', cobMes || cobMesUSD) + '</div><div class="l">Cobrado este mes' + (deltaMes != null ? ' <span style="color:' + (deltaMes >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (deltaMes >= 0 ? '▲' : '▼') + Math.abs(deltaMes) + '%</span>' : '') + '</div></div>',
     esperado: '<div class="kpi"><div class="n">' + money(esperado) + (esperadoUSD ? '<div class="small">+ ' + moneyUSD(esperadoUSD) + '</div>' : '') + '</div><div class="l">Esperado por semana</div></div>',
     deuda: '<div class="kpi ' + (deuda > 0 ? 'bad' : '') + '"><div class="n">' + money(deuda) + '</div><div class="l">Deuda de choferes</div></div>',
     saldoFin: '<div class="kpi"><div class="n">' + moneyUSD(saldoFin) + '</div><div class="l">Falta cobrar de financiados</div></div>',

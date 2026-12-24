@@ -1,6 +1,7 @@
 // Cómo se muestra el resultado de un auto (la cuenta está en supabase/functions/_shared/rentabilidad.js).
 // El dato principal va en dólares, con los pesos al lado. Si falta alguna cotización van los pesos y el motivo.
 import { esc, money, moneyUSD } from './utils.js';
+import { canVerFinanzas } from './roles.js';
 import { FALTA_COSTO } from '../supabase/functions/_shared/rentabilidad.js';
 
 const color = n => 'color:' + (n >= 0 ? 'var(--ok)' : 'var(--bad)');
@@ -10,6 +11,11 @@ const faltaDolar = r => (r.enUSD && r.enUSD.incompleto) || '';
 export const dosMonedas = (usd, ars) => (usd == null ? (ars == null ? '—' : money(ars)) : moneyUSD(usd) + (ars == null ? '' : ' (' + money(ars) + ')'));
 // Lo mismo para HTML, con los pesos más chicos.
 export const dosMonedasHtml = (usd, ars) => (usd == null || ars == null ? dosMonedas(usd, ars) : moneyUSD(usd) + ' <span class="small muted" style="font-weight:400">' + money(ars) + '</span>');
+
+// Un total que se toca y abre la lista de lo que lo forma (src/forms/detalle-total.js). Sin permiso para ver finanzas, o sin
+// nada que listar, queda como texto. stopPropagation: algunos están en una tarjeta que también se toca.
+export const totalTocable = (html, que, id, hay = true) => (!hay || !canVerFinanzas() ? html :
+  '<button type="button" class="ver-total" title="Ver de dónde sale" aria-haspopup="dialog" onclick="event.stopPropagation();verDetalleTotal(\'' + que + '\',\'' + id + '\')">' + html + '</button>');
 
 // El neto en plata o, si no se puede calcular, por qué. Sin etiquetas: sirve para el PDF y las planillas.
 export const textoNeto = r => (r.neto == null ? r.incompleto : dosMonedas(enDolares(r), r.neto) + (enDolares(r) == null && faltaDolar(r) ? ' (' + faltaDolar(r) + ')' : ''));

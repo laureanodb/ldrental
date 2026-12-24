@@ -229,6 +229,11 @@ export function tableroSemanal() {
     return Object.assign(filaTablero(c, rentabilidadAuto(c), desdeIso, hastaIso), { deuda: calc(c).debt });
   });
 }
+// Los totales del tablero. Los financiados van aparte: sus gastos son en pesos y sus cuotas en dólares, no se resta una cosa de la otra.
+export function totalesTablero(L = tableroSemanal()) {
+  const aparte = L.filter(x => x.neto == null);
+  return { neto: sumarNetos(L), aparte, cuotas: aparte.reduce((a, x) => a + x.cobradoUSD, 0), gastosAparte: aparte.reduce((a, x) => a + x.gasto, 0) };
+}
 export function contratoVencimiento(c) {
   // Financiado: el contrato dura lo que el plan de cuotas (fin estimado), no la
   // vigencia de 12 meses del alquiler. Si todavía no hay cuotas cargadas, no hay fecha.
@@ -1425,11 +1430,16 @@ function pagosDelMes(offsetMeses) {
   const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   return S.payments.filter(p => (p.fecha || '').slice(0, 7) === key);
 }
+// Lo cobrado en un mes, en cada moneda, con los cobros que lo forman.
+export function cobrosDelMes(offsetMeses) {
+  const cobros = pagosDelMes(offsetMeses);
+  return Object.assign({ cobros }, sumarPorMoneda(cobros));
+}
 export function cobradoDelMes(offsetMeses) {
-  return sumarPorMoneda(pagosDelMes(offsetMeses)).ars;
+  return cobrosDelMes(offsetMeses).ars;
 }
 export function cobradoDelMesUSD(offsetMeses) {
-  return sumarPorMoneda(pagosDelMes(offsetMeses)).usd;
+  return cobrosDelMes(offsetMeses).usd;
 }
 export function cobradoDelMesPorMetodo(offsetMeses) {
   const out = {};

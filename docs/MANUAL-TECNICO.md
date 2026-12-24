@@ -122,6 +122,10 @@ fechas. No sumar cobros o gastos de un auto por otro lado. Lo dudoso no se corri
 Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'panol'` en el cobro de una venta del pañol, y `multaId` /
 `siniestroId` en el descuento del depósito; los registros viejos se reconocen por la nota o el monto.
 
+**Tocar un total:** `totalTocable` (`src/rentabilidad-ui.js`) hace tocable un número y `src/forms/detalle-total.js` muestra lo que lo
+forma. La función que calcula el número devuelve también lo que sumó (`movimientos` en `enPeriodo`, `cobros` en `cobrosDelMes`,
+`alquileres` y `cuotas` en `metaSemanal`): para abrir otro total, hacer lo mismo y nunca volver a filtrar o sumar aparte.
+
 **Pesos y dólares:** la regla está en `supabase/functions/_shared/dolar.js` (app y bot). Son dólares los cobros `cuota`,
 `costoCompraUSD` y lo que diga `moneda: 'USD'`; el resto, pesos. Para sumar cobros usar `sumarPorMoneda`, nunca un total único. La
 rentabilidad trae los pesos arriba y los dólares en `enUSD`, con `enUSD.incompleto` si falta alguna cotización (ahí `neto` y `roi`
