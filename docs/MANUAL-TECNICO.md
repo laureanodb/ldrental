@@ -82,7 +82,16 @@ chofer: …", "GPS"). Nunca frena un guardado. El GPS anota los km una vez por d
 diciendo solo quién guardó: lo que no tiene detalle se muestra como "sin detalle, registro anterior".
 
 **Mes cerrado:** `settings.mesesCerrados`. Cobros, gastos, depósitos y mantenimientos de un
-mes cerrado solo los toca un administrador, y queda en la auditoría como cambio sensible.
+mes cerrado solo los toca un administrador, y queda en la auditoría como cambio sensible. La regla está en
+`supabase/functions/_shared/mes-cerrado.js` (app y "deshacer" del bot).
+
+**Deshacer por WhatsApp:** todo lo que el bot guarda con `guardar` o `modificar(…, u)` queda anotado, con el antes y el
+después, en la fila `whatsapp-cargas-<teléfono>` de `app_settings` (las últimas 10 cargas de 24 horas). "deshacer" pide
+confirmación y saca lo creado (primero a la papelera, después se borra) o devuelve los campos modificados, solo si siguen
+como los dejó la carga. Reglas en `_shared/deshacer-carga.js`; permiso `borrar` del bot (administrador).
+
+**Papelera:** `settings.papelera`, con las reglas de `_shared/papelera.js`. Los ajustes se suben enteros: antes de subirlos,
+la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pisarlo.
 
 **Depósito de garantía:** qué movimientos de `depositos` lo forman y cuánto queda se define solo en
 `supabase/functions/_shared/depositos.js` (lo usan la app, el portal y el bot). Es una deuda de la

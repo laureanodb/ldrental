@@ -18,7 +18,7 @@ const MAX = 2000; // caracteres por valor guardado
 const vacio = v => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
 // La base devuelve las claves de un objeto en otro orden: eso no es un cambio.
 const ordenar = v => (Array.isArray(v) ? v.map(ordenar) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, ordenar(v[k])])) : v);
-const igual = (a, b) => (vacio(a) && vacio(b)) || JSON.stringify(a) === JSON.stringify(b) || JSON.stringify(ordenar(a)) === JSON.stringify(ordenar(b));
+export const igual = (a, b) => (vacio(a) && vacio(b)) || JSON.stringify(a) === JSON.stringify(b) || JSON.stringify(ordenar(a)) === JSON.stringify(ordenar(b));
 const limpiar = v => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => !SENSIBLE.test(k))) : v);
 
 // Valor listo para guardar: sin claves sensibles y, si es muy largo, resumido.
@@ -96,7 +96,6 @@ export async function anotarEnServidor(sb, cambios, quien, origen) {
 
 // Cómo está un registro antes de pisarlo: sus datos, null si no existe, o undefined si no se pudo leer.
 export async function leerAntes(sb, tabla, id) {
-  if (!TABLAS_CON_HISTORIAL.includes(tabla)) return undefined;
   try {
     const { data, error } = await conLimite(sb.from(tabla).select('id,data').eq('id', id).maybeSingle());
     return error ? undefined : data ? data.data || {} : null;

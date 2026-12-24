@@ -20,11 +20,27 @@ function read() {
 
 export const settings = read();
 
+// Los ajustes se suben enteros. Lo que otro mandó a la papelera (el bot de WhatsApp, otro celular) mientras esta app
+// estaba abierta se suma antes de subir, para no pisarlo; lo que ya se había visto acá y no está, se recuperó.
+const papeleraVista = new Set();
+const verPapelera = L => (L || []).forEach(x => papeleraVista.add(x.id));
+verPapelera(settings.papelera);
+async function traerPapeleraAjena(cliente) {
+  try {
+    const r = await cliente.from('app_settings').select('data').eq('id', 'main').maybeSingle();
+    const nuevas = ((r.data && r.data.data && r.data.data.papelera) || []).filter(x => !papeleraVista.has(x.id) && !(settings.papelera || []).some(y => y.id === x.id));
+    if (nuevas.length) settings.papelera = (settings.papelera || []).concat(nuevas);
+  } catch (e) { /* sin poder leerla se sube lo de acá, como siempre */ }
+  verPapelera(settings.papelera);
+}
+
 let syncTimer = null;
-function sincronizarSettingsServidor() {
-  if (!sb) return;
+async function sincronizarSettingsServidor() {
+  const cliente = sb; // puede cambiar mientras se lee
+  if (!cliente) return;
+  await traerPapeleraAjena(cliente);
   const data = {}; SYNC_KEYS.forEach(k => { data[k] = settings[k]; });
-  sb.from('app_settings').upsert({ id: 'main', data, updated_at: new Date().toISOString() }).then(() => {}, () => {});
+  cliente.from('app_settings').upsert({ id: 'main', data, updated_at: new Date().toISOString() }).then(() => {}, () => {});
 }
 export async function cargarSettingsServidor() {
   if (!sb) return false;
@@ -33,7 +49,7 @@ export async function cargarSettingsServidor() {
     if (!r.data || !r.data.data) return false;
     const patch = {};
     SYNC_KEYS.forEach(k => { if (r.data.data[k] !== undefined) patch[k] = r.data.data[k]; });
-    Object.assign(settings, patch);
+    Object.assign(settings, patch); verPapelera(settings.papelera);
     try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {}
     return true;
   } catch (e) { return false; }

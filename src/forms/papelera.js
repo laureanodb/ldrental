@@ -2,22 +2,23 @@
 // ajustes compartidos, así lo ve cualquiera del equipo desde cualquier celular.
 // Los archivos (fotos, PDF) que se borraron junto con el registro no vuelven.
 import { S } from '../state.js';
-import { esc, uid, today, fdate, money, moneyUSD, parse, days } from '../utils.js';
+import { esc, uid, today, iso, fdate, money, moneyUSD } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
 import { aplicacionDe } from '../deposito-aplicado.js';
 import { settings, saveSettings } from '../settings.js';
+import { DIAS_PAPELERA as DIAS, diasEnPapelera, papeleraVigente, sumarAPapelera } from '../../supabase/functions/_shared/papelera.js';
 
-const DIAS = 30, MAX = 300;
 const NOMBRES = { cars: 'Auto', drivers: 'Chofer', payments: 'Cobro', gastos: 'Gasto', mantenimientos: 'Mantenimiento', multas: 'Multa', siniestros: 'Siniestro', depositos: 'Movimiento de depósito', sanciones: 'Sanción', repuestos: 'Ítem del pañol', proveedores: 'Proveedor', recordatorios: 'Recordatorio', inspecciones: 'Inspección', ordenes: 'Orden de trabajo', gastosrecurrentes: 'Gasto recurrente', encuestas: 'Encuesta' };
-const vigentes = () => (settings.papelera || []).filter(x => days(parse(String(x.borrado).slice(0, 10)), today()) <= DIAS);
+const hoy = () => iso(today());
+const vigentes = () => papeleraVigente(settings.papelera, hoy());
 
 export function alPapelera(col, obj, extra) {
   if (!obj || !obj.id) return;
   try {
-    const L = vigentes().concat([{ id: uid(), col, obj, extra: extra || null, borrado: new Date().toISOString(), por: (S.user && S.user.email) || '' }]);
-    saveSettings({ papelera: L.slice(-MAX) });
+    const entrada = { id: uid(), col, obj, extra: extra || null, borrado: new Date().toISOString(), por: (S.user && S.user.email) || '' };
+    saveSettings({ papelera: sumarAPapelera(settings.papelera, entrada, hoy()) });
   } catch (e) { /* si no se puede guardar en la papelera, el borrado sigue igual */ }
 }
 function descripcion(x) {
@@ -40,7 +41,7 @@ export function papeleraView() {
   openModal('<h3>Papelera</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Lo que se borró en los últimos ' + DIAS + ' días. Al recuperarlo vuelve tal cual estaba; las fotos o archivos que se borraron con el registro no vuelven.</div>' +
     (L.length ? L.map(x => '<div class="card row between"><div style="min-width:0"><div><b>' + esc(NOMBRES[x.col] || x.col) + '</b> · ' + esc(descripcion(x)) + '</div>' +
-      '<div class="small muted">Borrado el ' + fdate(String(x.borrado).slice(0, 10)) + (x.por ? ' por ' + esc(x.por) : '') + ' · se va en ' + Math.max(0, DIAS - days(parse(String(x.borrado).slice(0, 10)), today())) + ' d</div></div>' +
+      '<div class="small muted">Borrado el ' + fdate(String(x.borrado).slice(0, 10)) + (x.por ? ' por ' + esc(x.por) : '') + ' · se va en ' + Math.max(0, DIAS - diasEnPapelera(x, hoy())) + ' d</div></div>' +
       '<button class="btn sec sm" onclick="restaurarPapelera(\'' + x.id + '\')">Recuperar</button></div>').join('') : '<div class="card empty">La papelera está vacía.</div>') +
     '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>');
 }

@@ -11,28 +11,32 @@ function codigo(nombre) {
 // La versión (updated_at) de cada registro va aparte, para no ensuciar los datos; los filtros se aplican al
 // ejecutar el pedido, como en la base, así sirve para probar guardados simultáneos.
 // Como Supabase, nunca devuelve más de 1000 filas por pedido y no avisa que cortó.
-function clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar) {
+function clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar, puedeBorrar, auditoria) {
   const versiones = new WeakMap();
   const valor = (x, k) => (k === 'updated_at' && !(k in x) ? versiones.get(x) ?? null : x[k]);
   const tabla = t => db[t] || (db[t] = []);
   const fila = o => { const data = JSON.parse(JSON.stringify(o)); delete data.id; return { ...o, id: o.id, data, updated_at: valor(o, 'updated_at') }; };
   return { from: t => {
-    let uno = false, rango = null, cambio = null, orden = null;
+    let uno = false, rango = null, cambio = null, orden = null, borra = false;
     const filtros = [];
     const q = {
-      select: () => q, order: k => { orden = k; return q; }, delete: () => { throw new Error('la función intentó borrar en ' + t); },
+      select: () => q, order: k => { orden = k; return q; }, delete: () => { if (!puedeBorrar.includes(t)) throw new Error('la función intentó borrar en ' + t); borra = true; return q; },
       eq: (k, v) => { filtros.push(x => valor(x, k) === v); return q; },
       is: (k, v) => { filtros.push(x => (valor(x, k) ?? null) === v); return q; },
       range: (a, b) => { rango = [a, b]; return q; }, maybeSingle: () => { uno = true; return q; },
       update: o => { cambio = o; return q; },
       insert: async o => {
         if (t === 'historial_cambios') { if (historialFalla) return historialFalla(); tabla(t).push(...JSON.parse(JSON.stringify([].concat(o)))); }
+        if (t === 'audit_log') auditoria.push(...[].concat(o));
         return { error: null };
       },
       upsert: async o => { const L = tabla(t), n = { id: o.id, ...o.data }, i = L.findIndex(x => x.id === o.id); versiones.set(n, o.updated_at); if (i >= 0) L[i] = n; else L.push(n); return { error: null }; },
       then: (ok, mal) => Promise.resolve(cambio && antesDeGuardar && antesDeGuardar(t, cambio)).then(() => {
         const filas = tabla(t).filter(x => filtros.every(f => f(x)));
+        // Como en la base, `data` se reemplaza entero: un campo que no viene deja de estar.
+        if (cambio && cambio.data) filas.forEach(x => Object.keys(x).filter(k => k !== 'id' && !(k in cambio.data)).forEach(k => { delete x[k]; }));
         if (cambio) filas.forEach(x => { Object.assign(x, cambio.data || cambio); if (cambio.data) versiones.set(x, cambio.updated_at); });
+        if (borra) filas.forEach(x => tabla(t).splice(tabla(t).indexOf(x), 1));
         const error = !cambio && errorAlLeer && errorAlLeer(t, rango ? rango[0] : 0);
         if (error) return { data: null, error };
         if (orden) filas.sort((a, b) => (valor(a, orden) < valor(b, orden) ? -1 : valor(a, orden) > valor(b, orden) ? 1 : 0));
@@ -57,9 +61,10 @@ function clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar) {
    Lo que se anota en el historial de cambios queda en `db.historial_cambios`; `historialFalla` reemplaza ese guardado (devuelve { error } o tira error).
    `antesDeGuardar` (recibe la tabla y { data, updated_at }) corre justo antes de cada update, para simular que otro guarda en el medio.
    `base` es el cliente que usa la función: sirve para mirar la versión (updated_at) de un registro o guardar como si fuera otro.
+   `puedeBorrar` son las tablas donde la función puede borrar (sin esto, intentarlo es un error). Lo que se anota en audit_log queda en `auditoria`.
    `usuario` ({ id, email }) es el de la sesión, y `arca` (recibe el pedido) devuelve la respuesta de ARCA. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar } = {}) {
-  const subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [];
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar, puedeBorrar = [] } = {}) {
+  const auditoria = [], subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = [], estados = []; let atender = null;
   const Deno = { env: { get: k => env[k] }, serve: h => { atender = h; } };
@@ -68,7 +73,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
   const storage = { from: () => ({ createSignedUrl: async path => ({ data: { signedUrl: 'http://firmado/' + path }, error: null }), upload: async (path, bytes, o) => { if (subidaFalla) return { error: { message: 'sin espacio' } }; if (subidas.some(x => x.path === path)) return { error: { message: 'The resource already exists' } }; subidas.push({ path, size: bytes.byteLength, type: o.contentType }); return { error: null }; } }) };
   class ErrorIA extends Error {}
   const libreria = Object.assign(function () { this.messages = mensajesIA; this.beta = { messages: mensajesIA }; }, { AuthenticationError: class extends ErrorIA {}, RateLimitError: class extends ErrorIA {}, APIError: ErrorIA, setVapidDetails() {}, sendNotification: async (_s, b) => { pushes.push(JSON.parse(b).body); } });
-  const base = Object.assign(clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar), { storage, auth: { getUser: async () => ({ data: { user: usuario } }) } });
+  const base = Object.assign(clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar, puedeBorrar, auditoria), { storage, auth: { getUser: async () => ({ data: { user: usuario } }) } });
   const dobles = { createClient: () => base, libreria };
   const fetchDoble = async (u, o) => {
     if (String(u).startsWith('https://api.openai.com/')) {
@@ -97,13 +102,13 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     estados.push(r.status);
     try { return JSON.parse(r.body); } catch (e) { return r.body; }
   };
-  return { pedir, mensajes, pushes, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, base };
+  return { pedir, mensajes, pushes, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, auditoria, base };
 }
 let n = 0;
 // Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document | audio }), o el botón "Confirmar" de una acción.
-// `hora`: cuándo se mandó, en segundos (como lo informa Meta).
-export async function whatsapp(f, { texto, accion, foto, hora }) {
-  const m = { id: 'm' + (++n), from: '5491100000000', ...(hora ? { timestamp: String(hora) } : {}), ...(foto ? { type: Object.keys(foto)[0], ...foto } : texto ? { type: 'text', text: { body: texto } } : { type: 'interactive', interactive: { button_reply: { id: 'ok:' + JSON.stringify(accion) } } }) };
+// `hora`: cuándo se mandó, en segundos (como lo informa Meta). `boton`: el id de un botón tal cual ('no'). `de`: desde qué número.
+export async function whatsapp(f, { texto, accion, foto, hora, boton, de = '5491100000000' }) {
+  const m = { id: 'm' + (++n), from: de, ...(hora ? { timestamp: String(hora) } : {}), ...(foto ? { type: Object.keys(foto)[0], ...foto } : texto ? { type: 'text', text: { body: texto } } : { type: 'interactive', interactive: { button_reply: { id: boton || 'ok:' + JSON.stringify(accion) } } }) };
   const antes = f.mensajes.length;
   await f.pedir('http://f/', { method: 'POST', body: { entry: [{ changes: [{ value: { messages: [m] } }] }] } });
   return f.mensajes.slice(antes).join('\n').replace(/\u00a0/g, ' ');
