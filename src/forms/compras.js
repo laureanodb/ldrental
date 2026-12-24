@@ -226,7 +226,7 @@ export function seccionPrecioMinimo(c) {
   // El valor de mercado es de hoy: se compara en dólares al dólar de hoy o, si falta algo, pesos con pesos.
   const mercado = p.enUSD ? mercadoEnUSD(c) : null, bajo = mercado != null ? mercado < U.sinPerder : p.sinPerder != null && +c.valorMercado < p.sinPerder;
   return '<div class="card" style="margin-bottom:10px"><div class="sec-t" style="margin-top:0">Si lo vendés hoy</div>' +
-    '<div class="row between small"><span class="muted">Te costó (compra y patentamiento)</span><span>' + dos('costo') + '</span></div>' +
+    '<div class="row between small"><span class="muted">Te costó (compra, patentamiento y transferencia)</span><span>' + dos('costo') + '</span></div>' +
     '<div class="row between small"><span class="muted">Ya te dejó (cobrado y recuperado − gastos)</span><span>' + dos('rendido') + '</span></div>' +
     '<div class="row between" style="margin-top:6px"><b>Precio mínimo para no perder</b><b>' + (minimo ? dos('sinPerder') : 'Ya lo recuperaste') + '</b></div>' +
     '<div class="row between small"><span class="muted">Para ganar ' + p.objetivo + '% anual en ' + num1(p.meses) + ' meses</span><b>' + dos('conGanancia') + '</b></div>' +

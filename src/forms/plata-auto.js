@@ -20,6 +20,7 @@ function monedaCargada(moneda) {
   if (moneda === 'ARS') return 'cargado en pesos';
   return '<span style="color:var(--warn)">Confirmá la moneda</span>';
 }
+const TRANSFERENCIA = 'Transferencia a nombre de LD';
 function tarjetaCompra(c, r) {
   const U = r.enUSD, hayCompra = r.compra || U.compra;
   // Sin costoCompra, el valor viene de costoCompraUSD.
@@ -28,6 +29,7 @@ function tarjetaCompra(c, r) {
   return '<div class="card"><div class="sec-t" style="margin-top:0">Lo que pagaste</div>' +
     linea('Compra' + (c.fechaCompra ? ' · ' + esc(fdate(c.fechaCompra)) : ''), hayCompra ? monedaCompra : '', hayCompra ? dosMonedasHtml(U.compra, r.compra) : FALTA_COSTO) +
     (+c.gastosPatentamiento > 0 ? linea('Patentamiento', monedaCargada(c.gastosPatentamientoMoneda), dosMonedasHtml(U.patentamiento, r.patentamiento)) : fila('Patentamiento', 'sin cargar')) +
+    (c.yaTransferido ? fila(TRANSFERENCIA, 'ya vino transferido') : +c.costoTransferencia > 0 ? linea(TRANSFERENCIA, monedaCargada(c.costoTransferenciaMoneda), dosMonedasHtml(U.transferencia, r.transferencia)) : fila(TRANSFERENCIA, 'sin cargar')) +
     (r.invertido || U.invertido ? '<div class="row between" style="margin-top:6px"><b>Total</b><b style="text-align:right">' + dosMonedasHtml(U.invertido, r.invertido) + '</b></div>' : '') + '</div>';
 }
 

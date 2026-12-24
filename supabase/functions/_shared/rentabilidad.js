@@ -1,7 +1,7 @@
 // Rentabilidad de cada auto: la única cuenta. La usan la app (rentabilidadAuto en src/calc.js) y el bot de WhatsApp.
 // Puro: no lee la base ni guarda nada, recibe los datos. Lo dudoso no se inventa ni se corrige: va en `revisar`.
 //
-//   neto = ingresos + recuperos − gastos      invertido = compra + patentamiento
+//   neto = ingresos + recuperos − gastos      invertido = compra + patentamiento + transferencia a LD
 //   ROI = neto / invertido                    falta = invertido − neto
 //
 // - Ingresos: alquiler (también el "Saldo de alquiler" pasado a otras deudas), cuotas y anticipos. NO son ingresos el
@@ -272,10 +272,11 @@ export function prepararRentabilidad(D) {
     if (incompleto) avisar('kuotta', fueFinanciado ? 'Es o fue financiado: faltan los totales de Kuotta' : 'Tiene cobros de cuotas en dólares: no se suman con los pesos. Si se cargaron por error, corregí el tipo del cobro');
     if ((D.sinLeer || []).length) avisar('lectura', 'No se pudo leer ' + D.sinLeer.join(', ') + ': la cuenta puede estar incompleta');
 
-    const K = compraDe(c, D.cotizar), compra = K.compra.ars, patentamiento = K.patentamiento.ars;
-    const invertidoEn = k => (!K.hay || K.compra[k] == null || K.patentamiento[k] == null ? null : cent(K.compra[k] + K.patentamiento[k]));
+    const K = compraDe(c, D.cotizar), compra = K.compra.ars, patentamiento = K.patentamiento.ars, transferencia = K.transferencia.ars;
+    const partes = [K.compra, K.patentamiento, K.transferencia];
+    const invertidoEn = k => (!K.hay || partes.some(x => x[k] == null) ? null : cent(partes.reduce((a, x) => a + x[k], 0)));
     if (!K.hay) avisar('compra', 'Falta el costo de compra: no se puede calcular el ROI ni cuándo se recupera');
-    if (K.confirmar) avisar('moneda-compra', 'Confirmá la moneda del costo de compra y del patentamiento: no dice si son pesos o dólares y se toman en pesos');
+    if (K.confirmar) avisar('moneda-compra', 'Confirmá la moneda (' + K.sinMoneda.join(', ') + '): no dice si son pesos o dólares y se toma en pesos');
     if (K.distintos) avisar('moneda-compra', 'El costo de compra en dólares y "Lo que pusiste en el auto, en dólares" son distintos: se usa el segundo');
     // La historia va desde la compra. Sin esa fecha, desde el primer movimiento.
     const primero = (L.find(x => esFecha(x.fecha)) || {}).fecha || '', compraOk = esFecha(c.fechaCompra) && c.fechaCompra <= hoy;
@@ -310,9 +311,9 @@ export function prepararRentabilidad(D) {
 
     const T = enPeriodo({ movimientos: L, incompleto }).enUSD;
     const ventaUSD = precioVenta ? enDosMonedas(precioVenta, false, cotizacionDe(null, c.fechaVenta, D.cotizar)).usd : 0;
-    const sinCotizacion = T.sinCotizacion + (K.hay ? [K.compra.usd, K.patentamiento.usd].filter(x => x == null).length : 0) + (ventaUSD == null ? 1 : 0);
+    const sinCotizacion = T.sinCotizacion + (K.hay ? partes.filter(x => x.usd == null).length : 0) + (ventaUSD == null ? 1 : 0);
     const enUSD = {
-      ingresos: T.ingresos, recuperos: T.recuperos, gastos: T.gastos, compra: K.hay ? K.compra.usd : null, patentamiento: K.patentamiento.usd,
+      ingresos: T.ingresos, recuperos: T.recuperos, gastos: T.gastos, compra: K.hay ? K.compra.usd : null, patentamiento: K.patentamiento.usd, transferencia: K.transferencia.usd,
       ...cerrar({ neto: T.neto, invertido: invertidoEn('usd'), neto6: ult6.enUSD.neto, venta: ventaUSD, motivo: textoSinCotizar(sinCotizacion) }),
       // `compraSinCotizar`: entre lo que falta está el dólar del día de la compra (o la fecha de compra).
       sinCotizacion, compraSinCotizar: K.hay && invertidoEn('usd') == null, incompleto: incompleto || textoSinCotizar(sinCotizacion),
@@ -324,7 +325,7 @@ export function prepararRentabilidad(D) {
     if (seg.cobrado > 0 && !seg.cargado) avisar('seguro', 'Se cobraron ' + plata(seg.cobrado) + ' de seguro al chofer, pero ningún gasto de seguro figura a su cargo: esos cobros no se suman');
     const gastosPor = por('gasto');
     return {
-      incompleto, compra, patentamiento, monedaSinConfirmar: K.confirmar, ingresos, ingresosPor: por('ingreso'), ingresosUSD, recuperos, recuperosPor: por('recupero'),
+      incompleto, compra, patentamiento, transferencia, monedaSinConfirmar: K.confirmar, ingresos, ingresosPor: por('ingreso'), ingresosUSD, recuperos, recuperosPor: por('recupero'),
       gastos: gastosAuto, gastosPor, gastosFijos: suma(Object.keys(gastosPor).filter(esCategoriaFija), k => gastosPor[k]),
       ...enPesos, enUSD, desde, hasta, meses, precioVenta,
       deposito: desgloseDeposito(custodia).custodia, seguroDelChofer: seg,

@@ -164,8 +164,10 @@ son `null`). Cada movimiento se pasa con el dólar de su día: primero el guarda
 cobro), después la serie de argentinadatos (último día hábil anterior, hasta `MAX_DIAS_ATRAS`); si no hay, queda sin convertir. El
 dólar de hoy (dolarapi, `cotizacion()`) solo vale para cosas de hoy, y la pantalla lo aclara. La app guarda la serie en
 `localStorage` (`flota-dolar-hist-<casa>`) y la pide una vez por día; el bot, en memoria y con 4 segundos de límite. `save` agrega
-`cotizacionDia` a los cobros, gastos y mantenimientos nuevos, nunca a los viejos. Moneda de la compra: `costoCompraMoneda` y
-`gastosPatentamientoMoneda` (`ARS` / `USD`); sin ese dato son pesos "a confirmar". Los formularios usan `src/moneda-ui.js`.
+`cotizacionDia` a los cobros, gastos y mantenimientos nuevos, nunca a los viejos. Moneda de la compra: `costoCompraMoneda`,
+`gastosPatentamientoMoneda` y `costoTransferenciaMoneda` (`ARS` / `USD`); sin ese dato son pesos "a confirmar". Lo invertido es
+compra + patentamiento + `costoTransferencia` (ponerlo a nombre de LD; con `yaTransferido` no suma). `tituloTransferido` es otra
+cosa: la transferencia al chofer que terminó de pagar un financiado. Los formularios usan `src/moneda-ui.js`.
 
 ## Funciones de Supabase
 
