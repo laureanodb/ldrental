@@ -40,6 +40,7 @@ import { consultaPatenteView, rondaPatente, pasoPatente, cambiarLugarPatente, ab
 import { referidosView, guardarReglaReferido, darPremioReferido } from './forms/referidos.js';
 import { agendaView } from './forms/agenda.js';
 import { cajaChicaView, guardarCajaChica } from './forms/caja-chica.js';
+import { onPeriodoGasto } from './forms/periodo-gasto.js';
 import { bienvenidaForm, enviarBienvenida, copiarBienvenida, bienvenidaConfigForm, guardarBienvenidaConfig, volverTextoBienvenida } from './forms/bienvenida.js';
 import { mensajeATodosForm, armarMensajeATodos } from './forms/mensajes.js';
 import { danosView, clickMapaDano, nuevoDanoForm, guardarDano, repararDano } from './forms/danos.js';
@@ -69,7 +70,7 @@ import { listaDeCompraForm, guardarCoberturaPanol } from './views/stock.js';
 import { repuestoForm, saveRepuesto, delRepuesto, movimientoStockForm, guardarMovimientoStock, delMovimientoStock, onRepuestoCat, prestarHerramientaForm, guardarPrestamo, devolverHerramienta, inventarioPanolForm, guardarInventarioPanol, inventariosAnteriores, verInventario, kitsPanolView, kitPanolForm, addKitRow, guardarKitPanol, borrarKitPanol, usarKitForm, guardarUsoKit, exportarPanolExcel, ventaPanolForm, calcVentaPanol, guardarVentaPanol } from './forms/repuesto.js';
 import { contratoForm, renovarContratoForm, limpiarFirmaContrato, generarContrato, compartirContrato, generarConstanciaCesion, mandarContratoAFirmar, avisoFirmaRemota, cancelarFirmaRemota, descargarContratoFirmado, copiarLinkFirma } from './contrato.js';
 import { activarPush, desactivarPush, guardarHorarioPush, guardarPreferenciasPush } from './push.js';
-import { marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, driverForm, saveDriver, delDriver, addTelRow, toggleInactivo, aprobarProspecto, onFotoPerfil, regenerarLinkPortal, copiarLinkPortal, togglePortalDesactivado, setTabChofer, liquidacionForm, addConceptoRow, confirmarLiquidacion, toggleFavoritoChofer, agregarComunicacion, borrarComunicacion } from './forms/driver.js';
+import { marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, driverForm, saveDriver, delDriver, addTelRow, toggleInactivo, aprobarProspecto, onFotoPerfil, regenerarLinkPortal, copiarLinkPortal, togglePortalDesactivado, setTabChofer, liquidacionForm, actualizarLiquidacion, addConceptoRow, confirmarLiquidacion, toggleFavoritoChofer, agregarComunicacion, borrarComunicacion } from './forms/driver.js';
 import { goMas, filtrarMas, PAGINAS_MAS, ejecutarAccionMas } from './views/mas.js';
 import { anotarPaginaMas } from './rutas.js';
 import { depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger } from './forms/deposito.js';
@@ -139,7 +140,7 @@ Object.assign(window, { historialCambiosView, historialImportarView, confirmarPr
   kitsPanolView, kitPanolForm, addKitRow, guardarKitPanol, borrarKitPanol, usarKitForm, guardarUsoKit, exportarPanolExcel, guardarCoberturaPanol, ventaPanolForm, calcVentaPanol, guardarVentaPanol,
   activarPush, desactivarPush, guardarHorarioPush, guardarPreferenciasPush,
   contratoForm, renovarContratoForm, limpiarFirmaContrato, generarContrato, compartirContrato, generarConstanciaCesion,
-  driverForm, saveDriver, delDriver, addTelRow, toggleInactivo, aprobarProspecto, onFotoPerfil, regenerarLinkPortal, copiarLinkPortal, togglePortalDesactivado, setTabChofer, liquidacionForm, addConceptoRow, confirmarLiquidacion, toggleFavoritoChofer, agregarComunicacion, borrarComunicacion,
+  driverForm, saveDriver, delDriver, addTelRow, toggleInactivo, aprobarProspecto, onFotoPerfil, regenerarLinkPortal, copiarLinkPortal, togglePortalDesactivado, setTabChofer, liquidacionForm, actualizarLiquidacion, addConceptoRow, confirmarLiquidacion, toggleFavoritoChofer, agregarComunicacion, borrarComunicacion,
   adelantoForm, guardarAdelanto, borrarAdelanto,
   depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger,
   payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
@@ -158,7 +159,7 @@ Object.assign(window, { historialCambiosView, historialImportarView, confirmarPr
   gastosGeneralesView, gastoGeneralForm, onGastoGeneralCat, saveGastoGeneral, delGastoGeneral, gastoRecurrenteForm, onGastoRecurrenteCat, saveGastoRecurrente, delGastoRecurrente,
   proveedoresView, saveProveedor, delProveedor,
   usuariosView, cambiarRol, toggleActivo, auditoriaView, auditCargarMas, auditFiltrar, historialAutoView, mapaFlotaView,
-  conectarGoogleUI,
+  conectarGoogleUI, onPeriodoGasto,
 });
 
 // Pantallas que se usan menos: se bajan recién la primera vez que se abren, así la app arranca más rápido.

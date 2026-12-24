@@ -3,14 +3,14 @@ import { carById, driverName, calc, isContract, saldoAdelantos, seguroPendiente 
 import { money, moneyUSD, fdate, iso, today } from './utils.js';
 import { settings } from './settings.js';
 import { toast } from './modal.js';
-import { METODOS_PAGO } from './constants.js';
+import { nombreMetodo } from './constants.js';
 import { de } from './memo.js';
 import { save } from './data.js';
-import { esImputado } from './imputacion-cierre.js';
+import { pagaSaldoAlquiler } from './imputacion-cierre.js';
 import { membrete, pies, proximoNumero } from './membrete.js';
 
-const conceptoCobro = (t, p) => esImputado(p) ? 'Alquiler (saldo del contrato)' : ({ alquiler: 'Alquiler semanal', cuota: 'Cuota de financiación', seguro: 'Seguro del auto', multa: 'Multas', adelanto: 'Devolución de adelanto', cargo: 'Otras deudas' })[t] || 'Otro';
-const metodoLabel = m => ((METODOS_PAGO.find(x => x[0] === m) || [])[1]) || '';
+const conceptoCobro = (t, p) => pagaSaldoAlquiler(p) ? 'Alquiler (saldo del contrato)' : ({ alquiler: 'Alquiler semanal', cuota: 'Cuota de financiación', seguro: 'Seguro del auto', multa: 'Multas', adelanto: 'Devolución de adelanto', cargo: 'Otras deudas' })[t] || 'Otro';
+const metodoLabel = nombreMetodo;
 
 async function construirRecibo(paymentId) {
   const p = de('payments', 'id', paymentId)[0];
@@ -84,8 +84,8 @@ export async function estadoCuentaPDF(driverId) {
       let totalARS = 0, totalUSD = 0;
       pagos.forEach(p => {
         if (y > 270) { doc.addPage(); y = 20; }
-        const concepto = p.tipo === 'alquiler' ? 'Alquiler' : p.tipo === 'cuota' ? 'Cuota' : p.tipo === 'seguro' ? 'Seguro' : esImputado(p) ? 'Alquiler (saldo)' : 'Otro';
-        const metodo = (METODOS_PAGO.find(x => x[0] === p.metodo) || [0, ''])[1];
+        const concepto = p.tipo === 'alquiler' ? 'Alquiler' : p.tipo === 'cuota' ? 'Cuota' : p.tipo === 'seguro' ? 'Seguro' : pagaSaldoAlquiler(p) ? 'Alquiler (saldo)' : 'Otro';
+        const metodo = nombreMetodo(p.metodo);
         const monto = p.tipo === 'cuota' ? moneyUSD(p.monto) : money(p.monto);
         if (p.tipo === 'cuota') totalUSD += (+p.monto || 0); else totalARS += (+p.monto || 0);
         doc.text(fdate(p.fecha), margin, y); doc.text(concepto, margin + 30, y); doc.text(metodo, margin + 100, y); doc.text(monto, margin + width - 25, y); y += 6;

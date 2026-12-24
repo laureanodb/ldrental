@@ -5,7 +5,7 @@ import { openModal, closeModal, toast } from './modal.js';
 import { saveMany, remove } from './data.js';
 import { render } from './nav.js';
 import { esc } from './utils.js';
-import { carById, driverName } from './calc.js';
+import { carById, driverName, cobrosEnPlata } from './calc.js';
 import { isAdmin } from './roles.js';
 import { settings, saveSettings, SYNC_KEYS } from './settings.js';
 import { movimientosCajaChica, restaurarCajaChica } from './forms/caja-chica.js';
@@ -114,14 +114,15 @@ export function archivarCobrosViejosForm() {
 export function actualizarInfoArchivar() {
   const el = document.getElementById('av_fecha'); const info = document.getElementById('av_info');
   if (!el || !info) return;
-  const n = S.payments.filter(p => p.fecha < el.value).length;
+  const n = cobrosEnPlata().filter(p => p.fecha < el.value).length;
   const nEnc = S.encuestas.filter(e => e.fecha < el.value).length;
   const nAs = (settings.autoseguroFondo || []).filter(t => t.fecha < el.value).length;
   info.textContent = n + ' cobro' + (n === 1 ? '' : 's') + ', ' + nEnc + ' encuesta' + (nEnc === 1 ? '' : 's') + ' y ' + nAs + ' movimiento' + (nAs === 1 ? '' : 's') + ' de autoseguro se van a exportar y eliminar.';
 }
 export async function archivarCobrosViejos() {
   const el = document.getElementById('av_fecha'); if (!el) return;
-  const viejos = S.payments.filter(p => p.fecha < el.value);
+  // Los cobros hechos con el depósito no se archivan: van unidos a su movimiento de depósito.
+  const viejos = cobrosEnPlata().filter(p => p.fecha < el.value);
   const encViejas = S.encuestas.filter(e => e.fecha < el.value);
   const asViejos = (settings.autoseguroFondo || []).filter(t => t.fecha < el.value);
   if (!viejos.length && !encViejas.length && !asViejos.length) { toast('No hay nada para archivar'); closeModal(); return; }

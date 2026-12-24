@@ -4,7 +4,7 @@ import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { TIPOS, VENC, COMBUSTIBLES, GASTO_CATS, MULTA_ESTADOS, MOTIVOS_REEMPLAZO, TIPOS_SINIESTRO, SINIESTRO_ESTADOS, ASEGURADORAS, TRANSMISIONES, COBERTURAS_SEGURO, ELEMENTOS_SEGURIDAD, CUMPLIMIENTO_NORMATIVO_ITEMS, RECLAMO_SEGURO_ESTADOS, STOCK_UNIDADES } from '../constants.js';
-import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, resultadoVenta, fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
+import { seguroPaga, isContract, calc, finFinanciado, driverName, diasEnTaller, planMantenimientoDefault, estadoPlanItem, textoRestante, badge, estadoMultaCls, rentabilidadAuto,fichaTecnica, estadoGeneralAuto, mejorPeorMesAuto, lineaDeTiempoAuto, contratoVencimiento, vs, gastosFijosMensuales, historialGastosFijos, comparacionGastoFijo, movimientosSalidaPorAuto, gastosRepuestosPorAuto, multasDelAuto, montosHistorialVisibles, deudaAlquilerAuto } from '../calc.js';
 import { seccionOrdenes } from './ordenes.js';
 import { seccionTurnos } from './portal-pedidos.js';
 import { campoGpsId } from './gps.js';
@@ -12,6 +12,8 @@ import { seccionConsultaAuto } from './consulta-multas.js';
 import { camposOrigenCompra, datosOrigenCompra, seccionPrecioMinimo } from './compras.js';
 import { camposFinanciado, seccionCargosFinanciados, onFrecuencia, datosFinanciado } from './financiados-ui.js';
 import { registraPagosEnApp } from '../financiados.js';
+import { FALTA_COSTO } from '../../supabase/functions/_shared/rentabilidad.js';
+import { netoHtml, revisarHtml } from '../rentabilidad-ui.js';
 import { seccionPapeles, seccionCedulas, seccionVtv, seccionBateria, seccionCubiertas, seccionValorMercado, campoSeguroApps, seccionCodigosFalla, badgeAutoProblema, completarAuto } from './auto-extra.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -33,6 +35,7 @@ import { grupo, botonesGrupos } from './grupos.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
+import { mesesDelGasto, textoMeses, textoReemplazo, vigentesDeAuto } from '../gastos-vigentes.js';
 import { rolDeAuto, rolDeAutoMin, sinPersonaTexto, esComprador } from '../personas.js';
 import { casillaComprador, mostrarCasillaComprador, aplicarCasillaComprador } from './personas-ui.js';
 import { SEGURO_PAGA, ayudaSeguroPaga, pasarSeguroDelMesAlChofer, renovacionSeguroHtml, seguroDocsHtml, tarjetaSeguroRecupera } from './car-seguro.js';
@@ -43,11 +46,15 @@ import { historialChoferesHtml } from './asignaciones-ui.js';
 import { aplicarDepositoAcordadoActivo, montoAcordadoTramo } from '../depositos-contrato.js';
 import { desgloseCobradoPorChofer } from '../asignaciones.js';
 import { historialConCambio, desdeReal, reanclarTarifas } from '../tramos.js';
+import { cerrarYGuardar, avisoSaldoAPasar, textoSaldoPasado, unaALaVez } from '../cierre.js';
+import { abrirTramo, errorInicioNuevo, esAlquilerVigente, sinContratoAnterior } from '../../supabase/functions/_shared/cierre-contrato.js';
 import { camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
 export * from './car-seguro.js';
 export * from './car-acciones.js';
 
 const gastoCatLabel = k => (GASTO_CATS.find(x => x[0] === k) || [0, 'Gasto'])[1];
+// El mes de un recibo de seguro o patente, solo si no se deduce de la fecha.
+const periodoRecibo = g => { const L = mesesDelGasto(g); return g.mesCorresponde && (L.length > 1 || L[0] !== String(g.fecha || '').slice(0, 7)) ? ' · ' + textoMeses(L) : ''; };
 const unidadLabel = k => (STOCK_UNIDADES.find(x => x[0] === k) || [0, 'Unidad'])[1];
 
 // Cambio de chofer: cierra el tramo del anterior y abre el del nuevo. El tramo nuevo arranca en el
@@ -313,12 +320,12 @@ export function carForm(id) {
       }
     }
     if (canVerFinanzas() && !featureOculta('socios')) contrato += seccionSocios(c);
-    const mp = mejorPeorMesAuto(c);
+    const mp = canVerFinanzas() && mejorPeorMesAuto(c); // es el neto: solo quien ve las finanzas
     if (mp) {
       const mesLabel = k => new Date(k + '-02').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-      contrato += '<div class="sec-t">Mejor y peor mes</div><div class="card">' +
-      '<div class="row between small"><span class="muted">Mejor: ' + esc(mesLabel(mp.mejor[0])) + '</span><b style="color:var(--ok)">' + money(mp.mejor[1]) + '</b></div>' +
-      '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:var(--bad)">' + money(mp.peor[1]) + '</b></div></div>';
+      contrato += '<div class="sec-t">Mejor y peor mes (neto)</div><div class="card">' +
+      '<div class="row between small"><span class="muted">Mejor: ' + esc(mesLabel(mp.mejor[0])) + '</span><b style="color:' + (mp.mejor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(mp.mejor[1]) + '</b></div>' +
+      '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:' + (mp.peor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(mp.peor[1]) + '</b></div></div>';
     }
   }
   contrato += '<div id="contrato"><label class="f"><span id="lblpersona">' + rolDeAuto(c) + '</span><select id="c_chofer" data-prev="' + esc(c.choferId || '') + '"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '"' : '') + ' onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;' + (c.choferId ? 'if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'' : '') + '"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + S.drivers.filter(d => (!d.inactivo && !d.prospecto) || d.id === c.choferId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' + casillaComprador('c', c.tipo) +
@@ -383,7 +390,7 @@ export function carForm(id) {
       const HGF = historialGastosFijos(c);
       if (HGF.length) {
         gastos += '<details style="margin-bottom:8px"><summary class="small muted" style="cursor:pointer">Historial de seguro y patente pagados (' + HGF.length + ')</summary>' +
-        HGF.map(g => '<div class="row between small" style="padding:2px 0"><span>' + esc(gastoCatLabel(g.categoria)) + '</span><span class="muted">' + money(g.costo) + ' · ' + fdate(g.fecha) + '</span></div>').join('') + '</details>';
+        HGF.map(g => '<div class="row between small" style="padding:2px 0"><span>' + esc(gastoCatLabel(g.categoria)) + periodoRecibo(g) + '</span><span class="muted">' + (g.generadoAuto ? 'estimado ' : '') + money(g.costo) + ' · ' + fdate(g.fecha) + '</span></div>').join('') + '</details>';
       }
       const gfh = (c.gastoFijoHistorial || []).slice().reverse();
       if (gfh.length) {
@@ -402,9 +409,9 @@ export function carForm(id) {
 
     /* ---- Gastos (incluye multas y siniestros) ---- */
     const G = de('gastos', 'carId', c.id).filter(g => g.carId === c.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
-    const totalGastos = G.reduce((a, g) => a + (+g.costo || 0), 0);
+    const totalGastos = vigentesDeAuto(c.id).reduce((a, g) => a + (+g.costo || 0), 0);
     gastos += '<div class="sec-t row between">Gastos<span class="small muted">' + money(totalGastos) + ' en total</span></div>';
-    if (G.length) gastos += G.map(g => '<div class="card row"><div class="grow tap" onclick="' + (g.reclamoSeguro ? "reclamoSeguroForm('" + g.id + "')" : '') + '"><div>' + money(g.costo) + ' <span class="small muted">' + esc(gastoCatLabel(g.categoria)) + (g.sinFactura ? ' · sin factura' : '') + '</span></div><div class="small muted">' + fdate(g.fecha) + (g.proveedor ? ' · ' + esc(g.proveedor) : '') + (g.descripcion ? ' · ' + esc(g.descripcion) : '') + (g.files || []).filter(f => f.cat === 'factura').map(f => ' · <a class="tap" style="text-decoration:underline" onclick="event.stopPropagation();viewFile(\'' + esc(f.id) + '\',\'' + esc(f.name || 'factura') + '\')">ver factura</a>').join('') + '</div>' + (g.reclamoSeguro ? badge(g.reclamoEstado === 'aprobado' ? 'ok' : g.reclamoEstado === 'rechazado' ? 'bad' : 'warn', 'Seguro: ' + (RECLAMO_SEGURO_ESTADOS.find(x => x[0] === g.reclamoEstado) || [0, g.reclamoEstado])[1]) : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="event.stopPropagation();confirmDel(this,()=>delGasto(\'' + g.id + '\'))">Borrar</button>' : '') + '</div>').join('');
+    if (G.length) gastos += G.map(g => '<div class="card row"><div class="grow tap" onclick="' + (g.reclamoSeguro ? "reclamoSeguroForm('" + g.id + "')" : '') + '"><div>' + (textoReemplazo(g) ? '<s>' + money(g.costo) + '</s>' : money(g.costo)) + ' <span class="small muted">' + esc(gastoCatLabel(g.categoria)) + periodoRecibo(g) + (g.sinFactura ? ' · sin factura' : '') + '</span></div>' + (textoReemplazo(g) ? '<div class="small muted">' + esc(textoReemplazo(g)) + '</div>' : '') + '<div class="small muted">' + fdate(g.fecha) + (g.proveedor ? ' · ' + esc(g.proveedor) : '') + (g.descripcion ? ' · ' + esc(g.descripcion) : '') + (g.files || []).filter(f => f.cat === 'factura').map(f => ' · <a class="tap" style="text-decoration:underline" onclick="event.stopPropagation();viewFile(\'' + esc(f.id) + '\',\'' + esc(f.name || 'factura') + '\')">ver factura</a>').join('') + '</div>' + (g.reclamoSeguro ? badge(g.reclamoEstado === 'aprobado' ? 'ok' : g.reclamoEstado === 'rechazado' ? 'bad' : 'warn', 'Seguro: ' + (RECLAMO_SEGURO_ESTADOS.find(x => x[0] === g.reclamoEstado) || [0, g.reclamoEstado])[1]) : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="event.stopPropagation();confirmDel(this,()=>delGasto(\'' + g.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     gastos += '<button class="btn sec block" style="margin:8px 0 20px" onclick="gastoForm(\'' + c.id + '\')">+ Agregar gasto</button>';
     const MU = multasDelAuto(c);
     const estLabel = e => (MULTA_ESTADOS.find(x => x[0] === e) || [0, e])[1];
@@ -423,15 +430,11 @@ export function carForm(id) {
     /* ---- Historial ---- */
     hist += seccionPrecioMinimo(c);
     if (c.vendido && c.precioVenta) {
-      const r = resultadoVenta(c);
-      if (r) {
-        hist += '<div class="card"><div class="sec-t" style="margin-top:0">Resultado de la venta</div>' +
-        '<div class="row between small"><span class="muted">Costo de compra</span><span>' + money(r.costoCompra) + '</span></div>' +
-        '<div class="row between small"><span class="muted">Cobrado en alquiler</span><span>' + money(r.cobrado) + '</span></div>' +
-        '<div class="row between small"><span class="muted">Gastos</span><span>' + money(r.gastos) + '</span></div>' +
-        '<div class="row between small"><span class="muted">Precio de venta</span><span>' + money(r.precioVenta) + '</span></div>' +
-        '<div class="row between" style="margin-top:6px"><b>Resultado</b><b style="color:' + (r.resultado >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(r.resultado) + '</b></div></div>';
-      }
+      const r = rentabilidadAuto(c), fila = (l, v) => '<div class="row between small"><span class="muted">' + l + '</span><span>' + v + '</span></div>';
+      hist += '<div class="card"><div class="sec-t" style="margin-top:0">Resultado de la venta</div>' +
+        fila('Compra y patentamiento', r.invertido ? money(r.invertido) : FALTA_COSTO) + fila('Ingresos', money(r.ingresos)) + (r.recuperos ? fila('Recuperado del chofer', money(r.recuperos)) : '') +
+        fila('Gastos', money(r.gastos)) + fila('Precio de venta', money(r.precioVenta)) +
+        '<div class="row between" style="margin-top:6px"><b>Resultado</b>' + netoHtml({ neto: r.resultadoVenta, incompleto: r.incompleto || FALTA_COSTO }) + '</div>' + revisarHtml(r) + '</div>';
     }
     const LT = lineaDeTiempoAuto(c);
     if (LT.length) {
@@ -447,8 +450,8 @@ export function carForm(id) {
     hist += '<button class="btn sec block" style="margin-bottom:20px" onclick="traspasoForm(\'' + c.id + '\')">Traspaso (cambiar chofer con checklist)</button>';
     const H = (c.historialChoferes || []).slice().sort((a, b) => String(b.desde || '').localeCompare(String(a.desde || '')));
     if (H.length || c.choferId) {
-      const totalHistorico = isAdmin() ? de('payments', 'carId', c.id).filter(p => p.carId === c.id).reduce((a, p) => a + (+p.monto || 0), 0) : null;
-      hist += historialChoferesHtml(c) + (totalHistorico != null ? '<div class="small muted" style="margin:-2px 0 10px">Total cobrado en este auto: ' + (c.tipo === 'financiado' ? moneyUSD(totalHistorico) : money(totalHistorico)) + '</div>' : '');
+      const totalHistorico = isAdmin() ? rentabilidadAuto(c) : null;
+      hist += historialChoferesHtml(c) + (totalHistorico != null ? '<div class="small muted" style="margin:-2px 0 10px">Total cobrado en este auto (alquiler, cuotas y anticipos): ' + ([totalHistorico.ingresosUSD ? moneyUSD(totalHistorico.ingresosUSD) : '', totalHistorico.ingresos || !totalHistorico.ingresosUSD ? money(totalHistorico.ingresos) : ''].filter(Boolean).join(' y ')) + '</div>' : '');
       if (isAdmin() && c.tipo !== 'financiado') {
         const desglose = desgloseCobradoPorChofer(c);
         if (desglose.length > 1) {
@@ -456,7 +459,7 @@ export function carForm(id) {
           hist += '<div class="small muted" style="margin:8px 0 4px">Cobrado y rentabilidad por chofer</div>' +
           desglose.map(x => '<div style="margin-bottom:8px"><div class="row between small"><span>' + esc(driverName(x.choferId) || 'Chofer eliminado') + '</span><b>' + money(x.cobrado) + '</b></div>' +
           '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:3px 0"><div style="width:' + Math.round(x.cobrado / maxCobrado * 100) + '%;height:100%;background:var(--teal)"></div></div>' +
-          '<div class="small muted">Rentabilidad neta: <b style="color:' + (x.neta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(x.neta) + '</b></div></div>').join('');
+          '<div class="small muted">Rentabilidad neta: <b style="color:' + (x.neto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(x.neto) + '</b></div></div>').join('');
         }
       }
     }
@@ -585,7 +588,8 @@ function contratoSinChoferDelFormulario(tipo) {
   }, datosFinanciado());
 }
 let saveCarAvisoArmed = null;
-export async function saveCar(btn, id) {
+export function saveCar(btn, id) { return unaALaVez('contrato' + (id || ''), () => guardarFichaAuto(btn, id)); }
+async function guardarFichaAuto(btn, id) {
   const patente = val('c_patente').toUpperCase();
   if (!patente) { toast('Falta la patente'); return; }
   if (!patenteValida(patente) && avisarUnaVez('pat' + id, 'La patente no tiene el formato de siempre (AB 123 CD o ABC 123).', toast)) return;
@@ -611,10 +615,17 @@ export async function saveCar(btn, id) {
       pasoADisponible = true; tipo = 'disponible'; con = false;
     }
   }
-  // Pasar a Disponible o En taller un auto con chofer libera al chofer y cierra su contrato: se confirma una vez.
-  if (ex && ex.choferId && !con && !pasoADisponible && avisarUnaVez('liberar' + id, 'Al pasar el auto a ' + (TIPOS[tipo] || tipo) + ' se libera a ' + driverName(ex.choferId) + ' y se cierra su contrato (queda en el historial).', toast)) return;
   const hoy = iso(today());
+  const choferId = con ? val('c_chofer') : '';
+  // Cambiar o sacar el chofer (o pasar su alquiler a financiado) cierra el contrato que tenía.
+  const cierra = Boolean(ex && ex.choferId && (choferId !== ex.choferId || (esAlquilerVigente(ex) && tipo !== 'alquiler')));
+  const saldoQuePasa = cierra ? avisoSaldoAPasar(ex) : '';
+  const malInicio = cierra && choferId && choferId !== ex.choferId ? errorInicioNuevo(ex, val('c_inicio'), hoy) : '';
+  if (malInicio) { toast(malInicio, 'error'); return; }
+  // Pasar a Disponible o En taller un auto con chofer libera al chofer y cierra su contrato: se confirma una vez.
+  if (cierra && !con && !pasoADisponible && avisarUnaVez('liberar' + id, 'Al pasar el auto a ' + (TIPOS[tipo] || tipo) + ' se libera a ' + driverName(ex.choferId) + ' y se cierra su contrato (queda en el historial).' + (saldoQuePasa ? ' ' + saldoQuePasa : ''), toast)) return;
   const avisos = [];
+  if (saldoQuePasa && (con || pasoADisponible)) avisos.push('se cierra el contrato de ' + saldoQuePasa.replace(/\.$/, ''));
   if (con && val('c_inicio') && val('c_inicio') > hoy) avisos.push('el inicio del contrato es una fecha futura');
   VENC.forEach(v => {
     const nv = val('v_' + v[0]);
@@ -639,7 +650,6 @@ export async function saveCar(btn, id) {
     return;
   }
   saveCarAvisoArmed = null;
-  const choferId = con ? val('c_chofer') : '';
   const kmNuevo = +val('c_km') || 0;
   const kmViejo = ex ? (+ex.km || 0) : null;
   const kmHistorial = (ex && ex.kmHistorial) || [];
@@ -707,7 +717,20 @@ export async function saveCar(btn, id) {
   const anclado = mismoContrato ? reanclarTarifas(ex, o.inicio) : {};
   Object.assign(o, anclado);
   Object.assign(o, camposPorMontoEditado(anclado.tarifas ? Object.assign({}, ex, anclado, { inicio: o.inicio }) : ex, o, iso(today())));
-  if (tipo === 'alquiler' && choferId && document.getElementById('c_depositoAcordado')) Object.assign(o, aplicarDepositoAcordadoActivo(o, +val('c_depositoAcordado') || 0, uid()));
+  // Un contrato nuevo no hereda ajustes, corte de deuda ni tarifas del anterior (la deuda inicial es la que se cargó acá).
+  const { deudaInicial: _d, deudaInicialNota: _n, ...sinLoAnterior } = sinContratoAnterior();
+  if (ex && choferId && !ex.choferId) Object.assign(o, sinLoAnterior);
+  const conDeposito = () => { if (tipo === 'alquiler' && choferId && document.getElementById('c_depositoAcordado')) Object.assign(o, aplicarDepositoAcordadoActivo(o, depositoAcordado, uid())); };
+  const depositoAcordado = +val('c_depositoAcordado') || 0;
+  if (!cierra) conDeposito();
+  // Si se cierra un contrato, el auto que se guarda parte del historial ya cerrado y sin nada del chofer que se va.
+  const idTramo = uid();
+  const armar = limpio => {
+    Object.assign(o, sinLoAnterior, { historialChoferes: choferId ? abrirTramo(limpio, { id: idTramo, choferId, desde: o.inicio }) : limpio.historialChoferes });
+    ['tipoPrevioTaller', 'esReemplazoTemporalDe', 'reemplazoTemporalActivo', 'reemplazoTemporalCarId', 'reemplazoTemporalChoferId', 'reemplazoTemporalDesde'].forEach(k => { if (k in limpio) o[k] = limpio[k]; });
+    conDeposito();
+    return o;
+  };
   VENC.forEach(v => { o[v[0]] = val('v_' + v[0]); });
   o.vencHistorial = actualizarHistorialVenc(ex, o);
   completarAuto(ex, o);
@@ -717,12 +740,15 @@ export async function saveCar(btn, id) {
     const bajoAlq = avisoAlquilerBajo(tipo, o.monto); if (bajoAlq) { toast(bajoAlq); return; }
     if (tipo === 'financiado' && !o.cuotas) { toast('Completá la cantidad de cuotas'); return; }
   }
-  if (!(await save('cars', o))) return;
+  let cerrado = null;
+  if (cierra) { cerrado = await cerrarYGuardar(ex, { inicioNuevo: o.inicio, armar }); if (!cerrado) return; }
+  else if (!(await save('cars', o))) return;
+  const listo = 'Auto guardado' + (textoSaldoPasado(cerrado) ? '.' + textoSaldoPasado(cerrado) : '');
   if (o.seguroPaga === 'recupera' && seguroPaga(ex) !== 'recupera') await pasarSeguroDelMesAlChofer(o);
   if (o.gpsAlerta && !(ex && ex.gpsAlerta)) await marcarEnTaller(o.id);
   await adjuntarTituloPendiente(o);
   if (con && o.choferId) await aplicarCasillaComprador('c', o.choferId, o.tipo);
   // Chofer nuevo en el contrato: ofrecer el mensaje de bienvenida.
-  if (con && o.choferId && (!ex || ex.choferId !== o.choferId)) { toast('Auto guardado'); bienvenidaForm(o.id); return; }
-  closeModal(); toast('Auto guardado');
+  if (con && o.choferId && (!ex || ex.choferId !== o.choferId)) { toast(listo); bienvenidaForm(o.id); return; }
+  closeModal(); toast(listo);
 }

@@ -7,6 +7,8 @@ import { carById, proveedoresActivos } from '../calc.js';
 import { carForm } from './car.js';
 import { subirYLeerFactura, resumenFactura, opcionParecida } from '../factura.js';
 import { de } from '../memo.js';
+import { esEstimado, segurosACargoDe, vigentes } from '../gastos-vigentes.js';
+import { datosDelRecibo, onPeriodoGasto, periodoGastoHtml } from './periodo-gasto.js';
 
 export function gastoForm(carId) {
   const c = carById(carId);
@@ -20,8 +22,8 @@ export function gastoForm(carId) {
     const cat = GASTO_CATS.find(x => x[0] === k);
     return cat ? '<button type="button" class="btn sec sm" onclick="elegirCategoriaGasto(\'' + k + '\')">' + esc(cat[1].replace(/ \(.*\)/, '')) + '</button>' : '';
   }).join('') + '</div>' +
-  '<div class="two"><label class="f"><span>Categoría</span><select id="g_cat">' + GASTO_CATS.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
-  '<label class="f"><span>Fecha</span><input id="g_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
+  '<div class="two"><label class="f"><span>Categoría</span><select id="g_cat" onchange="onPeriodoGasto(\'g_\')">' + GASTO_CATS.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
+  '<label class="f"><span>Fecha</span><input id="g_fecha" type="date" value="' + iso(today()) + '" onchange="onPeriodoGasto(\'g_\')"></label></div>' + periodoGastoHtml('g_') +
   '<div class="two"><label class="f"><span>Costo</span><input id="g_costo" inputmode="decimal"></label>' +
   '<label class="f"><span>Km (opcional)</span><input id="g_km" inputmode="numeric"></label></div>' +
   '<label class="f"><span>Proveedor / taller</span><select id="g_proveedorSel" onchange="document.getElementById(\'g_proveedorOtroBox\').style.display=this.value===\'__otro__\'?\'\':\'none\'"><option value="">Sin especificar</option>' + proveedoresActivos().map(p => '<option value="' + esc(p.nombre) + '">' + esc(p.nombre) + '</option>').join('') + '<option value="__otro__">Otro (escribir)</option></select></label>' +
@@ -42,6 +44,7 @@ export async function leerFacturaGasto(carId) {
   const set = (id, v) => { const el = document.getElementById(id); if (el && v !== '' && v != null && v !== 0) el.value = v; };
   set('g_cat', d.categoria);
   if (d.fecha && d.fecha <= iso(today())) set('g_fecha', d.fecha);
+  onPeriodoGasto('g_');
   set('g_costo', d.total);
   set('g_km', d.km);
   if (d.proveedor) {
@@ -56,7 +59,7 @@ export async function leerFacturaGasto(carId) {
 }
 export function elegirCategoriaGasto(cat) {
   const sel = document.getElementById('g_cat'); if (!sel) return;
-  sel.value = cat;
+  sel.value = cat; onPeriodoGasto('g_');
   const costo = document.getElementById('g_costo'); if (costo) costo.focus();
 }
 let gastoDupArmed = null;
@@ -66,7 +69,8 @@ export async function saveGasto(carId, btn) {
   const fecha = val('g_fecha') || iso(today());
   if (fecha > iso(today())) { toast('La fecha del gasto no puede ser futura'); return; }
   const categoria = val('g_cat');
-  const dup = de('gastos', 'carId', carId).some(g => g.carId === carId && g.fecha === fecha && +g.costo === costo && g.categoria === categoria);
+  // Igual al estimado no es un duplicado: es el recibo que lo reemplaza.
+  const dup = de('gastos', 'carId', carId).some(g => g.carId === carId && !esEstimado(g) && g.fecha === fecha && +g.costo === costo && g.categoria === categoria);
   if (dup && gastoDupArmed !== btn) {
     gastoDupArmed = btn;
     toast('Ya existe un gasto igual ese día para este auto. Tocá Guardar de nuevo para confirmar');
@@ -79,10 +83,14 @@ export async function saveGasto(carId, btn) {
   const o = { id: uid(), carId, categoria, fecha, costo, km: val('g_km'), proveedor, descripcion: val('g_desc'), sinFactura: document.getElementById('g_sinFactura').checked, reclamoSeguro, reclamoEstado: reclamoSeguro ? 'pendiente' : '' };
   if (facturaGasto) o.files = [facturaGasto];
   if (facturaDatos && facturaDatos.numero) { o.facturaNumero = facturaDatos.numero; o.facturaCuit = facturaDatos.cuit || ''; }
-  // Seguro de un auto cuyo seguro se le cobra al chofer: queda a su cargo.
-  const car = carById(carId);
-  if (categoria === 'seguro' && car && car.seguroPaga === 'recupera' && car.choferId) o.recuperaDe = car.choferId;
-  if (await save('gastos', o)) { facturaGasto = null; facturaDatos = null; closeModal(); toast(o.recuperaDe ? 'Gasto registrado y sumado al seguro que debe ' + (de('drivers', 'id', car.choferId)[0] || {}).nombre : 'Gasto registrado'); }
+  // Mes al que corresponde y, si el seguro de ese auto se le cobra al chofer, a cargo de quién queda.
+  Object.assign(o, datosDelRecibo(o, carById(carId), 'g_'));
+  if (await save('gastos', o)) {
+    facturaGasto = null; facturaDatos = null; closeModal();
+    // Si reemplaza un estimado, sigue a cargo del chofer que tenía ese estimado.
+    const deben = !vigentes().some(g => g.id === o.id) ? [] : S.drivers.filter(d => segurosACargoDe(d.id).some(g => g.id === o.id)).map(d => d.nombre);
+    toast(deben.length ? 'Gasto registrado y sumado al seguro que debe ' + deben.join(' y ') : 'Gasto registrado');
+  }
 }
 export async function delGasto(id) {
   const g = de('gastos', 'id', id)[0];

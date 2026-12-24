@@ -1,6 +1,7 @@
 // Cobro a partir de la foto o el PDF de un comprobante mandado por WhatsApp: reglas puras, sin red ni base.
 // Las usa whatsapp-webhook. JavaScript puro, sin dependencias, para poder testearlas.
 import { fechaReal } from './gasto-foto.js';
+import { esCobroConDeposito } from './depositos.js';
 
 const sinAcentos = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const espacios = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -129,7 +130,7 @@ export function buscarCobroDuplicado(pagos, x) {
   const ref = refComparable(x.ref);
   const porRef = ref.length >= 4 && pagos.find(p => refComparable(refDePago(p)) === ref);
   if (porRef) return { pago: porRef, porRef: true };
-  const igual = pagos.find(p => p.choferId === x.choferId && String(p.fecha || '').slice(0, 10) === x.fecha && Math.abs((+p.monto || 0) - x.monto) < 0.01);
+  const igual = pagos.find(p => !esCobroConDeposito(p) && p.choferId === x.choferId && String(p.fecha || '').slice(0, 10) === x.fecha && Math.abs((+p.monto || 0) - x.monto) < 0.01);
   return igual ? { pago: igual, porRef: false } : null;
 }
 

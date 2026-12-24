@@ -7,6 +7,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { esperadoAlquiler } from '../_shared/tarifas.js';
 import { pagosDelContrato } from '../_shared/cobros-contrato.js';
+import { leerTabla } from '../_shared/leer-tabla.js';
 
 const AVISO_DIAS = 15;
 // Los mismos vencimientos que la app (VENC en src/constants.js): el GNC son dos campos, oblea y prueba hidráulica.
@@ -31,17 +32,18 @@ Deno.serve(async () => {
     const hoyIso = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
     const hoy = new Date(hoyIso + 'T00:00:00');
 
-    const [{ data: carsRaw }, { data: paymentsRaw }, { data: multasRaw }, { data: driversRaw }] = await Promise.all([
-      sb.from('cars').select('id,data'),
-      sb.from('payments').select('id,data'),
-      sb.from('multas').select('id,data'),
-      sb.from('drivers').select('id,data'),
+    const [carsRaw, paymentsRaw, multasRaw, driversRaw] = await Promise.all([
+      leerTabla(sb, 'cars'),
+      leerTabla(sb, 'payments'),
+      leerTabla(sb, 'multas', { opcional: true }),
+      // Solo para los nombres: si falla, el aviso sale igual y dice "el chofer".
+      leerTabla(sb, 'drivers').catch((e: any) => { console.log(String(e)); return [] as any[]; }),
     ]);
     const nombreChofer: Record<string, string> = {};
-    (driversRaw || []).forEach((r: any) => { nombreChofer[r.id] = String((r.data && r.data.nombre) || '').split(' ')[0] || 'chofer'; });
-    const cars = (carsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
-    const payments = (paymentsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
-    const multas = (multasRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
+    driversRaw.forEach((r: any) => { nombreChofer[r.id] = String((r.data && r.data.nombre) || '').split(' ')[0] || 'chofer'; });
+    const cars = carsRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
+    const payments = paymentsRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
+    const multas = multasRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
 
     let vencUrgentes = 0;
     for (const c of cars) {
@@ -107,9 +109,10 @@ Deno.serve(async () => {
       return new Response(JSON.stringify({ ok: true, enviado: false, motivo: 'nada urgente' }), { headers: { 'Content-Type': 'application/json' } });
     }
 
-    const { data: subs } = await sb.from('push_subscriptions').select('id,endpoint,p256dh,auth,prefs,ultimo_envio');
+    // Si no se pueden leer los dispositivos no se manda nada, como siempre.
+    const subs = await leerTabla(sb, 'push_subscriptions', { columnas: 'id,endpoint,p256dh,auth,prefs,ultimo_envio' }).catch((e: any) => { console.log(String(e)); return [] as any[]; });
     let enviados = 0, fallidos = 0, agrupados = 0;
-    for (const s of subs || []) {
+    for (const s of subs) {
       if (s.ultimo_envio === hoyIso) { agrupados++; continue; }
       const prefs = s.prefs || {};
       const partes: string[] = [];

@@ -5,19 +5,21 @@
 // app (calc, seguroPendiente, multas, adelantos), así siempre coinciden.
 import { S } from '../state.js';
 import { esc, val, uid, money, moneyUSD, fdate, iso, today, parse } from '../utils.js';
-import { isContract, calc, pagosDelContrato, esSeguroRecuperable, badge, saldosCuenta, estadoPlan } from '../calc.js';
-import { METODOS_PAGO } from '../constants.js';
+import { isContract, calc, pagosDelContrato, badge, saldosCuenta, estadoPlan, desgloseDepositoChofer } from '../calc.js';
+import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
+import { nombreMetodo } from '../constants.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { canVerFinanzas } from '../roles.js';
 import { settings } from '../settings.js';
-import { esImputado, abonoOtras } from '../imputacion-cierre.js';
+import { esImputado, pagaSaldoAlquiler, abonoOtras } from '../imputacion-cierre.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { de } from '../memo.js';
+import { mesesDelGasto, segurosACargoDe, textoMeses } from '../gastos-vigentes.js';
 import { membrete, pies, proximoNumero } from '../membrete.js';
 import { vencimientosAlquiler } from '../../supabase/functions/_shared/tarifas.js';
 
-const metodoLabel = m => (METODOS_PAGO.find(x => x[0] === m) || [0, ''])[1];
+const metodoLabel = nombreMetodo;
 const mon = (m, n) => (m === 'USD' ? moneyUSD(n) : money(n));
 
 export function movimientosCuenta(driverId) {
@@ -45,9 +47,9 @@ export function movimientosCuenta(driverId) {
     });
     if (i.adelantoAplicado) M.push({ fecha: iso(today()), concepto: 'Cubierto con semana adelantada', detalle: c.patente || '', cargo: 0, abono: i.adelantoAplicado, moneda });
   });
-  de('gastos', 'recuperaDe', driverId).filter(g => esSeguroRecuperable(g) && g.recuperaDe === driverId).forEach(g => {
+  segurosACargoDe(driverId).forEach(g => {
     const c = de('cars', 'id', g.carId)[0];
-    M.push({ fecha: g.fecha, concepto: 'Seguro', detalle: (c ? c.patente : '') + (g.fecha ? ' · ' + g.fecha.slice(5, 7) + '/' + g.fecha.slice(0, 4) : ''), cargo: +g.costo || 0, abono: 0, moneda: 'ARS' });
+    M.push({ fecha: g.fecha, concepto: 'Seguro', detalle: [c ? c.patente : '', textoMeses(g.mesesDeLaParte || mesesDelGasto(g)), g.generadoAuto ? 'estimado' : 'según recibo'].filter(Boolean).join(' · '), cargo: +g.costo || 0, abono: 0, moneda: 'ARS' });
   });
   de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'seguro').forEach(p => {
     M.push({ fecha: p.fecha, concepto: 'Pago de seguro', detalle: metodoLabel(p.metodo), cargo: 0, abono: +p.monto || 0, moneda: 'ARS' });
@@ -59,7 +61,7 @@ export function movimientosCuenta(driverId) {
   const d = de('drivers', 'id', driverId)[0];
   // Otras deudas cargadas a mano y lo cobrado como "Otras deudas".
   ((d && d.cargosOtros) || []).forEach(x => M.push({ fecha: x.fecha, concepto: x.concepto || 'Otra deuda', detalle: x.nota || '', cargo: +x.monto || 0, abono: 0, moneda: 'ARS' }));
-  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').forEach(p => M.push({ fecha: p.fecha, concepto: esImputado(p) ? 'Pago de alquiler (saldo del contrato cerrado)' : 'Pago de otras deudas', detalle: [metodoLabel(p.metodo), esImputado(p) && p.imputadoACargo.excedente ? 'pagó ' + money(p.monto) + ', ' + money(p.imputadoACargo.excedente) + ' sin imputar' : ''].filter(Boolean).join(' · '), cargo: 0, abono: abonoOtras((d && d.cargosOtros) || [], p), moneda: 'ARS' }));
+  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').forEach(p => M.push({ fecha: p.fecha, concepto: pagaSaldoAlquiler(p) ? 'Pago de alquiler (saldo del contrato cerrado)' : 'Pago de otras deudas', detalle: [metodoLabel(p.metodo), esImputado(p) && p.imputadoACargo.excedente ? 'pagó ' + money(p.monto) + ', ' + money(p.imputadoACargo.excedente) + ' sin imputar' : ''].filter(Boolean).join(' · '), cargo: 0, abono: abonoOtras((d && d.cargosOtros) || [], p), moneda: 'ARS' }));
   ((d && d.adelantos) || []).forEach(a => {
     const m = +a.monto || 0; if (!m) return;
     M.push({ fecha: a.fecha, concepto: m > 0 ? 'Adelanto' : 'Devolución de adelanto', detalle: a.motivo || '', cargo: m > 0 ? m : 0, abono: m < 0 ? -m : 0, moneda: 'ARS' });
@@ -100,7 +102,7 @@ export function cuentaCorrienteView(driverId, todo) {
     linea('Alquiler', s.alquiler) + linea('Seguro', s.seguro) + linea('Multas', s.multas) + linea(s.adelantos >= 0 ? 'Adelantos' : 'Adelantos (a favor)', Math.abs(s.adelantos)) + linea('Otras deudas', s.otras) +
     (s.usd || de('cars', 'choferId', driverId).some(c => c.choferId === driverId && c.tipo === 'financiado' && c.registrarPagosEnApp) ? '<div class="row between" style="margin-top:6px"><span class="muted">Debe en dólares (cuotas)</span><b style="font-size:18px;color:' + (s.usd > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + moneyUSD(s.usd) + '</b></div>' +
       (s.usd > 0 && cotizacion() ? '<div class="row between small muted"><span>En pesos hoy (' + esc(textoCotizacion()) + ')</span><span>' + money(enPesos(s.usd)) + '</span></div>' : '') : '') +
-    (s.deposito || s.semanaAdelantada ? '<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:6px">' + linea('Depósito de garantía (a favor)', s.deposito, 'ARS', 'var(--ok)') + linea('Semana adelantada sin usar (a favor)', s.semanaAdelantada, 'ARS', 'var(--ok)') + '</div>' : '') +
+    (s.deposito || s.semanaAdelantada ? '<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:6px">' + (s.deposito < 0 ? '<div class="small" style="color:var(--warn)">Depósito de garantía: ' + textoSaldoDeposito(desgloseDepositoChofer(driverId), money) + '</div>' : linea('Depósito de garantía (a favor)', s.deposito, 'ARS', 'var(--ok)')) + linea('Semana adelantada sin usar (a favor)', s.semanaAdelantada, 'ARS', 'var(--ok)') + '</div>' : '') +
     '</div>';
   h += tarjetaPlan(d);
   if (canVerFinanzas()) h += '<button class="btn sec block" style="margin-bottom:10px" onclick="cargarDeudaForm(\'' + d.id + '\')">+ Cargar deuda (adelanto u otra)</button>';
@@ -184,7 +186,7 @@ export async function cuentaCorrientePDF(driverId) {
     doc.setFontSize(11);
     if (s.usd) { doc.text('Debe en dólares (cuotas): ' + moneyUSD(s.usd), mg, y); y += 6; }
     doc.setFontSize(9);
-    if (s.deposito) { doc.text('Depósito de garantía a favor: ' + money(s.deposito), mg, y); y += 5; }
+    if (s.deposito > 0) { doc.text('Depósito de garantía a favor: ' + money(s.deposito), mg, y); y += 5; }
     const e = estadoPlan(d);
     if (e) { y += 2; doc.text('Plan de pagos: ' + e.p.cuotas + ' cuotas semanales de ' + mon(e.p.moneda, e.p.montoCuota) + ' desde el ' + fdate(e.p.inicio) + ' — ' + (e.cumplido ? 'cumplido' : e.alDia ? 'al día' : 'atrasado ' + mon(e.p.moneda, e.atraso)), mg, y); y += 6; }
     y += 4;

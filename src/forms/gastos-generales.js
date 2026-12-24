@@ -6,6 +6,7 @@ import { save, remove } from '../data.js';
 import { proveedoresActivos, badge, montoSugeridoGasto } from '../calc.js';
 import { canDelete } from '../roles.js';
 import { de } from '../memo.js';
+import { vigentes } from '../gastos-vigentes.js';
 
 const catLabel = k => (GASTO_CATS.find(x => x[0] === k) || [0, 'Gasto'])[1];
 
@@ -14,7 +15,7 @@ export function gastosGenerales() {
 }
 export function gastosGeneralesDelMes() {
   const mesActual = iso(today()).slice(0, 7);
-  return gastosGenerales().filter(g => (g.fecha || '').slice(0, 7) === mesActual).reduce((a, g) => a + (+g.costo || 0), 0);
+  return vigentes().filter(g => !g.carId && (g.fecha || '').slice(0, 7) === mesActual).reduce((a, g) => a + (+g.costo || 0), 0);
 }
 export function gastosGeneralesView() {
   const G = gastosGenerales();

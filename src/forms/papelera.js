@@ -6,6 +6,7 @@ import { esc, uid, today, fdate, money, moneyUSD, parse, days } from '../utils.j
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
+import { aplicacionDe } from '../deposito-aplicado.js';
 import { settings, saveSettings } from '../settings.js';
 
 const DIAS = 30, MAX = 300;
@@ -46,6 +47,9 @@ export function papeleraView() {
 export async function restaurarPapelera(id) {
   const x = vigentes().find(v => v.id === id); if (!x) return;
   let ok = false;
+  if (aplicacionDe(x.col, x.obj)) {
+    toast('Ese registro es parte de un depósito aplicado a una deuda y no se puede recuperar solo: la deuda y el depósito dejarían de coincidir. Reactivá al chofer y volvé a hacer la liquidación final.', 'error'); return;
+  }
   if (x.col === 'ordenes') {
     const c = de('cars', 'id', x.extra && x.extra.carId)[0];
     if (!c) { toast('El auto de esa orden ya no existe'); return; }

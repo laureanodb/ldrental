@@ -75,6 +75,39 @@ el mismo campo, pregunta cuál dejar.
 **Mes cerrado:** `settings.mesesCerrados`. Cobros, gastos, depósitos y mantenimientos de un
 mes cerrado solo los toca un administrador, y queda en la auditoría como cambio sensible.
 
+**Depósito de garantía:** qué movimientos de `depositos` lo forman y cuánto queda se define solo en
+`supabase/functions/_shared/depositos.js` (lo usan la app, el portal y el bot). Es una deuda de la
+empresa con el chofer; pasa a ser ingreso recién cuando se aplica a una deuda: un movimiento `aplicacion`
+(negativo, con `paymentId`) más un cobro con `metodo: 'deposito'`, que no es plata nueva (no va a la caja ni al
+cruce con el banco). Los dos se borran juntos (`src/deposito-aplicado.js`). Lo que se devuelve es un movimiento
+`devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato.
+
+**Cierre de contrato:** hay una sola lógica, `supabase/functions/_shared/cierre-contrato.js` (app y bot). Cierra
+el tramo con su `saldoFinal`, pasa el alquiler adeudado a `cargosOtros` del chofer que se va (id fijo
+`saldo-<tramo>`, así repetir no duplica) y deja el auto limpio. En la app se guarda con `src/cierre.js`: primero la
+deuda del chofer, después el auto. La liquidación final (`src/liquidacion.js`) usa ese cierre, aplica el depósito
+con ids fijos y guarda su avance en `driver.liquidacion` para poder continuarla si se corta.
+
+**Pagos después del cierre:** de qué contrato es un pago y qué deuda baja se decide en
+`supabase/functions/_shared/imputacion-cierre.js` (Registrar cobro, cobro repartido, importación, comprobante del
+portal y bot). El cobro queda con tipo `cargo` e `imputadoACargo` (el saldo se calcula mirando los cobros, no se copia)
+y con `fueraDeContrato: true`, que hace que nunca cuente para el contrato actual del auto. Los contratos viejos cerrados
+sin deuda anotada se calculan en `src/deuda-cierre-viejo.js` y se anotan a mano desde "Revisar tramos".
+
+**Gastos vigentes (seguro y patente):** la app crea un estimado por auto, categoría y mes (`src/recurrentes.js`,
+`generadoAuto`, id fijo `auto-<auto>-<categoría>-<mes>`; los generales, `recurrente-<id>-<mes>`) con `save(..., { soloSiFalta: true })`,
+que nunca pisa uno que ya existe. El recibo real (`mesCorresponde`, `mesesCubre`) lo reemplaza al leer: el estimado queda
+en la base sin cambios. La regla está solo en `supabase/functions/_shared/gastos-vigentes.js` (app, portal y bot). **Toda suma
+de gastos sale de ahí** (en la app, `src/gastos-vigentes.js`), nunca de `S.gastos`: `vigentes` para totales y `porCargo`
+para separar lo que se le cobra al chofer, porque el recibo sigue a cargo de quien tenía el estimado (`recuperaDe`).
+
+**Rentabilidad por auto:** la única cuenta está en `supabase/functions/_shared/rentabilidad.js`, para la app (`rentabilidadAuto`
+en `src/calc.js`) y el bot. `neto = ingresos + recuperos − gastos`, desde la compra; `enPeriodo` da la misma cuenta entre dos
+fechas. No sumar cobros o gastos de un auto por otro lado. Lo dudoso no se corrige ni se inventa: va en `revisar`. Los financiados
+(o que lo fueron) tienen `neto: null` e `incompleto`, porque sus cobros están en Kuotta. Los gastos sin auto van en `generales`.
+Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'panol'` en el cobro de una venta del pañol, y `multaId` /
+`siniestroId` en el descuento del depósito; los registros viejos se reconocen por la nota o el monto.
+
 ## Funciones de Supabase
 
 | Función | Para qué | Sin usuario |
@@ -93,6 +126,21 @@ mes cerrado solo los toca un administrador, y queda en la auditoría como cambio
 Se publican solas al cambiar en `main` (`.github/workflows/funciones.yml`) si está el
 secreto `SUPABASE_ACCESS_TOKEN` en GitHub. La configuración de cada una está en
 `supabase/config.toml`.
+
+**Leer una tabla entera:** Supabase corta cada pedido en 1000 filas sin avisar, también con
+`limit(5000)`. Usar siempre `leerTabla` (`supabase/functions/_shared/leer-tabla.js`), que lee
+de a páginas y tira error si falla alguna.
+
+**Secretos del webhook de WhatsApp** (Supabase → Edge Functions → Secrets):
+
+- `WHATSAPP_APP_SECRET` (recomendado): se saca de Meta → la app → Configuración → Básica →
+  App Secret (clave secreta de la app). Con él, `whatsapp-webhook` valida la firma
+  `X-Hub-Signature-256` de cada mensaje y responde 403 sin procesar nada si falta o no
+  coincide. Sin él, el bot funciona igual y deja un aviso en el log. Tiene que ser el de la
+  misma app que manda los mensajes: con uno equivocado se rechazan todos.
+- `WHATSAPP_VERIFY_TOKEN`: una clave larga inventada, la misma que se escribe en Meta al
+  configurar el webhook (token de verificación). No hay valor por defecto: sin él esa
+  verificación da 403. No afecta la llegada de mensajes.
 
 ## Seguridad
 

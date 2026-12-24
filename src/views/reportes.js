@@ -1,12 +1,15 @@
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD, today, fdate, iso } from '../utils.js';
-import { plate, rentabilidadAuto, driverTotalPagado, driverName, activeCars, isContract, calc, cobradoDelMes, cobradoDelMesUSD, diasEnTaller, gastoMantenimientoAuto, costoTotalAuto, gastosPorCategoria, rankingMultasChoferes, resumenAnual, siniestrosDeAuto, rankingSiniestrosChoferes, comparativaChoferes, comparativaAutos, puntoEquilibrio, rankingMensualChoferes, rankingRoiAutos, porcentajePerdidaGanancia, saludChoferes, alertasTendencia, proyeccionRentabilidadTendencia, rentabilidadPorChofer, mapaCalorGastos, planRenovacionFlota, badge, tendenciaNps, flujoCajaSemanal, flujoCajaSemanalUSD, utilizacionFlota, mejorPeorMesAuto, indiceSaludFlota, segmentoMasRentable, gastosFijosMensuales, gastosFijosFlotaMensual, totalDepositosFlota, totalSemanaAdelantadaFlota, flujoCajaReal, rankingGastoRepuestosPorAuto, multasSinAtribuir, autosEnLaCalle } from '../calc.js';
+import { plate, rentabilidadAuto, driverTotalPagado, driverName, activeCars, isContract, calc, cobradoDelMes, cobradoDelMesUSD, diasEnTaller, gastoMantenimientoAuto, costoTotalAuto, gastosPorCategoria, rankingMultasChoferes, resumenAnual, siniestrosDeAuto, rankingSiniestrosChoferes, comparativaChoferes, comparativaAutos, gastosSinAuto,rankingMensualChoferes, rankingRoiAutos, porcentajePerdidaGanancia, saludChoferes, alertasTendencia, proyeccionRentabilidadTendencia, rentabilidadPorChofer, mapaCalorGastos, planRenovacionFlota, badge, tendenciaNps, flujoCajaSemanal, flujoCajaSemanalUSD, utilizacionFlota, mejorPeorMesAuto, indiceSaludFlota, segmentoMasRentable, gastosFijosMensuales, gastosFijosFlotaMensual, totalDepositosFlota, totalSemanaAdelantadaFlota, flujoCajaReal, rankingGastoRepuestosPorAuto, multasSinAtribuir, autosEnLaCalle } from '../calc.js';
 import { canVerFinanzas } from '../roles.js';
 import { GASTO_CATS, CANALES_PROSPECTO, MOTIVOS_REEMPLAZO } from '../constants.js';
 import { saldoAutoseguro } from '../autoseguro.js';
 import { settings, saveSettings } from '../settings.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { de } from '../memo.js';
+import { vigentes } from '../gastos-vigentes.js';
+import { FALTA_COSTO, INCOMPLETO, NOMBRE_CATEGORIA } from '../../supabase/functions/_shared/rentabilidad.js';
+import { netoHtml, revisarHtml } from '../rentabilidad-ui.js';
 
 function cobrosPorMes(n) {
   const t = today();
@@ -65,33 +68,39 @@ function seccionGrafico() {
 
 function seccionRankingRentabilidad(rows) {
   // Solo autos con movimientos, y sin repetir: con pocos autos, mejores y peores se reparten la lista.
-  const con = rows.filter(r => +r.cobrado || +r.gastos);
+  const con = rows.filter(r => r.neto != null && r.movimientos.length);
   if (con.length < 4) return '<h2>Mejores y peores por rentabilidad</h2><div class="card muted small">Todavía no hay datos suficientes: aparece cuando haya cobros o gastos cargados en al menos 4 autos.</div>';
   const n = Math.min(5, Math.floor(con.length / 2));
   const mejores = con.slice(0, n);
   const peores = con.slice(-n).reverse();
-  const fila = r => '<div class="card row between"><span>' + plate(r.c.patente) + '</span><b style="color:' + (r.neta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(r.neta) + '</b></div>';
+  const fila = r => '<div class="card row between"><span>' + plate(r.c.patente) + '</span>' + netoHtml(r) + '</div>';
   return '<h2>Mejores y peores por rentabilidad</h2>' +
   '<div class="sec-t">Mejores</div>' + mejores.map(fila).join('') +
   '<div class="sec-t">Peores</div>' + peores.map(fila).join('');
 }
 function seccionRentabilidad() {
   if (!canVerFinanzas()) return '';
-  const rows = activeCars().filter(c => c.tipo !== 'financiado').map(c => Object.assign({ c }, rentabilidadAuto(c))).sort((a, b) => b.neta - a.neta);
+  // Los que no tienen neto (financiados) van al final, con el motivo.
+  const todos = activeCars().map(c => Object.assign({ c }, rentabilidadAuto(c)));
+  const rows = todos.filter(r => r.neto != null).sort((a, b) => b.neto - a.neto).concat(todos.filter(r => r.neto == null));
   if (!rows.length) return '';
+  const linea = (l, v) => '<div class="row between small muted"><span>' + l + '</span><span>' + v + '</span></div>';
   let h = seccionRankingRentabilidad(rows);
-  h += '<h2>Rentabilidad por auto</h2>';
-  if (!rows.some(r => +r.cobrado)) h += '<div class="card small muted">Todavía no hay cobros cargados: la rentabilidad de cada auto va a salir en $ 0 o en negativo (solo gastos) hasta que cargues cobros.</div>';
-  h += rows.map(r => {
-    const eq = puntoEquilibrio(r.c);
-    return '<div class="card"><div class="row between"><div>' + plate(r.c.patente) + '</div><b style="color:' + (r.neta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(r.neta) + '</b></div>' +
-    '<div class="row between small muted" style="margin-top:4px"><span>Cobrado ' + money(r.cobrado) + '</span><span>Gastos ' + money(r.gastos) + '</span></div>' +
-    (r.gastosFijos ? '<div class="row between small muted"><span>Sin gastos fijos (seguro/patente)</span><span>' + money(r.netaSinFijos) + '</span></div>' : '') +
-    (r.costoCompra ? '<div class="small muted" style="margin-top:2px">Costo de compra: ' + money(r.costoCompra) + (r.cobrado >= r.costoCompra ? ' · ya recuperado' : ' · recuperado ' + Math.round(r.cobrado / r.costoCompra * 100) + '%') + '</div>' : '') +
-    (eq && !eq.recuperado && eq.semanas != null ? '<div class="small muted">Punto de equilibrio: faltan ' + eq.semanas + ' semana' + (eq.semanas === 1 ? '' : 's') + '</div>' : '') +
+  h += '<h2>Rentabilidad por auto</h2><div class="small muted" style="margin:0 2px 8px">Ingresos más lo recuperado del chofer, menos los gastos, desde que compraste cada auto.</div>';
+  if (!rows.some(r => r.ingresos || r.ingresosUSD)) h += '<div class="card small muted">Todavía no hay cobros cargados: la rentabilidad de cada auto va a salir en $ 0 o en negativo (solo gastos) hasta que cargues cobros.</div>';
+  h += rows.map(r => '<div class="card"><div class="row between"><div>' + plate(r.c.patente) + '</div>' + netoHtml(r) + '</div>' +
+    '<div class="row between small muted" style="margin-top:4px"><span>Ingresos ' + (r.ingresosUSD ? moneyUSD(r.ingresosUSD) + (r.ingresos ? ' y ' + money(r.ingresos) : '') : money(r.ingresos)) + '</span><span>Gastos ' + money(r.gastos) + '</span></div>' +
+    (r.recuperos ? linea('Recuperado del chofer (multas, daños, otros)', money(r.recuperos)) : '') +
+    (r.neto != null && r.gastosFijos ? linea('Sin gastos fijos (seguro/patente)', money(r.neto + r.gastosFijos)) : '') +
+    (r.invertido ? linea('Invertido (compra y patentamiento)', money(r.invertido)) : '') +
+    (r.roi != null ? linea('Retorno (ROI)', r.roi + '%') + (r.falta > 0 ? linea('Falta recuperar', money(r.falta)) : '') : '') +
+    (r.promedio != null ? linea('Neto por mes · últimos 6 meses', money(r.promedio) + ' · ' + money(r.promedio6)) : '') +
+    (r.incompleto ? '' : '<div class="small muted">Lo invertido: ' + esc(r.pago.texto) + '</div>') +
+    (r.deposito > 0 ? linea('Depósito guardado (no es ingreso)', money(r.deposito)) : '') +
     (diasEnTaller(r.c) ? '<div class="small muted">' + diasEnTaller(r.c) + ' días parado en taller</div>' : '') +
-    '</div>';
-  }).join('');
+    revisarHtml(r) + '</div>').join('');
+  const G = gastosSinAuto();
+  if (G.total) h += '<div class="card"><div class="row between"><span class="muted">Gastos generales (sin auto)</span><b>' + money(G.total) + '</b></div><div class="small muted">Van aparte: no se reparten entre los autos.' + (G.comprasPanol ? ' Incluyen ' + money(G.comprasPanol) + ' de compras para el pañol, que se cargan a cada auto recién cuando se usan.' : '') + '</div></div>';
   return h;
 }
 
@@ -117,7 +126,7 @@ function seccionPasivosChofer() {
   const adelanto = totalSemanaAdelantadaFlota();
   if (!deposito && !adelanto) return '';
   const max = Math.max(deposito, adelanto, 1);
-  return '<h2>Depósitos y semana adelantada</h2><div class="small muted" style="margin:0 2px 8px">Plata que la empresa tiene en su poder o ya cobró por adelantado.</div>' +
+  return '<h2>Depósitos y semana adelantada</h2><div class="small muted" style="margin:0 2px 8px">Los depósitos son plata de los choferes que la empresa guarda (también de los inactivos con saldo): se deben, no son un ingreso.</div>' +
   '<div class="card">' +
   '<div class="row between small"><span class="muted">Depósitos de garantía (pasivo)</span><b>' + money(deposito) + '</b></div>' +
   '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:' + Math.round(deposito / max * 100) + '%;background:var(--teal)"></div></div>' +
@@ -127,21 +136,21 @@ function seccionPasivosChofer() {
 }
 function seccionComparacionTipos() {
   if (!canVerFinanzas()) return '';
-  const alquiler = activeCars().filter(c => c.tipo === 'alquiler').map(c => rentabilidadAuto(c));
+  const alquiler = activeCars().filter(c => c.tipo === 'alquiler').map(c => rentabilidadAuto(c)).filter(r => r.neto != null);
   const financiado = activeCars().filter(c => c.tipo === 'financiado').map(c => rentabilidadAuto(c));
   if (!alquiler.length && !financiado.length) return '';
-  const promAlquiler = alquiler.length ? alquiler.reduce((a, r) => a + r.neta, 0) / alquiler.length : null;
-  const promFinanciadoUSD = financiado.length ? financiado.reduce((a, r) => a + r.cobrado, 0) / financiado.length : null;
+  const promAlquiler = alquiler.length ? alquiler.reduce((a, r) => a + r.neto, 0) / alquiler.length : null;
+  const promFinanciadoUSD = financiado.length ? financiado.reduce((a, r) => a + r.ingresosUSD, 0) / financiado.length : null;
   return '<h2>Alquiler vs. financiado</h2><div class="card">' +
   (promAlquiler != null ? '<div class="row between"><span class="muted">Alquiler · rentabilidad neta promedio (' + alquiler.length + ' auto' + (alquiler.length === 1 ? '' : 's') + ')</span><b style="color:' + (promAlquiler >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(promAlquiler) + '</b></div>' : '') +
-  (promFinanciadoUSD != null ? '<div class="row between" style="margin-top:4px"><span class="muted">Financiado · cobrado promedio (' + financiado.length + ' auto' + (financiado.length === 1 ? '' : 's') + ')</span><b>' + moneyUSD(promFinanciadoUSD) + '</b></div>' : '') +
+  (promFinanciadoUSD != null ? '<div class="row between" style="margin-top:4px"><span class="muted">Financiado · cobrado promedio (' + financiado.length + ' auto' + (financiado.length === 1 ? '' : 's') + ')</span><b>' + (promFinanciadoUSD ? moneyUSD(promFinanciadoUSD) : '—') + '</b></div><div class="small muted">Financiados: ' + INCOMPLETO + '</div>' : '') +
   '<div class="small muted" style="margin-top:8px">No son directamente comparables (distinta moneda y estructura), pero sirve para ver el peso de cada segmento en la flota.</div></div>';
 }
 function seccionRentabilidadChofer() {
   if (!canVerFinanzas()) return '';
   const rows = rentabilidadPorChofer();
   if (rows.length < 2) return '';
-  return '<h2>Rentabilidad por chofer</h2>' + rows.map(r => '<div class="card row between"><div><div>' + esc(driverName(r.driverId)) + '</div><div class="small muted">' + plate(r.c.patente) + '</div></div><b style="color:' + (r.neta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(r.neta) + '</b></div>').join('');
+  return '<h2>Rentabilidad por chofer</h2>' + rows.map(r => '<div class="card row between"><div><div>' + esc(driverName(r.driverId)) + '</div><div class="small muted">' + plate(r.c.patente) + '</div></div>' + netoHtml(r) + '</div>').join('');
 }
 function seccionResumenAnual() {
   if (!canVerFinanzas()) return '';
@@ -173,13 +182,13 @@ function seccionTablaComparativaAutos() {
   const rows = comparativaAutos();
   if (!rows.length) return '';
   const orden = ui.ordenCompAutos;
-  rows.sort((a, b) => orden === 'km' ? b.km - a.km : orden === 'taller' ? b.diasTaller - a.diasTaller : b.neta - a.neta);
+  rows.sort((a, b) => orden === 'km' ? b.km - a.km : orden === 'taller' ? b.diasTaller - a.diasTaller : (b.neto ?? -Infinity) - (a.neto ?? -Infinity) || 0);
   return '<h2>Comparativa de autos</h2>' +
   '<label class="f" style="margin-bottom:10px"><span>Ordenar por</span><select onchange="ui.ordenCompAutos=this.value;render()">' +
   '<option value="neta"' + (orden === 'neta' ? ' selected' : '') + '>Rentabilidad (mayor primero)</option>' +
   '<option value="km"' + (orden === 'km' ? ' selected' : '') + '>Kilometraje (mayor primero)</option>' +
   '<option value="taller"' + (orden === 'taller' ? ' selected' : '') + '>Días en taller (mayor primero)</option></select></label>' +
-  rows.map(x => '<div class="card"><div class="row between"><b>' + plate(x.c.patente) + '</b><b style="color:' + (x.neta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(x.neta) + '</b></div>' +
+  rows.map(x => '<div class="card"><div class="row between"><b>' + plate(x.c.patente) + '</b>' + netoHtml({ neto: x.neto, incompleto: INCOMPLETO }) + '</div>' +
   '<div class="row between small muted" style="margin-top:4px"><span>' + x.km.toLocaleString('es-AR') + ' km</span><span>' + x.diasTaller + ' días en taller</span></div></div>').join('');
 }
 
@@ -255,7 +264,7 @@ function seccionCostoTotalAuto() {
   const rows = activeCars().map(c => Object.assign({ c }, costoTotalAuto(c))).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
   if (!rows.length) return '';
   return '<h2>Costo total por auto</h2>' + rows.map(x => '<div class="card"><div class="row between"><span>' + plate(x.c.patente) + '</span><b>' + money(x.total) + '</b></div>' +
-  '<div class="small muted" style="margin-top:4px">' + [x.costoCompra ? 'Compra ' + money(x.costoCompra) : '', x.gastos ? 'Gastos ' + money(x.gastos) : '', x.mant ? 'Mantenimiento ' + money(x.mant) : '', x.siniestros ? 'Siniestros ' + money(x.siniestros) : ''].filter(Boolean).join(' · ') + '</div></div>').join('');
+  '<div class="small muted" style="margin-top:4px">' + [x.invertido ? 'Compra y patentamiento ' + money(x.invertido) : FALTA_COSTO].concat(Object.keys(x.gastosPor).map(k => esc(NOMBRE_CATEGORIA[k] || k) + ' ' + money(x.gastosPor[k]))).join(' · ') + '</div></div>').join('');
 }
 function seccionMantenimiento() {
   const rows = activeCars().map(c => ({ c, total: gastoMantenimientoAuto(c) })).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
@@ -489,7 +498,7 @@ function seccionRangoPersonalizado() {
     const pagos = S.payments.filter(p => p.fecha >= desde && p.fecha <= hasta);
     const cobradoARS = pagos.filter(p => p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
     const cobradoUSD = pagos.filter(p => p.tipo === 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-    const gastos = S.gastos.filter(g => g.fecha >= desde && g.fecha <= hasta).reduce((a, g) => a + (+g.costo || 0), 0) +
+    const gastos = vigentes().filter(g => g.fecha >= desde && g.fecha <= hasta).reduce((a, g) => a + (+g.costo || 0), 0) +
       S.mantenimientos.filter(m => m.fecha >= desde && m.fecha <= hasta).reduce((a, m) => a + (+m.costo || 0), 0);
     resultado = '<div class="card"><div class="row between"><span class="muted">Cobrado</span><b>' + money(cobradoARS) + (cobradoUSD ? ' + ' + moneyUSD(cobradoUSD) : '') + '</b></div>' +
     '<div class="row between"><span class="muted">Gastos</span><b>' + money(gastos) + '</b></div>' +

@@ -12,6 +12,7 @@ import { anotarCambios } from './historial-cambios.js';
 import { alPapelera } from './forms/papelera.js';
 import { camposCambiados, combinar, preguntarConflicto } from './conflictos.js';
 import { money } from './utils.js';
+import { esRecibo, mesesDelGasto } from '../supabase/functions/_shared/gastos-vigentes.js';
 
 /* Gastos y mantenimientos que superan el monto de aprobación, cargados por alguien que no es
    administrador, quedan en S.pendientes hasta que se aprueban: no cuentan en ningún número. */
@@ -61,8 +62,9 @@ export function anotarVersion(col, id, v) { if (v) versiones.set(claveVer(col, i
 const COLS_MES = ['payments', 'gastos', 'depositos', 'mantenimientos'];
 function mesCerrado(col, obj) {
   if (!COLS_MES.includes(col) || !obj || !obj.fecha) return '';
-  const m = String(obj.fecha).slice(0, 7);
-  return (settings.mesesCerrados || []).includes(m) ? m : '';
+  // Un recibo de seguro o patente reemplaza el estimado de los meses que cubre: si uno está cerrado, también lo cambia.
+  const meses = [String(obj.fecha).slice(0, 7)].concat(col === 'gastos' && esRecibo(obj) ? mesesDelGasto(obj) : []);
+  return meses.find(m => (settings.mesesCerrados || []).includes(m)) || '';
 }
 const nombreMes = m => new Date(m + '-02').toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
 
@@ -179,32 +181,48 @@ export async function load(col) {
     toast('No se pudieron cargar los datos (' + ((e && e.message) || 'error') + ')'); return false;
   }
 }
-export async function save(col, obj) {
+/* `soloSiFalta`: para lo que la app crea sola con id fijo. Si ese registro ya existe (acá o en el servidor, porque lo
+   creó otro celular) no lo toca y devuelve false: nunca pisa un importe corregido a mano, tampoco desde la cola. */
+export async function save(col, obj, { soloSiFalta = false } = {}) {
   if (modoConsultaActivo()) { toast(rolSoloLectura() ? 'Tu usuario es de solo lectura: no puede cargar ni cambiar datos' : 'No se puede guardar: modo solo consulta activado', 'error'); return false; }
   const base = todasDe(col).find(x => x.id === obj.id);
+  if (soloSiFalta && base) return false;
   const cerrado = mesCerrado(col, obj) || mesCerrado(col, base);
   if (cerrado && !isAdmin()) { toast(nombreMes(cerrado) + ' está cerrado: solo un administrador puede cambiar sus cobros y gastos.', 'error'); return false; }
   if (necesitaAprobacion(col, obj)) {
     obj = Object.assign({}, obj, { pendienteAprobacion: true, solicitadoPor: (S.user && S.user.email) || '', solicitadoFecha: new Date().toISOString().slice(0, 10) });
     setTimeout(() => toast('Supera el monto de aprobación: queda pendiente hasta que lo apruebe un administrador'), 80);
   }
+  const op = Object.assign({ type: 'save', col, obj, antes: base || null }, soloSiFalta ? { soloSiFalta } : {});
   if (!navigator.onLine) {
-    putLocal(col, obj); render(); queueOp({ type: 'save', col, obj, antes: base || null });
+    putLocal(col, obj); render(); queueOp(op);
     toast('Guardado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
   try {
-    const r = await guardarConVersion(col, obj, base);
+    const r = soloSiFalta ? await insertarSiFalta(col, obj) : await guardarConVersion(col, obj, base);
     if (r === 'error') return false;
-    if (r === 'suyo') return true;
+    if (r === 'suyo') return !soloSiFalta;
     obj = r;
   } catch (e) {
-    putLocal(col, obj); render(); queueOp({ type: 'save', col, obj, antes: base || null });
+    putLocal(col, obj); render(); queueOp(op);
     toast('Guardado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
   putLocal(col, obj); render(); logAudit('guardado', col, obj.id);
   anotarCambios(col, base, obj, 'manual');
   cambiosSensibles(col, base, obj, false).forEach(t => logAudit('sensible:' + t, col, obj.id));
   return true;
+}
+// Alta que no pisa: devuelve el objeto, 'suyo' si ya estaba en el servidor (y lo trae a este celular) o 'error'.
+async function insertarSiFalta(col, obj, traer = true) {
+  const row = rowOf(obj); anotarEco(col, obj.id, fechaMs(row.updated_at));
+  const r = await sb.from(col).upsert(row, { onConflict: 'id', ignoreDuplicates: true }).select('id,updated_at');
+  if (r.error) { toast('No se pudo guardar: ' + r.error.message); return 'error'; }
+  if (r.data && r.data.length) { anotarVersion(col, obj.id, r.data[0].updated_at); return obj; }
+  if (!traer) return 'suyo';
+  const srv = await sb.from(col).select('id,data,updated_at').eq('id', obj.id).maybeSingle();
+  if (srv.error) { toast('No se pudo leer lo guardado: ' + srv.error.message); return 'error'; }
+  if (srv.data) { anotarVersion(col, obj.id, srv.data.updated_at); putLocal(col, Object.assign({ id: srv.data.id }, srv.data.data || {})); render(); }
+  return 'suyo';
 }
 // Guarda solo si nadie cambió el registro desde que lo cargamos. Devuelve el objeto guardado
 // (puede ser la combinación con lo del otro), 'suyo' si se eligió lo de la otra persona, o 'error'.
@@ -337,7 +355,13 @@ export async function flushQueue() {
   let done = 0;
   for (const op of q) {
     try {
-      if (op.type === 'save') {
+      if (op.type === 'save' && op.soloSiFalta) {
+        // Si además se corrigió sin conexión, vale esa corrección (viene después en la cola): no traer lo del servidor.
+        const sigue = q.slice(q.indexOf(op) + 1).some(o => o.col === op.col && (o.obj ? o.obj.id : o.id) === op.obj.id);
+        const r = await insertarSiFalta(op.col, op.obj, !sigue);
+        if (r === 'error') { remaining.push(op); continue; }
+        if (r !== 'suyo') { logAudit('guardado', op.col, op.obj.id); anotarCambios(op.col, null, op.obj, 'sin_conexion'); }
+      } else if (op.type === 'save') {
         const r = await sb.from(op.col).upsert(rowOf(op.obj));
         if (r.error) { remaining.push(op); continue; }
         logAudit('guardado', op.col, op.obj.id);

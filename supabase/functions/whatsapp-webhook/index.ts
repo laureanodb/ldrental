@@ -13,6 +13,14 @@
 //                             empleado (consulta y carga, pero no cobros, contratos
 //                             ni rentabilidad) y consulta (solo consultas, sin
 //                             rentabilidad).
+//   WHATSAPP_APP_SECRET       recomendado: App Secret de la app de Meta (Meta → la
+//                             app → Configuración → Básica). Con él solo se aceptan
+//                             mensajes firmados por Meta; sin él el bot funciona
+//                             igual, pero avisa en el log que no valida la firma.
+//   WHATSAPP_VERIFY_TOKEN     clave que inventás vos y repetís en Meta al configurar
+//                             el webhook. Solo se usa en ese momento: sin ella Meta
+//                             no puede verificar la dirección, pero los mensajes
+//                             siguen llegando.
 //   ANTHROPIC_API_KEY         opcional: activa la interpretación de mensajes
 //                             escritos en lenguaje libre y la lectura de tickets
 //                             y comprobantes de pago.
@@ -35,21 +43,28 @@
 // Supabase).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
-import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
-import { pagosDelContrato } from '../_shared/cobros-contrato.js';
-import { desdeReal, historialConCambio } from '../_shared/tramos.js';
+import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO, aFavorDeposito, desgloseDeposito, esCobroConDeposito, saldoDeDeposito, textoSaldoDeposito } from '../_shared/depositos.js';
+import { vencimientosAlquiler, proximoCobro } from '../_shared/tarifas.js';
+import { pagosDelContrato, pendienteOtras } from '../_shared/cobros-contrato.js';
+import { abrirContratoAlquiler, armarSaldo, cerrarContrato, contratoVigente, deudaAlquiler, errorInicioNuevo, esAlquilerVigente, esMultaConDeuda, otrasSinEsteCierre, refTramoAbierto, sigueAbierto } from '../_shared/cierre-contrato.js';
+import { DEL_ACTUAL, camposCobroCerrado, codigoTramo, contratosCerradosDe, contratosDelPago, destinoDelPago, planImputacion, tramoDeCodigo, tramosCerrados } from '../_shared/imputacion-cierre.js';
+import { desdeReal } from '../_shared/tramos.js';
 import { IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA } from '../_shared/leer-factura.js';
 import { ARCHIVO, limpiarArchivo } from '../_shared/leer-comprobante.js';
 import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
-import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
+import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, leerPeriodo, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
+import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCategoriaFija, esEstimado, esSeguroRecuperable, mesesDelGasto, textoMeses } from '../_shared/gastos-vigentes.js';
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
+import { leerTabla } from '../_shared/leer-tabla.js';
+import { INCOMPLETO, NOMBRE_CATEGORIA, enPeriodo, prepararRentabilidad } from '../_shared/rentabilidad.js';
 import { normalizarTelAR } from '../_shared/telefono.js';
 import { AUDIOS, MODELO_VOZ, URL_TRANSCRIPCION, limpiarTranscripcion, pedidoTranscripcion } from '../_shared/voz.js';
 
 function env(k: string): string { return Deno.env.get(k) || ''; }
 
-const VERIFY_TOKEN = env('WHATSAPP_VERIFY_TOKEN') || 'e3a0371437b398928059075505738fe2';
+const VERIFY_TOKEN = env('WHATSAPP_VERIFY_TOKEN').trim();
+const APP_SECRET = env('WHATSAPP_APP_SECRET').trim();
 const WA_TOKEN = env('WHATSAPP_TOKEN');
 const WA_PHONE_ID = env('WHATSAPP_PHONE_NUMBER_ID');
 const GRAPH = 'https://graph.facebook.com/v20.0/';
@@ -226,17 +241,18 @@ function etiquetaUsuario(u: Usuario): string { return 'WhatsApp +' + u.tel + (u.
 
 const sb = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'));
 const TABLAS_OBLIGATORIAS = ['cars', 'drivers', 'payments'];
-const TABLAS_OPCIONALES = ['gastos', 'mantenimientos', 'multas', 'depositos', 'repuestos', 'proveedores', 'recordatorios'];
+const TABLAS_OPCIONALES = ['gastos', 'mantenimientos', 'multas', 'depositos', 'repuestos', 'proveedores', 'recordatorios', 'siniestros'];
 
-async function tabla(nombre: string, opcional: boolean): Promise<any[]> {
-  const out: any[] = [];
-  for (let desde = 0; ; desde += 1000) {
-    const { data, error } = await sb.from(nombre).select('id,data').order('id').range(desde, desde + 999);
-    if (error) { if (opcional) { console.log('No se pudo leer ' + nombre + ':', error.message); return []; } throw error; }
-    out.push(...(data || []).map((r: any) => Object.assign({ id: r.id }, r.data)));
-    if (!data || data.length < 1000) break;
+// `sinLeer`: las opcionales que fallaron, para avisar que una cuenta puede estar incompleta.
+async function tabla(nombre: string, opcional: boolean, sinLeer: string[]): Promise<any[]> {
+  try {
+    return (await leerTabla(sb, nombre, { opcional })).map((r: any) => Object.assign({ id: r.id }, r.data));
+  } catch (e) {
+    if (!opcional) throw e;
+    console.log((e as Error).message);
+    sinLeer.push(nombre);
+    return [];
   }
-  return out;
 }
 // Corrige autos guardados con un bug viejo de la app: la patente quedó con una fecha.
 function normCar(c: any): any {
@@ -245,12 +261,18 @@ function normCar(c: any): any {
 }
 async function cargar(): Promise<any> {
   const nombres = TABLAS_OBLIGATORIAS.concat(TABLAS_OPCIONALES);
-  const datos = await Promise.all(nombres.map(n => tabla(n, TABLAS_OPCIONALES.includes(n))));
-  const D: any = {};
+  const D: any = { sinLeer: [] };
+  const datos = await Promise.all(nombres.map(n => tabla(n, TABLAS_OPCIONALES.includes(n), D.sinLeer)));
   nombres.forEach((n, i) => { D[n] = datos[i]; });
   D.todos = D.cars.map(normCar);
   D.cars = D.todos.filter((c: any) => !c.vendido);
+  analizar(D);
   return D;
+}
+// Los gastos que cuentan (misma regla que la app). Todas las sumas salen de D.cargos, no de D.gastos.
+function analizar(D: any): void {
+  const { porCargo, reemplazos } = analizarGastos(D.gastos);
+  D.cargos = porCargo; D.reemplazos = reemplazos;
 }
 async function guardar(u: Usuario, col: string, obj: any): Promise<void> {
   const data = Object.assign({}, obj); delete data.id;
@@ -294,20 +316,22 @@ function descAuto(c: any): string { return [c.marca, c.modelo].filter(Boolean).j
 function tituloAuto(c: any): string { return (c.patente || 'Auto sin patente') + (descAuto(c) ? ' (' + descAuto(c) + ')' : ''); }
 function choferesActivos(D: any): any[] { return D.drivers.filter((d: any) => !d.inactivo && !d.prospecto); }
 
-function esDeTipo(x: any, tipo: string): boolean {
-  if (tipo === 'garantia') return !x.tipo || x.tipo === 'cuota' || x.tipo === 'garantia';
-  return x.tipo === tipo;
-}
-function saldoDeposito(D: any, driverId: string, tipo: string): number {
-  return D.depositos.filter((x: any) => x.driverId === driverId && esDeTipo(x, tipo)).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
+function saldoSemanaAdelantada(D: any, driverId: string): number {
+  return D.depositos.filter((x: any) => x.driverId === driverId && x.tipo === 'semana_adelantada').reduce((a: number, x: any) => a + (+x.monto || 0), 0);
 }
 function calc(D: any, c: any, hoy: string): any {
   const r: any = { debt: 0, late: 0, paid: 0, due: 0, weeks: 0, saldo: null, total: 0, ajustes: 0, adelantoAplicado: 0 };
   if (!esContrato(c) || !c.inicio || !c.monto) return r;
   const d = dias(c.inicio, hoy);
   if (d < 0) return r;
+  // Alquiler: la misma cuenta que la app y que el cierre del contrato. La semana adelantada es una garantía: no se
+  // descuenta de cada semana.
+  if (c.tipo === 'alquiler') {
+    const { weeks, due, paid, ajustes, debt } = deudaAlquiler(c, D.payments, hoy);
+    return Object.assign(r, { weeks, due, paid, ajustes, debt, late: debt / c.monto });
+  }
   let weeks = Math.floor(d / 7) + 1;
-  if (c.tipo === 'financiado' && c.cuotas) weeks = Math.min(weeks, +c.cuotas);
+  if (c.cuotas) weeks = Math.min(weeks, +c.cuotas);
   const pagos = pagosDelContrato(c, D.payments); // sin los de un chofer anterior con el contrato terminado, igual que la app
   const paidTodo = pagos.reduce((a: number, p: any) => a + (+p.monto || 0), 0);
   if (c.tipo === 'financiado' && !c.registrarPagosEnApp) {
@@ -319,10 +343,7 @@ function calc(D: any, c: any, hoy: string): any {
     ? pagos.filter((p: any) => p.fecha >= desdeTrack).reduce((a: number, p: any) => a + (+p.monto || 0), 0)
     : paidTodo;
   const ajustes = (c.ajustesDeuda || []).filter((x: any) => !desdeTrack || String(x.fecha || '') >= desdeTrack).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
-  // Alquiler: se paga los miércoles la semana que pasó (misma regla que la app).
-  const alq = c.tipo === 'alquiler';
-  if (alq) weeks = vencimientosAlquiler(c, hoy).length;
-  let due = alq ? esperadoAlquiler(c, hoy) : weeks * c.monto;
+  let due = weeks * c.monto;
   if (desdeTrack) {
     let n = 0; const totalC = +c.cuotas || 0;
     for (let i = 1; i <= (totalC || weeks); i++) {
@@ -332,19 +353,17 @@ function calc(D: any, c: any, hoy: string): any {
     }
     due = n * c.monto;
   }
-  // En el alquiler la semana adelantada es una garantía: no se descuenta de cada semana.
-  const adelanto = c.choferId && !alq ? saldoDeposito(D, c.choferId, 'semana_adelantada') : 0;
+  const adelanto = c.choferId ? saldoSemanaAdelantada(D, c.choferId) : 0;
   const debtSinAdelanto = Math.max(0, due - paid - ajustes);
   r.weeks = weeks; r.paid = paid; r.due = due; r.ajustes = ajustes;
   r.adelantoAplicado = Math.min(adelanto, debtSinAdelanto);
   r.debt = Math.max(0, debtSinAdelanto - adelanto); r.late = c.monto ? r.debt / c.monto : 0;
-  if (c.tipo === 'financiado') { r.total = +c.total || c.monto * (+c.cuotas || 0); r.saldo = Math.max(0, r.total - paidTodo); }
+  r.total = +c.total || c.monto * (+c.cuotas || 0); r.saldo = Math.max(0, r.total - paidTodo);
   return r;
 }
 // Seguro que paga la empresa y le cobra al chofer (auto con seguroPaga = 'recupera').
-function esSeguroRecuperable(g: any): boolean { return g.categoria === 'seguro' && Boolean(g.recuperaDe); }
 function seguroPendiente(D: any, driverId: string): number {
-  const cargado = D.gastos.filter((g: any) => esSeguroRecuperable(g) && g.recuperaDe === driverId).reduce((a: number, g: any) => a + (+g.costo || 0), 0);
+  const cargado = cargosDeSeguro(D.cargos, driverId).reduce((a: number, g: any) => a + (+g.costo || 0), 0);
   const pagado = D.payments.filter((p: any) => p.tipo === 'seguro' && p.choferId === driverId).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
   return Math.max(0, cargado - pagado);
 }
@@ -352,8 +371,12 @@ function saldoAdelantos(D: any, driverId: string): number {
   const d = chofer(D, driverId);
   return ((d && d.adelantos) || []).reduce((a: number, x: any) => a + (+x.monto || 0), 0);
 }
+// "Cuotas / otras deudas": ahí queda también el alquiler adeudado cuando se cierra un contrato.
+function otrasDeudas(D: any, driverId: string, hoy: string): number {
+  return pendienteOtras((chofer(D, driverId) || {}).cargosOtros, D.payments.filter((p: any) => p.choferId === driverId), hoy);
+}
 function deudaChofer(D: any, driverId: string, hoy: string): { ars: number; usd: number } {
-  let ars = saldoAdelantos(D, driverId), usd = 0;
+  let ars = saldoAdelantos(D, driverId) + otrasDeudas(D, driverId, hoy), usd = 0;
   D.todos.filter((c: any) => c.choferId === driverId && esContrato(c)).forEach((c: any) => {
     const d = calc(D, c, hoy).debt; if (c.tipo === 'financiado') usd += d; else ars += d;
   });
@@ -361,7 +384,7 @@ function deudaChofer(D: any, driverId: string, hoy: string): { ars: number; usd:
 }
 function semanaAdelantadaDisponible(D: any, driverId: string, hoy: string): number {
   const consumida = D.todos.filter((c: any) => c.choferId === driverId && esContrato(c)).reduce((a: number, c: any) => a + (calc(D, c, hoy).adelantoAplicado || 0), 0);
-  return Math.max(0, saldoDeposito(D, driverId, 'semana_adelantada') - consumida);
+  return Math.max(0, saldoSemanaAdelantada(D, driverId) - consumida);
 }
 function puntualidad(D: any, driverId: string, hoy: string): number | null {
   let total = 0, atrasadas = 0, tiene = false;
@@ -435,12 +458,12 @@ function inicioCiclo(D: any, c: any, hoy: string): string {
   return w ? sumarDias(c.inicio, (w - 1) * 7) : c.inicio;
 }
 function metodoPreferido(D: any, choferId: string): string {
-  const pagos = D.payments.filter((p: any) => p.choferId === choferId && p.metodo).slice(-10);
+  const pagos = D.payments.filter((p: any) => p.choferId === choferId && p.metodo && !esCobroConDeposito(p)).slice(-10);
   const cuenta: Record<string, number> = {};
   pagos.forEach((p: any) => { cuenta[p.metodo] = (cuenta[p.metodo] || 0) + 1; });
   return Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0] || '';
 }
-function metodoLabel(m: string): string { return (METODOS.find(x => x[0] === m) || [0, m])[1] as string; }
+function metodoLabel(m: string): string { return m === METODO_DEPOSITO ? NOMBRE_METODO_DEPOSITO : (METODOS.find(x => x[0] === m) || [0, m])[1] as string; }
 function pagosDe(D: any, desde: string, hasta: string): any[] {
   return D.payments.filter((p: any) => p.fecha >= desde && p.fecha <= hasta);
 }
@@ -451,19 +474,18 @@ function sumaPagos(L: any[]): { ars: number; usd: number } {
   };
 }
 function lineaPesosDolares(x: { ars: number; usd: number }): string { return !x.ars && x.usd ? dolares(x.usd) : pesos(x.ars) + (x.usd ? ' + ' + dolares(x.usd) : ''); }
-function gastosDe(D: any, desde: string, hasta: string, carId?: string): any[] {
-  const g = D.gastos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && (carId === undefined || x.carId === carId) && !esSeguroRecuperable(x))
+// Los gastos de toda la flota en un período, con los generales. Los de un auto salen de rentabilidadAuto.
+function gastosDe(D: any, desde: string, hasta: string): any[] {
+  const g = D.cargos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && !esSeguroRecuperable(x))
     .map((x: any) => ({ fecha: x.fecha, costo: +x.costo || 0, cat: x.categoria || 'otro', desc: x.descripcion || '' }));
-  const m = D.mantenimientos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && (carId === undefined || x.carId === carId))
+  const m = D.mantenimientos.filter((x: any) => x.fecha >= desde && x.fecha <= hasta && !x.pendienteAprobacion)
     .map((x: any) => ({ fecha: x.fecha, costo: +x.costo || 0, cat: 'mantenimiento', desc: x.label || x.item || 'Mantenimiento' }));
   return g.concat(m);
 }
-function rentabilidadAuto(D: any, c: any): any {
-  const cobrado = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro').reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-  const gastos = D.gastos.filter((g: any) => g.carId === c.id && !esSeguroRecuperable(g)).reduce((a: number, g: any) => a + (+g.costo || 0), 0) +
-    D.mantenimientos.filter((m: any) => m.carId === c.id).reduce((a: number, m: any) => a + (+m.costo || 0), 0);
-  const usd = c.tipo === 'financiado';
-  return { cobrado, gastos, neta: usd ? null : cobrado - gastos, usd, costoCompra: +c.costoCompra || 0 };
+// La misma cuenta que la app (_shared/rentabilidad.js). D.cars no tiene los vendidos: se pasan todos.
+function rentabilidadAuto(D: any, c: any, hoy: string): any {
+  if (!D.rentabilidad) D.rentabilidad = prepararRentabilidad({ ...D, cars: D.todos, hoy });
+  return D.rentabilidad.auto(c);
 }
 function stockBajo(D: any): any[] {
   return D.repuestos.filter((r: any) => !r.inactivo && (+r.stockActual || 0) <= (+r.stockMinimo || 0))
@@ -497,13 +519,13 @@ function sinPatente(t: string, c: any): string {
   return t.replace(new RegExp(letras, 'i'), ' ');
 }
 const PALABRAS_VACIAS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'que', 'con', 'para', 'por', 'una', 'uno', 'unos', 'unas', 'mas', 'hoy', 'ayer', 'auto', 'chofer', 'cuanto', 'debe', 'deuda', 'cuenta', 'estado', 'portal', 'link', 'whatsapp', 'ficha', 'asignar', 'asigna', 'pago', 'pagos', 'cobre', 'cobro', 'semana', 'mes', 'todo', 'todos', 'como', 'viene', 'esta', 'este']);
-function buscarChoferes(D: any, t: string): any[] {
+function buscarChoferes(D: any, t: string, entre: any[] = choferesActivos(D)): any[] {
   const id = (t.match(/#([a-z0-9]+)/i) || [])[1];
   if (id) { const d = D.drivers.find((x: any) => x.id === id); if (d) return [d]; }
   const palabras = sinAcentos(t).split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !PALABRAS_VACIAS.has(w));
   if (!palabras.length) return [];
   const puntaje = (d: any) => { const n = sinAcentos(d.nombre).split(/\s+/); return palabras.filter(w => n.includes(w)).length; };
-  const L = choferesActivos(D).map((d: any) => ({ d, s: puntaje(d) })).filter((x: any) => x.s > 0);
+  const L = entre.map((d: any) => ({ d, s: puntaje(d) })).filter((x: any) => x.s > 0);
   const max = Math.max(0, ...L.map((x: any) => x.s));
   return L.filter((x: any) => x.s === max).map((x: any) => x.d);
 }
@@ -719,12 +741,12 @@ function ayudaCargar(u: Usuario): string {
   if (!puede(u, 'cargar')) return '🔒 Tu número solo puede hacer consultas. Escribí *menú* para ver las opciones.';
   const L = ['✍️ *Cómo cargar datos*', 'Siempre te muestro lo que voy a guardar y lo confirmás con un botón.', ''];
   if (puede(u, 'cobrar')) {
-    L.push('💵 *Cobro:* cobré 100000 AB123CD', '   Podés sumar el método (efectivo, transferencia, mp) y la fecha (ayer, 25/09).');
+    L.push('💵 *Cobro:* cobré 100000 AB123CD', '   Podés sumar el método (efectivo, transferencia, mp) y la fecha (ayer, 25/09).', '   Si es de un chofer que ya devolvió el auto, sumá su nombre: cobré 100000 AB123CD Juan.');
     L.push('💵 *Pago a cuenta:* a cuenta 50000 AB123CD', '   O "parcial" si es parte de la semana.');
     L.push('🛡️ *Pago de seguro:* cobré seguro 45000 AB123CD');
   }
   if (puede(u, 'cobrar')) L.push('   📎 También podés mandar la foto o el PDF de la transferencia: leo los datos y busco al chofer. Si escribís abajo el chofer, la patente o el monto, uso eso.');
-  L.push('🧾 *Gasto:* gasto 25000 aceite AB123CD', '   Sin patente queda como gasto general.', '   🧾 También podés mandar la foto del ticket (o el PDF) y lo cargo solo.');
+  L.push('🧾 *Gasto:* gasto 25000 aceite AB123CD', '   Sin patente queda como gasto general.', '   Seguro o patente de otro mes, o de varios: gasto 90000 seguro AB123CD noviembre y diciembre.','   🧾 También podés mandar la foto del ticket (o el PDF) y lo cargo solo.');
   L.push('🛣️ *Kilometraje:* km AB123CD 123456');
   L.push('🔧 *Service hecho:* service AB123CD aceite km 123456 45000');
   L.push('📅 *Vencimiento renovado:* vtv AB123CD 15/03/2027', '   También: seguro, impuesto, cédula, oblea, hidráulica, habilitación.');
@@ -964,7 +986,7 @@ function deudaDeAuto(D: any, c: any, hoy: string): string {
 function estadoDeCuenta(D: any, d: any, hoy: string): string {
   const autos = D.cars.filter((c: any) => c.choferId === d.id);
   const deuda = deudaChofer(D, d.id, hoy);
-  const garantia = saldoDeposito(D, d.id, 'garantia');
+  const garantia = desgloseDeposito(D.depositos.filter((x: any) => x.driverId === d.id));
   const adelantada = semanaAdelantadaDisponible(D, d.id, hoy);
   const pagos = D.payments.filter((p: any) => p.choferId === d.id).sort((a: any, b: any) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 5);
   return [
@@ -973,7 +995,8 @@ function estadoDeCuenta(D: any, d: any, hoy: string): string {
     autos.length ? null : 'No tiene auto asignado.',
     'Deuda: ' + (deuda.ars || deuda.usd ? lineaPesosDolares(deuda) : 'al día ✅'),
     saldoAdelantos(D, d.id) ? 'Incluye adelantos pendientes por ' + pesos(saldoAdelantos(D, d.id)) : null,
-    'Depósito en garantía: ' + pesos(garantia) + (d.depositoObjetivo ? ' de ' + pesos(d.depositoObjetivo) : ''),
+    otrasDeudas(D, d.id, hoy) ? 'Incluye otras deudas (alquiler de contratos cerrados, daños…) por ' + pesos(otrasDeudas(D, d.id, hoy)) : null,
+    'Depósito en garantía: ' + textoSaldoDeposito(garantia, pesos) + (d.depositoObjetivo ? (garantia.custodia < 0 ? ' · objetivo ' : ' de ') + pesos(d.depositoObjetivo) : ''),
     'Semana adelantada disponible: ' + pesos(adelantada),
     seguroPendiente(D, d.id) ? '🛡️ Seguro a pagar: ' + pesos(seguroPendiente(D, d.id)) : null,
     '', pagos.length ? 'Últimos pagos:' : 'Sin pagos registrados.',
@@ -1009,16 +1032,15 @@ function financiados(D: any, hoy: string): string {
 function tablero(D: any, hoy: string): string {
   const desde = sumarDias(hoy, -7);
   const L = D.cars.filter((c: any) => c.choferId && esContrato(c)).map((c: any) => {
-    const cobrado = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro' && p.fecha >= desde && p.fecha <= hoy).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-    const gasto = gastosDe(D, desde, hoy, c.id).reduce((a: number, g: any) => a + g.costo, 0);
-    return { c, cobrado, gasto, neto: cobrado - gasto, deuda: calc(D, c, hoy).debt };
-  }).sort((a: any, b: any) => a.neto - b.neto);
+    const p = enPeriodo(rentabilidadAuto(D, c, hoy), desde, hoy);
+    return { c, cobrado: c.tipo === 'financiado' ? p.usd : p.cobrado, gasto: p.gastos, neto: p.neto, deuda: calc(D, c, hoy).debt };
+  }).sort((a: any, b: any) => (a.neto ?? Infinity) - (b.neto ?? Infinity) || 0);
   if (!L.length) return 'No hay autos trabajando.';
-  const total = L.reduce((a: number, x: any) => a + (x.c.tipo === 'financiado' ? 0 : x.neto), 0);
+  const total = L.reduce((a: number, x: any) => a + (x.neto || 0), 0);
   return ['📋 *Tablero de los últimos 7 días* (peor neto primero)', '',
     ...L.map((x: any) => {
       const mon = monedaDe(x.c);
-      return '• *' + x.c.patente + '* ' + nombreChofer(D, x.c.choferId) + '\n   cobrado ' + mon(x.cobrado) + ' · gastos ' + pesos(x.gasto) + (x.c.tipo === 'financiado' ? '' : ' · neto ' + pesos(x.neto)) + (x.deuda > 0 ? ' · debe ' + mon(x.deuda) : '');
+      return '• *' + x.c.patente + '* ' + nombreChofer(D, x.c.choferId) + '\n   cobrado ' + mon(x.cobrado) + ' · gastos ' + pesos(x.gasto) + ' · ' + (x.neto == null ? INCOMPLETO : 'neto ' + pesos(x.neto)) + (x.deuda > 0 ? ' · debe ' + mon(x.deuda) : '');
     }),
     '', 'Neto en pesos de la semana: ' + pesos(total),
   ].join('\n');
@@ -1101,44 +1123,44 @@ function gastosMes(D: any, hoy: string): string {
     '', 'Mes pasado completo: ' + pesos(ant)].join('\n');
 }
 function gastosAuto(D: any, c: any, hoy: string): string {
-  const mes = gastosDe(D, hoy.slice(0, 8) + '01', hoy, c.id);
-  const anio = gastosDe(D, hoy.slice(0, 4) + '-01-01', hoy, c.id);
-  const ult = gastosDe(D, '0000-01-01', hoy, c.id).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
-  const suma = (L: any[]) => L.reduce((a, g) => a + g.costo, 0);
+  const r = rentabilidadAuto(D, c, hoy);
+  const L = r.movimientos.filter((x: any) => x.clase === 'gasto' && x.fecha <= hoy).map((x: any) => ({ fecha: x.fecha, costo: x.monto, cat: x.cat, desc: x.texto }));
+  // Los estimados que ya no cuentan se muestran, pero no están en las sumas de arriba.
+  const sinSumar = D.gastos.filter((g: any) => g.carId === c.id && g.fecha <= hoy && D.reemplazos.has(g) && !esSeguroRecuperable(g))
+    .map((g: any) => ({ fecha: g.fecha, costo: +g.costo || 0, cat: g.categoria, desc: g.descripcion || '', nota: D.reemplazos.get(g).duplicado ? ' (estimado repetido, no suma)' : ' (estimado reemplazado por el recibo, no suma)' }));
+  const ult = L.concat(sinSumar).sort((a: any, b: any) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
   return ['🧾 *Gastos de ' + c.patente + '*', '',
-    'Este mes: ' + pesos(suma(mes)), 'En ' + hoy.slice(0, 4) + ': ' + pesos(suma(anio)),
+    'Este mes: ' + pesos(enPeriodo(r, hoy.slice(0, 8) + '01', hoy).gastos), 'En ' + hoy.slice(0, 4) + ': ' + pesos(enPeriodo(r, hoy.slice(0, 4) + '-01-01', hoy).gastos),
     ult.length ? '\nÚltimos:' : '\nNo tiene gastos cargados.',
-    ...ult.map(g => '• ' + fechaCorta(g.fecha) + ' ' + (g.desc || (g.cat === 'mantenimiento' ? 'Mantenimiento' : GASTO_LABEL[g.cat] || g.cat)) + ': ' + pesos(g.costo)),
+    ...ult.map((g: any) => '• ' + fechaCorta(g.fecha) + ' ' + (g.desc || GASTO_LABEL[g.cat] || NOMBRE_CATEGORIA[g.cat as keyof typeof NOMBRE_CATEGORIA] || g.cat) + ': ' + pesos(g.costo) + (g.nota || '')),
   ].join('\n');
 }
 function rentabilidad(D: any, c: any, hoy: string): string {
-  const r = rentabilidadAuto(D, c);
-  const desde = hoy.slice(0, 8) + '01';
-  const cobMes = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro' && p.fecha >= desde && p.fecha <= hoy).reduce((a: number, p: any) => a + (+p.monto || 0), 0);
-  const gasMes = gastosDe(D, desde, hoy, c.id).reduce((a, g) => a + g.costo, 0);
-  if (r.usd) {
-    return ['📈 *' + c.patente + '* (financiado)', '', 'Cobrado desde el inicio: ' + dolares(r.cobrado), 'Gastos: ' + pesos(r.gastos),
-      'Este mes: cobrado ' + dolares(cobMes) + ' · gastos ' + pesos(gasMes), '', 'Como cobra en dólares y gasta en pesos, no calculo un neto.'].join('\n');
-  }
-  return ['📈 *Rentabilidad de ' + c.patente + '*\n',
-    'Desde que lo tenés: cobrado ' + pesos(r.cobrado) + ' · gastos ' + pesos(r.gastos) + ' · *neto ' + pesos(r.neta) + '*',
-    'Este mes: cobrado ' + pesos(cobMes) + ' · gastos ' + pesos(gasMes) + ' · neto ' + pesos(cobMes - gasMes),
-    r.costoCompra ? 'Recuperó el ' + Math.round(r.neta / r.costoCompra * 100) + '% de lo que costó (' + pesos(r.costoCompra) + ').' : '',
-  ].filter(Boolean).join('\n');
+  const r = rentabilidadAuto(D, c, hoy), mes = enPeriodo(r, hoy.slice(0, 8) + '01', hoy);
+  const dudas = r.revisar.length ? ['', '⚠️ *Datos para revisar* (' + r.revisar.length + ')', ...r.revisar.slice(0, 6).map((x: any) => '• ' + x.texto), r.revisar.length > 6 ? '… y ' + (r.revisar.length - 6) + ' más: están en la app, en Reportes.' : null] : [];
+  const cobros = (x: any) => { const usd = x.usd || x.ingresosUSD; return [usd ? dolares(usd) : '', x.ingresos || !usd ? pesos(x.ingresos) : ''].filter(Boolean).join(' y '); };
+  const recuperos = (x: any) => (x.recuperos ? ' · recuperado del chofer ' + pesos(x.recuperos) : '');
+  const desde = r.desde ? 'Desde el ' + fecha(r.desde) : 'Desde que lo tenés';
+  return ['📈 *Rentabilidad de ' + c.patente + '*' + (c.tipo === 'financiado' ? ' (financiado)' : ''), '',
+    desde + ': ingresos ' + cobros(r) + recuperos(r) + ' · gastos ' + pesos(r.gastos) + (r.neto == null ? '' : ' · *neto ' + pesos(r.neto) + '*'),
+    'Este mes: ingresos ' + cobros(mes) + recuperos(mes) + ' · gastos ' + pesos(mes.gastos) + (mes.neto == null ? '' : ' · neto ' + pesos(mes.neto)),
+    r.promedio == null ? null : 'Neto por mes: ' + pesos(r.promedio) + ' · últimos 6 meses ' + pesos(r.promedio6),
+    r.roi == null ? null : 'Invertiste ' + pesos(r.invertido) + ' · retorno ' + String(r.roi).replace('.', ',') + '%' + (r.falta > 0 ? ' · falta recuperar ' + pesos(r.falta) : ''),
+    r.incompleto ? '*' + INCOMPLETO + '*' : 'Lo invertido: ' + r.pago.texto + '.',
+    r.deposito > 0 ? 'Depósito guardado (no es ingreso): ' + pesos(r.deposito) : null,
+    ...dudas,
+  ].filter(x => x !== null).join('\n');
 }
 function rankingRentabilidad(D: any, hoy: string): string {
-  const desde = hoy.slice(0, 8) + '01';
-  const L = D.cars.filter((c: any) => c.tipo !== 'financiado').map((c: any) => {
-    const r = rentabilidadAuto(D, c);
-    const mes = D.payments.filter((p: any) => p.carId === c.id && p.tipo !== 'seguro' && p.fecha >= desde).reduce((a: number, p: any) => a + (+p.monto || 0), 0) -
-      gastosDe(D, desde, hoy, c.id).reduce((a, g) => a + g.costo, 0);
-    return { c, neta: r.neta, mes };
-  }).sort((a: any, b: any) => b.neta - a.neta);
-  if (!L.length) return 'No hay autos para comparar.';
-  const linea = (x: any, i: number) => (i + 1) + '. ' + x.c.patente + ' ' + descAuto(x.c) + ': ' + pesos(x.neta) + ' (este mes ' + pesos(x.mes) + ')';
-  if (L.length <= 8) return ['🏆 *Rentabilidad neta por auto* (desde que lo tenés)', '', ...L.map(linea)].join('\n');
-  return ['🏆 *Rentabilidad neta por auto* (desde que lo tenés)', '', 'Los mejores:', ...L.slice(0, 4).map(linea), '', 'Los peores:',
-    ...L.slice(-4).reverse().map((x: any, i: number) => linea(x, L.length - 1 - i))].join('\n');
+  const todos = D.cars.map((c: any) => { const r = rentabilidadAuto(D, c, hoy); return { c, neto: r.neto, mes: enPeriodo(r, hoy.slice(0, 8) + '01', hoy).neto, dudas: r.revisar.length }; });
+  const L = todos.filter((x: any) => x.neto != null).sort((a: any, b: any) => b.neto - a.neto), sin = todos.filter((x: any) => x.neto == null);
+  if (!todos.length) return 'No hay autos para comparar.';
+  const linea = (x: any, i: number) => (i + 1) + '. ' + x.c.patente + ' ' + descAuto(x.c) + ': ' + pesos(x.neto) + ' (este mes ' + pesos(x.mes) + ')' + (x.dudas ? ' ⚠️' : '');
+  const pie = [sin.length ? '\n' + sin.map((x: any) => x.c.patente).join(', ') + ': ' + INCOMPLETO : null, L.some((x: any) => x.dudas) ? '\n⚠️ Tiene datos para revisar: escribí *rentabilidad* y la patente.' : null].filter(x => x !== null);
+  const titulo = '🏆 *Rentabilidad neta por auto* (desde la compra)';
+  if (L.length <= 8) return [titulo, '', ...L.map(linea), ...pie].join('\n');
+  return [titulo, '', 'Los mejores:', ...L.slice(0, 4).map(linea), '', 'Los peores:',
+    ...L.slice(-4).reverse().map((x: any, i: number) => linea(x, L.length - 1 - i)), ...pie].join('\n');
 }
 function stock(D: any): string {
   if (!D.repuestos.length) return '📦 No hay repuestos cargados en el stock.';
@@ -1284,26 +1306,124 @@ function detectarMetodo(t: string): string { const m = buscarCat(t, METODOS); re
 
 function prepararCobro(u: Usuario, D: any, t: string, hoy: string, mediaId?: string): Salida[] {
   if (!puede(u, 'cobrar')) return [txt(sinPermiso())];
-  let c = buscarAuto(D, t);
-  if (!c) {
-    const ch = buscarChoferes(D, t);
-    if (ch.length === 1) c = autoDeChofer(D, ch[0]);
-    if (!c) return [txt('¿De qué auto es el cobro? Escribilo con la patente, por ejemplo: *cobré 100000 AB123CD*')];
-  }
-  if (!esContrato(c) || !c.choferId) return [txt(c.patente + ' no tiene un contrato activo con chofer, así que no puedo registrarle un cobro.')];
   const esSeguro = /\bseguro\b/.test(t);
-  const f = leerFecha(t, hoy);
+  const f = leerFecha(t, hoy), fechaPago = f ? f.fecha : hoy;
+  // Con la patente, el nombre (si lo escribió) dice de cuál de los que tuvieron ese auto es el pago. Sin patente, el
+  // nombre dice de qué contrato es: el actual o uno ya cerrado.
+  const c = buscarAuto(D, t) || buscarAuto(D, t, true);
+  const nombrados = c ? buscarChoferes(D, sinPatente(t, c), quienesTuvieron(D, c)) : buscarChoferes(D, t, choferesQuePagan(D, fechaPago, hoy));
+  const quien = nombrados.length === 1 ? nombrados[0] : null;
+  const contratos: Contrato[] = c ? [{ c }] : quien ? contratosDe(D, quien, fechaPago, hoy, esSeguro) : [];
+  if (!contratos.length) return [txt('¿De qué auto es el cobro? Escribilo con la patente, por ejemplo: *cobré 100000 AB123CD*')];
   const resto = quitar(sinPatente(t, c), f?.texto);
   const nums = leerNumeros(resto).filter(n => !n.km);
-  if (!nums.length) return [txt('Me faltó el monto. Por ejemplo: *cobré 100000 ' + c.patente + '*')];
+  if (!nums.length) return [txt('Me faltó el monto. Por ejemplo: *cobré 100000 ' + contratos[0].c.patente + '*')];
   const monto = nums[0].valor;
   if (monto <= 0) return [txt('El monto tiene que ser mayor a cero.')];
-  const fechaPago = f ? f.fecha : hoy;
   if (fechaPago > hoy) return [txt('La fecha del cobro no puede ser futura (' + fecha(fechaPago) + ').')];
-  const metodo = detectarMetodo(resto) || metodoPreferido(D, c.choferId) || 'efectivo';
+  const metodo = detectarMetodo(resto) || metodoPreferido(D, quien ? quien.id : contratos[0].c.choferId) || 'efectivo';
   const aCuenta = /\ba cuenta\b/.test(t), parcial = /\bparcial\b/.test(t);
   const x = { monto, fecha: fechaPago, metodo, seguro: esSeguro, aCuenta, parcial };
-  return [confirmarCobro(D, c, x, hoy, { i: uid(), ...(mediaId ? { md: mediaId } : {}) })];
+  const campos = { i: uid(), ...(mediaId ? { md: mediaId } : {}) };
+  if (contratos.length > 1) return [listaContratosCobro(D, x, contratos, campos)];
+  return [proponerCobro(D, contratos[0].c, x, hoy, campos, { h: contratos[0].t ? codigoTramo(contratos[0].t.ref) : '', quien: quien ? quien.id : '' })];
+}
+
+/* ---------- De qué contrato es un cobro (las reglas están en _shared/imputacion-cierre.js, las mismas de la app) ---------- */
+type Contrato = { c: any; t?: any }; // `t`: el tramo, si es un contrato ya cerrado; sin él, el que tiene el auto hoy
+function datosCobro(D: any, hoy: string): any { return { drivers: D.drivers, payments: D.payments, hoy }; }
+function quienesTuvieron(D: any, c: any): any[] {
+  const ids = new Set([c.choferId].concat(tramosCerrados(c).map((t: any) => t.choferId)));
+  return D.drivers.filter((d: any) => ids.has(d.id));
+}
+// Los activos y los que ya devolvieron el auto (aunque estén inactivos) y todavía deben o lo tenían ese día.
+function choferesQuePagan(D: any, dia: string, hoy: string): any[] {
+  const activos = new Set(choferesActivos(D));
+  return D.drivers.filter((d: any) => activos.has(d) || contratosCerradosDe({ cars: D.todos, choferId: d.id, fecha: dia, ...datosCobro(D, hoy) }).length);
+}
+function contratosDe(D: any, d: any, dia: string, hoy: string, soloActivos = false): Contrato[] {
+  const activos = D.cars.filter((c: any) => c.choferId === d.id && esContrato(c));
+  return soloActivos ? activos.map((c: any) => ({ c })) : contratosDelPago({ activos, cars: D.todos, choferId: d.id, fecha: dia, ...datosCobro(D, hoy) });
+}
+function filaContrato(D: any, x: any, k: Contrato, campos: any): { id: string; titulo: string; desc: string } {
+  const h = k.t ? codigoTramo(k.t.ref) : DEL_ACTUAL;
+  return {
+    id: idAccion({ ...accionCobro('cc', x, k.c.id, campos.md), ...(campos.i ? { i: campos.i } : {}), h }, 200),
+    titulo: nombreChofer(D, k.t ? k.t.choferId : k.c.choferId) || 'Chofer sin nombre',
+    desc: k.t ? (k.c.patente || tituloAuto(k.c)) + ' · contrato cerrado ' + fecha(k.t.desde) + ' – ' + fecha(k.t.hasta) : tituloAuto(k.c) + ' · lo tiene hoy',
+  };
+}
+function listaContratosCobro(D: any, x: any, L: Contrato[], campos: any, lineas: string[] = [], avisos: string[] = []): Salida {
+  const A = L.length > 10 ? avisos.concat('Hay más contratos: si no está en la lista, mandalo de nuevo con el nombre del chofer.') : avisos;
+  const texto = ['¿De quién es este pago?\n', '💵 ' + (x.moneda === 'USD' ? dolares(x.monto) : x.moneda ? pesos(x.monto) : num(x.monto)) + ' · ' + metodoLabel(x.metodo) + ' · ' + fecha(x.fecha), ...lineas,
+    A.length ? '\n' + A.map(y => '⚠️ ' + y).join('\n') : ''].filter(Boolean).join('\n');
+  return { tipo: 'lista', boton: 'Elegir contrato', texto, filas: L.slice(0, 10).map(k => filaContrato(D, x, k, campos)) };
+}
+/* Propone un cobro del auto `c`: al chofer que lo tiene hoy, a un contrato cerrado, o pregunta de quién es.
+   `h`: lo que ya se eligió (el código del tramo o DEL_ACTUAL). `quien`: el id del chofer que pagó, si se sabe.
+   `leido`: los datos salen de un comprobante, así que se revisan la moneda y los duplicados. */
+function proponerCobro(D: any, c: any, x: any, hoy: string, campos: any, { h = '', quien = '', lineas = [], avisos = [], leido = false }: { h?: string; quien?: string; lineas?: string[]; avisos?: string[]; leido?: boolean } = {}): Salida {
+  const conContrato = esContrato(c) && Boolean(c.choferId), A = avisos.slice();
+  let tramo: any = null;
+  if (h && h !== DEL_ACTUAL) {
+    tramo = tramoDeCodigo(c, h);
+    if (!tramo) return txt(c.patente + ' cambió desde la pregunta. No registré nada: mandá el cobro de nuevo.');
+  } else if (!h && !x.seguro) {
+    const r: any = destinoDelPago({ c, fecha: x.fecha, choferId: quien, conContrato, ...datosCobro(D, hoy) });
+    if (r.va === 'preguntar') {
+      const quedan = conContrato ? 9 : 10;
+      if (r.tramos.length > quedan) A.push('Hay más contratos: si no está en la lista, mandalo de nuevo con el nombre del chofer.');
+      return listaContratosCobro(D, x, r.tramos.slice(0, quedan).map((t: any) => ({ c, t })).concat(conContrato ? [{ c }] : []), campos, lineas, A);
+    }
+    if (r.va === 'cerrado') tramo = r.tramo;
+    if (r.va === 'actual') {
+      if (quien) h = DEL_ACTUAL;
+      if (r.antes.length) A.push('El ' + fecha(x.fecha) + ' el auto lo tenía ' + r.antes.map((id: string) => nombreChofer(D, id) || 'otro chofer').join(' o ') + ': revisá que el pago sea de ' + nombreChofer(D, c.choferId) + '.');
+      else if (!quien && r.otros.length) lineas = lineas.concat('Si es de ' + r.otros.map((t: any) => nombreChofer(D, t.choferId)).filter(Boolean).join(' o ') + ' (contrato cerrado), cancelá y mandalo con su nombre.');
+    }
+  }
+  if (!tramo && !conContrato) return txt(c.patente + ' no tiene un contrato activo con chofer, así que no puedo registrarle un cobro.');
+  const choferId = tramo ? tramo.choferId : c.choferId;
+  if (leido) {
+    // Lo leído está en la moneda del comprobante: no se registra como si fuera la del contrato.
+    const enDolares = !tramo && c.tipo === 'financiado' && !x.seguro;
+    if (x.moneda && (x.moneda === 'USD') !== enDolares) {
+      const moneda = enDolares ? 'dólares' : 'pesos';
+      return txt('💱 El comprobante es por ' + (enDolares ? pesos(x.monto) : dolares(x.monto)) + ', pero ' + (x.seguro ? 'el seguro' : 'el contrato') + ' de ' + c.patente + ' (' + nombreChofer(D, choferId) + ') se cobra en ' + moneda +
+        '. No registré nada.\n\nMandá el archivo de nuevo con el monto en ' + moneda + ' escrito abajo: *cobré ' + (x.seguro ? 'seguro ' : '') + 'MONTO ' + c.patente + '*');
+    }
+    const pend = enDolares || x.seguro || tramo ? 0 : seguroPendiente(D, choferId);
+    if (pend > 0 && Math.abs(x.monto - pend) < 1 && Math.abs(x.monto - (+c.monto || 0)) >= 1) A.push('Es justo lo que debe de seguro. Si es eso, cancelá y mandá el archivo con *cobré seguro ' + num(x.monto) + ' ' + c.patente + '*.');
+  }
+  const dup: any = leido || tramo ? buscarCobroDuplicado(D.payments, { monto: x.monto, fecha: x.fecha, choferId, ref: x.ref }) : null;
+  if (dup) {
+    const p: any = dup.pago, de = nombreChofer(D, p.choferId);
+    A.push('*Posible duplicado:* ya hay un cobro ' + (dup.porRef ? 'con ese número de operación: ' : 'igual: ') + (p.tipo === 'cuota' ? dolares(+p.monto) : pesos(+p.monto)) + ' del ' + fecha(String(p.fecha || '').slice(0, 10)) + (de ? ' de ' + de : '') + '.');
+  }
+  const marcas = { ...campos, ...(dup ? { du: 1 } : {}) };
+  if (tramo) return confirmarCobroCerrado(D, c, tramo, x, hoy, marcas, lineas, A);
+  // `o`: quién lo tenía al preguntar, para no cargárselo a otro si el auto cambia de manos antes de confirmar.
+  return confirmarCobro(D, c, x, hoy, { ...marcas, ...(h ? { h } : {}), o: String(c.choferId).slice(-8) }, lineas, A);
+}
+function planDeCobro(D: any, c: any, tramo: any, monto: number, hoy: string): any {
+  return planImputacion({ driver: chofer(D, tramo.choferId), payments: D.payments, c, tramo, monto, hoy, fmt: pesos });
+}
+// La confirmación de un pago de un contrato ya cerrado: qué saldo baja, y que no toca al que tiene el auto hoy.
+function confirmarCobroCerrado(D: any, c: any, tramo: any, x: any, hoy: string, campos: any, lineas: string[], avisos: string[]): Salida {
+  const plan = planDeCobro(D, c, tramo, x.monto, hoy), A = plan.aviso ? avisos.concat(capital(plan.aviso)) : avisos;
+  const texto = [
+    '¿Registro este cobro?\n',
+    '🚗 ' + c.patente + ' — ' + (nombreChofer(D, tramo.choferId) || 'Chofer sin nombre'),
+    '📁 Contrato cerrado: ' + fecha(tramo.desde) + ' – ' + fecha(tramo.hasta),
+    '💵 ' + pesos(x.monto) + ' · ' + metodoLabel(x.metodo) + ' · ' + fecha(x.fecha) + (x.aCuenta ? ' · a cuenta' : '') + (x.parcial ? ' · parcial' : ''),
+    ...(campos.md ? ['📎 Con la foto como comprobante'] : []), ...lineas,
+    plan.texto ? capital(plan.texto) + '.' : '',
+    c.choferId && c.choferId !== tramo.choferId && plan.estado !== 'traspaso' ? 'No cambia la deuda de ' + nombreChofer(D, c.choferId) + ', que tiene el auto hoy.' : '',
+    A.length ? '\n' + A.map(y => '⚠️ ' + y).join('\n') : '',
+  ].filter(Boolean).join('\n');
+  const a: any = { a: 'cobro', c: c.id, h: codigoTramo(tramo.ref), m: x.monto, f: x.fecha, me: x.metodo, ...campos };
+  if (x.aCuenta) a.ac = 1; if (x.parcial) a.p = 1;
+  return pedirConfirmacion(texto, a, 'Registrar');
 }
 // La confirmación de un cobro, escrito o leído de un comprobante. `campos` se suma a la acción del botón;
 // `lineas` y `avisos`, al mensaje.
@@ -1343,16 +1463,20 @@ function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy
   if (!puede(u, 'cargar')) return [txt(sinPermiso())];
   const c = buscarAuto(D, t);
   const f = leerFecha(t, hoy);
-  const resto = quitar(sinPatente(t, c), f?.texto);
+  let resto = quitar(sinPatente(t, c), f?.texto);
+  const cat = buscarCat(resto, GASTO_CATS);
+  const categoria = cat ? cat[0] : 'otro';
+  const dia = f ? f.fecha : hoy;
+  const per = c && esCategoriaFija(categoria) ? leerPeriodo(resto, dia) : null;
+  if (per) resto = per.resto;
   const nums = leerNumeros(resto).filter(n => !n.km);
   if (!nums.length) return [txt('Me faltó el monto. Por ejemplo: *gasto 25000 aceite AB123CD*')];
   const monto = nums[0].valor;
-  const cat = buscarCat(resto, GASTO_CATS);
-  const categoria = cat ? cat[0] : 'otro';
   // La descripción es lo que queda del mensaje original sin el verbo, el monto, la patente ni la fecha.
   let desc = textoOriginal.replace(/^\s*(gasto|gasté|gaste|gastamos|pagué|pague|pagamos|compré|compre|compramos)(?=[\s:,]|$)[:,\s]*/i, '');
   if (c) desc = sinPatente(desc, c);
   desc = quitarFecha(desc, f);
+  if (per) desc = leerPeriodo(desc, dia).resto;
   desc = desc.replace(/\$?\s*\d[\d.,]*\s*(k|mil|millones?)?\b/i, ' ').replace(/^\s*(de|en|por|para)\s+/i, '');
   desc = capital(limpiarEspacios(desc.replace(/\s+(de|en|por|para|al|del)\s*$/i, '')));
   if (f && f.fecha > hoy) return [txt('La fecha del gasto no puede ser futura.')];
@@ -1360,8 +1484,13 @@ function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy
     '🧾 ' + pesos(monto) + ' · ' + (cat ? cat[1] : 'Otro gasto'),
     desc ? '📝 ' + desc : '',
     '🚗 ' + (c ? tituloAuto(c) : 'Gasto general (sin auto)'),
-    '📅 ' + fecha(f ? f.fecha : hoy)].filter(Boolean).join('\n');
-  return [pedirConfirmacion(texto, { a: 'gasto', c: c ? c.id : '', m: monto, f: f ? f.fecha : hoy, k: categoria, n: recortar(desc, 90), i: uid() }, 'Registrar')];
+    '📅 ' + fecha(dia), per ? textoPeriodo(dia, per) : ''].filter(Boolean).join('\n');
+  return [pedirConfirmacion(texto, { a: 'gasto', c: c ? c.id : '', m: monto, f: dia, k: categoria, n: recortar(desc, 90), i: uid(), ...(per && per.mes ? { mc: per.mes } : {}), ...(per && per.meses ? { mm: per.meses } : {}) }, 'Registrar')];
+}
+// A qué mes queda cargado un seguro o una patente. Si no lo escribió, es el de la fecha: se le dice cómo cambiarlo.
+function textoPeriodo(dia: string, per: any): string {
+  return '🗓️ Corresponde a ' + textoMeses(mesesDelGasto({ fecha: dia, mesCorresponde: per.mes, mesesCubre: per.meses })) +
+    (per.mes || per.meses ? '' : '\n_Si es de otro mes, mandalo de nuevo con el mes (ej: "noviembre" o "2 meses")._');
 }
 function prepararKm(u: Usuario, D: any, t: string): Salida[] {
   if (!puede(u, 'cargar')) return [txt(sinPermiso())];
@@ -1462,10 +1591,52 @@ function prepararAsignar(u: Usuario, D: any, t: string, hoy: string): Salida[] {
   const monto = nums.length ? nums[0].valor : (+c.valorSemanal || +c.monto || 0);
   if (!monto) return [txt(c.patente + ' no tiene valor semanal cargado. Agregá el monto: *asignar ' + c.patente + ' ' + d.nombre.split(' ')[0] + ' 120000*')];
   const anterior = D.cars.find((x: any) => x.choferId === d.id && x.id !== c.id);
+  const queda = (auto: any) => { const debe = alquilerAdeudado(D, auto, hoy); return debe > 0 ? ' Debe ' + pesos(debe) + ' de alquiler: queda anotado como deuda suya.' : ''; };
   const texto = ['¿Asigno el auto?\n', '🚗 ' + tituloAuto(c), '👤 ' + d.nombre, '🏷️ Alquiler de ' + pesos(monto) + ' por semana, desde hoy (' + DIAS_SEMANA[diaSemana(hoy)] + ')',
-    c.choferId ? '\n⚠️ Hoy lo tiene ' + nombreChofer(D, c.choferId) + ': deja de tenerlo.' : '',
-    anterior ? '⚠️ ' + d.nombre + ' tiene ' + anterior.patente + ': ese auto queda disponible.' : ''].filter(Boolean).join('\n');
-  return [pedirConfirmacion(texto, { a: 'asignar', c: c.id, d: d.id, m: monto, f: hoy }, 'Asignar')];
+    c.choferId ? '\n⚠️ Hoy lo tiene ' + nombreChofer(D, c.choferId) + ': deja de tenerlo.' + queda(c) : '',
+    anterior ? '⚠️ ' + d.nombre + ' tiene ' + anterior.patente + ': ese auto queda disponible.' + queda(anterior) : ''].filter(Boolean).join('\n');
+  // `o`: quién lo tenía al preguntar, para no cerrarle el contrato a otro si cambió mientras tanto.
+  return [pedirConfirmacion(texto, { a: 'asignar', c: c.id, d: d.id, m: monto, f: hoy, o: String(c.choferId || '').slice(-8) }, 'Asignar')];
+}
+
+/* ---------- Cerrar un contrato (las reglas están en _shared/cierre-contrato.js, las mismas de la app) ---------- */
+function alquilerAdeudado(D: any, c: any, hoy: string): number {
+  return esAlquilerVigente(c) ? deudaAlquiler(contratoVigente(c), D.payments, hoy).debt : 0;
+}
+function saldoFinal(D: any, c: any, hoy: string): any {
+  const id = c.choferId, suyos = D.depositos.filter((x: any) => x.driverId === id), custodia = saldoDeDeposito(suyos);
+  // Con otro auto alquilado no se sabe qué parte del depósito es de este contrato: se mira en la app.
+  const conOtro = D.cars.some((x: any) => x.choferId === id && x.id !== c.id && esAlquilerVigente(x));
+  return armarSaldo({
+    fecha: hoy, alquiler: alquilerAdeudado(D, c, hoy),
+    multas: D.multas.filter((m: any) => m.choferId === id && esMultaConDeuda(m)).reduce((a: number, m: any) => a + (+m.monto || 0), 0),
+    adelantos: Math.max(0, saldoAdelantos(D, id)), seguro: seguroPendiente(D, id),
+    otras: otrasSinEsteCierre(c, chofer(D, id), D.payments.filter((p: any) => p.choferId === id), hoy),
+    deposito: conOtro ? 0 : aFavorDeposito(custodia), semanaAdelantada: semanaAdelantadaDisponible(D, id, hoy),
+    avisoDeposito: conOtro && custodia > 0 ? 'tiene otro auto alquilado: el depósito se ve en su ficha' : custodia < 0 ? 'el depósito quedó en negativo: revisalo en la ficha del chofer' : '',
+  });
+}
+// Cierra el contrato de `c`: primero anota el alquiler adeudado en el chofer que se va y después guarda el auto, los dos
+// sin pisar cambios de otro lado. El cargo tiene un id fijo por contrato: repetirlo no lo duplica. Devuelve qué hizo.
+async function cerrarAuto(u: Usuario, D: any, c: any, hoy: string, { inicioNuevo = '', armar = (x: any) => x } = {}): Promise<string> {
+  const saliente = chofer(D, c.choferId), ref = refTramoAbierto(c);
+  const op = { driver: saliente, pagos: D.payments, saldo: esAlquilerVigente(c) ? saldoFinal(D, c, hoy) : null, hoy, inicioNuevo, usuario: etiquetaUsuario(u) };
+  const r: any = cerrarContrato(c, op);
+  if (r.cargo) {
+    const conCargo = (L: any[]) => (L || []).filter((x: any) => x.id !== r.cargo.id).concat([r.cargo]);
+    if (!(await modificar('drivers', saliente.id, (x: any) => Object.assign({}, x, { cargosOtros: conCargo(x.cargosOtros) })))) throw new Error('no se pudo anotar la deuda de ' + saliente.nombre);
+    await auditar(u, 'drivers', saliente.id);
+    saliente.cargosOtros = conCargo(saliente.cargosOtros);
+  }
+  const ok = await modificar('cars', c.id, (x: any) => {
+    const auto = Object.assign({}, x, { id: c.id });
+    if (!sigueAbierto(auto, ref, c.choferId)) return null;
+    const nuevo = armar(cerrarContrato(auto, op).auto); delete nuevo.id;
+    return nuevo;
+  });
+  if (!ok) throw new Error(c.patente + ' cambió mientras tanto');
+  await auditar(u, 'cars', c.id);
+  return r.cargo ? '\n' + saliente.nombre + ' quedó debiendo ' + pesos(r.cargo.monto) + ' de alquiler de ' + c.patente + ' (está en sus otras deudas).' : '';
 }
 function prepararService(u: Usuario, D: any, t: string, hoy: string): Salida[] {
   if (!puede(u, 'cargar')) return [txt(sinPermiso())];
@@ -1519,9 +1690,18 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     // Los cobros leídos de un comprobante no llevan id propio: sale del archivo, igual que en los gastos.
     const id = idDeGasto(a);
     if (D.payments.some((p: any) => p.id === id)) return [txt('Ese cobro ya estaba registrado 👍')];
-    if (!c.choferId || !esContrato(c)) return [txt(c.patente + ' ya no tiene contrato activo. No registré el cobro.')];
+    const deCerrado = Boolean(a.h) && a.h !== DEL_ACTUAL, tramo = deCerrado ? tramoDeCodigo(c, a.h) : null;
+    const otraVez = () => [confirmarComprobante(D, cobroDeAccion(a), c, a.md, hoy, [], undefined, a)];
+    if (deCerrado && !tramo) return otraVez(); // avisa que el auto cambió
+    if (!tramo) {
+      if (!c.choferId || !esContrato(c)) return [txt(c.patente + ' ya no tiene contrato activo. No registré el cobro. Mandalo de nuevo si es del chofer que se fue.')];
+      if (a.o && a.o !== String(c.choferId).slice(-8)) return [txt(c.patente + ' cambió de chofer desde la pregunta. No registré el cobro: mandalo de nuevo.')];
+      // Un botón de antes, que no decía de quién es el pago: si hay dudas, se pregunta.
+      if (!a.h && a.t !== 'seguro' && destinoDelPago({ c, fecha: a.f, conContrato: true, ...datosCobro(D, hoy) }).va !== 'actual') return otraVez();
+    }
+    const choferId = tramo ? tramo.choferId : c.choferId;
     // Si mientras tanto se cargó otro igual (por ejemplo, el mismo comprobante mandado dos veces), avisa y vuelve a preguntar.
-    if (!a.i && !a.du && buscarCobroDuplicado(D.payments, { monto: a.m, fecha: a.f, choferId: c.choferId, ref: a.r })) return [confirmarComprobante(D, cobroDeAccion(a), c, a.md, hoy)];
+    if ((!a.i || tramo) && !a.du && buscarCobroDuplicado(D.payments, { monto: a.m, fecha: a.f, choferId, ref: a.r })) return otraVez();
     const files: any[] = [];
     let avisoFoto = '';
     if (a.md) {
@@ -1531,8 +1711,16 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     const pago: any = { id, carId: c.id, choferId: c.choferId, fecha: a.f, monto: a.m, tipo: a.t === 'seguro' ? 'seguro' : c.tipo === 'alquiler' ? 'alquiler' : 'cuota', metodo: a.me || 'efectivo', parcial: Boolean(a.p), aCuenta: Boolean(a.ac), nota: ['Cargado por WhatsApp', a.r ? 'Op. ' + a.r : '', a.n ? 'de ' + a.n : ''].filter(Boolean).join(' · '), depositado: false, origen: 'whatsapp' };
     if (a.r) pago.comprobanteRef = a.r;
     if (files.length) pago.files = files;
+    const plan = tramo ? planDeCobro(D, c, tramo, a.m, hoy) : null; // con los datos de ahora, no con los de la pregunta
+    if (plan) Object.assign(pago, camposCobroCerrado(tramo, plan));
     await guardar(u, 'payments', pago);
     D.payments.push(pago);
+    if (plan) {
+      const d = chofer(D, choferId), queda = plan.pendiente - plan.aplica;
+      return [txt(['✅ Cobro registrado: ' + pesos(a.m) + ' de ' + (d ? d.nombre : 'el chofer') + ' (' + c.patente + '), del contrato cerrado ' + fecha(tramo.desde) + ' – ' + fecha(tramo.hasta) + '.',
+        plan.texto ? capital(plan.texto) + '. ' + (queda > 0 ? 'Le queda debiendo ' + pesos(queda) + ' de ese saldo.' : 'Ese saldo quedó pago ✅') : '',
+        plan.aviso ? '⚠️ ' + capital(plan.aviso) : '', files.length ? '📎 Comprobante guardado.' : ''].filter(Boolean).join('\n') + avisoFoto)];
+    }
     if (a.t === 'seguro') {
       const pend = seguroPendiente(D, c.choferId);
       return [txt('✅ Pago de seguro registrado: ' + pesos(a.m) + ' de ' + nombreChofer(D, c.choferId) + ' (' + c.patente + ').\n' + (pend > 0 ? 'Todavía debe ' + pesos(pend) + ' de seguro.' : 'El seguro quedó al día ✅') + (files.length ? '\n📎 Comprobante guardado.' : '') + avisoFoto)];
@@ -1543,19 +1731,26 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     return [txt('✅ Cobro registrado: ' + mon(a.m) + ' de ' + (d ? d.nombre : 'el chofer') + ' (' + c.patente + ').\n' + (deuda > 0 ? 'Ahora debe ' + mon(deuda) + '.' : 'Quedó al día ✅') + (files.length ? '\n📎 Comprobante guardado.' : '') + avisoFoto + aviso)];
   }
   // Comprobante sin chofer claro: lo eligió en la lista, o pidió ver más.
-  if (a.a === 'cc' && c) return [confirmarComprobante(D, cobroDeAccion(a), c, a.md, hoy)];
-  if (a.a === 'cl') return [listaChoferesCobro(D, cobroDeAccion(a), a.md, a.o || 0)];
+  if (a.a === 'cc' && c) return [confirmarComprobante(D, cobroDeAccion(a), c, a.md, hoy, [], undefined, a)];
+  if (a.a === 'cl') return [listaChoferesCobro(D, cobroDeAccion(a), a.md, hoy, a.o || 0)];
   if (a.a === 'gasto') {
     const id = idDeGasto(a);
     if (D.gastos.some((g: any) => g.id === id)) return [txt('Ese gasto ya estaba registrado 👍')];
     const g: any = { id, carId: a.c || '', categoria: a.k || 'otro', fecha: a.f, costo: a.m, km: a.q || '', proveedor: a.p || '', descripcion: a.n || '', sinFactura: false, reclamoSeguro: false, reclamoEstado: '', origen: 'whatsapp' };
+    Object.assign(g, camposPeriodo(g, a.mc, a.mm));
+    const aCargo = choferDelSeguro(c, g, hoy);
+    if (aCargo) g.recuperaDe = aCargo;
     let avisoFoto = '';
     if (a.md) {
       try { const f = await subirMediaWhatsApp(a.md); g.files = [{ id: f.id, name: 'factura-' + (c && c.patente ? c.patente + '-' : '') + a.f + '.' + EXT[f.type], cat: 'factura', type: f.type, size: f.size, fecha: hoy }]; avisoFoto = '\n📎 Ticket guardado.'; }
       catch (e) { avisoFoto = '\n⚠️ No pude guardar la foto: ' + (e as Error).message; }
     }
     await guardar(u, 'gastos', g);
-    const listo = '✅ Gasto registrado: ' + pesos(a.m) + ' (' + (GASTO_LABEL[g.categoria] || 'Otro gasto') + ')' + (c ? ' en ' + (c.patente || tituloAuto(c)) : ' como gasto general') + '.' + avisoFoto;
+    D.gastos.push(g); analizar(D);
+    const reemplazados = D.gastos.filter((x: any) => D.reemplazos.has(x) && D.reemplazos.get(x).por === g);
+    if (reemplazados.length) avisoFoto += '\n🔁 Reemplaza el estimado de ' + reemplazados.map((x: any) => textoMeses(mesesDelGasto(x))).filter((x: string, i: number, L: string[]) => L.indexOf(x) === i).join(', ') + '.';
+    D.cargos.filter((x: any) => x.id === g.id && esSeguroRecuperable(x)).forEach((x: any) => { avisoFoto += '\n🛡️ Se le cobra a ' + (nombreChofer(D, x.recuperaDe) || 'su chofer') + ': ' + pesos(+x.costo) + '.'; });
+    const listo ='✅ Gasto registrado: ' + pesos(a.m) + ' (' + (GASTO_LABEL[g.categoria] || 'Otro gasto') + ')' + (c ? ' en ' + (c.patente || tituloAuto(c)) : ' como gasto general') + '.' + avisoFoto;
     const kmActual = c ? +c.km || 0 : 0;
     if (!c || !a.q || a.q <= kmActual) return [txt(listo)];
     return [botones(listo + '\n\n🛣️ ¿Actualizo también el kilometraje? ' + (kmActual ? num(kmActual) + ' km → ' : '') + '*' + num(a.q) + ' km*' +
@@ -1604,17 +1799,33 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
   if (a.a === 'asignar') {
     const d = chofer(D, a.d);
     if (!d) return [txt('No encontré el chofer. Puede que lo hayan borrado.')];
+    // El contrato nuevo lleva un id que sale del botón: si Meta reenvía el mensaje (o se toca dos veces) no se repite,
+    // aunque después el auto haya cambiado de manos.
+    const idTramo = a.ts ? 'wa-' + (+a.ts).toString(36) + '-' + String(d.id).slice(-6) : uid();
+    const yaHecho = (x: any) => (x.historialChoferes || []).some((h: any) => h && h.id === idTramo);
+    if (yaHecho(c)) return [txt('Ya había asignado ' + c.patente + ' a ' + d.nombre + ' con ese botón 👍 No hice cambios.')];
     if (c.choferId === d.id) return [txt(d.nombre + ' ya tiene asignado ' + c.patente + ' 👍')];
-    const anterior = D.cars.find((x: any) => x.choferId === d.id && x.id !== c.id);
-    if (anterior) {
-      const valorSemanal = anterior.tipo === 'alquiler' ? (+anterior.monto || +anterior.valorSemanal || 0) : (+anterior.valorSemanal || 0);
-      await guardar(u, 'cars', Object.assign({}, anterior, { choferId: '', tipo: 'disponible', valorSemanal, historialChoferes: historialConCambio(anterior, '', { hoy }) }));
+    if (c.tipo === 'financiado') return [txt(c.patente + ' ahora está financiado. Los cambios de chofer de un financiado se hacen desde la app. No hice cambios.')];
+    if (a.o !== undefined && a.o !== String(c.choferId || '').slice(-8)) return [txt(c.patente + ' cambió de chofer desde que te pregunté' + (c.choferId ? ' (ahora lo tiene ' + nombreChofer(D, c.choferId) + ')' : '') + '. No hice cambios: mandá *asignar* de nuevo.')];
+    const inicio = a.f || hoy, mal = errorInicioNuevo(c, inicio, hoy);
+    if (mal) return [txt('⚠️ ' + mal)];
+    const abrir = (libre: any) => Object.assign(abrirContratoAlquiler(libre, { nuevoId: d.id, inicio, tarifa: a.m, idTramo }), { total: c.total || 0, cuotas: c.cuotas || 0, montoHistorial: actualizarHistorialMonto(c, a.m, hoy) });
+    let hecho = '';
+    try {
+      for (const otro of D.cars.filter((x: any) => x.choferId === d.id && x.id !== c.id)) hecho += '\n' + otro.patente + ' quedó disponible.' + await cerrarAuto(u, D, otro, hoy);
+      if (c.choferId) hecho += await cerrarAuto(u, D, c, hoy, { inicioNuevo: inicio, armar: abrir });
+      else {
+        const ok = await modificar('cars', c.id, (x: any) => { if (x.choferId) return null; const nuevo = abrir(Object.assign({}, x, { id: c.id })); delete nuevo.id; return nuevo; });
+        if (!ok) throw new Error(c.patente + ' cambió mientras tanto');
+        await auditar(u, 'cars', c.id);
+      }
+    } catch (e) {
+      // El mismo mensaje llegó dos veces a la vez y el otro ya lo terminó.
+      const ahora = (await tabla('cars', true)).find((x: any) => x.id === c.id);
+      if (ahora && yaHecho(ahora)) return [txt('Ya había asignado ' + c.patente + ' a ' + d.nombre + ' con ese botón 👍')];
+      return [txt('⚠️ No terminé de asignar ' + c.patente + ' a ' + d.nombre + ': ' + ((e as Error).message || 'error desconocido') + '.' + (hecho ? '\nLo que sí quedó hecho:' + hecho : '') + '\nPodés tocar el botón de nuevo: no se duplica nada.')];
     }
-    await guardar(u, 'cars', Object.assign({}, c, {
-      choferId: d.id, tipo: 'alquiler', monto: a.m, inicio: a.f || hoy, total: c.total || 0, cuotas: c.cuotas || 0,
-      historialChoferes: historialConCambio(c, d.id, { hoy, desde: a.f || hoy, id: uid() }), montoHistorial: actualizarHistorialMonto(c, a.m, hoy), valorSemanal: a.m,
-    }));
-    return [txt('✅ ' + c.patente + ' asignado a ' + d.nombre + ' por ' + pesos(a.m) + ' por semana. Paga ' + losDias(a.f || hoy) + '.' + (anterior ? '\n' + anterior.patente + ' quedó disponible.' : ''))];
+    return [txt('✅ ' + c.patente + ' asignado a ' + d.nombre + ' por ' + pesos(a.m) + ' por semana. Paga ' + losDias(inicio) + '.' + hecho)];
   }
   if (a.a === 'service') {
     if (D.mantenimientos.some((m: any) => m.id === a.i)) return [txt('Ese service ya estaba registrado 👍')];
@@ -1673,7 +1884,7 @@ async function leerArchivo(mediaId: string): Promise<any> {
   }
 }
 // Lo que el usuario escribió junto a la foto: pisa lo que dice el ticket.
-function leerTextoGasto(t: string, caption: string, c: any, hoy: string, totalLeido: number): any {
+function leerTextoGasto(t: string, caption: string, c: any, hoy: string, leido: any): any {
   // "patente AB123CD" señala el auto, no la categoría "Patente / impuesto".
   const sinAuto = (s: string) => {
     let x = c ? sinPatente(s, c) : s;
@@ -1683,10 +1894,13 @@ function leerTextoGasto(t: string, caption: string, c: any, hoy: string, totalLe
   };
   const f = leerFecha(sinAuto(t), hoy);
   const resto = quitar(sinAuto(t), f?.texto).replace(/\b\d{4,5}-\d{6,8}\b/g, ' ');
-  const nums = leerNumeros(resto);
   const cat = buscarCat(resto, GASTO_CATS);
+  const delTicket = leido && /^\d{4}-\d{2}-\d{2}$/.test(leido.fecha || '') && leido.fecha <= hoy ? leido.fecha : hoy;
+  const per = esCategoriaFija(cat ? cat[0] : leido ? leido.categoria : '') ? leerPeriodo(resto, f ? f.fecha : delTicket) : { mes: '', meses: 0, resto };
+  const nums = leerNumeros(per.resto);
   return {
-    monto: montoDeTexto(nums.filter(n => !n.km).map(n => n.valor), totalLeido),
+    mes: per.mes, meses: per.meses,
+    monto: montoDeTexto(nums.filter(n => !n.km).map(n => n.valor), leido ? leido.total : 0),
     km: (nums.find(n => n.km) || { valor: 0 }).valor,
     fecha: f ? f.fecha : '',
     categoria: cat ? cat[0] : '',
@@ -1703,11 +1917,12 @@ function confirmarGastoFoto(D: any, leido: any, c: any, mediaId: string, avisos:
   const A = avisos.slice();
   const kmActual = c ? +c.km || 0 : 0;
   if (g.km && kmActual && g.km < kmActual) A.push('Los km del ticket son menos que los ' + num(kmActual) + ' que ya tiene el auto.');
-  const dup = buscarDuplicado(D.gastos, { ...g, carId: c ? c.id : '' });
+  // Igual al estimado no es un duplicado: es el recibo que lo reemplaza.
+  const dup = buscarDuplicado(D.gastos.filter((x: any) => !esEstimado(x)), { ...g, carId: c ? c.id : '' });
   if (dup) A.push('*Posible duplicado:* ya hay un gasto de ' + pesos(+dup.costo) + ' del ' + fecha(String(dup.fecha).slice(0, 10)) + [dup.proveedor, dup.descripcion].filter(Boolean).map((x: string) => ' · ' + recortar(x, 60)).join('') + '.');
   const texto = ['¿Registro este gasto?\n', ...textoGasto(g),
     '🚗 ' + (c ? tituloAuto(c) : 'Gasto general (sin auto)') + (delTicket ? ' · patente leída del ticket' : ''),
-    '📅 ' + fecha(g.fecha), g.km ? '🛣️ ' + num(g.km) + ' km' : '', '📎 Con el ticket adjunto',
+    '📅 ' + fecha(g.fecha), c && esCategoriaFija(g.categoria) ? textoPeriodo(g.fecha, g) : '', g.km ? '🛣️ ' + num(g.km) + ' km' : '', '📎 Con el ticket adjunto',
     A.length ? '\n' + A.map(x => '⚠️ ' + x).join('\n') : ''].filter(Boolean).join('\n');
   return botones(texto, [{ id, titulo: 'Registrar' }, { id: 'no', titulo: 'Cancelar' }]);
 }
@@ -1728,7 +1943,7 @@ function listaAutosGasto(D: any, g: any, mediaId: string, desde = 0, avisos: str
 // (bitácora, documento o ayuda); `fallo` dice que la IA está configurada pero no lo pudo leer.
 function gastoDesdeArchivo(D: any, leido: any, t: string, caption: string, c: any, mediaId: string, hoy: string, comandoConAuto: boolean): { salidas?: Salida[]; fallo?: boolean } {
   const dice = diceGasto(t);
-  const texto = leerTextoGasto(t, caption, c, hoy, leido ? leido.total : 0);
+  const texto = leerTextoGasto(t, caption, c, hoy, leido);
   const gastoEscrito = dice && texto.monto > 0;
   if (!leido && !gastoEscrito) {
     if (c && (!dice || comandoConAuto)) return { fallo: Boolean(ia) };
@@ -1771,44 +1986,33 @@ function contratosConChofer(D: any): any[] {
 function lineasPago(x: any, dePago?: string): string[] {
   return [dePago || (x.pagador ? '👤 Lo pagó ' + x.pagador : ''), x.ref ? '🔢 Op. ' + x.ref : ''].filter(Boolean);
 }
-// Confirma con el flujo de siempre, sumando quién pagó, el número de operación y si parece repetido.
-function confirmarComprobante(D: any, x: any, c: any, mediaId: string, hoy: string, avisos: string[] = [], dePago?: string): Salida {
-  if (!esContrato(c) || !c.choferId) return txt(c.patente + ' no tiene un contrato activo con chofer, así que no puedo registrarle un cobro.');
-  // Lo leído está en la moneda del comprobante: no se registra como si fuera la del contrato.
-  const enDolares = c.tipo === 'financiado' && !x.seguro;
-  if (x.moneda && (x.moneda === 'USD') !== enDolares) {
-    const moneda = enDolares ? 'dólares' : 'pesos';
-    return txt('💱 El comprobante es por ' + (enDolares ? pesos(x.monto) : dolares(x.monto)) + ', pero ' + (x.seguro ? 'el seguro' : 'el contrato') + ' de ' + c.patente + ' (' + nombreChofer(D, c.choferId) + ') se cobra en ' + moneda +
-      '. No registré nada.\n\nMandá el archivo de nuevo con el monto en ' + moneda + ' escrito abajo: *cobré ' + (x.seguro ? 'seguro ' : '') + 'MONTO ' + c.patente + '*');
-  }
-  const A = avisos.slice();
-  const pend = enDolares || x.seguro ? 0 : seguroPendiente(D, c.choferId);
-  if (pend > 0 && Math.abs(x.monto - pend) < 1 && Math.abs(x.monto - (+c.monto || 0)) >= 1) A.push('Es justo lo que debe de seguro. Si es eso, cancelá y mandá el archivo con *cobré seguro ' + num(x.monto) + ' ' + c.patente + '*.');
-  const dup = buscarCobroDuplicado(D.payments, { monto: x.monto, fecha: x.fecha, choferId: c.choferId, ref: x.ref });
-  if (dup) {
-    const p: any = dup.pago, de = nombreChofer(D, p.choferId);
-    A.push('*Posible duplicado:* ya hay un cobro ' + (dup.porRef ? 'con ese número de operación: ' : 'igual: ') + (p.tipo === 'cuota' ? dolares(+p.monto) : pesos(+p.monto)) + ' del ' + fecha(String(p.fecha || '').slice(0, 10)) + (de ? ' de ' + de : '') + '.');
-  }
-  const campos: any = { md: mediaId };
+// Confirma con el flujo de siempre, sumando quién pagó, el número de operación y si parece repetido. `op`: lo ya elegido
+// (`h`), el id propio si el cobro se escribió a mano (`i`) y quién pagó, si se sabe (`quien`).
+function confirmarComprobante(D: any, x: any, c: any, mediaId: string, hoy: string, avisos: string[] = [], dePago?: string, op: { h?: string; i?: string; quien?: string } = {}): Salida {
+  const campos: any = { ...(op.i ? { i: op.i } : {}), ...(mediaId ? { md: mediaId } : {}) };
   if (x.ref) campos.r = x.ref;
   if (x.pagador) campos.n = recortar(x.pagador, 40);
-  if (dup) campos.du = 1;
-  return confirmarCobro(D, c, x, hoy, campos, lineasPago(x, dePago), A);
+  return proponerCobro(D, c, x, hoy, campos, { h: op.h, quien: op.quien, lineas: lineasPago(x, dePago), avisos, leido: true });
 }
-// Una fila por contrato (chofer y auto). `sugeridos`: los más probables; con ellos, la última fila muestra a todos.
-function listaChoferesCobro(D: any, x: any, mediaId: string, desde = 0, sugeridos: any[] = [], avisos: string[] = [], dePago?: string): Salida {
-  const todos = contratosConChofer(D);
+// Una fila por contrato (chofer y auto): los activos y los cerrados de quienes ya no tienen auto y deben o lo tenían ese
+// día. `sugeridos`: los más probables; con ellos, la última fila muestra a todos.
+function listaChoferesCobro(D: any, x: any, mediaId: string, hoy: string, desde = 0, sugeridos: Contrato[] = [], avisos: string[] = [], dePago?: string): Salida {
+  const activos = contratosConChofer(D), conAuto = new Set(activos.map((c: any) => c.choferId));
+  const cerrados = x.seguro ? [] : choferesQuePagan(D, x.fecha, hoy).filter((d: any) => !conAuto.has(d.id)).flatMap((d: any) => contratosDe(D, d, x.fecha, hoy));
+  const todos: Contrato[] = activos.map((c: any): Contrato => ({ c })).concat(cerrados);
   if (!todos.length) return txt('No hay ningún chofer con contrato activo, así que no puedo registrar el cobro.');
   const id = (paso: string, carId: string, extra: any = {}) => idAccion({ ...accionCobro(paso, x, carId, mediaId), ...extra }, 200);
   const pag = sugeridos.length ? { filas: sugeridos.slice(0, 9), siguiente: 0 } : paginaDeFilas(todos, desde);
-  const filas: { id: string; titulo: string; desc?: string }[] = pag.filas.map((c: any) => ({ id: id('cc', c.id), titulo: nombreChofer(D, c.choferId) || 'Chofer sin nombre', desc: tituloAuto(c) }));
-  if (sugeridos.length && pag.filas.length < todos.length) filas.push({ id: id('cl', '', { o: 0 }), titulo: 'Otro chofer…', desc: 'Ver todos los choferes' });
+  const filas: { id: string; titulo: string; desc?: string }[] = pag.filas.map((k: Contrato) => k.t ? filaContrato(D, x, k, { md: mediaId }) : { ...filaContrato(D, x, k, { md: mediaId }), desc: tituloAuto(k.c) });
+  const mismo = (a: Contrato, b: Contrato) => a.c === b.c && (a.t || {}).ref === (b.t || {}).ref;
+  if (sugeridos.length && todos.some(k => !pag.filas.some((s: Contrato) => mismo(k, s)))) filas.push({ id: id('cl', '', { o: 0 }), titulo: 'Otro chofer…', desc: 'Ver todos los choferes' });
   else if (pag.siguiente) filas.push({ id: id('cl', '', { o: pag.siguiente }), titulo: 'Más choferes…', desc: 'Ver el resto' });
   const texto = ['¿De qué chofer es este pago?\n', '💵 ' + (x.moneda === 'USD' ? dolares(x.monto) : x.moneda ? pesos(x.monto) : num(x.monto)) + ' · ' + metodoLabel(x.metodo) + ' · ' + fecha(x.fecha), ...lineasPago(x, dePago),
     avisos.length ? '\n' + avisos.map(y => '⚠️ ' + y).join('\n') : ''].filter(Boolean).join('\n');
   return { tipo: 'lista', boton: 'Elegir chofer', texto, filas };
 }
-function cobroDesdeArchivo(D: any, leido: any, t: string, c: any, mediaId: string, hoy: string): Salida[] {
+function cobroDesdeArchivo(D: any, leido: any, t: string, enFlota: any, mediaId: string, hoy: string): Salida[] {
+  const c = enFlota || buscarAuto(D, t, true); // también un auto vendido, si es de quien lo tuvo
   // Dijo que es un cobro pero la IA no vio una transferencia: vale lo que escribió y el total que se lea.
   const pago = leido.comprobante || { monto: leido.total, moneda: 'ARS', fecha: leido.fecha };
   const texto = leerTextoCobro(t, c, hoy, pago.monto);
@@ -1819,25 +2023,26 @@ function cobroDesdeArchivo(D: any, leido: any, t: string, c: any, mediaId: strin
   if (!leido.comprobante) A.unshift('El archivo no parece un comprobante de transferencia.');
   const quien = [pago.pagador, pago.cuit ? 'CUIT/DNI ' + pago.cuit : '', pago.cuenta].filter(Boolean).join(' · ');
   const dePago = [quien ? '👤 Lo pagó ' + quien : '', pago.destinatario ? '🏦 A ' + pago.destinatario : ''].filter(Boolean).join('\n');
-  const confirmar = (auto: any) => {
-    const d = chofer(D, auto.choferId);
+  // `quien`: el chofer que pagó, si se sabe por el nombre escrito o por el comprobante.
+  const confirmar = (k: Contrato, quien: any) => {
+    const d = quien || chofer(D, k.c.choferId);
     const otro = d && (pago.pagador || pago.cuit) && !esElPagador(d, pago);
-    return [confirmarComprobante(D, x, auto, mediaId, hoy, otro ? A.concat('No parece haberlo pagado ' + d.nombre + ': revisá que sea de ese chofer.') : A, dePago)];
+    return [confirmarComprobante(D, x, k.c, mediaId, hoy, otro ? A.concat('No parece haberlo pagado ' + d.nombre + ': revisá que sea de ese chofer.') : A, dePago, { h: k.t ? codigoTramo(k.t.ref) : '', quien: quien ? quien.id : '' })];
   };
-  if (c) return confirmar(c);
+  // Con la patente, el pago puede ser del que tiene el auto hoy o de uno que ya lo devolvió.
+  if (c) return confirmar({ c }, x.seguro ? null : elegirChofer({ choferes: quienesTuvieron(D, c), palabras: texto.palabras, pago }).chofer);
   const desconocida = patenteEscrita(t);
   if (desconocida) A.push('La patente ' + desconocida + ' no está en la flota.');
-  const e = elegirChofer({ choferes: choferesActivos(D), palabras: texto.palabras, pago });
-  const contratos = contratosConChofer(D);
-  const autosDe = (d: any) => contratos.filter((y: any) => y.choferId === d.id);
+  const e = elegirChofer({ choferes: x.seguro ? choferesActivos(D) : choferesQuePagan(D, x.fecha, hoy), palabras: texto.palabras, pago });
+  const suyosDe = (d: any) => contratosDe(D, d, x.fecha, hoy, x.seguro);
   if (e.chofer) {
-    const suyos = autosDe(e.chofer);
+    const suyos = suyosDe(e.chofer);
     // Con una patente mal escrita no se adivina: se pregunta, con ese chofer primero.
-    if (suyos.length === 1 && !desconocida) return confirmar(suyos[0]);
+    if (suyos.length === 1 && !desconocida) return confirmar(suyos[0], e.chofer);
     if (!suyos.length) A.push(e.chofer.nombre + ' no tiene un contrato activo.');
-    return [listaChoferesCobro(D, x, mediaId, 0, suyos, A, dePago)];
+    return [listaChoferesCobro(D, x, mediaId, hoy, 0, suyos, A, dePago)];
   }
-  return [listaChoferesCobro(D, x, mediaId, 0, e.posibles.flatMap(autosDe), A, dePago)];
+  return [listaChoferesCobro(D, x, mediaId, hoy, 0, e.posibles.flatMap(suyosDe), A, dePago)];
 }
 
 /* ---------- Fotos de entrega y devolución ---------- */
@@ -1986,7 +2191,8 @@ async function archivoSuelto(u: Usuario, D: any, m: any, caption: string, t: str
   const media = m.image || m.document;
   const hoy = hoyAR();
   const esCobro = /^(cobre|cobro|cobramos|me pago|me pagaron|pago|pagaron|a cuenta)\b/.test(t);
-  if (c && esCobro && leerNumeros(sinPatente(t, c)).length) return prepararCobro(u, D, t, hoy, media.id);
+  const cobrado = esCobro ? c || buscarAuto(D, t, true) : null; // un auto vendido también puede tener un pago atrasado
+  if (cobrado && leerNumeros(sinPatente(t, cobrado)).length) return prepararCobro(u, D, t, hoy, media.id);
   // Sin un comando conocido en el texto (o si dice que es un gasto), se fija si es un ticket.
   const conComando = esCobro || /\b(comprobante|transferencia|recibo)\b/.test(t) || Boolean(buscarCat(c ? sinPatente(t, c) : t, DOC_CATS));
   // Habla de un pago pero no alcanza con lo escrito (falta el monto o el auto): se lee el comprobante.
@@ -2011,7 +2217,7 @@ async function archivoSuelto(u: Usuario, D: any, m: any, caption: string, t: str
   }
   if (/\b(comprobante|transferencia|recibo)\b/.test(t)) {
     if (!puede(u, 'cobrar')) return [txt(sinPermiso())];
-    const p = D.payments.filter((x: any) => x.carId === c.id).sort((a: any, b: any) => (String(b.fecha) + b.id).localeCompare(String(a.fecha) + a.id))[0];
+    const p = D.payments.filter((x: any) => x.carId === c.id && !esCobroConDeposito(x)).sort((a: any, b: any) => (String(b.fecha) + b.id).localeCompare(String(a.fecha) + a.id))[0];
     if (!p) return [txt(c.patente + ' no tiene cobros. Mandá la foto con *cobré MONTO ' + c.patente + '* para registrar el cobro con el comprobante.')];
     const f = await subirMediaWhatsApp(media.id);
     const files = (p.files || []).concat([{ id: f.id, name: 'comprobante-' + c.patente + '-' + p.fecha + '.' + EXT[f.type], cat: 'comprobante', type: f.type, size: f.size, fecha: hoy }]);
@@ -2063,9 +2269,9 @@ Comandos (PATENTE = patente del catálogo; NOMBRE = nombre del chofer como figur
 - listo   (terminó de mandar las fotos de la entrega o la devolución)
 - fotos entrega PATENTE | fotos devolucion PATENTE   (muestra las últimas fotos guardadas de ese tipo)
 - buscar TEXTO   (marca, modelo, color o número de flota)
-- cobre MONTO PATENTE [efectivo|transferencia|mp] [FECHA]   (registra un cobro; agregá "a cuenta" o "parcial" si corresponde)
+- cobre MONTO PATENTE [efectivo|transferencia|mp] [FECHA]   (registra un cobro; agregá "a cuenta" o "parcial" si corresponde, y el nombre del chofer si lo dice)
 - cobre seguro MONTO PATENTE   (el chofer pagó el seguro del auto, que se cobra aparte en pesos)
-- gasto MONTO DESCRIPCION [PATENTE] [FECHA]
+- gasto MONTO DESCRIPCION [PATENTE] [FECHA]   (si es seguro o patente y dice el mes o cuántos meses cubre, agregalo al final: "noviembre", "noviembre y diciembre", "2 meses")
 - km PATENTE KILOMETROS
 - recordame FECHA TEXTO
 - use CANTIDAD NOMBRE_DEL_REPUESTO [PATENTE]   (descuenta stock)
@@ -2312,6 +2518,16 @@ function yaVisto(id: string): boolean {
   return false;
 }
 
+// Meta firma el cuerpo exacto: "sha256=" + HMAC-SHA256 en hex con el App Secret.
+// crypto.subtle.verify recalcula la firma y la compara en tiempo constante.
+async function firmaValida(cuerpo: ArrayBuffer, firma: string | null): Promise<boolean> {
+  const hex = /^sha256=([0-9a-f]{64})$/i.exec(firma || '')?.[1];
+  if (!hex) return false;
+  const bytes = Uint8Array.from(hex.match(/../g)!, x => parseInt(x, 16));
+  const clave = await crypto.subtle.importKey('raw', new TextEncoder().encode(APP_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  return await crypto.subtle.verify('HMAC', clave, bytes, cuerpo);
+}
+
 async function procesar(m: any): Promise<void> {
   const u = USUARIOS.find(x => x.tel === normTel(m.from));
   if (!u) { console.log('Ignorado, número no autorizado:', m.from); return; }
@@ -2347,14 +2563,28 @@ async function procesar(m: any): Promise<void> {
 Deno.serve(async (req) => {
   const url = new URL(req.url);
   if (req.method === 'GET') {
+    if (!VERIFY_TOKEN) {
+      console.warn('Webhook: falta el secret WHATSAPP_VERIFY_TOKEN, no se puede verificar la dirección en Meta.');
+      return new Response('Forbidden', { status: 403 });
+    }
     const ok = url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === VERIFY_TOKEN;
     const challenge = url.searchParams.get('hub.challenge');
     return ok && challenge ? new Response(challenge, { status: 200 }) : new Response('Forbidden', { status: 403 });
   }
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
+  // El cuerpo se lee una sola vez y crudo: la firma es sobre los bytes exactos.
+  let cuerpo: ArrayBuffer;
+  try { cuerpo = await req.arrayBuffer(); } catch (_) { return new Response('OK', { status: 200 }); }
+  if (!APP_SECRET) {
+    console.warn('Webhook: falta el secret WHATSAPP_APP_SECRET, NO se está validando la firma de Meta.');
+  } else if (!await firmaValida(cuerpo, req.headers.get('X-Hub-Signature-256'))) {
+    console.warn('Webhook: pedido rechazado, la firma de Meta falta o no es válida.');
+    return new Response('Forbidden', { status: 403 });
+  }
+
   let payload: any = null;
-  try { payload = await req.json(); } catch (_) { return new Response('OK', { status: 200 }); }
+  try { payload = JSON.parse(new TextDecoder().decode(cuerpo)); } catch (_) { return new Response('OK', { status: 200 }); }
   const mensajes: any[] = [];
   for (const e of payload?.entry || []) for (const ch of e.changes || []) for (const m of ch.value?.messages || []) mensajes.push(m);
 

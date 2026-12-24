@@ -4,6 +4,7 @@
 // cobro, y guarda lo que había antes para poder deshacer.
 import { asignacionesDeAuto } from './asignaciones.js';
 import { pagosSinImputar, imputarPagoExistente, deshacerImputacion } from './imputacion-cierre.js';
+import { anotarDeudaDeTramo, cierresSinDeuda, deudasAnotadas } from './deuda-cierre-viejo.js';
 
 const FIN = '9999-12-31';
 const refTramo = (c, h, i) => h.id || (c.id + ':h' + i);
@@ -17,7 +18,8 @@ const nombreDe = (drivers, id) => ((drivers || []).find(d => d.id === id) || {})
    iniciosCerrados: tramos ya cerrados guardados con otro inicio que el de su contrato (inicioContrato)
    sinImputar: cobros cargados después del cierre que no bajaron el saldo pasado a otras deudas
    cobros: [{ pago, motivo, tramoActual, tramoPropuesto }]
-   corregidos: tramos y cobros que se pueden deshacer */
+   sinDeuda: contratos cerrados sin anotar la deuda, con la cuenta (ver deuda-cierre-viejo.js)
+   corregidos: tramos, cobros y deudas anotadas que se pueden deshacer */
 export function revisarAuto(c, { payments, drivers, hoy }) {
   const raw = (c.historialChoferes || []).map((h, i) => ({ h, i, ref: h && refTramo(c, h, i) })).filter(x => x.h && x.h.choferId);
   const L = asignacionesDeAuto(c);
@@ -62,15 +64,17 @@ export function revisarAuto(c, { payments, drivers, hoy }) {
     const propioGuardado = raw.some(x => x.h.choferId === p.choferId && contiene({ desde: x.h.desde, hasta: x.h.hasta }, f));
     if (ajeno && !propioGuardado) cobros.push({ pago: p, motivo: 'cae en el tramo de ' + nombreDe(drivers, ajeno.h.choferId) + ' (' + (ajeno.h.desde || '?') + ' a ' + (ajeno.h.hasta || 'hoy') + ')', tramoActual: porRef.get(ajeno.ref) || null, tramoPropuesto: propuesto });
   });
+  const anotadas = deudasAnotadas(c, drivers);
   const corregidos = raw.filter(x => x.h.correccion || x.h.revisado).map(x => ({ tipo: 'tramo', ref: x.ref, nombre: nombreDe(drivers, x.h.choferId), desde: x.h.desde || '', hasta: x.h.hasta || '', revisado: Boolean(x.h.revisado), antes: x.h.correccion ? x.h.correccion.antes : null }))
     .concat((payments || []).filter(p => p.carId === c.id && p.reasignado).map(p => ({ tipo: 'cobro', pago: p })))
-    .concat((payments || []).filter(p => p.carId === c.id && p.imputadoACargo && p.imputadoACargo.manual).map(p => ({ tipo: 'imputado', pago: p })));
-  return { car: c, tramos, inicioDistinto, iniciosCerrados, sinImputar, cobros, corregidos };
+    .concat((payments || []).filter(p => p.carId === c.id && p.imputadoACargo && (p.imputadoACargo.manual || anotadas.some(x => x.cargo.id === p.imputadoACargo.cargoId))).map(p => ({ tipo: 'imputado', pago: p })))
+    .concat(anotadas.map(x => ({ tipo: 'deuda', cargo: x.cargo, nombre: x.driver.nombre || 'chofer sin nombre' })));
+  return { car: c, tramos, inicioDistinto, iniciosCerrados, sinImputar, cobros, sinDeuda: cierresSinDeuda(c, { payments, drivers }), corregidos };
 }
 
 export const hayPendientes = r => Boolean(r.tramos.length || r.inicioDistinto || r.iniciosCerrados.length || r.sinImputar.length || r.cobros.length);
 export function revisarTramos({ cars, payments, drivers, hoy }) {
-  return (cars || []).map(c => revisarAuto(c, { payments, drivers, hoy })).filter(r => hayPendientes(r) || r.corregidos.length);
+  return (cars || []).map(c => revisarAuto(c, { payments, drivers, hoy })).filter(r => hayPendientes(r) || r.sinDeuda.length || r.corregidos.length);
 }
 
 /* ---------- Correcciones (devuelven el objeto nuevo; no guardan) ---------- */
@@ -128,6 +132,9 @@ export function imputarCobro(c, p, { payments, drivers, hoy }, meta) {
   return { obj: imputarPagoExistente(p, x, marca(meta)), plan: x.plan, duda: x.duda };
 }
 export const deshacerImputacionCobro = deshacerImputacion;
+// Anota en el chofer la deuda de un contrato viejo cerrado sin anotarla (se deshace con deshacerDeudaAnotada).
+export const anotarDeuda = (c, ref, datos, meta) => anotarDeudaDeTramo(c, ref, datos, marca(meta));
+export { deshacerDeudaAnotada } from './deuda-cierre-viejo.js';
 export function reasignarCobro(p, asignacionId, meta) {
   if (!asignacionId) throw new Error('no hay un tramo del chofer con id para atar el cobro (corré "Preparar asignaciones")');
   return Object.assign({}, p, { asignacionId, reasignado: Object.assign(marca(meta), { antes: p.asignacionId || null }) });

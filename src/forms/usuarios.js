@@ -2,6 +2,7 @@ import { $, esc } from '../utils.js';
 import { S, sb } from '../state.js';
 import { openModal, toast } from '../modal.js';
 import { isAdmin, ROLES } from '../roles.js';
+import { leerTabla } from '../../supabase/functions/_shared/leer-tabla.js';
 
 function formatoIngreso(iso) {
   if (!iso) return 'nunca';
@@ -26,11 +27,12 @@ export async function usuariosView() {
   if (r.error) { el.textContent = 'No se pudo cargar: ' + r.error.message; return; }
   el.outerHTML = renderUsuarios(r.data || []);
   const desde = new Date(Date.now() - 30 * 864e5).toISOString();
-  const ra = await sb.from('audit_log').select('user_email').gte('created_at', desde);
+  let acciones = [], error = null;
+  try { acciones = await leerTabla(sb, 'audit_log', { columnas: 'id,user_email', filtrar: q => q.gte('created_at', desde) }); } catch (e) { error = e; }
   const elA = $('#us_actividad'); if (!elA) return;
-  if (ra.error) { elA.textContent = 'No se pudo cargar: ' + ra.error.message; return; }
+  if (error) { elA.textContent = 'No se pudo cargar: ' + error.message; return; }
   const conteo = {};
-  (ra.data || []).forEach(x => { const e = x.user_email || 'Desconocido'; conteo[e] = (conteo[e] || 0) + 1; });
+  acciones.forEach(x => { const e = x.user_email || 'Desconocido'; conteo[e] = (conteo[e] || 0) + 1; });
   const entries = Object.entries(conteo).sort((a, b) => b[1] - a[1]);
   elA.outerHTML = '<div id="us_actividad">' + (entries.length ? entries.map(([email, n]) => '<div class="row between small" style="padding:2px 0"><span>' + esc(email) + '</span><b>' + n + ' acción' + (n === 1 ? '' : 'es') + '</b></div>').join('') : '<div class="small muted">Sin actividad registrada.</div>') + '</div>';
 }

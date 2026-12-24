@@ -7,6 +7,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { esperadoAlquiler } from '../_shared/tarifas.js';
 import { pagosDelContrato } from '../_shared/cobros-contrato.js';
+import { leerTabla } from '../_shared/leer-tabla.js';
 
 const AVISO_DIAS = 15;
 const VENC_KEYS = ['vtv', 'seguro', 'impuesto', 'cedula', 'gnc', 'habilitacion'];
@@ -35,14 +36,14 @@ Deno.serve(async () => {
     const haceSieteDias = new Date(hoy); haceSieteDias.setDate(haceSieteDias.getDate() - 7);
     const haceSieteDiasIso = haceSieteDias.toISOString().slice(0, 10);
 
-    const [{ data: carsRaw }, { data: paymentsRaw }, { data: multasRaw }] = await Promise.all([
-      sb.from('cars').select('id,data'),
-      sb.from('payments').select('id,data'),
-      sb.from('multas').select('id,data'),
+    const [carsRaw, paymentsRaw, multasRaw] = await Promise.all([
+      leerTabla(sb, 'cars'),
+      leerTabla(sb, 'payments'),
+      leerTabla(sb, 'multas', { opcional: true }),
     ]);
-    const cars = (carsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
-    const payments = (paymentsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
-    const multas = (multasRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data));
+    const cars = carsRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
+    const payments = paymentsRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
+    const multas = multasRaw.map((r: any) => Object.assign({ id: r.id }, r.data));
 
     const cobradoSemana = payments.filter((p: any) => p.tipo !== 'cuota' && p.fecha >= haceSieteDiasIso)
       .reduce((a: number, p: any) => a + (+p.monto || 0), 0);

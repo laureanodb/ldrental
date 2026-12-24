@@ -1,6 +1,7 @@
 import { telWa } from '../telefono.js';
 import { TIPOS_APLICAR, planAplicacion, textoPlan, registrarCobroAplicado, deshacerAplicacion } from '../cobro-aplicar.js';
 const APLICA = ['auto', 'multa', 'adelanto', 'cargo']; // los mismos de TIPOS_APLICAR (cobro-aplicar.js)
+import { aplicacionDe, borrarAplicacion } from '../deposito-aplicado.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, money, moneyUSD, num1, fdate } from '../utils.js';
 import { isContract, calc, carById, driverName, metodoPreferidoChofer, montoSugeridoCobro, seguroPendiente, deudaPorTipo, textoDesglose } from '../calc.js';
@@ -13,10 +14,11 @@ import { cotizacion, textoCotizacion } from '../dolar.js';
 import { subirArchivoSuelto } from '../files.js';
 import { de } from '../memo.js';
 import { esMensual, montoMensual } from '../financiados.js';
-import { idAsignacionActiva, asignacionActiva } from '../asignaciones.js';
+import { idAsignacionActiva, asignacionActiva, asignacionesDeChofer } from '../asignaciones.js';
+import { actualEnFecha, tramosCerradosEnFecha } from '../imputacion-cierre.js';
 import { estadoDepositoTramo, datosAsignacionParaDeposito } from '../depositos-contrato.js';
 import { canVerFinanzas } from '../roles.js';
-import { pintarAnterior, anteriorElegido, confirmarAvisos, autosConSaldoAnterior } from './cobro-anterior.js';
+import { pintarAnterior, anteriorElegido, confirmarAvisos, autosConSaldoAnterior, opcionesAnteriores } from './cobro-anterior.js';
 
 // Comprobante que se adjunta al próximo cobro guardado: el que subió el chofer
 // desde el portal (trae driverId) o una foto/PDF que se sube desde el formulario.
@@ -33,7 +35,22 @@ function montoCorrespondiente(c) {
   return i.debt > 0 ? i.debt : (esMensual(c) ? montoMensual(c) : +c.monto || 0);
 }
 // "Alquiler" y "Automático" pueden ser de un chofer anterior del auto; el resto de los tipos sigue igual.
-const datosAnterior = () => ({ fecha: val('p_fecha'), monto: +val('p_monto') || 0, activa: ['alquiler', 'auto'].includes(val('p_tipo')) });
+const datosAnterior = () => ({ fecha: val('p_fecha'), monto: +val('p_monto') || 0, activa: ['alquiler', 'auto'].includes(val('p_tipo')), choferId: quienSubio() });
+// Quién subió el comprobante desde el portal, y si ya no es el que tiene el auto elegido.
+const quienSubio = () => (comprobantePortal && comprobantePortal.driverId) || '';
+const subioOtro = c => Boolean(quienSubio() && quienSubio() !== c.choferId);
+// Un cobro a nombre del chofer actual que podría ser de otro: se avisa antes de guardarlo.
+function avisosDelActual(c) {
+  const out = [], otro = driverName(quienSubio()) || 'otro chofer', ahora = driverName(c.choferId) || 'el chofer actual';
+  if (subioOtro(c)) out.push('el comprobante lo subió ' + otro + ' y este cobro va a quedar a nombre de ' + ahora + '. Si es de ' + otro + ', elegí el tipo Alquiler y su contrato.');
+  else if (['cuota', 'alquiler', 'auto'].includes(val('p_tipo')) && !actualEnFecha(c, val('p_fecha'))) {
+    // En "Alquiler" ya se preguntó de quién es, salvo que el contrato anterior fuera un financiado.
+    const preguntado = val('p_tipo') !== 'cuota' && opcionesAnteriores(c, val('p_fecha')).tramos.length;
+    const antes = preguntado ? [] : tramosCerradosEnFecha(c, val('p_fecha')).filter(t => t.choferId !== c.choferId).map(t => driverName(t.choferId));
+    if (antes.length) out.push('el ' + fdate(val('p_fecha')) + ' el auto lo tenía ' + antes.join(' o ') + ' y este cobro va a quedar a nombre de ' + ahora + '. Si no es suyo, elegí el tipo Alquiler y el contrato anterior.');
+  }
+  return out;
+}
 export function avisoMontoCobro() {
   const auto = carById(val('p_car'));
   if (auto) pintarAnterior('p', auto, datosAnterior());
@@ -64,7 +81,11 @@ export function avisoMontoCobro() {
 export function payForm(carId, comprobante) {
   if (!cobrosSeguidos.continuar) resetCobrosSeguidos();
   cobrosSeguidos.continuar = false;
-  const cars = S.cars.filter(c => isContract(c) && c.choferId && !c.vendido && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo).concat(autosConSaldoAnterior());
+  const cars = S.cars.filter(c => isContract(c) && c.choferId && !c.vendido && !(de('drivers', 'id', c.choferId)[0] || {}).inactivo);
+  cars.push(...autosConSaldoAnterior(cars));
+  // El auto del comprobante va siempre: si no estuviera en la lista, el cobro caería en otro.
+  const delPortal = comprobante && comprobante.driverId && !cars.some(x => x.id === carId) && carById(carId);
+  if (delPortal) cars.push(delPortal);
   if (!cars.length) { toast('Primero cargá un auto alquilado o financiado con chofer'); return; }
   comprobantePortal = comprobante || null;
   comprobanteRef = '';
@@ -73,7 +94,7 @@ export function payForm(carId, comprobante) {
   const h = '<h3>Registrar cobro' + (cobrosSeguidos.n ? ' <small class="muted">(' + (cobrosSeguidos.n + 1) + '°)</small>' : '') + '</h3>' +
   (comprobante ? '<div class="card small" style="margin-bottom:10px">📎 Se adjunta el comprobante que subió ' + esc(driverName(comprobante.driverId) || 'el chofer') + ' el ' + fdate(comprobante.fecha) + '.<div id="p_ia" class="small muted" style="margin-top:4px"></div></div>'
     : '<label class="btn sec sm block filebtn" style="margin-bottom:4px">📷 Leer un comprobante (foto o PDF)<input id="p_compIn" type="file" accept="image/*,application/pdf" onchange="leerComprobanteCobro()"></label><div id="p_ia" class="small muted" style="margin-bottom:10px"></div>') +
-  '<label class="f"><span>Auto</span><select id="p_car" onchange="onPayCar()">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(x.choferId ? driverName(x.choferId) : 'sin chofer (debe el anterior)') + '</option>').join('') + '</select></label>' +
+  '<label class="f"><span>Auto</span><select id="p_car" onchange="onPayCar()">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(x.choferId ? driverName(x.choferId) : x.vendido ? 'vendido (chofer anterior)' : 'sin chofer (chofer anterior)') + '</option>').join('') + '</select></label>' +
   '<div class="small muted" id="p_info" style="margin:-4px 0 12px"></div>' +
   '<div class="small" style="margin:-6px 0 12px"><a class="tap" style="text-decoration:underline" onclick="cobroRepartidoForm(document.getElementById(\'p_car\').value)">¿Una transferencia con varias cosas? Repartila en partes (semana, depósito, adelanto, otras deudas, multas)</a></div>' +
   '<div class="two"><label class="f"><span id="p_lblmonto">Monto</span><input id="p_monto" inputmode="decimal" oninput="avisoMontoCobro()"></label>' +
@@ -124,10 +145,10 @@ function mismaPersona(a, b) {
 }
 export function aplicarLecturaComprobante(d) {
   const st = document.getElementById('p_ia'); if (!st) return;
-  const c = carById(val('p_car'));
+  const c = carById(val('p_car')), ajeno = Boolean(c && subioOtro(c));
   if (!d.esComprobante) { st.style.color = 'var(--warn)'; st.textContent = '⚠ La IA no reconoce esto como un comprobante de pago. Revisalo antes de guardar.'; return; }
   const avisos = [];
-  const pendSeguro = c && c.choferId ? seguroPendiente(c.choferId) : 0;
+  const pendSeguro = c && c.choferId && !ajeno ? seguroPendiente(c.choferId) : 0;
   if (d.monto > 0) {
     if (d.moneda === 'ARS' && pendSeguro > 0 && Math.abs(d.monto - pendSeguro) < 1 && Math.abs(d.monto - (+c.monto || 0)) >= 1) {
       $('#p_tipo').value = 'seguro'; onPayTipo(); $('#p_monto').value = d.monto;
@@ -148,13 +169,14 @@ export function aplicarLecturaComprobante(d) {
     const usado = S.payments.find(p => p.comprobanteRef && p.comprobanteRef === d.referencia);
     if (usado) avisos.push('Este comprobante (op. ' + d.referencia + ') ya se usó en un cobro del ' + fdate(usado.fecha) + (usado.choferId ? ' de ' + driverName(usado.choferId) : '') + '.');
   }
-  const chofer = c ? driverName(c.choferId) : '';
+  const chofer = c ? driverName(ajeno ? quienSubio() : c.choferId) : '';
   if (d.pagador && chofer && !mismaPersona(d.pagador, chofer)) avisos.push('Lo pagó ' + d.pagador + ', no ' + chofer + '.');
   if (d.observaciones) avisos.push(d.observaciones);
   if (!val('p_nota') && (d.referencia || d.pagador)) $('#p_nota').value = [d.referencia ? 'Op. ' + d.referencia : '', d.pagador ? 'de ' + d.pagador : ''].filter(Boolean).join(' · ');
   const leido = [d.monto ? (d.moneda === 'USD' ? moneyUSD(d.monto) : money(d.monto)) : '', d.fecha ? 'del ' + fdate(d.fecha) : '', d.pagador ? 'de ' + d.pagador : ''].filter(Boolean).join(' ');
   st.style.color = avisos.length ? 'var(--warn)' : 'var(--ok)';
   st.innerHTML = '✓ Leído con IA: ' + esc(leido || 'sin datos claros') + '. Revisá antes de guardar.' + avisos.map(a => '<div>⚠ ' + esc(a) + '</div>').join('');
+  avisoMontoCobro(); // con la fecha leída puede ser de un contrato cerrado
 }
 export function payFormSeguro(carId) {
   payForm(carId);
@@ -225,12 +247,13 @@ export function onPayCar() {
   const c = carById($('#p_car').value); if (!c) return;
   const i = calc(c);
   const mon = c.tipo === 'financiado' ? moneyUSD : money;
-  $('#p_monto').value = montoSugeridoCobro(c) || '';
-  $('#p_tipo').value = c.tipo === 'alquiler' || !c.choferId ? 'alquiler' : 'cuota';
+  const ajeno = subioOtro(c); // el comprobante es de un chofer que ya no tiene este auto
+  $('#p_monto').value = (!ajeno && montoSugeridoCobro(c)) || '';
+  $('#p_tipo').value = c.tipo === 'alquiler' || !c.choferId || ajeno ? 'alquiler' : 'cuota';
   const optDep = [...$('#p_tipo').options].find(o => o.value === 'deposito');
   if (optDep) optDep.hidden = c.tipo !== 'alquiler';
-  $('#p_lblmonto').textContent = c.tipo === 'financiado' ? 'Monto (en dólares)' : 'Monto';
-  $('#p_info').textContent = !c.choferId ? 'Hoy no tiene chofer. El pago se imputa al saldo del chofer anterior que elijas.' : (c.tipo === 'financiado' && !c.registrarPagosEnApp ? 'Los pagos de este financiado se siguen en otra app. ' : i.debt > 0 ? 'Debe ' + mon(i.debt) + ' (' + num1(i.late) + ' semanas). ' : 'Está al día. ') + (c.tipo === 'alquiler' ? 'Alquiler semanal: ' + mon(c.monto) : esMensual(c) ? 'Cuota mensual: ' + mon(montoMensual(c)) : 'Cuota semanal: ' + mon(c.monto)) + '.';
+  $('#p_lblmonto').textContent = c.tipo === 'financiado' && !ajeno ? 'Monto (en dólares)' : 'Monto';
+  $('#p_info').textContent = ajeno ? (driverName(quienSubio()) || 'El chofer') + ' ya no tiene este auto: el pago va a su contrato cerrado.' : !c.choferId ? 'Hoy no tiene chofer. El pago se imputa al saldo del chofer anterior que elijas.' : (c.tipo === 'financiado' && !c.registrarPagosEnApp ? 'Los pagos de este financiado se siguen en otra app. ' : i.debt > 0 ? 'Debe ' + mon(i.debt) + ' (' + num1(i.late) + ' semanas). ' : 'Está al día. ') + (c.tipo === 'alquiler' ? 'Alquiler semanal: ' + mon(c.monto) : esMensual(c) ? 'Cuota mensual: ' + mon(montoMensual(c)) : 'Cuota semanal: ' + mon(c.monto)) + '.';
   const metodoHabitual = metodoPreferidoChofer(c.choferId);
   if (metodoHabitual) $('#p_metodo').value = metodoHabitual;
   if (document.getElementById('p_pesos')) { $('#p_pesos').value = ''; monedaCobro('USD'); }
@@ -245,6 +268,12 @@ export async function savePay(btn, otro) {
   if (!c) { toast('Elegí un auto'); return; }
   if (!monto || monto <= 0) { toast('Poné el monto cobrado'); return; }
   if (!val('p_fecha')) { toast('Poné la fecha'); return; }
+  // Un tipo que no pregunta de quién es (depósito, seguro, multas…) o "tiene el auto hoy" con el comprobante de otro.
+  const ant = anteriorElegido('p', c, datosAnterior());
+  if (!ant && c.choferId) {
+    const aviso = confirmarAvisos(avisosDelActual(c), ['pa', c.id, c.choferId, val('p_tipo'), val('p_fecha'), monto].join('|'));
+    if (aviso) { toast(aviso, 'error'); return; }
+  }
   if (val('p_tipo') === 'deposito') {
     if (!canVerFinanzas()) { toast('Tu usuario no puede registrar cobros', 'error'); return; }
     if (c.tipo !== 'alquiler' || !c.choferId) { toast('El depósito es solo para autos de alquiler con chofer', 'error'); return; }
@@ -257,8 +286,7 @@ export async function savePay(btn, otro) {
     return;
   }
   // Pago de alquiler de un chofer anterior: va a su contrato y, si pasó a otras deudas, baja ese saldo.
-  const ant = anteriorElegido('p', c, datosAnterior());
-  if ((ant && ant.falta) || (!ant && !c.choferId)) { toast(c.choferId ? 'Elegí de quién es el pago: ese día el auto lo tenía otro chofer' : 'El auto no tiene chofer: elegí "Alquiler" y a qué chofer anterior corresponde', 'error'); return; }
+  if ((ant && ant.falta) || (!ant && !c.choferId)) { toast(subioOtro(c) ? 'Elegí de quién es el pago: el comprobante lo subió ' + (driverName(quienSubio()) || 'otro chofer') : c.choferId ? 'Elegí de quién es el pago: ese día el auto no lo tenía solo el chofer actual' : 'El auto no tiene chofer: elegí "Alquiler" y a qué chofer anterior corresponde', 'error'); return; }
   if (ant) {
     const aviso = confirmarAvisos(ant.avisos, ['p', c.id, ant.choferId, val('p_fecha'), monto].join('|'));
     if (aviso) { toast(aviso, 'error'); return; }
@@ -347,14 +375,19 @@ export function cobrarComprobantePortal(driverId, compId) {
   const d = de('drivers', 'id', driverId)[0];
   const comp = d && (d.comprobantesPortal || []).find(x => x.id === compId);
   if (!comp) { toast('No se encontró el comprobante'); return; }
-  const carId = comp.carId || (S.cars.find(c => c.choferId === driverId && isContract(c)) || {}).id;
+  // El auto del que lo subió, aunque ya no lo tenga; si no lo dice, el que tiene hoy o el último que tuvo.
+  const suyos = asignacionesDeChofer(driverId), delComprobante = S.cars.find(c => c.id === comp.carId && (c.choferId === driverId || suyos.some(a => a.carId === c.id)));
+  const carId = (delComprobante || S.cars.find(c => c.choferId === driverId && isContract(c)) || {}).id || (suyos[0] || {}).carId;
+  if (!carId) { toast((d.nombre || 'El chofer') + ' no tiene ni tuvo un auto cargado: no se puede saber de qué contrato es este pago', 'error'); return; }
   payForm(carId, Object.assign({ driverId }, comp));
 }
 export async function delPay(id) {
-  const p = de('payments', 'id', id)[0];
+  const p = de('payments', 'id', id)[0], aplicacion = aplicacionDe('payments', p);
+  if (aplicacion) { await borrarAplicacion(aplicacion); return; } // va junto con su movimiento de depósito
   if (await remove('payments', id)) { await deshacerAplicacion(p); toast('Cobro borrado'); }
 }
 export async function toggleDepositado(id) {
   const p = de('payments', 'id', id)[0]; if (!p) return;
+  if (aplicacionDe('payments', p)) { toast('Ese cobro se pagó con el depósito que ya estaba guardado: no hay plata para depositar.', 'error'); return; }
   await save('payments', Object.assign({}, p, { depositado: !p.depositado }));
 }

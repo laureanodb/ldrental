@@ -14,6 +14,7 @@ import { save } from '../data.js';
 import { render } from '../nav.js';
 import { leerDocumento, archivoADataUrl } from '../ia.js';
 import { payForm, onPayTipo } from './payment.js';
+import { esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
 
 const CR = { nombre: '', filas: null, cols: null, map: null, movimientos: [], problemas: {}, origen: 'transferencia', ignorados: new Set(), cargando: '' };
 
@@ -149,7 +150,7 @@ export function cruzar(movs, pagos) {
   const cerca = (a, b) => Math.abs(days(parse(a), parse(b)));
   const corrida = (f, n) => { const d = parse(f); d.setDate(d.getDate() + n); return iso(d); };
   const d0 = corrida(desde, -5), d1 = corrida(hasta, 5);
-  const libres = pagos.filter(p => p.fecha && p.fecha >= d0 && p.fecha <= d1);
+  const libres = pagos.filter(p => !esCobroConDeposito(p) && p.fecha && p.fecha >= d0 && p.fecha <= d1);
   const usados = new Set();
   const ok = [], faltan = [];
   entradas.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(m => {

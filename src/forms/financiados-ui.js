@@ -8,6 +8,7 @@ import { de } from '../memo.js';
 import { calc, driverName, badge } from '../calc.js';
 import { esMensual, montoMensual, cuotasMensuales, totalPlan, cargosFinanciados, cargoVencido } from '../financiados.js';
 import { cotizacion } from '../dolar.js';
+import { INCOMPLETO } from '../../supabase/functions/_shared/rentabilidad.js';
 
 const carDe = id => de('cars', 'id', id)[0];
 
@@ -111,7 +112,8 @@ export function rankingFinanciaciones() {
       c, puesto, total, cobrado, ganancia,
       porDolar: puesto ? ganancia / puesto : null,
       anual: puesto ? ganancia / puesto / años * 100 : null,
-      recuperado: puesto ? cobrado / puesto * 100 : null,
+      // Lo que se cobra en Kuotta no está acá: sin todos los cobros no se dice cuánto se recuperó.
+      recuperado: puesto && c.registrarPagosEnApp && !c.registrarPagosDesde ? cobrado / puesto * 100 : null,
       deuda: i.debt, transcurrido: Math.min(100, Math.round(days(parse(c.inicio), today()) / Math.max(1, fin) * 100)),
     };
   }).sort((a, b) => (b.anual == null ? -1e9 : b.anual) - (a.anual == null ? -1e9 : a.anual));
@@ -123,12 +125,12 @@ export function rankingFinanciacionesView() {
   openModal('<h3>Rendimiento de las financiaciones</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Por cada dólar que pusiste en el auto, cuánto ganás al terminar el plan (total + anticipo − lo que pusiste) y cuánto es por año. "Recuperado" es lo que ya cobraste sobre lo que pusiste.</div>' +
     (conCosto.length ? '<div class="grid" style="margin-bottom:10px"><div class="kpi"><div class="n">' + moneyUSD(tot.puesto) + '</div><div class="l">Puesto en autos</div></div><div class="kpi"><div class="n">' + moneyUSD(tot.ganancia) + '</div><div class="l">Ganancia al terminar</div></div>' +
-      '<div class="kpi"><div class="n">' + (tot.puesto ? num1(tot.ganancia / tot.puesto * 100) + '%' : '—') + '</div><div class="l">Sobre lo puesto</div></div><div class="kpi"><div class="n">' + (tot.puesto ? Math.round(tot.cobrado / tot.puesto * 100) + '%' : '—') + '</div><div class="l">Recuperado</div></div></div>' : '') +
+      '<div class="kpi"><div class="n">' + (tot.puesto ? num1(tot.ganancia / tot.puesto * 100) + '%' : '—') + '</div><div class="l">Sobre lo puesto</div></div><div class="kpi"><div class="n">' + (tot.puesto && conCosto.every(x => x.recuperado != null) ? Math.round(tot.cobrado / tot.puesto * 100) + '%' : '—') + '</div><div class="l">Recuperado</div></div></div>' : '') +
     (L.length ? L.map((x, i) => '<div class="card tap" onclick="carForm(\'' + x.c.id + '\')"><div class="row between"><b>' + (x.puesto ? (i + 1) + '. ' : '') + esc(x.c.patente) + ' <span class="small muted">' + esc(driverName(x.c.choferId)) + '</span></b>' +
       (x.anual != null ? badge(x.anual >= 20 ? 'ok' : x.anual >= 0 ? 'soft' : 'bad', num1(x.anual) + '% por año') : badge('mute', 'Falta lo que pusiste')) + '</div>' +
       (x.puesto ? '<div class="small muted">Pusiste ' + moneyUSD(x.puesto) + ' · vas a cobrar ' + moneyUSD(x.total) + ' · cada US$ 1 rinde US$ ' + num1(1 + x.porDolar) + '</div>' +
-        '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:6px 0"><div style="width:' + Math.min(100, Math.round(x.recuperado)) + '%;height:100%;background:' + (x.recuperado >= 100 ? 'var(--ok)' : 'var(--accent)') + '"></div></div>' +
-        '<div class="small muted">Recuperado ' + Math.round(x.recuperado) + '% · plan ' + x.transcurrido + '% transcurrido' + (x.c.registrarPagosEnApp && x.deuda > 0 ? ' · debe ' + moneyUSD(x.deuda) : '') + '</div>'
+        (x.recuperado == null ? '' : '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:6px 0"><div style="width:' + Math.min(100, Math.round(x.recuperado)) + '%;height:100%;background:' + (x.recuperado >= 100 ? 'var(--ok)' : 'var(--accent)') + '"></div></div>') +
+        '<div class="small muted">' + (x.recuperado == null ? INCOMPLETO : 'Recuperado ' + Math.round(x.recuperado) + '%') + ' · plan ' + x.transcurrido + '% transcurrido' + (x.c.registrarPagosEnApp && x.deuda > 0 ? ' · debe ' + moneyUSD(x.deuda) : '') + '</div>'
         : '<div class="small muted">Cargá en el contrato del auto cuánto pusiste en dólares.</div>') + '</div>').join('') : '<div class="card empty">No hay autos financiados.</div>') +
     '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>');
 }

@@ -55,10 +55,14 @@ export function abonoOtras(cargos, p) {
    Un tramo es de otro contrato si se cerró con su saldo final, o si terminó antes de que empezara el actual
    (o ese mismo día), y no tiene guardado el mismo inicio. Ante la duda (tramo abierto, superpuesto), cuenta. */
 function deOtroContrato(c, h) {
+  if (h.hasta && h.contratoCerrado) return true; // cerrado con cierre-contrato.js: el que sigue es otro contrato
   if (!h.hasta || h.inicioContrato === c.inicio) return false;
   return Boolean(h.saldoFinal) || h.hasta < c.inicio || (h.hasta === c.inicio && c.tipo === 'alquiler');
 }
+// Los pagos que entraron con el contrato ya cerrado vienen marcados (fueraDeContrato): nunca cuentan para el actual,
+// aunque las fechas se superpongan o el auto lo tenga otra vez el mismo chofer con un contrato nuevo.
 export function esDeContratoCerrado(c, p) {
+  if (p.fueraDeContrato) return true;
   if (!p.choferId || p.choferId === c.choferId) return false;
   const H = (c.historialChoferes || []).filter(h => h && h.choferId === p.choferId);
   return H.length > 0 && H.every(h => deOtroContrato(c, h));

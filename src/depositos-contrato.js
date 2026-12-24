@@ -5,15 +5,9 @@
 import { S } from './state.js';
 import { de } from './memo.js';
 import { asignacionesDeAuto } from './asignaciones.js';
+import { esMovimientoDeposito, desgloseDeposito, saldoDeDeposito, aFavorDeposito, textoSaldoDeposito } from '../supabase/functions/_shared/depositos.js';
 
-const TIPOS_GARANTIA = new Set(['', 'garantia', 'cuota']);
-const TIPOS_DESCUENTO = new Set(['descuento_multa', 'descuento_siniestro']);
-
-export const esMovimientoDepositoContrato = m => {
-  if (!m) return false;
-  const t = m.tipo || '';
-  return TIPOS_GARANTIA.has(t) || TIPOS_DESCUENTO.has(t);
-};
+const idPropio = id => Boolean(id) && !String(id).endsWith(':actual') && !/:h\d+$/.test(String(id));
 
 // Monto acordado del tramo: depositoAcordado, si no el `deposito` que ya cargó la importación.
 // No se inventa a partir de drivers.depositoObjetivo.
@@ -25,14 +19,16 @@ export function montoAcordadoTramo(h) {
 
 const contiene = (a, f) => Boolean(a && a.desde) && a.desde <= f && (!a.hasta || f <= a.hasta);
 
-export function tramosAlquilerDeChofer(driverId) {
+// Todos los tramos del chofer que pueden tener depósito (con `sinVendidos`, sin los de autos ya vendidos).
+function tramosDeChofer(driverId, sinVendidos) {
   const out = [];
   (S.cars || []).forEach(c => {
-    if (!c || c.vendido || c.tipo === 'financiado') return;
+    if (!c || (sinVendidos && c.vendido) || c.tipo === 'financiado') return;
     asignacionesDeAuto(c).forEach(a => { if (a.choferId === driverId) out.push(a); });
   });
   return out;
 }
+export const tramosAlquilerDeChofer = driverId => tramosDeChofer(driverId, true);
 
 export function tramosAlquilerVigentes(driverId, fecha) {
   const f = String(fecha || '');
@@ -58,16 +54,26 @@ function tramoPorAutoFecha(carId, driverId, fecha) {
   return delChofer.find(a => contiene(a, f)) || null;
 }
 
+// Una devolución o un descuento se suele cargar después de cerrado el contrato. Si el chofer tuvo un solo
+// tramo (en ese auto, si el movimiento lo dice) y ya terminó, es de ese.
+function tramoCerradoDeSalida(m) {
+  if (!(+m.monto < 0)) return null;
+  const f = String(m.fecha || '');
+  const L = tramosDeChofer(m.driverId).filter(a => (!m.carId || a.carId === m.carId) && a.desde && a.desde <= f);
+  return L.length === 1 && L[0].hasta && L[0].hasta < f ? L[0] : null;
+}
+
 // A qué tramo pertenece un movimiento, sin escribir nada en el registro.
 // 1) asignacionId  2) carId + chofer + fecha dentro del tramo  3) sin auto: solo si el chofer
-// tenía un único tramo de alquiler vigente ese día. Si no, queda sin asignar.
+// tenía un único tramo de alquiler vigente ese día  4) salidas posteriores al cierre de su único tramo.
+// Si no, queda sin asignar.
 export function asignacionDeDeposito(m) {
-  if (!esMovimientoDepositoContrato(m)) return null;
+  if (!esMovimientoDeposito(m)) return null;
   if (m.asignado && m.asignado.sinAsignar) return null;
   if (m.asignacionId) return tramoPorId(m.asignacionId);
-  if (m.carId) return tramoPorAutoFecha(m.carId, m.driverId, m.fecha);
+  if (m.carId) return tramoPorAutoFecha(m.carId, m.driverId, m.fecha) || tramoCerradoDeSalida(m);
   const vigentes = tramosAlquilerVigentes(m.driverId, m.fecha);
-  return vigentes.length === 1 ? vigentes[0] : null;
+  return vigentes.length === 1 ? vigentes[0] : vigentes.length ? null : tramoCerradoDeSalida(m);
 }
 
 export function movimientosDeTramo(a) {
@@ -79,23 +85,69 @@ export function movimientosDeTramo(a) {
 }
 
 export function depositosSinAsignar() {
-  return (S.depositos || []).filter(m => esMovimientoDepositoContrato(m) && !asignacionDeDeposito(m));
+  return (S.depositos || []).filter(m => esMovimientoDeposito(m) && !asignacionDeDeposito(m));
 }
 export const depositosSinAsignarDeChofer = driverId => depositosSinAsignar().filter(m => m.driverId === driverId);
 
+// Los números de un contrato a partir de sus movimientos. `pagado` es lo que queda en custodia.
+// Cerrado el contrato no "falta" nada: el depósito ya se devolvió, se aplicó o está para devolver.
+export function numerosDeposito(acordado, movimientos, cerrado) {
+  const d = desgloseDeposito(movimientos), pagado = d.custodia;
+  return Object.assign({ acordado, pagado, falta: cerrado ? 0 : Math.max(0, acordado - pagado), pagadoDeMas: Math.max(0, pagado - acordado), cerrado: Boolean(cerrado) }, d);
+}
 export function estadoDepositoTramo(a) {
-  const vacio = { acordado: 0, pagado: 0, falta: 0, pagadoDeMas: 0, movimientos: [], sinAsignar: [] };
+  const vacio = Object.assign(numerosDeposito(0, [], a && a.estado === 'cerrada'), { movimientos: [], sinAsignar: [] });
   if (!a) return vacio;
   const c = (S.cars || []).find(x => x.id === a.carId);
   if (c && c.tipo === 'financiado') return vacio;
   const h = c && (c.historialChoferes || []).find((x, i) => (x.id || (c.id + ':h' + i)) === a.id);
   const acordado = a.depositoAcordado != null ? Math.max(0, +a.depositoAcordado || 0) : montoAcordadoTramo(h || { deposito: a.deposito });
   const movimientos = movimientosDeTramo(a);
-  const pagado = movimientos.reduce((s, m) => s + (+m.monto || 0), 0);
-  const falta = Math.max(0, acordado - pagado);
-  const pagadoDeMas = Math.max(0, pagado - acordado);
   const sinAsignar = depositosSinAsignarDeChofer(a.choferId);
-  return { acordado, pagado, falta, pagadoDeMas, movimientos, sinAsignar };
+  return Object.assign(numerosDeposito(acordado, movimientos, a.estado === 'cerrada'), { movimientos, sinAsignar });
+}
+
+// Depósito a favor del chofer que deja el tramo `a`: el saldo de su ficha. Si sigue con otro auto alquilado, lo de
+// ese otro contrato queda ahí. Nunca más que lo que la ficha dice que hay.
+export function depositoAFavorAlSalir(driverId, a) {
+  const saldo = aFavorDeposito(saldoDeDeposito((S.depositos || []).filter(m => m.driverId === driverId)));
+  const otros = tramosAlquilerDeChofer(driverId).filter(x => x.estado === 'activa' && !(a && x.id === a.id && x.carId === a.carId));
+  if (!otros.length) return saldo;
+  const est = a ? estadoDepositoTramo(a) : null;
+  if (est && est.movimientos.length) return Math.min(saldo, aFavorDeposito(est.pagado));
+  return aFavorDeposito(saldo - otros.reduce((s, x) => s + aFavorDeposito(estadoDepositoTramo(x).pagado), 0));
+}
+
+/* Movimientos (sin id) para sacar `monto` del depósito de un chofer: salen de los contratos que tienen plata en
+   custodia (primero los cerrados), así cada contrato queda con el mismo saldo que la ficha. Lo que no alcanza a
+   cubrirse sale de los depósitos sin asignar y, si todavía sobra, va con los datos de `resto`.
+   `aplicado`: qué parte cubre deuda en vez de devolverse. `grupo`: marca las partes de una misma salida. */
+export function movimientosDeSalida(driverId, monto, base, { aplicado, grupo, resto, meta } = {}) {
+  const cent = n => Math.round(n * 100) / 100;
+  const partes = [];
+  let queda = cent(+monto || 0);
+  const sacar = (hasta, datos) => {
+    const x = cent(Math.min(queda, hasta)); if (!(x > 0)) return;
+    partes.push(Object.assign({ driverId }, base, { monto: -x, tipo: 'garantia' }, datos)); queda = cent(queda - x);
+  };
+  tramosDeChofer(driverId).map(a => ({ a, custodia: estadoDepositoTramo(a).pagado })).filter(x => x.custodia > 0)
+    .sort((x, y) => (x.a.estado === 'activa') - (y.a.estado === 'activa') || String(x.a.desde).localeCompare(String(y.a.desde)))
+    .forEach(({ a, custodia }) => {
+      const datos = Object.assign({ carId: a.carId }, idPropio(a.id) ? { asignacionId: a.id } : {});
+      const dest = asignacionDeDeposito(Object.assign({ driverId, tipo: 'garantia', monto: -1 }, base, datos));
+      if (dest && dest.id === a.id && dest.carId === a.carId) sacar(custodia, datos);
+    });
+  const antes = partes.length;
+  sacar(aFavorDeposito(saldoDeDeposito(depositosSinAsignarDeChofer(driverId))), {});
+  // Si por la fecha caería en un contrato que no puso esa plata, se deja marcado sin asignar.
+  if (partes.length > antes && asignacionDeDeposito(partes[antes])) partes[antes] = dejarDepositoSinAsignar(partes[antes], meta);
+  sacar(queda, resto || {});
+  if (partes.length > 1 && grupo) partes.forEach(m => { m.grupoReparto = grupo; });
+  if (aplicado != null) {
+    let ap = cent(+aplicado || 0);
+    partes.forEach(m => { m.aplicado = cent(Math.min(-m.monto, Math.max(0, ap))); ap = cent(ap - m.aplicado); });
+  }
+  return partes;
 }
 
 export function depositosPorCobrarTotal() {
@@ -107,10 +159,10 @@ export function depositosPorCobrarTotal() {
   return t;
 }
 
-export function textoEstadoDeposito(e) {
+export function textoEstadoDeposito(e, fmt = n => '$' + Math.round(n).toLocaleString('es-AR')) {
   if (!e) return '';
-  const faltaTxt = e.pagadoDeMas > 0 ? 'pagado de más $' + Math.round(e.pagadoDeMas).toLocaleString('es-AR') : 'falta $' + Math.round(e.falta).toLocaleString('es-AR');
-  return 'acordado $' + Math.round(e.acordado).toLocaleString('es-AR') + ' · pagado $' + Math.round(e.pagado).toLocaleString('es-AR') + ' · ' + faltaTxt;
+  if (e.cerrado) return 'recibido ' + fmt(e.recibido) + ' · descontado o aplicado ' + fmt(e.descontado) + ' · devuelto ' + fmt(e.devuelto) + ' · ' + (e.custodia < 0 ? '' : 'en custodia ') + textoSaldoDeposito(e, fmt);
+  return 'acordado ' + fmt(e.acordado) + ' · pagado ' + fmt(e.pagado) + ' · ' + (e.pagadoDeMas > 0 ? 'pagado de más ' + fmt(e.pagadoDeMas) : 'falta ' + fmt(e.falta));
 }
 
 // Completa o crea el tramo activo con id propio, sin cambiar fechas (como autoPreparado).
@@ -151,7 +203,7 @@ export function fotoAsignacionDeposito(m) {
 export function asignarDepositoATramo(m, tramo, meta) {
   if (!m) throw new Error('movimiento no encontrado');
   if (!tramo || !tramo.id) throw new Error('no hay un tramo con id para atar el depósito (corré "Preparar asignaciones")');
-  if (String(tramo.id).endsWith(':actual') || /:h\d+$/.test(String(tramo.id))) throw new Error('el tramo todavía no tiene id propio: corré "Preparar asignaciones"');
+  if (!idPropio(tramo.id)) throw new Error('el tramo todavía no tiene id propio: corré "Preparar asignaciones"');
   return Object.assign({}, m, {
     carId: tramo.carId, asignacionId: tramo.id, driverId: m.driverId || tramo.choferId,
     asignado: Object.assign(marca(meta), { antes: fotoAsignacionDeposito(m) }),
@@ -176,6 +228,7 @@ export function deshacerAsignacionDeposito(m) {
   return o;
 }
 
+const MOTIVO_SALIDA = 'salida posterior al cierre de su único contrato';
 export function propuestaTramoDeposito(m) {
   if (!m) return { tramo: null, motivo: 'movimiento vacío', ambiguo: false };
   if (m.asignacionId) {
@@ -186,18 +239,22 @@ export function propuestaTramoDeposito(m) {
   if (m.carId) {
     const a = tramoPorAutoFecha(m.carId, m.driverId, m.fecha);
     if (a) return { tramo: a, motivo: 'mismo auto, chofer y fecha dentro del tramo', ambiguo: false };
+    const s = tramoCerradoDeSalida(m);
+    if (s) return { tramo: s, motivo: MOTIVO_SALIDA, ambiguo: false };
     return { tramo: null, motivo: 'tiene auto pero no hay un tramo de ese chofer en esa fecha', ambiguo: true };
   }
   const vigentes = tramosAlquilerVigentes(m.driverId, m.fecha);
   if (vigentes.length === 1) return { tramo: vigentes[0], motivo: 'el chofer tenía un solo tramo de alquiler ese día', ambiguo: false };
   if (vigentes.length > 1) return { tramo: null, motivo: 'el chofer tenía más de un tramo vigente ese día', ambiguo: true, candidatos: vigentes };
+  const salida = tramoCerradoDeSalida(m);
+  if (salida) return { tramo: salida, motivo: MOTIVO_SALIDA, ambiguo: false };
   return { tramo: null, motivo: 'el chofer no tenía un tramo de alquiler vigente ese día', ambiguo: true };
 }
 
 export function revisarDepositos({ cars, depositos, drivers } = {}) {
   const C = cars || S.cars, D = depositos || S.depositos, Dr = drivers || S.drivers;
   const nombre = id => ((Dr || []).find(d => d.id === id) || {}).nombre || 'chofer';
-  const movimientos = (D || []).filter(esMovimientoDepositoContrato).map(m => {
+  const movimientos = (D || []).filter(esMovimientoDeposito).map(m => {
     const p = propuestaTramoDeposito(m);
     if (m.asignado && m.asignado.sinAsignar) return null;
     const sinAsignar = !m.asignacionId;
@@ -252,6 +309,6 @@ export function datosAsignacionParaDeposito(car, fecha) {
   if (!car || car.tipo !== 'alquiler') return {};
   const a = asignacionesDeAuto(car).find(x => x.estado === 'activa') || tramoPorAutoFecha(car.id, car.choferId, fecha);
   const out = { carId: car.id };
-  if (a && a.id && a.id !== car.id + ':actual' && !/:h\d+$/.test(a.id)) out.asignacionId = a.id;
+  if (a && idPropio(a.id)) out.asignacionId = a.id;
   return out;
 }

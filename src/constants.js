@@ -1,3 +1,5 @@
+import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO } from '../supabase/functions/_shared/depositos.js';
+
 // 'baja': fuera de servicio (ni disponible ni en contrato), sin venderlo. No cuenta en la flota activa.
 export const TIPOS = { alquiler: 'Alquilado', financiado: 'Financiado', disponible: 'Disponible', taller: 'En taller', baja: 'De baja' };
 export const DOCS = [['dni', 'DNI (frente y dorso)'], ['lic', 'Licencia profesional'], ['dom', 'Comprobante de domicilio'], ['ant', 'Certificado de antecedentes'], ['app', 'Alta en la app (Uber, Cabify, etc.)'], ['contrato', 'Contrato firmado'], ['garante', 'Garante / aval']];
@@ -15,6 +17,14 @@ export const CHANGELOG = [
     'WhatsApp (administrador): escribí "atrasados" y ves los choferes que deben, con el monto y los días de atraso, y un botón "Recordatorio" en cada uno. Te da el mensaje listo para mandarlo desde tu WhatsApp o, si configuraste una plantilla de Meta, se lo manda el bot. Nunca sale nada si no tocás el botón.',
     'WhatsApp: al actualizar los km de un auto (con "km AB123CD 123456" o con el botón que aparece después de cargar un gasto), el bot te avisa en el momento qué services están cerca o vencidos, y cuántos km faltan o por cuántos se pasó.',
     'Buscar archivos huérfanos (administrador): ya no muestra como sobrantes los comprobantes de cobros, los tickets de gastos ni las demás fotos y PDF en uso, incluidos los que guarda el bot de WhatsApp. Vuelve a revisar todo antes de borrar, y si no puede leer algún dato no borra nada. Lo subido en las últimas 24 horas tampoco se toca.',
+    'Seguridad: se actualizaron componentes internos de la app que tenían avisos de seguridad. No cambia nada en el uso de todos los días.',
+    'WhatsApp: el bot ya puede comprobar que cada mensaje venga de verdad de WhatsApp y rechazar los falsos. Se activa cargando una clave de Meta en la configuración; mientras no esté, el bot sigue andando igual que siempre.',
+    'Portal del chofer, avisos y resumen de WhatsApp: con más de 1000 cobros cargados la deuda podía salir mal, porque no se leían todos. Ahora se leen todos y, si algo falla, no se muestra ni se manda una cuenta equivocada. También la caja chica y la actividad de los usuarios cuentan todo.',
+    'Depósito de los choferes: un solo saldo en toda la app, el portal y WhatsApp. Las multas y los siniestros descontados del depósito ahora se restan también en la ficha, la liquidación final, la cuenta corriente y Patrimonio (antes se podía devolver plata de más). Si alguna vez se devolvió de más, la ficha lo avisa para que lo revises, y en los contratos cerrados ves cuánto se recibió, se descontó, se devolvió y queda guardado.',
+    'Cierre de contratos: de cualquier forma que un auto cambie de manos (liquidación final, marcar inactivo, ficha del auto, venta o WhatsApp), el alquiler que se debe queda anotado al chofer que se va y el nuevo arranca en cero. La liquidación final muestra cada deuda, usa el depósito para cubrirlas y dice cuánto devolver o cuánto queda debiendo; esa parte del depósito se ve en Cobros como "Depósito aplicado". Ya no se puede borrar un chofer que debe, tiene contrato o tiene depósito guardado.',
+    'Pagos que llegan después de cerrar un contrato: desde Registrar cobro, Cobro repartido, la importación, el comprobante del portal o WhatsApp, el pago baja la deuda del chofer que tenía el auto en esa fecha y nunca la del que lo tiene ahora. Si no se sabe de quién es, te pregunta. En Revisar tramos (administrador) aparecen los contratos viejos que se cerraron sin anotar la deuda, con la cuenta hecha, para anotarla si querés (se puede deshacer).',
+    'Seguro y patente sin duplicados: la app sigue anotando un estimado por mes y, cuando cargás el recibo real, el recibo lo reemplaza en todas las cuentas (el estimado queda a la vista, tachado y sin sumar). Al cargarlo, en la app o por WhatsApp, podés decir de qué mes es y cuántos meses cubre. Si el seguro se le cobra al chofer, pasa a deber lo que dice el recibo, una sola vez. En Revisar datos ves qué meses faltan cargar en cada auto.',
+    'Rentabilidad por auto: una sola cuenta en toda la app y en WhatsApp, desde que compraste el auto. Ahora descuenta los gastos antes de decir que un auto se pagó, y suma el patentamiento, las multas, los repuestos del pañol y los siniestros, cada uno una vez. Te dice cuánto falta recuperar y cuándo se paga, y lista los datos que faltan o no cierran. En cada multa podés anotar quién la pagó. Los financiados muestran "cobros en Kuotta: resultado incompleto".',
   ] },
   { v: '2026-12-30', items: [
     'Al cerrar un contrato, el historial conserva el inicio real y todos los cambios de tarifa (también se ven sin abrir el tramo).',
@@ -281,6 +291,9 @@ export const ASEGURADORAS =['Allianz', 'Sancor', 'Mercantil', 'Fed. Pat.', 'Zuri
 export const COMBUSTIBLES = [['nafta', 'Nafta'], ['diesel', 'Diésel'], ['gnc', 'GNC'], ['electrico', 'Eléctrico'], ['hibrido', 'Híbrido']];
 export const RATINGS = [['bueno', 'Cumplidor'], ['regular', 'Regular'], ['malo', 'Problemático']];
 export const METODOS_PAGO = [['efectivo', 'Efectivo'], ['transferencia', 'Transferencia'], ['mercadopago', 'MercadoPago'], ['credito', 'Tarjeta de crédito'], ['otro', 'Otro']];
+// Con el del depósito aplicado, que no se elige al cobrar: lo pone la liquidación final.
+export const METODOS_COBRO = METODOS_PAGO.concat([[METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO]]);
+export const nombreMetodo = m => (METODOS_COBRO.find(x => x[0] === m) || [])[1] || '';
 export const GASTO_CATS = [['service', 'Service / mantenimiento'], ['siniestro', 'Siniestro / choque'], ['multa', 'Multa'], ['combustible', 'Combustible'], ['seguro', 'Seguro (cuota)'], ['patente', 'Patente / impuesto automotor'], ['repuestos', 'Repuestos y consumibles'], ['otro', 'Otro gasto']];
 /* Pañol: cada categoría trae el tipo que se le asigna por defecto (se puede cambiar en cada ítem). */
 export const PANOL_TIPOS = [

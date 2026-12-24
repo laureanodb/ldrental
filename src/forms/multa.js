@@ -9,6 +9,7 @@ import { carForm } from './car.js';
 import { renderFiles } from '../files.js';
 import { de } from '../memo.js';
 import { linkActaValido } from '../../supabase/functions/_shared/multas-csv.js';
+import { PAGO_MULTA } from '../../supabase/functions/_shared/rentabilidad.js';
 import { botonHistorialCambios } from './historial-cambios-ui.js';
 
 export function multaForm(carId, editId) {
@@ -32,6 +33,7 @@ export function multaForm(carId, editId) {
   '<label class="f"><span>Estado</span><select id="mu_estado">' + MULTA_ESTADOS.map(x => '<option value="' + x[0] + '"' + ((ex ? ex.estado : 'pendiente') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<div class="two"><label class="f"><span>Puntos de licencia</span><input id="mu_puntos" inputmode="numeric" value="' + esc(ex ? (ex.puntos != null ? ex.puntos : (PUNTOS_INFRACCION_DEFAULT[ex.tipoInfraccion] || 0)) : (PUNTOS_INFRACCION_DEFAULT[TIPOS_INFRACCION[0][0]] || 0)) + '" oninput="this.dataset.touched=1"></label>' +
   '<label class="f"><span>Fecha de pago <small>si ya se pagó</small></span><input id="mu_fechaPago" type="date" value="' + esc(ex ? ex.fechaPago : '') + '"></label></div>' +
+  '<label class="f"><span>La pagó <small>opcional, si ya está pagada: dice si es un gasto tuyo</small></span><select id="mu_pagadaPor">' + PAGO_MULTA.map(x => '<option value="' + x[0] + '"' + (((ex && ex.pagadaPor) || '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Resultado del descargo <small>si aplica</small></span><select id="mu_resultado">' + RESULTADO_DESCARGO.map(x => '<option value="' + x[0] + '"' + ((ex ? ex.resultadoDescargo : '') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Chofer responsable</span><select id="mu_chofer" onchange="this.dataset.touched=1">' +
     '<option value="">Sin asignar (a cargo de la empresa)</option>' +
@@ -74,15 +76,16 @@ export async function saveMulta(editId) {
   if (linkActa && !linkActaValido(linkActa)) { toast('El link al acta tiene que empezar con http:// o https://', 'error'); return; }
   const fechaPago = val('mu_fechaPago'), fechaLimite = val('mu_limite'), estado = val('mu_estado');
   const recargo = (estado === 'pagada' && fechaPago && fechaLimite && fechaPago > fechaLimite) ? Math.round(monto * settings.multaRecargoPct / 100) : 0;
-  const o = {
+  // Lo que no está en el formulario (con qué cobro se pagó, a qué deuda pasó, si vino de una importación) se conserva.
+  const o = Object.assign({}, (editId && de('multas', 'id', editId)[0]) || {}, {
     id: editId || uid(), carId, numeroActa: val('mu_acta'), linkActa, fecha: val('mu_fecha') || iso(today()),
     tipoInfraccion: val('mu_tipo'), organismo: val('mu_organismo'), monto,
     fechaLimitePago: fechaLimite, estado, choferId: val('mu_chofer'),
-    puntos: +val('mu_puntos') || 0, fechaPago, resultadoDescargo: val('mu_resultado'), recargo,
+    puntos: +val('mu_puntos') || 0, fechaPago, pagadaPor: val('mu_pagadaPor'), resultadoDescargo: val('mu_resultado'), recargo,
     notas: val('mu_notas'), descontada: (editId && (de('multas', 'id', editId)[0] || {}).descontada) || false,
     descontadaDeposito: (editId && (de('multas', 'id', editId)[0] || {}).descontadaDeposito) || false,
     files: (editId && (de('multas', 'id', editId)[0] || {}).files) || [],
-  };
+  });
   if (!(await save('multas', o))) return;
   const chk = document.getElementById('mu_descontar');
   if (chk && chk.checked && !chk.disabled) await descontarMultaDeDeuda(o.id);
@@ -109,7 +112,7 @@ export async function descontarMultaDeDeposito(multaId) {
   if (m.descontadaDeposito) return;
   const fecha = iso(today());
   const car = carById(m.carId);
-  const o = Object.assign({ id: uid(), driverId: m.choferId, fecha, monto: -(Math.abs(m.monto) + (+m.recargo || 0)), tipo: 'descuento_multa', nota: 'Multa' + (m.numeroActa ? ' Nº ' + m.numeroActa : '') }, car && car.tipo === 'alquiler' ? { carId: car.id } : {});
+  const o = Object.assign({ id: uid(), driverId: m.choferId, fecha, monto: -(Math.abs(m.monto) + (+m.recargo || 0)), tipo: 'descuento_multa', multaId: m.id, nota: 'Multa' + (m.numeroActa ? ' Nº ' + m.numeroActa : '') }, car && car.tipo === 'alquiler' ? { carId: car.id } : {});
   if (!(await save('depositos', o))) return;
   await save('multas', Object.assign({}, m, { descontadaDeposito: true }));
   toast('Multa descontada del depósito de garantía');

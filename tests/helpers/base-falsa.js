@@ -1,6 +1,7 @@
 // Base de datos falsa para los tests: imita lo que la app le pide a Supabase
 // (from(tabla).select/insert/upsert/update/delete con eq, in, order, range, maybeSingle, single)
 // y guarda todo en memoria. Nunca toca la red: los tests que guardan tienen que usarla.
+// Como Supabase, nunca devuelve más de 1000 filas por pedido (aunque se pidan más con limit) y no avisa que cortó.
 //
 //   const base = usarBaseFalsa({ cars: [...] });   // la conecta a la app (setSb)
 //   base.filas('payments')                          // lo que quedó guardado
@@ -23,7 +24,7 @@ export function crearBaseFalsa(inicial = {}) {
     constructor(t) { this.t = t; this.op = 'select'; this.filtros = []; this.payload = null; this.modo = ''; this.devolver = false; this.rango = null; }
     select() { if (this.op === 'select') this.op = 'select'; else this.devolver = true; return this; }
     insert(v) { this.op = 'insert'; this.payload = v; return this; }
-    upsert(v) { this.op = 'upsert'; this.payload = v; return this; }
+    upsert(v, o) { this.op = 'upsert'; this.payload = v; this.sinPisar = Boolean(o && o.ignoreDuplicates); return this; }
     update(v) { this.op = 'update'; this.payload = v; return this; }
     delete() { this.op = 'delete'; return this; }
     eq(k, v) { this.filtros.push(r => campo(r, k) === v); return this; }
@@ -44,9 +45,10 @@ export function crearBaseFalsa(inicial = {}) {
       if (errores.has(this.t)) return { data: null, error: { message: errores.get(this.t) } };
       const L = tabla(this.t);
       const coinciden = () => L.filter(r => this.filtros.every(f => f(r)));
-      let out;
+      let out, total = null;
       if (this.op === 'insert' || this.op === 'upsert') {
-        const filas = (Array.isArray(this.payload) ? this.payload : [this.payload]).map(r => Object.assign({ updated_at: ahora() }, copia(r)));
+        const filas = (Array.isArray(this.payload) ? this.payload : [this.payload]).map(r => Object.assign({ updated_at: ahora() }, copia(r)))
+          .filter(r => !(this.sinPisar && L.some(x => x.id === r.id))); // como Supabase: lo que ya existe no se toca ni se devuelve
         filas.forEach(r => {
           if (!r.id) r.id = 'auto-' + (L.length + 1);
           const i = L.findIndex(x => x.id === r.id);
@@ -58,13 +60,14 @@ export function crearBaseFalsa(inicial = {}) {
       } else if (this.op === 'delete') {
         out = coinciden(); out.forEach(r => L.splice(L.indexOf(r), 1));
       } else {
-        out = coinciden();
-        if (this.rango) out = out.slice(this.rango[0], this.rango[1] + 1);
+        out = coinciden(); total = out.length;
+        const [a, b] = this.rango || [0, Infinity];
+        out = out.slice(a, Math.min(b + 1, a + 1000));
       }
       out = copia(out);
       if (this.modo === 'maybe') return { data: out[0] || null, error: null };
       if (this.modo === 'single') return out.length === 1 ? { data: out[0], error: null } : { data: null, error: { message: 'no hay una sola fila' } };
-      return { data: this.op === 'select' || this.devolver ? out : null, error: null, count: out.length };
+      return { data: this.op === 'select' || this.devolver ? out : null, error: null, count: total ?? out.length };
     }
   }
   const campo = (r, k) => (k in r ? r[k] : r.data ? r.data[k] : undefined);

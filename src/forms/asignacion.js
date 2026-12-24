@@ -2,11 +2,13 @@ import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { rolDeAuto, rolDeAutoMin, esComprador } from '../personas.js';
 import { casillaComprador, mostrarCasillaComprador, aplicarCasillaComprador } from './personas-ui.js';
 import { S } from '../state.js';
-import { val, iso, today, esc, money } from '../utils.js';
+import { val, uid, iso, today, esc, money } from '../utils.js';
 import { save } from '../data.js';
 import { carById, driverName } from '../calc.js';
 import { openModal, toast } from '../modal.js';
-import { carForm, actualizarHistorialChoferes, actualizarHistorialMonto } from './car.js';
+import { cerrarYGuardar, textoSaldoPasado, unaALaVez } from '../cierre.js';
+import { abrirTramo, errorInicioNuevo, esAlquilerVigente, sinContratoAnterior } from '../../supabase/functions/_shared/cierre-contrato.js';
+import { carForm, actualizarHistorialMonto } from './car.js';
 import { driverForm } from './driver.js';
 import { de } from '../memo.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
@@ -33,10 +35,36 @@ export function calcularCuotaAsignacion(prefix) {
   if (t && n) m.value = Math.round(t / n);
 }
 
-async function liberarAuto(c) {
-  // El último alquiler queda como valor semanal de referencia del auto.
-  const valorSemanal = c.tipo === 'alquiler' ? (+c.monto || +c.valorSemanal || 0) : (+c.valorSemanal || 0);
-  return save('cars', Object.assign({}, c, { choferId: '', tipo: 'disponible', valorSemanal, historialChoferes: actualizarHistorialChoferes(c, '') }));
+/* Le da el auto `c` a `choferId` con un contrato nuevo (o corrige el que ya tiene). Antes cierra lo que haya que
+   cerrar: el otro auto del chofer nuevo y el contrato de quien tenía este. Si algo falla no sigue y avisa qué quedó
+   hecho; repetirlo es seguro. Devuelve el texto de lo que se cerró, o null si no se asignó. */
+async function asignarContrato(c, choferId, { tipo, monto, inicio, total, cuotas }) {
+  const hoy = iso(today());
+  const cierra = c.choferId && (c.choferId !== choferId || (esAlquilerVigente(c) && tipo !== 'alquiler'));
+  const mal = cierra && c.choferId !== choferId ? errorInicioNuevo(c, inicio, hoy) : '';
+  if (mal) { toast(mal, 'error'); return null; }
+  let hecho = '';
+  for (const anterior of S.cars.filter(x => x.choferId === choferId && !x.vendido && x.id !== c.id)) {
+    const r = await cerrarYGuardar(anterior);
+    if (!r) return null;
+    hecho += ' ' + (anterior.patente || 'Su otro auto') + ' quedó Disponible.' + textoSaldoPasado(r);
+  }
+  const nuevo = {
+    choferId, tipo, monto, inicio, total, cuotas,
+    montoHistorial: actualizarHistorialMonto(c, monto), valorSemanal: tipo === 'alquiler' ? monto : (+c.valorSemanal || 0),
+  };
+  const abrir = limpio => Object.assign({}, limpio, nuevo, { historialChoferes: abrirTramo(limpio, { id: uid(), choferId, desde: inicio }), disponibleDesde: '' });
+  let ok;
+  if (cierra) {
+    const r = await cerrarYGuardar(c, { inicioNuevo: inicio, armar: abrir });
+    ok = Boolean(r); hecho += textoSaldoPasado(r);
+  } else {
+    // Mismo chofer: se corrige su contrato. Auto libre: el contrato nuevo no hereda nada del último que tuvo.
+    ok = await save('cars', c.choferId ? Object.assign({}, c, nuevo) : abrir(Object.assign({}, c, sinContratoAnterior())));
+  }
+  if (ok) return hecho;
+  if (hecho) toast('No se asignó ' + (c.patente || 'el auto') + ' a ' + driverName(choferId) + '. Lo que sí quedó hecho:' + hecho + ' Probá de nuevo.', 'error');
+  return null;
 }
 
 export function asignarChoferForm(carId) {
@@ -55,24 +83,20 @@ export async function guardarAsignacionChofer(carId) {
   const choferId = val('ac_chofer');
   if (!choferId) { toast('Elegí ' + (val('ac_tipo') === 'financiado' ? 'un comprador' : 'un chofer')); return; }
   const bajoAc = avisoAlquilerBajo(val('ac_tipo'), +val('ac_monto') || 0); if (bajoAc) { toast(bajoAc); return; }
-  const anterior = S.cars.find(x => x.choferId === choferId && !x.vendido && x.id !== carId);
-  if (anterior) await liberarAuto(anterior);
-  const tipo = val('ac_tipo');
-  const monto = +val('ac_monto') || 0;
-  const inicio = val('ac_inicio') || iso(today());
-  const o = Object.assign({}, c, {
-    choferId, tipo, monto, inicio,
-    total: tipo === 'financiado' ? (+val('ac_total') || 0) : (c.total || 0),
-    cuotas: tipo === 'financiado' ? (+val('ac_cuotas') || 0) : (c.cuotas || 0),
-    historialChoferes: actualizarHistorialChoferes(c, choferId, { desde: inicio }),
-    montoHistorial: actualizarHistorialMonto(c, monto),
-    valorSemanal: tipo === 'alquiler' ? monto : (+c.valorSemanal || 0),
+  const tipo = val('ac_tipo'), fin = tipo === 'financiado';
+  await unaALaVez('contrato' + carId, async () => {
+    const hecho = await asignarContrato(c, choferId, {
+      tipo, monto: +val('ac_monto') || 0, inicio: val('ac_inicio') || iso(today()),
+      total: fin ? (+val('ac_total') || 0) : (c.total || 0), cuotas: fin ? (+val('ac_cuotas') || 0) : (c.cuotas || 0),
+    });
+    if (hecho === null) return;
+    await aplicarCasillaComprador('ac', choferId, tipo); toast(rolDeAuto(tipo) + ' asignado: ' + driverName(choferId) + '.' + hecho, 'ok'); bienvenidaForm(carId);
   });
-  if (await save('cars', o)) { await aplicarCasillaComprador('ac', choferId, tipo); toast(rolDeAuto(tipo) + ' asignado: ' + driverName(choferId)); bienvenidaForm(carId); }
 }
 export async function quitarChofer(carId) {
-  const c = carById(carId); if (!c) return;
-  if (await liberarAuto(c)) { toast('Chofer desasignado'); carForm(carId); }
+  const c = carById(carId); if (!c || !c.choferId) return;
+  const r = await unaALaVez('contrato' + carId, () => cerrarYGuardar(c));
+  if (r) { toast('Chofer desasignado.' + textoSaldoPasado(r), 'ok'); carForm(carId); }
 }
 
 export function asignarAutoForm(driverId) {
@@ -97,22 +121,18 @@ export async function guardarAsignacionAuto(driverId) {
   if (!carId) { toast('Elegí un auto'); return; }
   const c = de('cars', 'id', carId)[0]; if (!c) return;
   const bajoAa = avisoAlquilerBajo(val('aa_tipo'), +val('aa_monto') || 0); if (bajoAa) { toast(bajoAa); return; }
-  const anterior = S.cars.find(x => x.choferId === driverId && !x.vendido && x.id !== carId);
-  if (anterior) await liberarAuto(anterior);
-  const tipo = val('aa_tipo');
-  const monto = +val('aa_monto') || 0;
-  const inicio = val('aa_inicio') || iso(today());
-  const o = Object.assign({}, c, {
-    choferId: driverId, tipo, monto, inicio,
-    total: tipo === 'financiado' ? (+val('aa_total') || 0) : 0,
-    cuotas: tipo === 'financiado' ? (+val('aa_cuotas') || 0) : 0,
-    historialChoferes: actualizarHistorialChoferes(c, driverId, { desde: inicio }),
-    montoHistorial: actualizarHistorialMonto(c, monto),
-    valorSemanal: tipo === 'alquiler' ? monto : (+c.valorSemanal || 0),
+  const tipo = val('aa_tipo'), fin = tipo === 'financiado';
+  await unaALaVez('contrato' + carId, async () => {
+    const hecho = await asignarContrato(c, driverId, {
+      tipo, monto: +val('aa_monto') || 0, inicio: val('aa_inicio') || iso(today()),
+      total: fin ? (+val('aa_total') || 0) : 0, cuotas: fin ? (+val('aa_cuotas') || 0) : 0,
+    });
+    if (hecho === null) return;
+    await aplicarCasillaComprador('aa', driverId, tipo); toast('Auto asignado: ' + (c.patente || '') + '.' + hecho, 'ok'); bienvenidaForm(c.id, 'chofer');
   });
-  if (await save('cars', o)) { await aplicarCasillaComprador('aa', driverId, tipo); toast('Auto asignado: ' + (c.patente || '')); bienvenidaForm(c.id, 'chofer'); }
 }
 export async function quitarAutoDeChofer(driverId, carId) {
-  const c = de('cars', 'id', carId)[0]; if (!c) return;
-  if (await liberarAuto(c)) { toast('Auto desasignado'); driverForm(driverId); }
+  const c = de('cars', 'id', carId)[0]; if (!c || c.choferId !== driverId) return;
+  const r = await unaALaVez('contrato' + carId, () => cerrarYGuardar(c));
+  if (r) { toast('Auto desasignado.' + textoSaldoPasado(r), 'ok'); driverForm(driverId); }
 }

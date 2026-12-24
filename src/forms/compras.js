@@ -2,12 +2,15 @@
 // comprarlo, a quién se le compró cada auto y cómo salió, cuánto pierde de valor
 // cada 10.000 km, cuándo conviene sumar un auto y el precio mínimo de venta.
 import { S } from '../state.js';
-import { esc, val, uid, iso, today, fdate, money, num1, parse, days } from '../utils.js';
+import { esc, val, uid, iso, today, fdate, money, num1, parse } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
 import { settings, saveSettings } from '../settings.js';
-import { badge, rentabilidadAuto, isContract } from '../calc.js';
+import { badge, cobrosEnPlata, rentabilidadAuto, isContract } from '../calc.js';
+import { vigentes, vigentesDeAuto } from '../gastos-vigentes.js';
+import { INCOMPLETO } from '../../supabase/functions/_shared/rentabilidad.js';
+import { netoHtml, revisarHtml } from '../rentabilidad-ui.js';
 
 const carDe = id => de('cars', 'id', id)[0];
 
@@ -102,7 +105,7 @@ function tallerPrimerosMeses(c) {
   const hasta = new Date(parse(desde)); hasta.setMonth(hasta.getMonth() + 6);
   const h = iso(hasta);
   return de('mantenimientos', 'carId', c.id).filter(m => m.carId === c.id && m.fecha >= desde && m.fecha <= h).reduce((a, m) => a + (+m.costo || 0), 0) +
-    de('gastos', 'carId', c.id).filter(g => g.carId === c.id && g.fecha >= desde && g.fecha <= h && (g.categoria === 'service' || g.categoria === 'repuestos')).reduce((a, g) => a + (+g.costo || 0), 0);
+    vigentesDeAuto(c.id).filter(g => g.fecha >= desde && g.fecha <= h && (g.categoria === 'service' || g.categoria === 'repuestos')).reduce((a, g) => a + (+g.costo || 0), 0);
 }
 export function comprasPorVendedorView() {
   const grupos = {};
@@ -112,16 +115,17 @@ export function comprasPorVendedorView() {
   });
   const L = Object.values(grupos).map(g => {
     const taller = g.autos.map(tallerPrimerosMeses).filter(x => x != null);
-    const rent = g.autos.map(c => rentabilidadAuto(c)).filter(r => r.neta != null);
-    return Object.assign(g, { tallerProm: taller.length ? taller.reduce((a, b) => a + b, 0) / taller.length : null, neta: rent.reduce((a, r) => a + r.neta, 0), costo: g.autos.reduce((a, c) => a + (+c.costoCompra || 0), 0) });
+    const rent = g.autos.map(c => rentabilidadAuto(c)).filter(r => r.neto != null);
+    return Object.assign(g, { tallerProm: taller.length ? taller.reduce((a, b) => a + b, 0) / taller.length : null, neto: rent.length ? rent.reduce((a, r) => a + r.neto, 0) : null, incompletos: g.autos.length - rent.length });
   }).sort((a, b) => (a.tallerProm ?? 1e12) - (b.tallerProm ?? 1e12));
   const sin = S.cars.filter(c => !c.compraVendedor).length;
   openModal('<h3>Cómo salió cada compra</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Por vendedor: cuánto gastaste en taller en los primeros 6 meses de cada auto (un auto que vino bien casi no gasta) y lo que dejó en total.</div>' +
+    '<div class="small muted" style="margin-bottom:10px">Por vendedor: cuánto gastaste en taller en los primeros 6 meses de cada auto (un auto que vino bien casi no gasta) y lo que dejó en total (cobrado y recuperado menos gastos, sin descontar la compra).</div>' +
     (L.length ? L.map(g => '<div class="card"><div class="row between"><b>' + esc(g.vendedor) + '</b><span class="small muted">' + (g.tipo === 'agencia' ? 'Agencia · ' : g.tipo === 'particular' ? 'Particular · ' : '') + g.autos.length + (g.autos.length === 1 ? ' auto' : ' autos') + '</span></div>' +
       '<div class="small">' + g.autos.map(c => '<a class="tap" style="text-decoration:underline" onclick="carForm(\'' + c.id + '\')">' + esc(c.patente) + '</a>').join(', ') + '</div>' +
       '<div class="row between small" style="margin-top:4px"><span class="muted">Taller en los primeros 6 meses (promedio)</span><b style="color:' + (g.tallerProm > 300000 ? 'var(--bad)' : 'inherit') + '">' + (g.tallerProm != null ? money(g.tallerProm) : '—') + '</b></div>' +
-      '<div class="row between small"><span class="muted">Ganancia neta acumulada</span><b style="color:' + (g.neta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(g.neta) + '</b></div></div>').join('') : '<div class="card empty">Todavía no cargaste a quién le compraste los autos. Se carga en la ficha del auto (Datos).</div>') +
+      '<div class="row between small"><span class="muted">Ganancia neta acumulada</span>' + netoHtml({ neto: g.neto, incompleto: INCOMPLETO }) + '</div>' +
+      (g.neto != null && g.incompletos ? '<div class="small muted">Sin contar ' + g.incompletos + (g.incompletos === 1 ? ' auto' : ' autos') + ' con ' + INCOMPLETO + '</div>' : '') + '</div>').join('') : '<div class="card empty">Todavía no cargaste a quién le compraste los autos. Se carga en la ficha del auto (Datos).</div>') +
     (sin ? '<div class="small muted" style="margin-top:6px">' + sin + ' autos sin el vendedor cargado.</div>' : '') +
     '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>');
 }
@@ -156,8 +160,8 @@ export function textoDepreciacion(c) {
 function netoMensualFlota() {
   // Lo que deja la flota por mes en pesos: promedio de los últimos 3 meses de cobros menos gastos.
   const hoy = today(), desde = new Date(hoy.getFullYear(), hoy.getMonth() - 3, 1), d0 = iso(desde), hasta = iso(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
-  const cobrado = S.payments.filter(p => p.fecha >= d0 && p.fecha < hasta && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
-  const gastos = S.gastos.filter(g => g.fecha >= d0 && g.fecha < hasta).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(m => m.fecha >= d0 && m.fecha < hasta).reduce((a, m) => a + (+m.costo || 0), 0);
+  const cobrado = cobrosEnPlata().filter(p => p.fecha >= d0 && p.fecha < hasta && p.tipo !== 'cuota').reduce((a, p) => a + (+p.monto || 0), 0);
+  const gastos = vigentes().filter(g => g.fecha >= d0 && g.fecha < hasta).reduce((a, g) => a + (+g.costo || 0), 0) + S.mantenimientos.filter(m => m.fecha >= d0 && m.fecha < hasta).reduce((a, m) => a + (+m.costo || 0), 0);
   return (cobrado - gastos) / 3;
 }
 export function calendarioComprasView() {
@@ -200,22 +204,19 @@ export function guardarCalendarioCompras() {
 
 /* ---------- Precio mínimo de venta ---------- */
 export function precioMinimoVenta(c) {
-  if (c.tipo === 'financiado' || !+c.costoCompra) return null;
   const r = rentabilidadAuto(c);
-  if (r.neta == null) return null;
-  const sinPerder = Math.max(0, r.costoCompra - r.neta);
-  const meses = c.fechaCompra || c.inicio ? Math.max(1, days(parse(c.fechaCompra || c.inicio), today()) / 30.4) : 12;
-  const objetivo = +settings.ventaGananciaAnualPct || 20;
-  const conGanancia = Math.max(0, r.costoCompra * (1 + objetivo / 100 * meses / 12) - r.neta);
-  return { sinPerder, conGanancia, objetivo, rendido: r.neta, costo: r.costoCompra, meses };
+  if (r.falta == null) return null;
+  const objetivo = +settings.ventaGananciaAnualPct || 20, meses = r.desde ? Math.max(1, r.meses) : 12;
+  const conGanancia = Math.max(0, r.invertido * (1 + objetivo / 100 * meses / 12) - r.neto);
+  return { sinPerder: Math.max(0, r.falta), conGanancia, objetivo, rendido: r.neto, costo: r.invertido, meses };
 }
 export function seccionPrecioMinimo(c) {
   const p = precioMinimoVenta(c); if (!p || c.vendido) return '';
   return '<div class="card" style="margin-bottom:10px"><div class="sec-t" style="margin-top:0">Si lo vendés hoy</div>' +
-    '<div class="row between small"><span class="muted">Te costó</span><span>' + money(p.costo) + '</span></div>' +
-    '<div class="row between small"><span class="muted">Ya te dejó (cobrado − gastos)</span><span>' + money(p.rendido) + '</span></div>' +
+    '<div class="row between small"><span class="muted">Te costó (compra y patentamiento)</span><span>' + money(p.costo) + '</span></div>' +
+    '<div class="row between small"><span class="muted">Ya te dejó (cobrado y recuperado − gastos)</span><span>' + money(p.rendido) + '</span></div>' +
     '<div class="row between" style="margin-top:6px"><b>Precio mínimo para no perder</b><b>' + (p.sinPerder ? money(p.sinPerder) : 'Ya lo recuperaste') + '</b></div>' +
     '<div class="row between small"><span class="muted">Para ganar ' + p.objetivo + '% anual en ' + num1(p.meses) + ' meses</span><b>' + money(p.conGanancia) + '</b></div>' +
     (+c.valorMercado ? '<div class="small muted" style="margin-top:4px">El valor de mercado cargado es ' + money(c.valorMercado) + (c.valorMercado < p.sinPerder ? ': venderlo hoy sería a pérdida.' : '.') + '</div>' : '') +
-    textoDepreciacion(c) + '</div>';
+    textoDepreciacion(c) + revisarHtml(rentabilidadAuto(c)) + '</div>';
 }

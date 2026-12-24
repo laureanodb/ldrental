@@ -416,7 +416,7 @@ export async function guardarVentaPanol(id) {
     await save('drivers', Object.assign({}, d, { adelantos: (d.adelantos || []).concat([{ id: uid(), fecha, monto: total, motivo: concepto, origen: 'panol' }]) }));
   } else if (d) {
     const auto = de('cars', 'choferId', d.id).find(c => c.choferId === d.id && !c.vendido);
-    if (auto) await save('payments', { id: uid(), carId: auto.id, choferId: d.id, fecha, monto: total, tipo: 'otro', metodo: pago, nota: concepto });
+    if (auto) await save('payments', { id: uid(), carId: auto.id, choferId: d.id, fecha, monto: total, tipo: 'otro', origen: 'panol', metodo: pago, nota: concepto });
   }
   closeModal(); toast('Venta registrada: ' + money(total)); repuestoForm(r.id);
 }

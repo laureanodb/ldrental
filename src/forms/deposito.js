@@ -2,16 +2,18 @@ import { val, uid, iso, today, esc, money } from '../utils.js';
 import { S } from '../state.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
-import { saldoDeposito, saldoSemanaAdelantada, depositosDeChofer } from '../calc.js';
+import { desgloseDepositoChofer, saldoSemanaAdelantada, gruposDuplicadosLedger } from '../calc.js';
+import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { driverForm } from './driver.js';
 import { de } from '../memo.js';
-import { datosAsignacionParaDeposito, tramosAlquilerVigentes } from '../depositos-contrato.js';
+import { aplicacionDe, borrarAplicacion } from '../deposito-aplicado.js';
+import { datosAsignacionParaDeposito, tramosAlquilerVigentes, movimientosDeSalida } from '../depositos-contrato.js';
 
 export function depositoForm(driverId) {
   const d = de('drivers', 'id', driverId)[0];
   if (!d) { toast('Chofer no encontrado'); return; }
   const h = '<h3>Depósito de garantía — ' + esc(d.nombre) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:12px">Objetivo: ' + money(d.depositoObjetivo || 0) + ' · Saldo actual: ' + money(saldoDeposito(d.id)) + '</div>' +
+  '<div class="small muted" style="margin-bottom:12px">Objetivo: ' + money(d.depositoObjetivo || 0) + ' · Saldo actual: ' + textoSaldoDeposito(desgloseDepositoChofer(d.id), money) + '</div>' +
   '<label class="f"><span>Movimiento</span><select id="dp_mov"><option value="pago">Pago (el chofer aporta)</option><option value="devolucion">Devolución parcial (le devolvemos)</option></select></label>' +
   '<label class="f"><span>Monto</span><input id="dp_monto" inputmode="decimal"></label>' +
   '<div class="two"><label class="f"><span>Fecha</span><input id="dp_fecha" type="date" value="' + iso(today()) + '"></label>' +
@@ -23,15 +25,27 @@ export function depositoForm(driverId) {
 export async function saveDeposito(driverId) {
   const montoAbs = +val('dp_monto');
   if (!montoAbs || montoAbs <= 0) { toast('Poné el monto'); return; }
-  const monto = val('dp_mov') === 'devolucion' ? -montoAbs : montoAbs;
   const fecha = val('dp_fecha') || iso(today());
   const vigentes = tramosAlquilerVigentes(driverId, fecha);
   const car = vigentes.length === 1 ? de('cars', 'id', vigentes[0].carId)[0] : S.cars.find(c => c.choferId === driverId && c.tipo === 'alquiler' && !c.vendido);
-  const o = Object.assign({ id: uid(), driverId, fecha, monto, tipo: 'garantia', medio: val('dp_medio'), nota: val('dp_nota') }, car ? datosAsignacionParaDeposito(car, fecha) : {});
-  if (await save('depositos', o)) { closeModal(); toast('Registrado'); driverForm(driverId); }
+  const datos = car ? datosAsignacionParaDeposito(car, fecha) : {};
+  const base = { fecha, medio: val('dp_medio'), nota: val('dp_nota') };
+  // La devolución sale del contrato que tiene la plata, aunque ya esté cerrado.
+  const movs = val('dp_mov') === 'devolucion'
+    ? movimientosDeSalida(driverId, montoAbs, base, { grupo: uid(), resto: datos, meta: { usuario: (S.user && S.user.email) || '' } })
+    : [Object.assign({ driverId, monto: montoAbs, tipo: 'garantia' }, base, datos)];
+  for (const m of movs) if (!(await save('depositos', Object.assign({ id: uid() }, m)))) return;
+  closeModal(); toast('Registrado'); driverForm(driverId);
+}
+// Si el movimiento pagó una deuda, se borra junto con su cobro. true si era de esos (se haya podido o no).
+async function borrarConSuCobro(dep) {
+  const aplicacion = aplicacionDe('depositos', dep);
+  if (aplicacion && await borrarAplicacion(aplicacion)) driverForm(dep.driverId);
+  return Boolean(aplicacion);
 }
 export async function delDeposito(id) {
   const dep = de('depositos', 'id', id)[0];
+  if (await borrarConSuCobro(dep)) return;
   if (await remove('depositos', id)) { toast('Pago borrado'); if (dep) driverForm(dep.driverId); }
 }
 export function semanaAdelantadaForm(driverId) {
@@ -62,16 +76,8 @@ export function confirmarBorrarSemanaAdelantada(id) {
 }
 export async function delSemanaAdelantada(id) {
   const dep = de('depositos', 'id', id)[0];
+  if (await borrarConSuCobro(dep)) return;
   if (await remove('depositos', id)) { toast('Borrado'); if (dep) driverForm(dep.driverId); }
-}
-export function gruposDuplicadosLedger(driverId, tipo) {
-  const items = depositosDeChofer(driverId, tipo);
-  const grupos = {};
-  items.forEach(x => {
-    const key = x.fecha + '|' + x.monto + '|' + (x.medio || '');
-    (grupos[key] = grupos[key] || []).push(x);
-  });
-  return Object.values(grupos).filter(g => g.length > 1);
 }
 export async function fusionarDuplicadosLedger(driverId, tipo) {
   const grupos = gruposDuplicadosLedger(driverId, tipo);

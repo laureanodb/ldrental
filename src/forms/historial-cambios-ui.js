@@ -23,13 +23,13 @@ const NOMBRES = {
   patente: 'Patente', marca: 'Marca', modelo: 'Modelo', anio: 'Año', tipo: 'Estado / tipo', choferId: 'Chofer', carId: 'Auto',
   monto: 'Monto', inicio: 'Inicio del contrato', fecha: 'Fecha', estado: 'Estado', nota: 'Nota', notas: 'Notas', metodo: 'Medio de pago',
   nombre: 'Nombre', tel: 'Teléfono', dni: 'DNI', email: 'Email', inactivo: 'Inactivo', tipoPersona: 'Tipo de persona',
-  numeroActa: 'N° de acta', linkActa: 'Link al acta', fechaLimitePago: 'Vence el pago', fechaPago: 'Fecha de pago', organismo: 'Organismo',
+  numeroActa: 'N° de acta', linkActa: 'Link al acta', fechaLimitePago: 'Vence el pago', fechaPago: 'Fecha de pago', pagadaPor: 'La pagó', organismo: 'Organismo',
   tipoInfraccion: 'Tipo de infracción', descontada: 'Descontada de la deuda', descontadaDeposito: 'Descontada del depósito', recargo: 'Recargo',
   tarifas: 'Tarifas', tarifasInicio: 'Inicio de las tarifas', historialChoferes: 'Historial de choferes', cargosOtros: 'Otras deudas',
   adelantos: 'Adelantos', montoHistorial: 'Historial de montos', ajustesDeuda: 'Ajustes de deuda', corteDeuda: 'Deuda en cero',
   deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
-  total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos',
+  total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
 };
 export const nombreCampo = k => NOMBRES[k] || String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).toLowerCase().replace(/^./, c => c.toUpperCase());
 

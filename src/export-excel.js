@@ -4,6 +4,7 @@ import { iso, today } from './utils.js';
 import { toast } from './modal.js';
 import { saveFile } from './backup.js';
 import { resumenGeneral } from './calc.js';
+import { textoReemplazo } from './gastos-vigentes.js';
 
 const SHEET_LABELS = { cars: 'Autos', drivers: 'Choferes', payments: 'Cobros', gastos: 'Gastos', proveedores: 'Proveedores', sanciones: 'Sanciones', prospectos: 'Prospectos', inspecciones: 'Inspecciones', mantenimientos: 'Mantenimiento', multas: 'Multas', depositos: 'Depositos', siniestros: 'Siniestros', gastosrecurrentes: 'Gastos recurrentes', repuestos: 'Stock repuestos' };
 
@@ -27,7 +28,7 @@ export async function exportarExcel() {
       { concepto: 'Cobrado total (pesos, alquileres)', valor: r.cobrado },
       { concepto: 'Cobrado total (dólares, financiados)', valor: r.cobradoUSD },
       { concepto: 'Gastos totales (gastos + mantenimiento, pesos)', valor: r.gastos },
-      { concepto: 'Rentabilidad neta (pesos)', valor: r.neta },
+      { concepto: 'Cobrado menos gastos, toda la flota (pesos)', valor: r.neta },
       { concepto: 'Deuda total de choferes (pesos, alquileres)', valor: r.deudaTotal },
       { concepto: 'Deuda total de financiados (dólares)', valor: r.deudaTotalUSD },
       { concepto: 'Autos activos', valor: r.autosActivos },
@@ -35,7 +36,7 @@ export async function exportarExcel() {
     ]);
     XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
     COLS.forEach(col => {
-      const rows = (S[col] || []).map(limpiar);
+      const rows = (S[col] || []).map(o => Object.assign(limpiar(o), col === 'gastos' && textoReemplazo(o) ? { noSuma: textoReemplazo(o) } : {}));
       const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ sinDatos: true }]);
       XLSX.utils.book_append_sheet(wb, ws, (SHEET_LABELS[col] || col).slice(0, 31));
     });
