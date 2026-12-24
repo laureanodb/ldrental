@@ -13,6 +13,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { anotarEnServidor } from '../_shared/historial-cambios.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -132,7 +133,14 @@ Deno.serve(async (req) => {
       if (!eventos.length && !patch.km && !patch.gpsBateriaAviso && minDesde < 5 && movio < 0.3 && Boolean(ant.fueraDeZona) === Boolean(patch.gps.fueraDeZona)) continue;
       if (eventos.length) patch.gpsEventos = (c.gpsEventos || []).concat(eventos.map(e => Object.assign({ fecha, choferId: c.choferId || '' }, e))).slice(-300);
       const upd = await sb.from('cars').update({ data: Object.assign({}, c, patch), updated_at: new Date().toISOString() }).eq('id', row.id);
-      if (!upd.error) procesados++;
+      if (upd.error) continue;
+      procesados++;
+      // Historial de cambios: solo la primera lectura de km del día. El GPS manda km nuevos cada pocos minutos y
+      // taparía lo que hacen las personas; el resto se ve en el historial de km y en los eventos del GPS.
+      const ultKm = (c.kmHistorial || []).slice(-1)[0];
+      if (patch.km && !(ultKm && ultKm.fecha === hoyIso() && ultKm.origen === 'gps')) {
+        await anotarEnServidor(sb, [{ tabla: 'cars', id: row.id, antes: { km: c.km }, despues: { km: patch.km } }], { user_id: null, user_email: 'GPS' });
+      }
     }
     return json({ ok: true, procesados });
   } catch (e) {

@@ -4,7 +4,7 @@ import { esc, val, uid, iso, today, fdate, money, num1 } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
 import { de } from '../memo.js';
-import { settings, saveSettings } from '../settings.js';
+import { settings, saveSettings, featureOculta } from '../settings.js';
 import { render } from '../nav.js';
 import { isAdmin } from '../roles.js';
 import { badge, activeCars, isContract, calc, cobradoDelMes } from '../calc.js';
@@ -145,6 +145,7 @@ export function alertasControl() {
     const n = cantidadPendientes();
     if (n && !isSnoozed('sistema:aprobaciones')) out.push({ who: 'Gastos para aprobar', sub: 'Aprobación', kind: 'sistema', accion: 'aprobacionesView()', id: '', key: 'sistema:aprobaciones', d: 0, cls: 'warn', t: n + ' pendiente' + (n === 1 ? '' : 's') });
   }
+  if (featureOculta('bitacoraDecisiones')) return out;
   const hoy = iso(today());
   (settings.bitacoraDecisiones || []).filter(x => x.revisarEl && x.revisarEl <= hoy && !x.resultado).forEach(x => {
     const key = 'decision:' + x.id; if (isSnoozed(key)) return;

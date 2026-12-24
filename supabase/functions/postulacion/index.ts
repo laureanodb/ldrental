@@ -10,6 +10,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { anotarEnServidor } from '../_shared/historial-cambios.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 
@@ -71,6 +72,7 @@ Deno.serve(async (req) => {
     };
     const { error } = await sb.from('drivers').insert({ id, data, updated_at: new Date().toISOString() });
     if (error) return json({ ok: false, error: 'No se pudo guardar' }, 500);
+    await anotarEnServidor(sb, [{ tabla: 'drivers', id, antes: null, despues: data }], { user_id: null, user_email: 'Formulario de postulación' });
 
     // Aviso push: no debe bloquear ni fallar la respuesta al que se postuló.
     try {

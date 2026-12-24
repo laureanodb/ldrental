@@ -57,6 +57,7 @@ import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCateg
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { anotarEnServidor, leerAntes } from '../_shared/historial-cambios.js';
 import { INCOMPLETO, NOMBRE_CATEGORIA, compararNetos, enPeriodo, filaTablero, peorNetoPrimero, prepararRentabilidad, sumarNetos, textoPago } from '../_shared/rentabilidad.js';
 import { cotizador, esEnDolares, leerSerie, nombreCotizacion, sumarPorMoneda, textoMonedas, urlSerieDolar } from '../_shared/dolar.js';
 import { normalizarTelAR } from '../_shared/telefono.js';
@@ -277,10 +278,14 @@ function analizar(D: any): void {
 }
 async function guardar(u: Usuario, col: string, obj: any): Promise<void> {
   const data = Object.assign({}, obj); delete data.id;
+  const antes = await leerAntes(sb, col, obj.id);
   const { error } = await sb.from(col).upsert({ id: obj.id, data, updated_at: new Date().toISOString() });
   if (error) throw new Error('No se pudo guardar en ' + col + ': ' + error.message);
   await auditar(u, col, obj.id);
+  await anotarEnServidor(sb, [{ tabla: col, id: obj.id, antes, despues: data }], quienEs(u));
 }
+// Cómo figura en el historial de cambios. El bot no tiene usuario de la app: va el teléfono, como en la auditoría.
+const quienEs = (u: Usuario) => ({ user_id: null, user_email: etiquetaUsuario(u) });
 async function auditar(u: Usuario, col: string, id: string): Promise<void> {
   try {
     await sb.from('audit_log').insert({ user_id: null, user_email: etiquetaUsuario(u), accion: 'guardado', tabla: col, registro_id: id });
@@ -289,17 +294,22 @@ async function auditar(u: Usuario, col: string, id: string): Promise<void> {
 // Cambia un registro sin pisar lo que se guardó mientras tanto (las fotos de un álbum llegan todas juntas): solo
 // escribe si sigue en la versión leída, igual que la app; si no, lo vuelve a leer y prueba de nuevo.
 // `cambio` recibe los datos y devuelve los nuevos, o null para no tocar nada. Devuelve si escribió.
-async function modificar(col: string, id: string, cambio: (data: any) => any): Promise<boolean> {
+// Con `u`, el cambio queda a su nombre en el historial de cambios.
+async function modificar(col: string, id: string, cambio: (data: any) => any, u?: Usuario): Promise<boolean> {
   for (let intento = 0; intento < 40; intento++) {
     const { data: fila, error } = await sb.from(col).select('id,data,updated_at').eq('id', id).maybeSingle();
     if (error) throw new Error('No se pudo leer ' + col + ': ' + error.message);
     if (!fila) return false;
+    const antes = JSON.parse(JSON.stringify(fila.data || {}));
     const data = cambio(fila.data || {});
     if (!data) return false;
     const q = sb.from(col).update({ data, updated_at: new Date().toISOString() }).eq('id', id);
     const r = await (fila.updated_at ? q.eq('updated_at', fila.updated_at) : q.is('updated_at', null)).select('id');
     if (r.error) throw new Error('No se pudo guardar en ' + col + ': ' + r.error.message);
-    if (r.data && r.data.length) return true;
+    if (r.data && r.data.length) {
+      if (u) await anotarEnServidor(sb, [{ tabla: col, id, antes, despues: data }], quienEs(u));
+      return true;
+    }
     await new Promise(ok => setTimeout(ok, 20 + Math.random() * 150));
   }
   throw new Error('No se pudo guardar en ' + col + ': se está modificando desde otro lado');
@@ -1664,7 +1674,7 @@ async function cerrarAuto(u: Usuario, D: any, c: any, hoy: string, { inicioNuevo
   const r: any = cerrarContrato(c, op);
   if (r.cargo) {
     const conCargo = (L: any[]) => (L || []).filter((x: any) => x.id !== r.cargo.id).concat([r.cargo]);
-    if (!(await modificar('drivers', saliente.id, (x: any) => Object.assign({}, x, { cargosOtros: conCargo(x.cargosOtros) })))) throw new Error('no se pudo anotar la deuda de ' + saliente.nombre);
+    if (!(await modificar('drivers', saliente.id, (x: any) => Object.assign({}, x, { cargosOtros: conCargo(x.cargosOtros) }), u))) throw new Error('no se pudo anotar la deuda de ' + saliente.nombre);
     await auditar(u, 'drivers', saliente.id);
     saliente.cargosOtros = conCargo(saliente.cargosOtros);
   }
@@ -1673,7 +1683,7 @@ async function cerrarAuto(u: Usuario, D: any, c: any, hoy: string, { inicioNuevo
     if (!sigueAbierto(auto, ref, c.choferId)) return null;
     const nuevo = armar(cerrarContrato(auto, op).auto); delete nuevo.id;
     return nuevo;
-  });
+  }, u);
   if (!ok) throw new Error(c.patente + ' cambió mientras tanto');
   await auditar(u, 'cars', c.id);
   return r.cargo ? '\n' + saliente.nombre + ' quedó debiendo ' + pesos(r.cargo.monto) + ' de alquiler de ' + c.patente + ' (está en sus otras deudas).' : '';
@@ -1856,7 +1866,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
       for (const otro of D.cars.filter((x: any) => x.choferId === d.id && x.id !== c.id)) hecho += '\n' + otro.patente + ' quedó disponible.' + await cerrarAuto(u, D, otro, hoy);
       if (c.choferId) hecho += await cerrarAuto(u, D, c, hoy, { inicioNuevo: inicio, armar: abrir });
       else {
-        const ok = await modificar('cars', c.id, (x: any) => { if (x.choferId) return null; const nuevo = abrir(Object.assign({}, x, { id: c.id })); delete nuevo.id; return nuevo; });
+        const ok = await modificar('cars', c.id, (x: any) => { if (x.choferId) return null; const nuevo = abrir(Object.assign({}, x, { id: c.id })); delete nuevo.id; return nuevo; }, u);
         if (!ok) throw new Error(c.patente + ' cambió mientras tanto');
         await auditar(u, 'cars', c.id);
       }
@@ -2162,7 +2172,7 @@ async function guardarFotoSesion(u: Usuario, D: any, s: any, mediaId: string, ca
     const escrito = limpiarEspacios(sinPatente(caption, data)).replace(/^(fotos?\s+)?(de\s+)?(la\s+)?(entrega|devoluci[oó]n)(?=\s|$)/i, '').trim();
     const nota = ['Chofer: ' + (nombre || 'sin asignar'), recortar(escrito, 150)].filter(Boolean).join(' · ');
     return Object.assign({}, data, { files: files.concat([{ id: f.id, name: nombreFoto({ tipo: s.tipo, fecha: hoy, patente: data.patente, chofer: nombre, numero: n, ext: EXT[f.type] }), cat: 'fotos', type: f.type, size: f.size, fecha: hoy, nota }]) });
-  });
+  }, u);
   if (repetida) return [];
   if (!guardada) return [txt('No encontré el auto de la sesión. Puede que lo hayan borrado: no guardé la foto.')];
   await auditar(u, 'cars', s.carId);

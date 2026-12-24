@@ -29,6 +29,7 @@ import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared
 import { pagosDelContrato, pendienteOtras, atrasoOtras } from '../_shared/cobros-contrato.js';
 import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO, saldoDeDeposito } from '../_shared/depositos.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { anotarEnServidor } from '../_shared/historial-cambios.js';
 import { analizarGastos, cargosDeSeguro } from '../_shared/gastos-vigentes.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro', [METODO_DEPOSITO]: NOMBRE_METODO_DEPOSITO };
@@ -92,11 +93,17 @@ async function autoDelChofer(sb: any, driverId: string, carId: string, patente?:
   if (!row || !row.data || row.data.choferId !== driverId) return null;
   return row;
 }
-async function guardarAuto(sb: any, row: any, patch: any) {
+// Cómo figura en el historial de cambios lo que hace un chofer (`d`) desde su link.
+const anotar = (sb: any, d: any, tabla: string, id: string, antes: any, despues: any) =>
+  anotarEnServidor(sb, [{ tabla, id, antes, despues }], { user_id: null, user_email: 'Portal del chofer' + (d && d.nombre ? ': ' + d.nombre : '') });
+async function guardarAuto(sb: any, d: any, row: any, patch: any) {
   const { data: fresco } = await sb.from('cars').select('id,data').eq('id', row.id).maybeSingle();
   const base = (fresco && fresco.data) || row.data;
-  const upd = await sb.from('cars').update({ data: Object.assign({}, base, typeof patch === 'function' ? (patch as any)(base) : patch), updated_at: new Date().toISOString() }).eq('id', row.id);
-  return upd.error ? upd.error.message : '';
+  const data = Object.assign({}, base, typeof patch === 'function' ? (patch as any)(base) : patch);
+  const upd = await sb.from('cars').update({ data, updated_at: new Date().toISOString() }).eq('id', row.id);
+  if (upd.error) return upd.error.message;
+  await anotar(sb, d, 'cars', row.id, base, data);
+  return '';
 }
 const ESTADOS_OT: Record<string, string> = { reportada: 'Recibido, la empresa lo va a revisar', abierta: 'Abierta', en_reparacion: 'En reparación', esperando_repuesto: 'Esperando un repuesto', lista: 'Listo para retirar', cerrada: 'Terminado', cancelada: 'Cancelado' };
 // Próximos services del plan del auto, con km y fecha estimada.
@@ -118,8 +125,11 @@ function planService(c: any) {
 async function guardarChofer(sb: any, driverId: string, patch: (d: any) => any) {
   const { data: fresco } = await sb.from('drivers').select('id,data').eq('id', driverId).maybeSingle();
   if (!fresco || !fresco.data) return 'Chofer no encontrado';
-  const upd = await sb.from('drivers').update({ data: Object.assign({}, fresco.data, patch(fresco.data)), updated_at: new Date().toISOString() }).eq('id', driverId);
-  return upd.error ? upd.error.message : '';
+  const data = Object.assign({}, fresco.data, patch(fresco.data));
+  const upd = await sb.from('drivers').update({ data, updated_at: new Date().toISOString() }).eq('id', driverId);
+  if (upd.error) return upd.error.message;
+  await anotar(sb, fresco.data, 'drivers', driverId, fresco.data, data);
+  return '';
 }
 const VERSION = '2026-11-22';
 // El link deja de andar si el chofer está dado de baja o si venció (Ajustes del portal → vigencia).
@@ -250,7 +260,7 @@ Deno.serve(async (req) => {
         const motivo = txt(body.motivo);
         const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(body.fecha || '')) ? String(body.fecha) : '';
         const turno = { id: nuevoId(), pedidoEl: hoyIso(), fecha, hora: txt(body.hora, 10), motivo, estado: 'pedido' };
-        const err = await guardarAuto(sb, row, (c: any) => ({ turnosService: (c.turnosService || []).concat([turno]) }));
+        const err = await guardarAuto(sb, d, row, (c: any) => ({ turnosService: (c.turnosService || []).concat([turno]) }));
         if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, 'Turno de service pedido', (d.nombre || 'Chofer') + ' · ' + (row.data.patente || '') + (fecha ? ' · para el ' + fecha.split('-').reverse().join('/') : '') + (motivo ? ': ' + motivo : ''));
       } else if (accion === 'problema') {
@@ -268,7 +278,7 @@ Deno.serve(async (req) => {
         const todos = await leerTabla(sb, 'cars');
         const numero = todos.reduce((m: number, r: any) => Math.max(m, ...((r.data && r.data.ordenes) || []).map((o: any) => +o.numero || 0)), 0) + 1;
         const ot = { id: nuevoId(), numero, fecha: hoyIso(), estado: 'reportada', origen: 'portal', reportadoPor: d.nombre || 'Chofer', urgente, tipo: 'correctivo', titulo: descripcion.split(/[.\n]/)[0].slice(0, 80), descripcion, km: +row.data.km || 0, tareas: [], repuestos: [], horas: [], fotosAntes: fotos, fotosDespues: [] };
-        const err = await guardarAuto(sb, row, (c: any) => ({ ordenes: (c.ordenes || []).concat([ot]) }));
+        const err = await guardarAuto(sb, d, row, (c: any) => ({ ordenes: (c.ordenes || []).concat([ot]) }));
         if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, (urgente ? '⚠ Problema urgente reportado' : 'Problema reportado'), (d.nombre || 'Chofer') + ' · ' + (row.data.patente || '') + ': ' + descripcion.slice(0, 140));
         return json({ ok: true, numero });
@@ -277,6 +287,7 @@ Deno.serve(async (req) => {
         if (!cambios.tel && !cambios.domicilio && !cambios.email) return json({ ok: false, error: 'Completá al menos un dato' }, 400);
         const upd = await sb.from('drivers').update({ data: Object.assign({}, driverRow.data, { cambiosPendientes: cambios }), updated_at: new Date().toISOString() }).eq('id', driverId);
         if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
+        await anotar(sb, d, 'drivers', driverId, { cambiosPendientes: driverRow.data.cambiosPendientes }, { cambiosPendientes: cambios });
         await avisarPush(sb, 'Chofer pidió actualizar sus datos', (d.nombre || 'Chofer') + (cambios.tel ? ' · Tel: ' + cambios.tel : '') + (cambios.domicilio ? ' · Domicilio: ' + cambios.domicilio : '') + (cambios.email ? ' · Email: ' + cambios.email : ''));
       } else if (accion === 'tablero') {
         const row = await autoDelChofer(sb, driverId, String(body.carId || ''));
@@ -300,7 +311,7 @@ Deno.serve(async (req) => {
         const path = String(body.path || '');
         const testigos = (Array.isArray(body.testigos) ? body.testigos : []).map((t: unknown) => txt(t, 40)).filter(Boolean).slice(0, 10);
         const pct = Number.isFinite(+body.combustiblePct) && +body.combustiblePct >= 0 ? Math.round(+body.combustiblePct) : null;
-        const err = await guardarAuto(sb, row, (c: any) => {
+        const err = await guardarAuto(sb, d, row, (c: any) => {
           const patch: any = { km, kmHistorial: (c.kmHistorial || []).concat([{ fecha: hoyIso(), km, origen: 'portal' }]) };
           if (/^\d{4}\/tablero-[\w-]+\.(jpg|png|webp)$/.test(path)) patch.files = (c.files || []).concat([{ id: path, name: 'tablero-' + hoyIso() + '.jpg', cat: 'fotos', type: 'image/jpeg', fecha: hoyIso(), subidoPorChofer: true }]);
           if (pct != null) patch.ultimoCombustible = { fecha: hoyIso(), pct };
@@ -315,7 +326,7 @@ Deno.serve(async (req) => {
         const lat = +body.lat, lng = +body.lng;
         const conUbicacion = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
         const aux = { id: nuevoId(), fecha: new Date().toISOString(), choferId: driverId, lat: conUbicacion ? lat : null, lng: conUbicacion ? lng : null, precision: Math.round(+body.precision || 0), mensaje: txt(body.mensaje), atendido: false };
-        const err = await guardarAuto(sb, row, (c: any) => ({ auxilios: (c.auxilios || []).concat([aux]).slice(-20) }));
+        const err = await guardarAuto(sb, d, row, (c: any) => ({ auxilios: (c.auxilios || []).concat([aux]).slice(-20) }));
         if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, '🆘 Pedido de auxilio', (d.nombre || 'Chofer') + ' · ' + (row.data.patente || '') + (aux.mensaje ? ': ' + aux.mensaje : '') + (conUbicacion ? ' · https://maps.google.com/?q=' + lat + ',' + lng : ' · sin ubicación'));
       } else if (accion === 'opinion') {
@@ -324,7 +335,7 @@ Deno.serve(async (req) => {
         if (body.otId) {
           const row = await autoDelChofer(sb, driverId, String(body.carId || ''));
           if (!row) return json({ ok: false, error: 'Auto no asignado a este chofer' }, 403);
-          const err = await guardarAuto(sb, row, (c: any) => ({ ordenes: (c.ordenes || []).map((o: any) => (o.id === body.otId ? Object.assign({}, o, { opinionChofer: opinion }) : o)) }));
+          const err = await guardarAuto(sb, d, row, (c: any) => ({ ordenes: (c.ordenes || []).map((o: any) => (o.id === body.otId ? Object.assign({}, o, { opinionChofer: opinion }) : o)) }));
           if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         } else if (body.mantId) {
           const { data: m } = await sb.from('mantenimientos').select('id,data').eq('id', String(body.mantId)).maybeSingle();
@@ -402,6 +413,7 @@ Deno.serve(async (req) => {
         const files = (c.files || []).concat([{ id: path, name: 'foto-chofer-' + hoyIso() + '.' + ext, cat: 'fotos', type: contentType, size: bytes.byteLength, fecha: hoyIso(), subidoPorChofer: true }]);
         const upd = await sb.from('cars').update({ data: Object.assign({}, c, { files }) }).eq('id', carId);
         if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
+        await anotar(sb, d, 'cars', carId, { files: c.files }, { files });
         await avisarPush(sb, 'Foto subida por ' + (d.nombre || 'un chofer'), c.patente ? 'Auto ' + c.patente : 'Foto nueva en un auto');
       } else if (accion === 'comprobante') {
         const carId = String(body.carId || '');
@@ -418,6 +430,7 @@ Deno.serve(async (req) => {
         const comprobantes = (driverRow.data.comprobantesPortal || []).concat([{ id: path, carId, type: contentType, size: bytes.byteLength, fecha: hoyIso() }]);
         const upd = await sb.from('drivers').update({ data: Object.assign({}, driverRow.data, { comprobantesPortal: comprobantes }) }).eq('id', driverId);
         if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
+        await anotar(sb, d, 'drivers', driverId, { comprobantesPortal: driverRow.data.comprobantesPortal }, { comprobantesPortal: comprobantes });
         await avisarPush(sb, 'Comprobante subido por ' + (d.nombre || 'un chofer'), 'Revisalo en la ficha del chofer');
       } else if (accion === 'documento') {
         // El chofer sube la licencia o el certificado de antecedentes nuevo;
@@ -440,6 +453,7 @@ Deno.serve(async (req) => {
         const docsPortal = (actual.docsPortal || []).concat([{ id: path, tipo, fecha, venceInformado: vence, type: contentType }]);
         const upd = await sb.from('drivers').update({ data: Object.assign({}, actual, { files, docsPortal }) }).eq('id', driverId);
         if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
+        await anotar(sb, d, 'drivers', driverId, { files: actual.files, docsPortal: actual.docsPortal }, { files, docsPortal });
         await avisarPush(sb, DOCS_CHOFER[tipo].label + ' nueva de ' + (d.nombre || 'un chofer'), (vence ? 'Vence el ' + vence.split('-').reverse().join('/') + '. ' : '') + 'Revisala en la ficha del chofer.');
       } else if (accion === 'firmar_contrato') {
         // Firma remota del contrato: valida que el auto sea del chofer y que el
@@ -464,6 +478,7 @@ Deno.serve(async (req) => {
         const firmada = Object.assign({}, f, { estado: 'firmado', firmadoEn: new Date().toISOString(), firmaPath: path, nombreFirmante: nombre, dniFirmante: dni, ip, userAgent: (req.headers.get('user-agent') || '').slice(0, 200) });
         const upd = await sb.from('cars').update({ data: Object.assign({}, carRow.data, { firmaRemota: firmada }) }).eq('id', carId);
         if (upd.error) return json({ ok: false, error: 'No se pudo guardar: ' + upd.error.message }, 500);
+        await anotar(sb, d, 'cars', carId, { firmaRemota: f }, { firmaRemota: firmada });
         await avisarPush(sb, 'Contrato firmado por ' + (d.nombre || 'un chofer'), (carRow.data.patente ? 'Auto ' + carRow.data.patente + '. ' : '') + 'Descargalo desde la solapa Contrato del auto.');
       } else {
         return json({ ok: false, error: 'Acción inválida' }, 400);

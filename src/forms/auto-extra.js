@@ -6,7 +6,7 @@ import { esc, val, uid, iso, today, fdate, money, num1 } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
-import { settings } from '../settings.js';
+import { settings, featureOculta } from '../settings.js';
 import { leerDocumento, archivoADataUrl } from '../ia.js';
 import { badge } from '../calc.js';
 import {
@@ -215,7 +215,7 @@ export function seccionCodigosFalla(c) {
       '<a class="btn sec sm" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + encodeURIComponent(x.codigo + ' ' + [c.marca, c.modelo].filter(Boolean).join(' ')) + '">Buscar</a></div></div>').join('')
       : '<div class="small muted" style="margin-bottom:8px">Sin códigos registrados.</div>') +
     '<div class="row" style="margin:6px 0 14px;flex-wrap:wrap"><button class="btn sec grow" onclick="codigoFallaForm(\'' + c.id + '\')">+ Cargar código</button>' +
-    '<button class="btn sec grow" onclick="leerOBD(\'' + c.id + '\')">Leer con escáner Bluetooth</button></div>';
+    (featureOculta('obd') ? '' : '<button class="btn sec grow" onclick="leerOBD(\'' + c.id + '\')">Leer con escáner Bluetooth</button>') + '</div>';
 }
 export function codigoFallaForm(carId) {
   const c = carDe(carId); if (!c) return;

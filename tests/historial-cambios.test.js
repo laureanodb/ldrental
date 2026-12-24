@@ -4,8 +4,8 @@ import { S, setSb } from '../src/state.js';
 import { tocarDatos } from '../src/memo.js';
 import { save, remove, flushQueue } from '../src/data.js';
 import { getQueue, setQueue } from '../src/offline.js';
-import { marcarTabla, tablaFalta } from '../src/tablas.js';
-import { diferencias, filasHistorial, anotarCambios, leerHistorial, TABLA_HISTORIAL } from '../src/historial-cambios.js';
+import { marcarTabla } from '../src/tablas.js';
+import { diferencias, filasHistorial, anotarCambios, leerHistorial, ultimoErrorHistorial, TABLA_HISTORIAL } from '../src/historial-cambios.js';
 import { historialCambiosView, botonHistorialCambios, puedeVerHistorialCambios, valorLegible, nombreCampo, horaArgentina } from '../src/forms/historial-cambios-ui.js';
 import { carForm } from '../src/forms/car.js';
 
@@ -120,11 +120,18 @@ describe('se anota al guardar, sin frenar nunca el guardado', () => {
 describe('mientras la tabla no existe', () => {
   beforeEach(() => armar({ sinHistorial: true }));
 
-  it('guardar anda igual y se deja de pedir la tabla', async () => {
+  it('guardar anda igual y, apenas la tabla existe, se anota (no queda horas sin anotar)', async () => {
     expect(await save('cars', { id: 'c1', patente: 'AA199WE' })).toBe(true);
     await esperar();
-    expect(tablaFalta(TABLA_HISTORIAL)).toBe(true);
     expect(base.filas('cars')).toHaveLength(1);
+    expect(ultimoErrorHistorial()).toBe(null);
+    // El mismo celular, después de crear la tabla. Ni siquiera una marca vieja de "falta la tabla" lo frena.
+    marcarTabla(TABLA_HISTORIAL, true);
+    base = baseFalsa(); setSb(base.cliente);
+    await save('cars', { id: 'c1', patente: 'AA199WE', color: 'Gris' });
+    await esperar();
+    expect(base.filas(TABLA_HISTORIAL).map(h => h.campo)).toEqual(['color']);
+    expect((await leerHistorial('cars', 'c1')).estado).toBe('ok');
   });
 
   it('la vista no falla y dice que no está habilitado', async () => {

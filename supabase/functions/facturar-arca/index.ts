@@ -12,6 +12,7 @@
 // Por defecto trabaja en HOMOLOGACIÓN (pruebas). Producción: ajuste "modo" en la app.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import forge from 'npm:node-forge@1.3.1';
+import { anotarEnServidor } from '../_shared/historial-cambios.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -194,7 +195,9 @@ Deno.serve(async req => {
         if (resultado === 'A' && cae) {
           const factura = { tipo, ptoVta, numero: n, cae, caeVto: tag(x, 'CAEFchVto'), fecha, total: pesos, neto, iva, docTipo, docNro, condRec, cuitEmisor, modo, receptor: d.nombre || '', desde, hasta };
           const fresco = await sb.from('payments').select('data').eq('id', paymentId).maybeSingle();
-          await sb.from('payments').update({ data: { ...((fresco.data && fresco.data.data) || p), factura }, updated_at: new Date().toISOString() }).eq('id', paymentId);
+          const antes = (fresco.data && fresco.data.data) || p;
+          const upd = await sb.from('payments').update({ data: { ...antes, factura }, updated_at: new Date().toISOString() }).eq('id', paymentId);
+          if (!upd.error) await anotarEnServidor(sb, [{ tabla: 'payments', id: paymentId, antes, despues: { ...antes, factura } }], { user_id: u.user.id, user_email: u.user.email });
           await sb.from('audit_log').insert({ user_id: u.user.id, user_email: u.user.email, accion: 'factura_arca(' + tipo + '-' + ptoVta + '-' + n + ')', tabla: 'payments', registro_id: paymentId }).then(() => {}, () => {});
           return json({ ok: true, factura });
         }

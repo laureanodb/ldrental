@@ -14,16 +14,17 @@ import { cargarFuncion, whatsapp } from './helpers/funciones.js';
 const VIEJO = '2026-01-01T00:00:00Z', SOBRA = '2026/sobra.jpg';
 let base, enStorage, borrados;
 
-// `archivos`: rutas, o [ruta, fecha de subida].
+// `archivos`: rutas, o [ruta, fecha de subida, metadata].
 function armar(tablas, archivos) {
   base = usarBaseFalsa(tablas);
+  const metadatos = new Map(archivos.filter(a => Array.isArray(a) && a.length > 2).map(a => [a[0], a[2]]));
   enStorage = new Map(archivos.map(a => (Array.isArray(a) ? a : [a, VIEJO])));
   borrados = [];
   const bucket = {
     list: async carpeta => {
       const rutas = [...enStorage.keys()];
       if (!carpeta) return { data: [...new Set(rutas.map(r => r.split('/')[0]))].map(name => ({ name, id: null })), error: null };
-      return { data: rutas.filter(r => r.startsWith(carpeta + '/')).map(r => ({ id: r, name: r.slice(carpeta.length + 1), created_at: enStorage.get(r), metadata: { size: 10 } })), error: null };
+      return { data: rutas.filter(r => r.startsWith(carpeta + '/')).map(r => ({ id: r, name: r.slice(carpeta.length + 1), created_at: enStorage.get(r), metadata: metadatos.has(r) ? metadatos.get(r) : { size: 10 } })), error: null };
     },
     remove: async rutas => { rutas.forEach(r => { borrados.push(r); enStorage.delete(r); }); return { error: null }; },
   };
@@ -131,6 +132,66 @@ it('lo que guarda el bot de WhatsApp: cobro, gasto, comprobante suelto, entrega,
   await buscarYBorrar();
   expect(borrados).toEqual([SOBRA]);
   expect(enStorage.size).toBe(6);
+});
+
+describe('la lista dice cuáles son', () => {
+  const filas = () => [...document.querySelectorAll('#hf_lista .hf-fila')].map(f => [...f.children].map(c => c.textContent));
+  it('nombre, carpeta, tamaño y fecha, por carpeta y nombre; los que están en uso y los recientes no aparecen', async () => {
+    armar({ gastos: [{ id: 'g', files: [{ id: r('usado') }] }] }, [
+      ['2026/b.pdf', '2026-03-05T15:30:00Z', { size: 2048 }], ['2026/a.jpg', '2026-10-04T01:15:00Z', { size: 3 * 1024 * 1024 }],
+      ['2025/z.jpg', '2025-12-31', { size: 0 }], r('usado'), [r('recien'), new Date().toISOString()],
+    ]);
+    await buscarArchivosHuerfanos();
+    // La hora es la de Argentina: 04/10 01:15 UTC es 03/10 22:15.
+    expect(filas()).toEqual([
+      ['z.jpg', 'Carpeta 2025 · 0 B · 31/12/2025'],
+      ['a.jpg', 'Carpeta 2026 · 3.0 MB · 03/10/2026, 22:15'],
+      ['b.pdf', 'Carpeta 2026 · 2 KB · 05/03/2026, 12:30'],
+    ]);
+    expect(pantalla()).not.toContain('sin mostrar');
+  });
+  it('si falta el tamaño o la fecha muestra "—", y el total sigue bien', async () => {
+    armar({}, [['2026/a.jpg', null, null], ['2026/b.jpg', undefined, {}], ['2026/c.jpg', 'cualquiera', { size: 5 }]]);
+    await buscarArchivosHuerfanos();
+    expect(filas().map(f => f[1])).toEqual(['Carpeta 2026 · — · —', 'Carpeta 2026 · — · —', 'Carpeta 2026 · 5 B · —']);
+    expect(pantalla()).toContain('3 archivos sin ningún registro que lo use · 5 B');
+  });
+  it('un nombre con código se ve como texto', async () => {
+    armar({}, ['2026/<img src=x>.jpg']);
+    await buscarArchivosHuerfanos();
+    expect(filas()[0][0]).toBe('<img src=x>.jpg');
+    expect(document.querySelector('#hf_lista img')).toBeNull();
+  });
+  it('muestra hasta 200, dice cuántos quedan, y "Eliminar todos" los incluye', async () => {
+    const rutas = n => Array.from({ length: n }, (_, i) => r('s' + String(i).padStart(3, '0')));
+    armar({}, rutas(200));
+    await buscarArchivosHuerfanos();
+    expect(filas()).toHaveLength(200);
+    expect(pantalla()).not.toContain('sin mostrar');
+    armar({}, rutas(201));
+    await buscarArchivosHuerfanos();
+    expect(pantalla()).toContain('Queda 1 más sin mostrar');
+    armar({}, rutas(250));
+    await buscarArchivosHuerfanos();
+    expect(filas()).toHaveLength(200);
+    expect(pantalla()).toContain('Quedan 50 más sin mostrar');
+    await confirmarBorrarHuerfanos();
+    expect(borrados).toHaveLength(250);
+  });
+  it('sin huérfanos no hay lista, y quien no es administrador no la ve', async () => {
+    armar({}, []);
+    await buscarArchivosHuerfanos();
+    expect(document.getElementById('hf_lista')).toBeNull();
+    expect(pantalla()).toContain('No se encontraron archivos huérfanos');
+    document.getElementById('modal').innerHTML = '';
+    armar({}, [SOBRA]);
+    S.profilesEnabled = true;
+    for (const rol of ['empleado', 'supervisor', 'lectura']) {
+      S.profile = { rol, activo: true };
+      await buscarArchivosHuerfanos();
+      expect(pantalla()).toBe('');
+    }
+  });
 });
 
 describe('ante la duda no se borra', () => {

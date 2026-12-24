@@ -92,7 +92,7 @@ import { gastosGeneralesView, gastoGeneralForm, onGastoGeneralCat, saveGastoGene
 import { proveedoresView, saveProveedor, delProveedor } from './forms/proveedor.js';
 import { flushQueue } from './data.js';
 import { usuariosView, cambiarRol, toggleActivo } from './forms/usuarios.js';
-import { auditoriaView, auditCargarMas, auditFiltrar, historialAutoView } from './forms/auditoria.js';
+import { auditoriaView, auditCargarMas, auditFiltrar } from './forms/auditoria.js';
 import { mapaFlotaView } from './forms/mapa.js';
 import { conectarGoogleUI } from './views/google-ui.js';
 import { googleConfigured, loadGis } from './google.js';
@@ -158,7 +158,7 @@ Object.assign(window, { historialCambiosView, historialImportarView, confirmarPr
   imprimirContactosChoferes, mostrarNovedades,
   gastosGeneralesView, gastoGeneralForm, onGastoGeneralCat, saveGastoGeneral, delGastoGeneral, gastoRecurrenteForm, onGastoRecurrenteCat, saveGastoRecurrente, delGastoRecurrente,
   proveedoresView, saveProveedor, delProveedor,
-  usuariosView, cambiarRol, toggleActivo, auditoriaView, auditCargarMas, auditFiltrar, historialAutoView, mapaFlotaView,
+  usuariosView, cambiarRol, toggleActivo, auditoriaView, auditCargarMas, auditFiltrar, mapaFlotaView,
   conectarGoogleUI, onPeriodoGasto,
 });
 

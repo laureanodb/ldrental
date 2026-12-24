@@ -479,7 +479,6 @@ export function carForm(id) {
       const vencLabel = t => (VENC.find(v => v[0] === t) || [0, t])[1];
       hist += '<div class="sec-t">Historial de fechas de vencimiento</div>' + HV.map(x => '<div class="row between small" style="padding:4px 0"><span>' + esc(vencLabel(x.tipo)) + (x.fechaAnterior ? ': ' + fdate(x.fechaAnterior) + ' → ' + fdate(x.fechaNueva) : ': fecha cargada ' + fdate(x.fechaNueva)) + '</span><span class="muted">' + fdate(x.cambiado) + '</span></div>').join('');
     }
-    if (isAdmin()) hist += '<button class="btn sec block" style="margin-top:12px" onclick="historialAutoView(\'' + c.id + '\',\'' + esc(c.patente) + '\')">Ver historial completo de cambios</button>';
     hist += botonHistorialCambios('cars', c.id, c.patente); // historial de cambios por campo (admin y operador)
   }
 

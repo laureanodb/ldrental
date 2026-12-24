@@ -11,7 +11,7 @@ function codigo(nombre) {
 // La versión (updated_at) de cada registro va aparte, para no ensuciar los datos; los filtros se aplican al
 // ejecutar el pedido, como en la base, así sirve para probar guardados simultáneos.
 // Como Supabase, nunca devuelve más de 1000 filas por pedido y no avisa que cortó.
-function clienteDe(db, errorAlLeer) {
+function clienteDe(db, errorAlLeer, historialFalla) {
   const versiones = new WeakMap();
   const valor = (x, k) => (k === 'updated_at' && !(k in x) ? versiones.get(x) ?? null : x[k]);
   const tabla = t => db[t] || (db[t] = []);
@@ -25,7 +25,10 @@ function clienteDe(db, errorAlLeer) {
       is: (k, v) => { filtros.push(x => (valor(x, k) ?? null) === v); return q; },
       range: (a, b) => { rango = [a, b]; return q; }, maybeSingle: () => { uno = true; return q; },
       update: o => { cambio = o; return q; },
-      insert: async () => ({ error: null }),
+      insert: async o => {
+        if (t === 'historial_cambios') { if (historialFalla) return historialFalla(); tabla(t).push(...JSON.parse(JSON.stringify([].concat(o)))); }
+        return { error: null };
+      },
       upsert: async o => { const L = tabla(t), n = { id: o.id, ...o.data }, i = L.findIndex(x => x.id === o.id); versiones.set(n, o.updated_at); if (i >= 0) L[i] = n; else L.push(n); return { error: null }; },
       then: (ok, mal) => Promise.resolve().then(() => {
         const filas = tabla(t).filter(x => filtros.every(f => f(x)));
@@ -50,8 +53,10 @@ function clienteDe(db, errorAlLeer) {
    notas de voz; los pedidos quedan en `pedidosVoz`. `comando` (recibe el texto) devuelve el comando que "entiende" la IA. `secrets` suma o pisa variables de entorno.
    `envioFalla` (recibe el mensaje que sale por WhatsApp) devuelve el error de Meta si tiene que rechazarlo, o lo tira si se corta la red.
    `dolar` (recibe la dirección) devuelve la serie de argentinadatos, o tira error; sin esto es como no tener internet. Los pedidos quedan en `pedidosDolar`.
-   `errorAlLeer` (recibe la tabla y desde qué fila se pide) devuelve el error de la base ({ message, code }) si esa lectura tiene que fallar. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar } = {}) {
+   `errorAlLeer` (recibe la tabla y desde qué fila se pide) devuelve el error de la base ({ message, code }) si esa lectura tiene que fallar.
+   Lo que se anota en el historial de cambios queda en `db.historial_cambios`; `historialFalla` reemplaza ese guardado (devuelve { error } o tira error).
+   `usuario` ({ id, email }) es el de la sesión, y `arca` (recibe el pedido) devuelve la respuesta de ARCA. */
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca } = {}) {
   const subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = [], estados = []; let atender = null;
@@ -61,7 +66,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
   const storage = { from: () => ({ createSignedUrl: async path => ({ data: { signedUrl: 'http://firmado/' + path }, error: null }), upload: async (path, bytes, o) => { if (subidaFalla) return { error: { message: 'sin espacio' } }; if (subidas.some(x => x.path === path)) return { error: { message: 'The resource already exists' } }; subidas.push({ path, size: bytes.byteLength, type: o.contentType }); return { error: null }; } }) };
   class ErrorIA extends Error {}
   const libreria = Object.assign(function () { this.messages = mensajesIA; this.beta = { messages: mensajesIA }; }, { AuthenticationError: class extends ErrorIA {}, RateLimitError: class extends ErrorIA {}, APIError: ErrorIA, setVapidDetails() {}, sendNotification: async (_s, b) => { pushes.push(JSON.parse(b).body); } });
-  const dobles = { createClient: () => Object.assign(clienteDe(db, errorAlLeer), { storage }), libreria };
+  const dobles = { createClient: () => Object.assign(clienteDe(db, errorAlLeer, historialFalla), { storage, auth: { getUser: async () => ({ data: { user: usuario } }) } }), libreria };
   const fetchDoble = async (u, o) => {
     if (String(u).startsWith('https://api.openai.com/')) {
       pedidosVoz.push({ url: String(u), clave: o.headers.Authorization, datos: o.body });
@@ -73,6 +78,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
       if (!dolar) throw new Error('sin internet');
       return { ok: true, status: 200, json: async () => dolar(String(u)) };
     }
+    if (arca && /afip\.gov\.ar/.test(String(u))) return { ok: true, status: 200, text: async () => arca(o.body) };
     const medio = String(u).split('/').pop();
     if (medios[medio]) return String(u).startsWith('http://archivo/') ? { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } : { ok: true, json: async () => ({ url: 'http://archivo/' + medio, mime_type: medios[medio] }) };
     mensajes.push(o && typeof o.body === 'string' ? o.body : '');

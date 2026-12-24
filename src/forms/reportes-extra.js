@@ -5,7 +5,7 @@ import { S } from '../state.js';
 import { esc, val, iso, today, fdate, num1, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { de } from '../memo.js';
-import { settings, saveSettings } from '../settings.js';
+import { settings, saveSettings, featureOculta } from '../settings.js';
 import { calc, isContract, alerts, rentabilidadAuto, driverDebt, estadoPlanItem } from '../calc.js';
 import { leerDocumento } from '../ia.js';
 import { isSnoozed } from '../snooze.js';
@@ -262,6 +262,7 @@ export function verChequeo(fecha) {
     '<button class="btn sec block" style="margin-top:10px" onclick="chequeoView()">Volver</button>');
 }
 export function alertaChequeo() {
+  if (featureOculta('chequeo')) return [];
   const ult = chequeos().slice(-1)[0];
   const desde = ult ? days(parse(ult.fecha), today()) : null;
   if (desde != null && desde < 90) return [];
