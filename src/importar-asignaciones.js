@@ -9,7 +9,7 @@
 import { normTexto, normPatente } from '../supabase/functions/_shared/multas-csv.js';
 import { agregarTarifa, tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
 import { cerrarTramosViejos } from './asignaciones.js';
-import { leerFechaTexto, fechaAmbigua, revisarOrdenFechas } from './fechas.js';
+import { leerFechaTexto, fechaAmbigua, revisarOrdenFechas, fechaDMA, textoConFechasDMA } from './fechas.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { tramosCerrados, tramosCerradosEnFecha, mejorTramo, fueAlquiler, planImputacion, camposCobroCerrado, marcaDeAjeno } from './imputacion-cierre.js';
 import { esCobroConDeposito } from '../supabase/functions/_shared/depositos.js';
@@ -59,7 +59,7 @@ const MEDIOS = [['transferencia', /transf|banco|cbu|alias/], ['mercadopago', /me
 const leerMedio = s => (MEDIOS.find(([, re]) => re.test(normTexto(s))) || ['otro'])[0];
 
 // Lo que se muestra de cada fila en el resumen y en el CSV de detalle.
-const datosFila = f => ({ patente: f.patente || '', chofer: f.chofer || '', fecha: f.fecha || f.inicio || f.vigente_desde || '', monto: f.monto || f.monto_total || f.tarifa || f.tarifa_semanal || '', concepto: f.concepto || f.descripcion || (f.fin !== undefined ? 'tramo' : f.tarifa !== undefined ? 'tarifa' : '') });
+const datosFila = f => ({ patente: f.patente || '', chofer: f.chofer || '', fecha: textoConFechasDMA(f.fecha || f.inicio || f.vigente_desde), monto: f.monto || f.monto_total || f.tarifa || f.tarifa_semanal || '', concepto: f.concepto || f.descripcion || (f.fin !== undefined ? 'tramo' : f.tarifa !== undefined ? 'tarifa' : '') });
 
 /* ctx: { cars, drivers, payments, depositos, multas, hoy, uid }  →  plan */
 export function planificar(tipo, filasCrudas, ctx) {
@@ -243,6 +243,9 @@ export function planificar(tipo, filasCrudas, ctx) {
     // Un tramo del historial importado nunca tuvo un saldo en la app: ahí no hay nada que avisar.
     if (pl.aviso && !(pl.estado === 'sin-saldo-final' && tramo.h.importada)) { x.motivo = pl.aviso; aviso(fila, car.patente + ' ' + x.pago.fecha + ': ' + pl.aviso); }
   });
+  // Los textos se arman con la fecha como se guarda; acá pasan todos a día/mes/año (vista previa, resultado y CSV).
+  acciones.concat(posiblesDuplicados.map(d => d.accion)).forEach(x => { x.texto = textoConFechasDMA(x.texto); });
+  errores.concat(avisos, posiblesDuplicados).forEach(x => { x.msg = textoConFechasDMA(x.msg); });
   const autosTocados = [...autos.values()].filter(a => acciones.some(x => x.carId === a.id));
   // Solo se proponen los choferes nuevos que usa alguna fila sin error.
   const usadosCh = new Set(acciones.concat(posiblesDuplicados.map(x => x.accion)).flatMap(x => [x.driverId, x.pago && x.pago.choferId, x.deposito && x.deposito.driverId]).concat(autosTocados.flatMap(a => (a.historialChoferes || []).map(h => h.choferId))).filter(Boolean));
@@ -385,9 +388,9 @@ export function planDeshacerLote(lote, { cars = [], drivers = [], payments = [],
     const o = Object.assign({}, m, { estado: m.estadoAntesCobro || 'pendiente' }); delete o.fechaPago; delete o.pagadaConCobro; delete o.estadoAntesCobro;
     guardar.push({ col: 'multas', obj: o, texto: 'multa ' + (m.numeroActa || m.id) + ' vuelve a ' + o.estado });
   });
-  pagos.forEach(p => borrar.push({ col: 'payments', id: p.id, texto: 'cobro ' + p.fecha + ' ' + p.monto + (p.imputadoACargo ? ' (vuelve al saldo de otras deudas)' : '') }));
+  pagos.forEach(p => borrar.push({ col: 'payments', id: p.id, texto: 'cobro ' + fechaDMA(p.fecha) + ' ' + p.monto + (p.imputadoACargo ? ' (vuelve al saldo de otras deudas)' : '') }));
   const deps = depositos.filter(d => deLote(d, lote));
-  deps.forEach(d => borrar.push({ col: 'depositos', id: d.id, texto: 'depósito ' + d.fecha + ' ' + d.monto }));
+  deps.forEach(d => borrar.push({ col: 'depositos', id: d.id, texto: 'depósito ' + fechaDMA(d.fecha) + ' ' + d.monto }));
   const carsNuevos = cars.filter(c => (c.historialChoferes || []).some(h => deLote(h, lote))).map(c => Object.assign({}, c, { historialChoferes: c.historialChoferes.filter(h => !deLote(h, lote)) }));
   carsNuevos.forEach(c => guardar.push({ col: 'cars', obj: c, texto: (c.patente || 'auto') + ': se sacan los tramos importados' }));
   const idsDeps = new Set(deps.map(d => d.id));

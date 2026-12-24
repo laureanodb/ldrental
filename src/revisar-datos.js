@@ -75,7 +75,7 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
     });
     por.forEach((e, f) => {
       const donde = e.campos.join(', ') + ': ' + ver(f);
-      if (!fechaValida(f)) poner('fechas', 'alta', entidad, o, titulo, donde + (conFormato(f) ? ' no existe en el calendario' : ' no tiene el formato de fecha AAAA-MM-DD'), extra);
+      if (!fechaValida(f)) poner('fechas', 'alta', entidad, o, titulo, donde + (conFormato(f) ? ' no existe en el calendario' : ' no tiene el formato correcto: volvé a cargarla'), extra);
       else if (e.dudas && fechaDudosa(f)) poner('fechas', 'baja', entidad, o, titulo, donde + ' es una fecha dudosa (hace más de 3 años o dentro de más de 15): revisá el año', extra);
     });
   };

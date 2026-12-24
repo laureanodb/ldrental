@@ -2,6 +2,7 @@
 // problemas y devuelve los objetos corregidos; la pantalla (forms/revisar-tramos-ui.js) los guarda.
 // Nunca borra un tramo ni un cobro: corrige fechas, marca "revisado" o cambia la asignación de un
 // cobro, y guarda lo que había antes para poder deshacer.
+import { fdate } from './utils.js';
 import { asignacionesDeAuto } from './asignaciones.js';
 import { pagosSinImputar, imputarPagoExistente, deshacerImputacion } from './imputacion-cierre.js';
 import { anotarDeudaDeTramo, cierresSinDeuda, deudasAnotadas } from './deuda-cierre-viejo.js';
@@ -62,7 +63,7 @@ export function revisarAuto(c, { payments, drivers, hoy }) {
     if (atado) return; // atado a un tramo propio: está bien
     const ajeno = raw.find(x => x.h.choferId !== p.choferId && contiene({ desde: x.h.desde, hasta: x.h.hasta }, f));
     const propioGuardado = raw.some(x => x.h.choferId === p.choferId && contiene({ desde: x.h.desde, hasta: x.h.hasta }, f));
-    if (ajeno && !propioGuardado) cobros.push({ pago: p, motivo: 'cae en el tramo de ' + nombreDe(drivers, ajeno.h.choferId) + ' (' + (ajeno.h.desde || '?') + ' a ' + (ajeno.h.hasta || 'hoy') + ')', tramoActual: porRef.get(ajeno.ref) || null, tramoPropuesto: propuesto });
+    if (ajeno && !propioGuardado) cobros.push({ pago: p, motivo: 'cae en el tramo de ' + nombreDe(drivers, ajeno.h.choferId) + ' (' + fdate(ajeno.h.desde) + ' a ' + (ajeno.h.hasta ? fdate(ajeno.h.hasta) : 'hoy') + ')', tramoActual: porRef.get(ajeno.ref) || null, tramoPropuesto: propuesto });
   });
   const anotadas = deudasAnotadas(c, drivers);
   const corregidos = raw.filter(x => x.h.correccion || x.h.revisado).map(x => ({ tipo: 'tramo', ref: x.ref, nombre: nombreDe(drivers, x.h.choferId), desde: x.h.desde || '', hasta: x.h.hasta || '', revisado: Boolean(x.h.revisado), antes: x.h.correccion ? x.h.correccion.antes : null }))

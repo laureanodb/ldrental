@@ -4,7 +4,7 @@
 // Los tramos viejos (solo { choferId, desde, hasta }) se leen igual: lo que falta se completa al leer.
 // El `choferId` del auto sigue siendo el de la asignación activa (portal, avisos, WhatsApp).
 import { S } from './state.js';
-import { iso, today } from './utils.js';
+import { iso, today, fdate } from './utils.js';
 import { de } from './memo.js';
 import { deudaPorTipo, rentabilidadAuto, saldoDeposito, semanaAdelantadaDisponible } from './calc.js';
 import { tarifasContrato } from '../supabase/functions/_shared/tarifas.js';
@@ -99,7 +99,7 @@ export function cerrarTramosViejos(H, choferActual, inicioActual) {
       cambios.push({ choferId: h.choferId, desde: h.desde || '', hasta, revisar: false });
       return Object.assign({}, h, { hasta, estado: 'cerrada', cerradoAuto: true }, origen ? { origen } : {});
     }
-    cambios.push({ choferId: h.choferId, desde: h.desde || '', hasta: null, revisar: true, motivo: 'empieza después del inicio del contrato actual' + (inicioActual ? ' (' + inicioActual + ')' : '') });
+    cambios.push({ choferId: h.choferId, desde: h.desde || '', hasta: null, revisar: true, motivo: 'empieza después del inicio del contrato actual' + (inicioActual ? ' (' + fdate(inicioActual) + ')' : '') });
     return Object.assign({}, h, { revisar: true, estado: 'cerrada' }, origen ? { origen } : {});
   });
   return { H: out, cambios };

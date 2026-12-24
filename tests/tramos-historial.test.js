@@ -61,7 +61,7 @@ describe('tramos del historial viejo', () => {
     tocarDatos();
     let n = 0;
     const p = planificar('tramos', [{ _fila: 2, patente: 'PIB899', chofer: 'Alvis', inicio: '21/10/2026', fin: '' }], { cars: S.cars, drivers: S.drivers, payments: [], depositos: [], multas: [], hoy: '2026-12-19', uid: () => 'u' + (++n) });
-    expect(p.avisos.some(a => /tramo viejo sin cerrar de Rodman .* se cierra el 2026-10-20/.test(a.msg))).toBe(true);
+    expect(p.avisos.some(a => /tramo viejo sin cerrar de Rodman .* se cierra el 20\/10\/2026/.test(a.msg))).toBe(true);
     expect(p.autos[0].historialChoferes.find(h => h.choferId === 'rodman').hasta).toBe('2026-10-20');
   });
 
