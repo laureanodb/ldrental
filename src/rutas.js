@@ -18,6 +18,7 @@ const slugPatente = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 let aplicando = false;      // mientras se aplica una dirección (Atrás/Adelante o al abrir), no se escribe otra
 let fichaAbierta = null;    // { tipo, id } de la ficha que abrió una dirección propia
+let cerrandoLista = false;  // el Atrás que está por llegar es el de una lista que se cerró: la pantalla ya está
 
 // Dirección de la pantalla actual (sin ficha abierta).
 export function rutaDePantalla() {
@@ -52,14 +53,22 @@ export function anotarPaginaMas(slug) {
   // Si la acción no terminó abriendo una ventana (por ejemplo, un aviso de permisos), se vuelve a /mas.
   setTimeout(() => { if (fichaAbierta && fichaAbierta.id === slug && !document.querySelector('#modal.open')) { fichaAbierta = null; escribir('/mas', true); } }, 2500);
 }
+// Lista abierta encima de una pantalla (de dónde sale un total): Atrás la cierra y queda la pantalla como estaba.
+export function anotarLista() {
+  if (aplicando || fichaAbierta) return;
+  escribir(rutaDePantalla(), true); // puede no estar al día (por ejemplo, con otra pantalla de inicio)
+  fichaAbierta = { tipo: 'lista', id: '' };
+  escribir(rutaDePantalla(), false, { ficha: true });
+}
 // La ficha (o ventana de Más) desde la que se está trabajando: { tipo, id }, o null si se partió de una pantalla.
 export const fichaActual = () => fichaAbierta;
 // Al cerrar la ventana de una ficha: volver a la dirección de la pantalla.
 export function cerrarFicha(sinHistoria) {
   if (!fichaAbierta) return;
+  const eraLista = fichaAbierta.tipo === 'lista';
   fichaAbierta = null;
   if (aplicando || sinHistoria) return;
-  if (history.state && history.state.ficha) { aplicando = true; history.back(); setTimeout(() => { aplicando = false; }, 300); }
+  if (history.state && history.state.ficha) { aplicando = true; cerrandoLista = eraLista; history.back(); setTimeout(() => { aplicando = false; cerrandoLista = false; }, 300); }
   else escribir(rutaDePantalla(), true);
 }
 
@@ -112,6 +121,8 @@ let instalado = false;
 export function instalarRutas() {
   if (instalado) return; instalado = true;
   window.addEventListener('popstate', () => {
+    if (cerrandoLista) { cerrandoLista = false; aplicando = false; return; }
+    if (fichaAbierta && fichaAbierta.tipo === 'lista') { fichaAbierta = null; window.closeModal(); return; }
     // Con cambios sin guardar en Ajustes, Atrás pregunta antes de salir.
     if (hayCambiosAjustes() && !salirDeAjustes()) { history.pushState(history.state, '', rutaDePantalla()); return; }
     aplicarRuta();

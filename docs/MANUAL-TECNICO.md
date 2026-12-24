@@ -70,7 +70,8 @@ supervisor (`can_delete()`); auditoría y errores, solo el administrador los lee
 
 **Guardado con versión:** `save()` actualiza solo si `updated_at` no cambió desde que se
 leyó. Si cambió, trae lo del servidor, junta los campos (`combinar`) y, si los dos tocaron
-el mismo campo, pregunta cuál dejar.
+el mismo campo, pregunta cuál dejar. Las funciones del servidor también tienen que cambiar `updated_at` en cada guardado: el
+portal cambia registros solo por `guardarFila`, que relee y reintenta si alguien guardó en el medio (como `modificar` en el bot).
 
 **Historial de cambios:** la tabla `historial_cambios` guarda campo, antes y después de autos, choferes, cobros y multas. Qué
 cambió se calcula solo en `supabase/functions/_shared/historial-cambios.js`. En la app lo anotan `save`, `remove`, las
@@ -102,6 +103,11 @@ portal y bot). El cobro queda con tipo `cargo` e `imputadoACargo` (el saldo se c
 y con `fueraDeContrato: true`, que hace que nunca cuente para el contrato actual del auto. Los contratos viejos cerrados
 sin deuda anotada se calculan en `src/deuda-cierre-viejo.js` y se anotan a mano desde "Revisar tramos".
 
+**Cobros duplicados:** la única regla está en `supabase/functions/_shared/cobro-duplicado.js` (Registrar cobro, comprobante del
+portal, cobro repartido, importación, cruce con el banco y bot). Mismo número de operación (`comprobanteRef` o el que diga la
+nota) o mismo archivo es la misma transferencia: la app pide confirmar. Mismo monto, fecha y chofer solo avisa. Se compara contra
+`cobrosCargados` (cobros más depósitos y semanas adelantadas), y un cobro repartido se mira por el total de su `grupoCobro`.
+
 **Gastos vigentes (seguro y patente):** la app crea un estimado por auto, categoría y mes (`src/recurrentes.js`,
 `generadoAuto`, id fijo `auto-<auto>-<categoría>-<mes>`; los generales, `recurrente-<id>-<mes>`) con `save(..., { soloSiFalta: true })`,
 que nunca pisa uno que ya existe. El recibo real (`mesCorresponde`, `mesesCubre`) lo reemplaza al leer: el estimado queda
@@ -115,6 +121,10 @@ fechas. No sumar cobros o gastos de un auto por otro lado. Lo dudoso no se corri
 (o que lo fueron) tienen `neto: null` e `incompleto`, porque sus cobros están en Kuotta. Los gastos sin auto van en `generales`.
 Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'panol'` en el cobro de una venta del pañol, y `multaId` /
 `siniestroId` en el descuento del depósito; los registros viejos se reconocen por la nota o el monto.
+
+**Tocar un total:** `totalTocable` (`src/rentabilidad-ui.js`) hace tocable un número y `src/forms/detalle-total.js` muestra lo que lo
+forma. La función que calcula el número devuelve también lo que sumó (`movimientos` en `enPeriodo`, `cobros` en `cobrosDelMes`,
+`alquileres` y `cuotas` en `metaSemanal`): para abrir otro total, hacer lo mismo y nunca volver a filtrar o sumar aparte.
 
 **Pesos y dólares:** la regla está en `supabase/functions/_shared/dolar.js` (app y bot). Son dólares los cobros `cuota`,
 `costoCompraUSD` y lo que diga `moneda: 'USD'`; el resto, pesos. Para sumar cobros usar `sumarPorMoneda`, nunca un total único. La

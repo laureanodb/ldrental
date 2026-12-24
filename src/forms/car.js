@@ -14,7 +14,7 @@ import { camposFinanciado, seccionCargosFinanciados, onFrecuencia, datosFinancia
 import { registraPagosEnApp } from '../financiados.js';
 import { FALTA_COSTO, INCOMPLETO } from '../../supabase/functions/_shared/rentabilidad.js';
 import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
-import { dosMonedas, dosMonedasHtml, netoHtml, revisarHtml } from '../rentabilidad-ui.js';
+import { dosMonedas, dosMonedasHtml, netoHtml, resultadoVentaHtml, revisarHtml } from '../rentabilidad-ui.js';
 import { datoMoneda, faltaMoneda, mercadoVsInvertido, notaHtml, selectorMoneda } from '../moneda-ui.js';
 import { seccionPapeles, seccionCedulas, seccionVtv, seccionBateria, seccionCubiertas, seccionValorMercado, campoSeguroApps, seccionCodigosFalla, badgeAutoProblema, completarAuto } from './auto-extra.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -22,6 +22,7 @@ import { save } from '../data.js';
 import { renderFiles } from '../files.js';
 import { canDelete, isAdmin, canVerFinanzas } from '../roles.js';
 import { seccionSocios } from './socios.js';
+import { seccionPlata } from './plata-auto.js';
 import { featureOculta } from '../settings.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { patenteValida, avisarUnaVez } from '../validar.js';
@@ -438,8 +439,7 @@ export function carForm(id) {
       hist += '<div class="card"><div class="sec-t" style="margin-top:0">Resultado de la venta</div>' +
         fila('Compra y patentamiento', r.invertido || U.invertido ? dosMonedas(U.invertido, r.invertido) : FALTA_COSTO) + fila('Ingresos', r.ingresosUSD ? textoMonedas({ ars: r.ingresos, usd: r.ingresosUSD }, money, moneyUSD) : dosMonedas(U.ingresos, r.ingresos)) + (r.recuperos ? fila('Recuperado del chofer', dosMonedas(U.recuperos, r.recuperos)) : '') +
         fila('Gastos', dosMonedas(U.gastos, r.gastos)) + fila('Precio de venta', money(r.precioVenta)) +
-        '<div class="row between" style="margin-top:6px"><b>Resultado</b>' + (r.resultadoVenta == null && U.resultadoVenta != null ? '<b style="color:' + (U.resultadoVenta >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + moneyUSD(U.resultadoVenta) + '</b>' :
-          netoHtml({ neto: r.resultadoVenta, incompleto: r.incompleto || (U.invertido && r.invertido == null ? 'falta la cotización del día de la compra' : FALTA_COSTO), enUSD: { neto: U.resultadoVenta, incompleto: U.incompleto || 'sin dato en dólares: falta la cotización del día de la compra o de la venta' } })) + '</div>' + revisarHtml(r) + '</div>';
+        '<div class="row between" style="margin-top:6px"><b>Resultado</b>' + resultadoVentaHtml(r) + '</div>' + revisarHtml(r) + '</div>';
     }
     const LT = lineaDeTiempoAuto(c);
     if (LT.length) {
@@ -503,6 +503,7 @@ export function carForm(id) {
       '<button class="tab" data-tab="seguro" onclick="setTabAuto(\'seguro\')">Seguro</button>' +
       '<button class="tab" data-tab="mant" onclick="setTabAuto(\'mant\')">Mantenimiento</button>' +
       '<button class="tab" data-tab="gastos" onclick="setTabAuto(\'gastos\')">Gastos</button>' +
+      (canVerFinanzas() ? '<button class="tab" data-tab="plata" onclick="setTabAuto(\'plata\')">Plata</button>' : '') +
       '<button class="tab" data-tab="hist" onclick="setTabAuto(\'hist\')">Historial</button>' +
     '</div>';
     h += tabpanel('datos', true, datos);
@@ -510,6 +511,7 @@ export function carForm(id) {
     h += tabpanel('seguro', false, seguroTab);
     h += tabpanel('mant', false, mant);
     h += tabpanel('gastos', false, gastos);
+    if (canVerFinanzas()) h += tabpanel('plata', false, seccionPlata(c));
     h += tabpanel('hist', false, hist);
     h += '<div class="solo-edicion">' + accionesRow + '</div>';
     // La zona de peligro se ve siempre al final (también sin tocar Editar): vender y eliminar piden confirmación igual.

@@ -51,7 +51,7 @@ import { DEL_ACTUAL, camposCobroCerrado, codigoTramo, contratosCerradosDe, contr
 import { desdeReal } from '../_shared/tramos.js';
 import { IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA } from '../_shared/leer-factura.js';
 import { ARCHIVO, limpiarArchivo } from '../_shared/leer-comprobante.js';
-import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
+import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, cobrosCargados, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
 import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, leerPeriodo, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
 import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCategoriaFija, esEstimado, esSeguroRecuperable, mesesDelGasto, textoMeses } from '../_shared/gastos-vigentes.js';
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
@@ -1445,7 +1445,7 @@ function proponerCobro(D: any, c: any, x: any, hoy: string, campos: any, { h = '
     const pend = enDolares || x.seguro || tramo ? 0 : seguroPendiente(D, choferId);
     if (pend > 0 && Math.abs(x.monto - pend) < 1 && Math.abs(x.monto - (+c.monto || 0)) >= 1) A.push('Es justo lo que debe de seguro. Si es eso, cancelá y mandá el archivo con *cobré seguro ' + num(x.monto) + ' ' + c.patente + '*.');
   }
-  const dup: any = leido || tramo ? buscarCobroDuplicado(D.payments, { monto: x.monto, fecha: x.fecha, choferId, ref: x.ref }) : null;
+  const dup: any = leido || tramo ? buscarCobroDuplicado(cobrosCargados(D.payments, D.depositos), { monto: x.monto, fecha: x.fecha, choferId, ref: x.ref }) : null;
   if (dup) {
     const p: any = dup.pago, de = nombreChofer(D, p.choferId);
     A.push('*Posible duplicado:* ya hay un cobro ' + (dup.porRef ? 'con ese número de operación: ' : 'igual: ') + montoDe(p) + ' del ' + fecha(String(p.fecha || '').slice(0, 10)) + (de ? ' de ' + de : '') + '.');
@@ -1751,7 +1751,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
     }
     const choferId = tramo ? tramo.choferId : c.choferId;
     // Si mientras tanto se cargó otro igual (por ejemplo, el mismo comprobante mandado dos veces), avisa y vuelve a preguntar.
-    if ((!a.i || tramo) && !a.du && buscarCobroDuplicado(D.payments, { monto: a.m, fecha: a.f, choferId, ref: a.r })) return otraVez();
+    if ((!a.i || tramo) && !a.du && buscarCobroDuplicado(cobrosCargados(D.payments, D.depositos), { monto: a.m, fecha: a.f, choferId, ref: a.r })) return otraVez();
     const files: any[] = [];
     let avisoFoto = '';
     if (a.md) {

@@ -198,6 +198,12 @@ describe('recorrido completo en el bot', () => {
     await whatsapp(f, foto());
     expect(interactivo(f).texto).toContain('con ese número de operación');
   });
+  it('avisa también si esa transferencia está cargada como depósito, con el número en la nota', async () => {
+    db.depositos = [{ id: 'dep1', driverId: 'd2', monto: 5, fecha: '2026-12-01', tipo: 'garantia', nota: 'op 987-654-32101' }];
+    const f = bot({});
+    await whatsapp(f, foto());
+    expect(interactivo(f).texto).toContain('ya hay un cobro con ese número de operación: $ 5 del 01/12/2026 de Pedro González');
+  });
   it('el mismo comprobante mandado dos veces: el segundo botón vuelve a preguntar', async () => {
     const f = bot({});
     await whatsapp(f, foto()); const uno = interactivo(f).accion('Registrar');

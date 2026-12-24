@@ -52,7 +52,7 @@ export function planAplicacion(c, monto, tipo) {
 }
 export const textoPlan = pl => pl.partes.map(p => NOMBRE[p.kind] + ' ' + money(p.monto) + (p.multaIds.length ? ' (' + p.multaIds.length + (p.multaIds.length === 1 ? ' multa)' : ' multas)') : '')).join(' · ');
 
-// Guarda los cobros. base: { fecha, metodo, nota, files }. Devuelve los cobros guardados.
+// Guarda los cobros. base: { fecha, metodo, nota, files, comprobanteRef }. Devuelve los cobros guardados.
 export async function registrarCobroAplicado(c, monto, tipo, base) {
   const pl = planAplicacion(c, monto, tipo);
   const grupoCobro = base.grupoCobro || uid(), hechos = [];
@@ -61,6 +61,7 @@ export async function registrarCobroAplicado(c, monto, tipo, base) {
     const asigId = idAsignacionActiva(c); if (asigId) o.asignacionId = asigId;
     if (p.multaIds.length) o.multaIds = p.multaIds;
     if (!hechos.length && base.files) o.files = base.files;
+    if (base.comprobanteRef) o.comprobanteRef = base.comprobanteRef;
     if (!(await save('payments', o))) break;
     hechos.push(o);
     if (p.kind === 'multa') {

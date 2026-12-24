@@ -74,7 +74,7 @@ import { marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, driverFor
 import { goMas, filtrarMas, PAGINAS_MAS, ejecutarAccionMas, mostrarHerramientasAvanzadas } from './views/mas.js';
 import { anotarPaginaMas } from './rutas.js';
 import { depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger } from './forms/deposito.js';
-import { payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro , monedaCobro } from './forms/payment.js';
+import { payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, avisoDuplicadoCobro , monedaCobro } from './forms/payment.js';
 import { cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cruceIgnorar, cruceConfirmar } from './forms/cruce.js';
 import { closeModal, volverDeForm, confirmDel, toast } from './modal.js';
 import { attach, liveCam, closeCam, shoot, viewFile, closeViewer, addLink, onPaste, delFile } from './files.js';
@@ -143,7 +143,7 @@ Object.assign(window, { mostrarHerramientasAvanzadas, historialCambiosView, hist
   driverForm, saveDriver, delDriver, addTelRow, toggleInactivo, aprobarProspecto, onFotoPerfil, regenerarLinkPortal, copiarLinkPortal, togglePortalDesactivado, setTabChofer, liquidacionForm, actualizarLiquidacion, addConceptoRow, confirmarLiquidacion, toggleFavoritoChofer, agregarComunicacion, borrarComunicacion,
   adelantoForm, guardarAdelanto, borrarAdelanto,
   depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger,
-  payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
+  payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, avisoDuplicadoCobro, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
   mandarContratoAFirmar, avisoFirmaRemota, cancelarFirmaRemota, descargarContratoFirmado, copiarLinkFirma,
   cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cruceIgnorar, cruceConfirmar, ayudaSeguroPaga, corregirSeguroForm, guardarCorreccionSeguro,
   closeModal, volverDeForm, confirmDel,
@@ -167,6 +167,7 @@ Object.assign(window,
   perezoso(() => import('./forms/seguros.js'), ['segurosView']),
   perezoso(() => import('./forms/revisar-datos-ui.js'), ['revisarDatosView']),
   perezoso(() => import('./forms/desglose-deuda.js'), ['desgloseDeudaView']),
+  perezoso(() => import('./forms/detalle-total.js'), ['verDetalleTotal']),
   perezoso(() => import('./forms/cargar-deuda.js'), ['cargarDeudaForm', 'guardarDeudaCargada', 'borrarDeudaCargada', 'sugerirRecargo']),
   perezoso(() => import('./forms/asignar-multas.js'), ['asignarMultasView', 'aplicarAsignacionMultas', 'deshacerAsignacionMultas']),
   perezoso(() => import('./forms/autos-parados.js'), ['autosParadosView']),

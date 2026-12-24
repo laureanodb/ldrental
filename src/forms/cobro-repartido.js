@@ -12,7 +12,8 @@ import { planAplicacion, registrarCobroAplicado } from '../cobro-aplicar.js';
 import { idAsignacionActiva, asignacionActiva } from '../asignaciones.js';
 import { METODOS_PAGO } from '../constants.js';
 import { canVerFinanzas } from '../roles.js';
-import { pintarAnterior, anteriorElegido, confirmarAvisos } from './cobro-anterior.js';
+import { pintarAnterior, anteriorElegido, confirmarAvisos, choferDelPago } from './cobro-anterior.js';
+import { pintarDuplicado, confirmarDuplicado } from './cobro-duplicado.js';
 import { estadoDepositoTramo, datosAsignacionParaDeposito } from '../depositos-contrato.js';
 import { RECARGO_CONCEPTO, cargoRecargo } from '../recargo.js';
 
@@ -28,6 +29,8 @@ export function cobroRepartidoForm(carId) {
   if (carId && !(de('cars', 'id', carId)[0] || { choferId: 'x' }).choferId) { toast('Ese auto no tiene chofer hoy: el pago del chofer anterior se carga desde "Registrar cobro"', 'error'); return; }
   const c = cars.find(x => x.id === carId) || cars[0];
   if (!c) { toast('No hay autos con chofer para cobrar', 'error'); return; }
+  // Al venir de Registrar cobro, o al cambiar de auto, se conserva la nota: ahí está el número de operación.
+  const nota = (document.getElementById('cr_nota') || document.getElementById('p_nota') || {}).value || '';
   const t = deudaPorTipo(c.choferId);
   const debe = { alquiler: c.tipo === 'alquiler' ? calc(c).debt : 0, otras: t.otras, multas: t.multas, adelanto: t.adelantos };
   openModal('<h3>Cobro repartido</h3>' +
@@ -42,8 +45,10 @@ export function cobroRepartidoForm(carId) {
     }).join('') +
     '<div id="cr_anterior" class="card small" style="margin:8px 0;display:none"></div>' +
     '<div class="row between" style="margin:8px 0;padding-top:8px;border-top:1px solid var(--line)"><b>Total de la transferencia</b><b id="cr_total">' + money(0) + '</b></div>' +
-    '<label class="f"><span>Observaciones <small>opcional</small></span><input id="cr_nota" placeholder="ej: transferencia del viernes, incluye 2 cuotas"></label>' +
+    '<label class="f"><span>Observaciones <small>opcional</small></span><input id="cr_nota" value="' + esc(nota) + '" oninput="sumarCobroRepartido()" placeholder="ej: Op. 123456789, incluye 2 cuotas"></label>' +
+    '<div id="cr_duplicado" class="small" style="margin:-4px 0 10px;color:var(--warn);display:none"></div>' +
     '<div class="row"><button class="btn grow" onclick="guardarCobroRepartido(\'' + c.id + '\')">Guardar cobro</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>');
+  if (nota) sumarCobroRepartido();
 }
 // La parte de alquiler puede ser de un chofer anterior del auto (contrato ya cerrado).
 const datosAnterior = P => ({ fecha: val('cr_fecha'), monto: P.alquiler, activa: P.alquiler > 0 });
@@ -51,13 +56,26 @@ export function sumarCobroRepartido() {
   const tot = [...document.querySelectorAll('.cr_parte')].reduce((a, i) => a + num(i.value), 0);
   const el = document.getElementById('cr_total'); if (el) el.textContent = money(tot);
   const c = de('cars', 'id', val('cr_car'))[0];
-  if (c) pintarAnterior('cr', c, datosAnterior(partesDelFormulario()));
+  if (!c) return;
+  const datos = datosAnterior(partesDelFormulario());
+  pintarAnterior('cr', c, datos);
+  pintarDuplicado('cr', { monto: tot, fecha: val('cr_fecha'), choferId: choferDelPago('cr', c, datos), nota: val('cr_nota') });
 }
 // Lee las partes del formulario: { alquiler, deposito, semana, otras, multas, adelanto }.
 export function partesDelFormulario() {
   return Object.fromEntries(PARTES_COBRO.map(([k]) => [k, num((document.getElementById('cr_' + k) || {}).value)]));
 }
+let guardando = false; // un doble toque en "Guardar" no carga el cobro dos veces
 export async function guardarCobroRepartido(carId) {
+  if (guardando) { toast('Ya se está guardando el cobro…', 'ok'); return; }
+  try { await guardarPartes(carId); } finally { guardando = false; }
+}
+// Último paso antes de guardar: si la transferencia ya está cargada, pregunta.
+async function puedeGuardar(x) {
+  if (!(await confirmarDuplicado(x)) || guardando || !document.getElementById('cr_car')) return false;
+  return (guardando = true);
+}
+async function guardarPartes(carId) {
   const c = de('cars', 'id', carId)[0]; if (!c || !c.choferId) return;
   const P = partesDelFormulario();
   const total = Object.values(P).reduce((a, x) => a + x, 0);
@@ -69,6 +87,7 @@ export async function guardarCobroRepartido(carId) {
     if (total !== P.alquiler) { toast('Lo del chofer anterior va solo: cargá en este cobro la parte de alquiler y las demás en otro.', 'error'); return; }
     const aviso = confirmarAvisos(ant.avisos, ['cr', c.id, ant.choferId, fecha, P.alquiler].join('|'));
     if (aviso) { toast(aviso, 'error'); return; }
+    if (!(await puedeGuardar({ monto: total, fecha, choferId: ant.choferId, nota }))) return;
     if (!(await save('payments', Object.assign({ id: uid(), carId: c.id, fecha, monto: P.alquiler, metodo, nota, depositado: false, grupoCobro: uid() }, ant.campos)))) return;
     closeModal();
     toast('Cobro de ' + money(P.alquiler) + ' guardado a nombre de ' + driverName(ant.choferId) + (ant.plan.texto ? ': ' + ant.plan.texto : ''), 'ok');
@@ -80,6 +99,7 @@ export async function guardarCobroRepartido(carId) {
     const pl = planAplicacion(c, P.multas, 'multa');
     if (pl.sobra > 0) { toast('Con ' + money(P.multas) + ' no se pagan multas enteras: sobran ' + money(pl.sobra) + '. Ajustá el monto de Multas.', 'error'); return; }
   }
+  if (!(await puedeGuardar({ monto: total, fecha, choferId: c.choferId, nota }))) return;
   const grupoCobro = uid(), asignacionId = idAsignacionActiva(c);
   const base = { id: '', carId: c.id, choferId: c.choferId, fecha, metodo, nota, depositado: false, grupoCobro };
   if (asignacionId) base.asignacionId = asignacionId;
