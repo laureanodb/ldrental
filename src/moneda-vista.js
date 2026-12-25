@@ -1,7 +1,7 @@
 // En qué moneda se ven los montos en las pantallas: pesos (de entrada) o dólares. Es una preferencia de este celular:
 // no cambia ningún dato ni las cuentas, solo cuál de las dos monedas va grande y cuál chica al lado.
 const CLAVE = 'ld-moneda-vista';
-export const MONEDAS_VISTA = [['ARS', '$ Pesos'], ['USD', 'US$ Dólares']];
+export const MONEDAS_VISTA = [['ARS', '$', 'Ver en pesos'], ['USD', 'US$', 'Ver en dólares']];
 export function monedaVista() {
   try { return localStorage.getItem(CLAVE) === 'USD' ? 'USD' : 'ARS'; } catch (e) { return 'ARS'; }
 }
@@ -12,4 +12,4 @@ export function elegirMonedaVista(m) {
 }
 // Los dos botones para elegir. Se muestra arriba en Inicio, Reportes y Resultado por mes, y en Más.
 export const selectorMonedaVista = () => '<div class="moneda-vista" role="group" aria-label="Ver los montos en">' +
-  MONEDAS_VISTA.map(([k, l]) => '<button type="button" class="' + (monedaVista() === k ? 'on' : '') + '" aria-pressed="' + (monedaVista() === k) + '" onclick="elegirMonedaVista(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
+  MONEDAS_VISTA.map(([k, l, t]) => '<button type="button" class="' + (monedaVista() === k ? 'on' : '') + '" aria-pressed="' + (monedaVista() === k) + '" title="' + t + '" aria-label="' + t + '" onclick="elegirMonedaVista(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
