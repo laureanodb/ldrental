@@ -3,14 +3,16 @@
 import { esc, money, moneyUSD } from './utils.js';
 import { canVerFinanzas } from './roles.js';
 import { FALTA_COSTO } from '../supabase/functions/_shared/rentabilidad.js';
+import { verEnDolares } from './moneda-vista.js';
 
 const color = n => 'color:' + (n >= 0 ? 'var(--ok)' : 'var(--bad)');
 const enDolares = r => (r.enUSD && r.enUSD.neto != null ? r.enUSD.neto : null);
 const faltaDolar = r => (r.enUSD && r.enUSD.incompleto) || '';
 // "US$ 120 ($ 150.000)", o solo pesos si no se pudo convertir.
 export const dosMonedas = (usd, ars) => (usd == null ? (ars == null ? '—' : money(ars)) : moneyUSD(usd) + (ars == null ? '' : ' (' + money(ars) + ')'));
-// Lo mismo para HTML, con los pesos más chicos.
-export const dosMonedasHtml = (usd, ars) => (usd == null || ars == null ? dosMonedas(usd, ars) : moneyUSD(usd) + ' <span class="small muted" style="font-weight:400">' + money(ars) + '</span>');
+// Lo mismo para HTML: la moneda elegida para ver (pesos de entrada) va grande y la otra chica al lado.
+const chica = t => ' <span class="small muted" style="font-weight:400;white-space:nowrap">' + t + '</span>';
+export const dosMonedasHtml = (usd, ars) => (usd == null || ars == null ? dosMonedas(usd, ars) : verEnDolares() ? moneyUSD(usd) + chica(money(ars)) : money(ars) + chica(moneyUSD(usd)));
 
 // Un total que se toca y abre la lista de lo que lo forma (src/forms/detalle-total.js). Sin permiso para ver finanzas, o sin
 // nada que listar, queda como texto. stopPropagation: algunos están en una tarjeta que también se toca.
@@ -22,7 +24,9 @@ export const textoNeto = r => (r.neto == null ? r.incompleto : dosMonedas(enDola
 export function netoHtml(r) {
   if (r.neto == null) return '<span class="small muted" style="text-align:right">' + esc(r.incompleto) + '</span>';
   const usd = enDolares(r);
-  if (usd != null) return '<span style="text-align:right"><b style="' + color(usd) + '">' + moneyUSD(usd) + '</b> <span class="small muted" style="white-space:nowrap">' + money(r.neto) + '</span></span>';
+  if (usd != null) return verEnDolares()
+    ? '<span style="text-align:right"><b style="' + color(usd) + '">' + moneyUSD(usd) + '</b> <span class="small muted" style="white-space:nowrap">' + money(r.neto) + '</span></span>'
+    : '<span style="text-align:right"><b style="' + color(r.neto) + '">' + money(r.neto) + '</b> <span class="small muted" style="white-space:nowrap">' + moneyUSD(usd) + '</span></span>';
   return '<span style="text-align:right"><b style="' + color(r.neto) + '">' + money(r.neto) + '</b>' + (faltaDolar(r) ? '<div class="small muted">' + esc(faltaDolar(r)) + '</div>' : '') + '</span>';
 }
 // El resultado de un auto vendido (neto + precio de venta − lo invertido) o por qué no se puede calcular.

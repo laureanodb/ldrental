@@ -14,6 +14,8 @@ import { viewReportes } from '../src/views/reportes.js';
 import { listTablero, viewTablero } from '../src/views/tablero.js';
 import { money, moneyUSD } from '../src/utils.js';
 import { leerSerie } from '../supabase/functions/_shared/dolar.js';
+// Estas pruebas miran la vista en dólares; la de pesos (la de entrada) está en tests/moneda-vista.test.js.
+vi.mock('../src/moneda-vista.js', async orig => ({ ...(await orig()), monedaVista: () => 'USD', verEnDolares: () => true }));
 
 const HOY = '2026-12-22'; // martes
 const SERIE = [['2025-12-22', 1000], ['2026-11-10', 1250], ['2026-12-18', 1300], ['2026-12-21', 1400]].map(([fecha, venta]) => ({ fecha, compra: venta - 20, venta }));

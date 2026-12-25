@@ -30,6 +30,7 @@ import { multasPendientesCount } from '../calc.js';
 import { htmlSegurosFlota } from '../forms/seguros.js';
 import { viewParaCorregir } from '../forms/para-corregir-ui.js';
 import { puedeCargarKm } from '../forms/km-recorridos.js';
+import { selectorMonedaVista } from '../moneda-vista.js';
 
 const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', depositos: 'reportes', resultadomes: 'reportes', cruce: 'cobros' };
 export function goMas(v) {
@@ -260,6 +261,7 @@ export function viewMas() {
   if (menu.ordenar.length) h += grupo('Revisar y ordenar datos', menu.ordenar, true);
   h += pieHerramientas();
   h += '<div class="mas-extra">';
+  if (canVerFinanzas()) h += '<div class="sec-t">Ver los montos en <span class="small muted" style="font-weight:400">en este celular</span></div>' + selectorMonedaVista();
   h += '<div class="sec-t">Tamaño de letra <span class="small muted" style="font-weight:400">en este celular</span></div><div class="row" style="gap:8px;margin-bottom:6px">' +
     TAMANOS_LETRA.map(([k, l]) => '<button class="btn ' + (tamanoLetra() === k ? '' : 'sec ') + 'sm grow" onclick="elegirLetra(\'' + k + '\');render()">' + l + '</button>').join('') + '</div>';
   h += '</div>';
