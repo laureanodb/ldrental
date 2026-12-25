@@ -12,6 +12,7 @@ import { seccionConsultaAuto } from './consulta-multas.js';
 import { camposOrigenCompra, datosOrigenCompra, seccionPrecioMinimo } from './compras.js';
 import { camposFinanciado, seccionCargosFinanciados, onFrecuencia, datosFinanciado } from './financiados-ui.js';
 import { registraPagosEnApp } from '../financiados.js';
+import { datosKuotta, tarjetaKuotta } from '../kuotta-ui.js';
 import { FALTA_COSTO, INCOMPLETO } from '../../supabase/functions/_shared/rentabilidad.js';
 import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { dosMonedas, dosMonedasHtml, netoHtml, resultadoVentaHtml, revisarHtml } from '../rentabilidad-ui.js';
@@ -320,6 +321,7 @@ export function carForm(id) {
     (c.tipo !== 'financiado' ? '<div class="row" style="margin-top:8px"><button class="btn sec grow" onclick="simularAumentoForm(\'' + c.id + '\')">Simular aumento</button></div>' : '') +
     '</div>';
     }
+    contrato += tarjetaKuotta(c);
     const AJ = (c.ajustesDeuda || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
     if (AJ.length && (c.tipo !== 'financiado' || registraPagosEnApp(c))) contrato += '<div class="sec-t">Ajustes de deuda</div>' + AJ.map(x => '<div class="card row"><div class="grow"><div>' + (x.monto >= 0 ? '-' + mon(x.monto) : '+' + mon(-x.monto)) + ' <span class="small muted">' + fdate(x.fecha) + '</span></div>' + (x.motivo ? '<div class="small muted">' + esc(x.motivo) + '</div>' : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delAjuste(\'' + c.id + '\',\'' + x.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     if (c.tipo === 'financiado' && registraPagosEnApp(c) && i.saldo != null && i.saldo <= 0) {
@@ -646,6 +648,8 @@ async function guardarFichaAuto(btn, id) {
   }
   const hoy = iso(today());
   const choferId = con ? val('c_chofer') : '';
+  const kuotta = tipo === 'financiado' ? datosKuotta(choferId) : { datos: {} };
+  if (kuotta.error) { toast(kuotta.error); return; }
   // Cambiar o sacar el chofer (o pasar su alquiler a financiado) cierra el contrato que tenía.
   const cierra = Boolean(ex && ex.choferId && (choferId !== ex.choferId || (esAlquilerVigente(ex) && tipo !== 'alquiler')));
   const saldoQuePasa = cierra ? avisoSaldoAPasar(ex) : '';
@@ -688,7 +692,7 @@ async function guardarFichaAuto(btn, id) {
     total: tipo === 'financiado' ? (+val('c_total') || 0) : 0, cuotas: tipo === 'financiado' ? (+val('c_cuotas') || 0) : 0,
     anticipo: tipo === 'financiado' ? (+val('c_anticipo') || 0) : 0, notas: val('c_notas'),
     ...datosDeudaInicial(ex, con, choferId, tipo),
-    ...(tipo === 'financiado' ? datosFinanciado() : { frecuencia: '' }),
+    ...(tipo === 'financiado' ? datosFinanciado() : { frecuencia: '' }), ...kuotta.datos,
     ...datosOrigenCompra(), ...transferencia,
     tituloTransferido: document.getElementById('c_tituloTransferido') ? document.getElementById('c_tituloTransferido').checked : ((ex && ex.tituloTransferido) || false),
     tituloTransferidoFecha: document.getElementById('c_tituloTransferidoFecha') ? val('c_tituloTransferidoFecha') : ((ex && ex.tituloTransferidoFecha) || ''),

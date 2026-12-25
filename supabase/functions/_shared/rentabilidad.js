@@ -305,7 +305,9 @@ export function prepararRentabilidad(D) {
     const ingresos = total('ingreso'), recuperos = total('recupero'), gastosAuto = total('gasto'), ingresosUSD = total('usd');
     const fueFinanciado = esOFueFinanciado(c);
     const incompleto = fueFinanciado || ingresosUSD ? INCOMPLETO : '';
-    if (incompleto) avisar('kuotta', fueFinanciado ? 'Es o fue financiado: faltan los totales de Kuotta' : 'Tiene cobros de cuotas en dólares: no se suman con los pesos. Si se cargaron por error, corregí el tipo del cobro');
+    // Los totales de Kuotta cargados a mano (kuotta.js) no entran acá: el neto sigue incompleto.
+    const conTotales = c.kuotta && c.kuotta.cobrado != null && (c.kuotta.choferId || '') === (c.choferId || '');
+    if (incompleto) avisar('kuotta', fueFinanciado ? (conTotales ? 'Es o fue financiado: lo cobrado en Kuotta va aparte y no está sumado en este resultado' : 'Es o fue financiado: faltan los totales de Kuotta') : 'Tiene cobros de cuotas en dólares: no se suman con los pesos. Si se cargaron por error, corregí el tipo del cobro');
     if ((D.sinLeer || []).length) avisar('lectura', 'No se pudo leer ' + D.sinLeer.join(', ') + ': la cuenta puede estar incompleta');
 
     const K = compraDe(c, D.cotizar), compra = K.compra.ars, patentamiento = K.patentamiento.ars, transferencia = K.transferencia.ars;

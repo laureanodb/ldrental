@@ -1,11 +1,13 @@
 // Pestaña "Plata" de la ficha del auto: lo que costó, cada cobro, cada recupero, cada gasto y lo que dejó.
 // Solo muestra. Todos los números salen de rentabilidadAuto (supabase/functions/_shared/rentabilidad.js): acá no se hace ninguna cuenta.
+// Los totales de Kuotta de un financiado van en una tarjeta aparte (src/kuotta-ui.js).
 import { rentabilidadAuto, driverName } from '../calc.js';
 import { esc, fdate, money, moneyUSD } from '../utils.js';
 import { dosMonedas, dosMonedasHtml, netoHtml, resultadoVentaHtml, revisarHtml, textoPago, textoRoi } from '../rentabilidad-ui.js';
 import { FALTA_COSTO, NOMBRE_CATEGORIA, enPeriodo } from '../../supabase/functions/_shared/rentabilidad.js';
 import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { NOMBRE_METODO_DEPOSITO, esCobroConDeposito } from '../../supabase/functions/_shared/depositos.js';
+import { tarjetaKuottaPlata } from '../kuotta-ui.js';
 import { grupo } from './grupos.js';
 
 const fila = (l, v) => '<div class="row between small" style="padding:2px 0;gap:10px"><span class="muted">' + l + '</span><span style="text-align:right">' + v + '</span></div>';
@@ -75,6 +77,7 @@ export function seccionPlata(c) {
     (r.incompleto || vendido ? '' : fila('Lo invertido', esc(textoPago(r)))) +
     (vendido ? fila('Precio de venta', money(r.precioVenta)) + '<div class="row between" style="margin-top:6px;gap:10px"><b>Resultado con la venta</b>' + resultadoVentaHtml(r) + '</div>' : '') +
     revisarHtml(r) + '</div>' +
+    tarjetaKuottaPlata(c, r) +
     tarjetaCompra(c, r) +
     '<div class="sec-t">Movimientos</div>' +
     grupoMovimientos(r, 'cobros', 'Cobros', ['ingreso', 'usd'], ingresos, p => textoIngresos(p.ingresos, p.usd, p.enUSD)) +

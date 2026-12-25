@@ -4,7 +4,7 @@
 // Es la única pantalla de historial: al administrador le muestra también los guardados viejos de la auditoría, que
 // no tienen detalle (antes estaban aparte, en "Ver historial completo de cambios" de la ficha del auto).
 import { S } from '../state.js';
-import { esc, money } from '../utils.js';
+import { esc, money, moneyUSD } from '../utils.js';
 import { openModal } from '../modal.js';
 import { de } from '../memo.js';
 import { isAdmin } from '../roles.js';
@@ -33,7 +33,7 @@ const NOMBRES = {
   deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV',
   costoTransferencia: 'Costo de la transferencia a nombre de LD', costoTransferenciaMoneda: 'Moneda de la transferencia', yaTransferido: 'Ya vino transferido', tituloTransferido: 'Título transferido al chofer',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
-  total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
+  kuotta: 'Totales de Kuotta', total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
   factura: 'Factura', docs: 'Documentación', docsPortal: 'Documentos del portal', comprobantesPortal: 'Comprobantes del portal', cambiosPendientes: 'Datos a aprobar',
   gastosChofer: 'Gastos del chofer', avisosAtraso: 'Avisos de atraso', turnosService: 'Turnos de service', ordenes: 'Órdenes de trabajo', kmHistorial: 'Historial de km',
   firmaRemota: 'Firma del contrato', terminosAceptados: 'Términos aceptados', devolucion: 'Devolución', reclamos: 'Reclamos', auxilios: 'Pedidos de auxilio',
@@ -49,6 +49,10 @@ export function valorLegible(campo, v) {
   if (v === null || v === undefined || v === '') return '—';
   if (campo === 'choferId') return nombreChofer(v);
   if (campo === 'carId') return patente(v);
+  if (campo === 'kuotta' && v.fecha) {
+    const plata = v.moneda === 'ARS' ? money : moneyUSD;
+    return [v.cobrado != null && 'cobrado ' + plata(v.cobrado), v.falta != null && 'falta cobrar ' + plata(v.falta), 'al ' + dmy(v.fecha)].filter(Boolean).join(' · ');
+  }
   if (typeof v === 'boolean') return v ? 'Sí' : 'No';
   if (typeof v === 'number') return /monto|total|recargo|deuda|valor|anticipo/i.test(campo) ? money(v) : String(v);
   if (typeof v === 'string') return fechaIso(v) ? dmy(v) : v;

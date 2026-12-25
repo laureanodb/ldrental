@@ -65,6 +65,7 @@ import { anotarEnServidor, conLimite, leerAntes } from '../_shared/historial-cam
 import { HORAS_DESHACER, diceNo, diceSi, estadoParte, idCargas, marcarDeshecha, parteDeCambio, pideDeshacer, preguntaVigente, revertir, sumarCarga, ultimaCarga } from '../_shared/deshacer-carga.js';
 import { DIAS_PAPELERA, sumarAPapelera } from '../_shared/papelera.js';
 import { mesCerradoDe } from '../_shared/mes-cerrado.js';
+import { textoKuotta, totalesKuotta } from '../_shared/kuotta.js';
 import { INCOMPLETO, NOMBRE_CATEGORIA, compararNetos, enPeriodo, filaTablero, peorNetoPrimero, prepararRentabilidad, sumarNetos, textoPago } from '../_shared/rentabilidad.js';
 import { cotizador, esEnDolares, leerSerie, nombreCotizacion, sumarPorMoneda, textoMonedas, urlSerieDolar } from '../_shared/dolar.js';
 import { normalizarTelAR } from '../_shared/telefono.js';
@@ -540,6 +541,10 @@ async function cargarDolar(D: any, hoy: string): Promise<void> {
     if (s) { D.cotizar = cotizador(s.datos, cfg.dolarPrecio); D.sinDolar = false; }
   } catch (e) { console.log('No se pudo leer qué dólar usar:', String(e)); }
 }
+// Los totales de Kuotta de un financiado (cargados a mano en la app), en un renglón. Vacío si no tiene.
+function lineaKuotta(D: any, c: any): string { const t = totalesKuotta(c, D.cotizar); return t ? textoKuotta(t, dosMonedas) : ''; }
+// El dólar se pide solo si alguno de estos autos los tiene.
+async function dolarParaKuotta(D: any, L: any[], hoy: string): Promise<void> { if (L.some(c => totalesKuotta(c, null))) await cargarDolar(D, hoy); }
 function notaSinDolar(D: any, falta: boolean): string | null { return D.sinDolar && falta ? '\n💵 No pude traer el dólar de cada día: lo que falta va en pesos. Probá de nuevo en un rato.' : null; }
 // Un cobro, gasto o service nuevo guarda la cotización de su día, igual que en la app. Si no hay una segura, no guarda nada.
 async function conCotizacion(D: any, o: any, hoy: string): Promise<any> {
@@ -1111,7 +1116,8 @@ function financiados(D: any, hoy: string): string {
   const lineas = L.map((c: any) => {
     const i = calc(D, c, hoy); saldoTotal += i.saldo || 0;
     const pagos = c.registrarPagosEnApp ? (' · saldo ' + dolares(i.saldo || 0) + (i.debt > 0 ? ' · debe ' + dolares(i.debt) : ' · al día')) : ' · pagos en otra app';
-    return '• ' + c.patente + ' ' + nombreChofer(D, c.choferId) + ': cuota ' + Math.min(i.weeks, +c.cuotas || i.weeks) + (c.cuotas ? ' de ' + c.cuotas : '') + pagos;
+    const kuotta = lineaKuotta(D, c);
+    return '• ' + c.patente + ' ' + nombreChofer(D, c.choferId) + ': cuota ' + Math.min(i.weeks, +c.cuotas || i.weeks) + (c.cuotas ? ' de ' + c.cuotas : '') + pagos + (kuotta ? '\n   ' + kuotta : '');
   });
   return ['🤝 *Financiados* (' + L.length + ')', '', ...lineas, '', 'Saldo total a cobrar: ' + dolares(saldoTotal)].join('\n');
 }
@@ -1236,6 +1242,7 @@ function rentabilidad(D: any, c: any, hoy: string): string {
     'Este mes: ingresos ' + cobros(mes) + recuperos(mes) + ' · gastos ' + dos(mes, 'gastos') + (mes.neto == null ? '' : ' · neto ' + dos(mes, 'neto')),
     r.promedio == null ? null : 'Neto por mes: ' + dos(r, 'promedio') + ' · últimos 6 meses ' + dos(r, 'promedio6'),
     r.roi == null && U.roi == null ? null : 'Invertiste ' + dos(r, 'invertido') + ' · retorno ' + (U.roi == null ? pct(r.roi) + ' en pesos' : pct(U.roi) + ' en dólares' + (r.roi == null ? '' : ' (' + pct(r.roi) + ' en pesos)')) + (falta ? ' · falta recuperar ' + dos(r, 'falta') : ''),
+    lineaKuotta(D, c) || null,
     r.incompleto ? '*' + INCOMPLETO + '*' : 'Lo invertido: ' + textoPago(r) + '.',
     !r.incompleto && U.incompleto ? '⚠️ ' + capital(U.incompleto) + '.' : null,
     notaSinDolar(D, U.sinCotizacion > 0),
@@ -1311,7 +1318,8 @@ function autoUnicoPorTexto(D: any, t: string): any {
   return L.length === 1 ? L[0] : null;
 }
 
-function fichaAuto(D: any, c: any, hoy: string): Salida[] {
+async function fichaAuto(D: any, c: any, hoy: string): Promise<Salida[]> {
+  await dolarParaKuotta(D, [c], hoy);
   const d = chofer(D, c.choferId), mon = monedaDe(c);
   const pagos = D.payments.filter((p: any) => p.carId === c.id).sort((a: any, b: any) => String(b.fecha).localeCompare(String(a.fecha)));
   const i = calc(D, c, hoy);
@@ -1325,6 +1333,7 @@ function fichaAuto(D: any, c: any, hoy: string): Salida[] {
     'Chofer: ' + (d ? d.nombre + (d.tel ? ' (' + d.tel + ')' : '') : 'sin chofer'),
     c.tipo === 'financiado' && !c.registrarPagosEnApp ? 'Pagos: se siguen en otra app (acá no se calcula deuda)' : (esContrato(c) && c.choferId ? 'Deuda: ' + (i.debt > 0 ? mon(i.debt) + ' (' + semanas(i.late) + ')' : 'al día ✅') : ''),
     c.tipo === 'financiado' && c.cuotas ? 'Cuota ' + Math.min(i.weeks, +c.cuotas) + ' de ' + c.cuotas + (c.registrarPagosEnApp ? ' · saldo ' + dolares(i.saldo || 0) : '') : '',
+    lineaKuotta(D, c),
     pagos.length ? 'Último pago: ' + montoDe(pagos[0]) + ' el ' + fecha(pagos[0].fecha) : 'Sin pagos registrados',
     c.km ? 'Kilometraje: ' + num(+c.km) + ' km' : '',
     c.seguro || c.aseguradora ? 'Seguro: ' + (c.aseguradora || 'aseguradora sin cargar') + (c.seguro ? ', vence ' + fecha(c.seguro) + ' (' + textoDias(seguro.d) + ')' : '') : '',
@@ -2718,7 +2727,7 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
     if (/\bmes\b/.test(t)) return [txt(cobrosPeriodo(D, hoy, 'mes'))];
     return [txt(cobrosGeneral(D, hoy))];
   }
-  if (/financiad/.test(t)) return [txt(financiados(D, hoy))];
+  if (/financiad/.test(t)) { await dolarParaKuotta(D, D.cars, hoy); return [txt(financiados(D, hoy))]; }
   if (/tablero/.test(t)) {
     if (puede(u, 'finanzas')) await cargarDolar(D, hoy);
     return conFinanzas(() => tablero(D, hoy));
