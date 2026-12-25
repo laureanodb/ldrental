@@ -21,7 +21,7 @@ import { seccionReclamos, MOTIVOS_CONTACTO, motivoContacto, ultimoContacto, rach
 import { seccionPedidosChofer } from './pedidos-chofer.js';
 import { estadoPortalVisto } from './mensajes.js';
 import { seccionManejoChofer } from './gps.js';
-import { fichaCompletaCard, camposChofer } from './ficha-completa.js';
+import { fichaCompletaCard, camposChofer, tiene } from './ficha-completa.js';
 import { campoReferidoPor } from './referidos.js';
 import { normalizarTelAR, dniValido, cuitValido, mismoTel, mismoDni, avisarUnaVez } from '../validar.js';
 import { urlPortal, linkVencido, nuevoToken } from './portal-ajustes.js';
@@ -55,6 +55,14 @@ export function setTabChofer(t) {
 }
 function tabpanelChofer(tab, visible, content) {
   return '<div class="tabpanel" data-scope="chofer" data-tab="' + tab + '"' + (visible ? '' : ' style="display:none"') + '>' + content + '</div>';
+}
+
+// ¿Tiene guardado algo de lo que va en "Más datos"? Mira solo lo guardado: la fecha de ingreso que
+// la ficha propone sola (por el primer auto) no cuenta.
+const CAMPOS_MAS_DATOS = ['referidoPorId', 'referidoPor', 'canalOrigen', 'fechaNacimiento', 'rating', 'fechaIngreso', 'nacionalidad', 'estadoCivil', 'referenciaNombre', 'referenciaTel', 'nivelEstudios', 'otrosIngresos', 'ocupacionAnterior', 'experienciaChofer'];
+function tieneMasDatos(d) {
+  const em = d.contactoEmergencia || {};
+  return CAMPOS_MAS_DATOS.some(k => tiene(d[k])) || tiene(em.nombre) || tiene(em.tel) || (d.otrosTelefonos || []).some(t => tiene(t.tel) || tiene(t.etiqueta));
 }
 
 export function driverForm(id) {
@@ -120,7 +128,9 @@ export function driverForm(id) {
   '<label class="f"><span>Teléfono <small>con código de país, ej: +5491155551234</small></span><input id="d_tel" type="tel" value="' + esc(d.tel) + '"></label>' +
   '<div class="two"><label class="f"><span>Domicilio</span><input id="d_dom" value="' + esc(d.domicilio) + '"></label>' +
   '<label class="f"><span>Link de Google Maps <small>opcional</small></span><input id="d_domMaps" type="url" value="' + esc(d.domicilioMaps) + '"></label></div>' +
-  grupo('chofer', 'adic', 'Datos adicionales', 'opcionales: origen, nacimiento, calificación, referencias, estudios', (campoReferidoPor(d) +
+  // Sin grupo(): ese recuerda abierto/cerrado de un chofer a otro, y acá depende de lo que tenga cargado cada uno.
+  '<details class="grupo" id="d_mas"' + (tieneMasDatos(d) ? ' open' : '') + '><summary><b>Más datos</b><span class="small muted">origen, nacimiento, referencias, emergencia, otros teléfonos</span></summary><div class="grupo-c">' +
+  '<div class="sec-t">Datos adicionales</div>' + campoReferidoPor(d) +
   '<label class="f"><span>Referido por otra persona <small>opcional</small></span><input id="d_referidoPor" value="' + esc(d.referidoPor) + '"></label>' +
   '<label class="f"><span>Canal de origen</span><select id="d_canalOrigen" onchange="document.getElementById(\'canalOrigenOtroBox\').style.display=this.value===\'otro\'?\'\':\'none\'"><option value="">Sin especificar</option>' + CANALES_PROSPECTO.map(x => '<option value="' + x[0] + '"' + (d.canalOrigen === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<div id="canalOrigenOtroBox" style="display:' + (d.canalOrigen === 'otro' ? '' : 'none') + '"><label class="f"><span>¿Cuál?</span><input id="d_canalOrigenOtro" value="' + esc(d.canalOrigenOtro) + '"></label></div>' +
@@ -134,11 +144,11 @@ export function driverForm(id) {
   '<div class="two"><label class="f"><span>Nivel de estudios</span><input id="d_estudios" value="' + esc(d.nivelEstudios) + '"></label>' +
   '<label class="f"><span>Otros ingresos</span><input id="d_otrosIngresos" value="' + esc(d.otrosIngresos) + '"></label></div>' +
   '<div class="two"><label class="f"><span>Ocupación anterior</span><input id="d_ocupacion" value="' + esc(d.ocupacionAnterior) + '"></label>' +
-  '<label class="f"><span>Experiencia previa como chofer</span><input id="d_experiencia" value="' + esc(d.experienciaChofer) + '"></label></div>')) +
-  grupo('chofer', 'emerg', 'Contacto de emergencia y otros teléfonos', (d.contactoEmergencia || {}).nombre ? esc(d.contactoEmergencia.nombre) : 'sin cargar', ('<div class="sec-t">Contacto de emergencia</div><div class="two"><label class="f"><span>Nombre</span><input id="d_emerg_nombre" value="' + esc((d.contactoEmergencia || {}).nombre) + '"></label>' +
+  '<label class="f"><span>Experiencia previa como chofer</span><input id="d_experiencia" value="' + esc(d.experienciaChofer) + '"></label></div>' +
+  '<div class="sec-t">Contacto de emergencia</div><div class="two"><label class="f"><span>Nombre</span><input id="d_emerg_nombre" value="' + esc((d.contactoEmergencia || {}).nombre) + '"></label>' +
   '<label class="f"><span>Teléfono</span><input id="d_emerg_tel" type="tel" value="' + esc((d.contactoEmergencia || {}).tel) + '"></label></div>' +
   '<div class="sec-t">Teléfonos adicionales</div><div id="d_tels">' + (d.otrosTelefonos || []).map(telRow).join('') + '</div>' +
-  '<button class="btn sec sm" style="margin-bottom:14px" onclick="addTelRow()">+ Agregar teléfono</button>')) +
+  '<button class="btn sec sm" style="margin-bottom:14px" onclick="addTelRow()">+ Agregar teléfono</button></div></details>' +
   grupo('chofer', 'papeles', 'Papeles y onboarding', 'papeles ' + DOCS.filter(x => d.docs && d.docs[x[0]]).length + '/' + DOCS.length + ' · onboarding ' + ONBOARDING_ITEMS.filter(x => d.onboarding && d.onboarding[x[0]]).length + '/' + ONBOARDING_ITEMS.length, ('<div class="sec-t">Documentación entregada</div>' + DOCS.map(x => '<label class="chk"><input type="checkbox" id="dc_' + x[0] + '"' + (d.docs && d.docs[x[0]] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') +
   '<div class="sec-t">Checklist de onboarding</div>' + ONBOARDING_ITEMS.map(x => '<label class="chk"><input type="checkbox" id="ob_' + x[0] + '"' + (d.onboarding && d.onboarding[x[0]] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('')), !ex) +
   '<div class="sec-t">Archivos</div><div id="files"></div><div id="fstatus" class="small" style="margin:-4px 0 12px;overflow-wrap:anywhere"></div>' +

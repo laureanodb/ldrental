@@ -38,6 +38,7 @@ export const CHANGELOG = [
     'En Más ya no aparecen Glosario, Modo práctica ni Novedades. El glosario se abre desde la ayuda ("?"), el modo práctica desde la pantalla de ingreso, y las novedades salen solas cuando hay algo nuevo.',
     'Importar el seguro de los autos financiados (administrador) ahora está en Más → Revisar y ordenar datos, porque se usa una sola vez. Funciona igual que antes.',
     'Ficha del chofer: si las encuestas están ocultas en Ajustes, tampoco aparecen en la pestaña Historial. No se borró ninguna: si las volvés a mostrar, aparecen de nuevo.',
+    'Ficha del chofer más corta: los datos adicionales, el contacto de emergencia y los otros teléfonos están juntos en "Más datos". Si el chofer ya tiene algo cargado ahí, aparece abierto. No se sacó nada.',
   ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',
