@@ -1,4 +1,4 @@
-// Más → Flota → "Importar el seguro de los autos financiados" (solo administrador): elegir los archivos o pegar el JSON, ver
+// Más → Revisar y ordenar datos → "Importar el seguro de los autos financiados" (solo administrador): elegir los archivos o pegar el JSON, ver
 // qué cambiaría y recién ahí guardar. Las reglas están en ../importar-seguros.js y el formato en docs/FORMATO-SEGUROS.md.
 import { S } from '../state.js';
 import { explicacion } from '../explicacion.js';

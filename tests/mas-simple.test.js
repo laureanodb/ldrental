@@ -100,6 +100,24 @@ describe('Más: menú simple', () => {
     expect(PAGINAS_MAS.get('gastos-generales')).toBe('gastosGeneralesView()');
   });
 
+  it('importar el seguro de los financiados está en "Revisar y ordenar datos", no en Flota', () => {
+    const accion = 'importarSegurosForm()', slug = 'importar-el-seguro-de-los-autos-financiados';
+    const en = titulo => [...grupoDe(titulo).querySelectorAll('.mas-item')].filter(x => x.getAttribute('onclick').endsWith(accion)).length;
+    PAGINAS_MAS.clear(); dibujar();
+    expect(en('Flota')).toBe(0);
+    expect(en('Revisar y ordenar datos')).toBe(1);
+    expect(PAGINAS_MAS.get(slug)).toBe(accion);
+    filtrarMas('seguro de los autos');
+    expect(grupoDe('Revisar y ordenar datos').open).toBe(true);
+    expect([...document.querySelectorAll('.mas-item.coincide')].map(nombre)).toEqual(['Importar el seguro de los autos financiados (vista previa antes de cargar)']);
+    filtrarMas('');
+    // Sigue siendo solo para administradores.
+    S.profilesEnabled = true; S.profile = { id: 'u', rol: 'supervisor', activo: true };
+    PAGINAS_MAS.clear(); dibujar();
+    expect(document.getElementById('app').innerHTML).not.toContain(accion);
+    expect(PAGINAS_MAS.has(slug)).toBe(false);
+  });
+
   it('Glosario, Modo práctica y Novedades no están en el menú, ni con todo a la vista ni buscando', () => {
     for (const todo of [false, true]) {
       mostrarHerramientasAvanzadas(todo); dibujar();

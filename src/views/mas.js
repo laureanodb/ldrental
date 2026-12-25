@@ -123,7 +123,7 @@ export const EN_PARA_CORREGIR = new Set(['revisarDatosView', 'goMas:saluddatos',
 export const FUERA_DEL_MENU = new Set(['glosarioView', 'entrarPractica', 'mostrarNovedades']);
 export const PARA_ORDENAR_DATOS = new Set([
   'historialImportarView', 'reclasificarCompradoresView', 'asignarMultasView', 'inicioContratosView', 'deudasCeroView', 'corregirMontosView',
-  'revisarInstalacion', 'erroresView', 'cargasBotView',
+  'revisarInstalacion', 'erroresView', 'cargasBotView', 'importarSegurosForm',
 ]);
 export { verHerramientasAvanzadas };
 let menu = { ocultas: 0, ordenar: [] };
