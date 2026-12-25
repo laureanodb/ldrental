@@ -1,4 +1,5 @@
-import { preferenciasCard } from '../preferencias.js';
+import { preferenciasCampos } from '../preferencias.js';
+import { grupo } from '../forms/grupos.js';
 import { conExplicacion, explicacion } from '../explicacion.js';
 import { S, ui } from '../state.js';
 import { save } from '../data.js';
@@ -94,18 +95,29 @@ function avisosErroresCard() {
   'Manda una notificación en el momento si falla el bot de WhatsApp, el portal del chofer o la app de un administrador. Les llega a todos los administradores activos que tengan activadas las notificaciones push en su dispositivo. El mismo error no se repite por ' + HORAS_ENTRE_AVISOS + ' horas. Si está apagado no se manda nada: los errores igual quedan en Más → Errores de la app y en Cargas del bot que fallaron.') + '</div>';
 }
 
+// A la vista, lo básico. El resto va en grupos cerrados: los campos siguen en la pantalla, así guardar lee siempre todos.
 export function ajustesCard() {
-  return '<div id="ajustes" oninput="marcarAjustesCambiados(event)" onchange="marcarAjustesCambiados(event)"><h2>Ajustes</h2>' + (isAdmin() ? '<div class="card">' + lineaUltimaCopia() + '<a class="tap small" style="text-decoration:underline" onclick="goMas(\'backup\')">Copia de seguridad</a></div>' : '') + preferenciasCard() + '<div class="card"><div class="small muted" style="margin-bottom:10px">Cuántos días antes querés que un vencimiento se marque como urgente o próximo.</div>' +
+  const admin = isAdmin(), consulta = modoConsultaActivo();
+  const plegado = (clave, titulo, contenido) => grupo('ajustes', clave, titulo, '', contenido);
+  return '<div id="ajustes" oninput="marcarAjustesCambiados(event)" onchange="marcarAjustesCambiados(event)"><h2>Ajustes</h2>' +
+  (admin ? '<div class="card">' + lineaUltimaCopia() + '<a class="tap small" style="text-decoration:underline" onclick="goMas(\'backup\')">Copia de seguridad</a></div>' : '') +
+  pushCard() + avisosErroresCard() + biometricCard() +
+  (admin ? empresaCard() + dolarCard() + datosPagoCard() : '') +
+  // Si está activado queda a la vista, para poder apagarlo.
+  (admin && consulta ? '<div class="card"><div class="sec-t" style="margin-top:0">Modo solo consulta</div>' + modoConsultaCampos() + '</div>' : '') +
+  '<div class="sec-t">Más ajustes</div>' +
+  plegado('limites', admin ? 'Avisos y límites de la flota' : 'Avisos de vencimientos', limitesCampos()) +
+  plegado('indicadores', 'Indicadores de Inicio', indicadoresCampos()) +
+  (admin ? plegado('funciones', 'Funciones opcionales', funcionesCampos()) + plegado('accesos', 'Accesos rápidos', accesosCampos()) : '') +
+  plegado('celular', 'En este celular', preferenciasCampos()) +
+  (admin ? plegado('emergencia', 'Protocolo de emergencia', emergenciaCampos()) + (consulta ? '' : plegado('consulta', 'Modo solo consulta', modoConsultaCampos())) : '') +
+  '</div>' + barraAjustes();
+}
+function limitesCampos() {
+  return '<div class="small muted" style="margin-bottom:10px">Cuántos días antes querés que un vencimiento se marque como urgente o próximo.</div>' +
   '<div class="two"><label class="f"><span>Aviso urgente (días)</span><input id="a_warn" inputmode="numeric" value="' + settings.avisoWarn + '"></label>' +
   '<label class="f"><span>Aviso próximo (días)</span><input id="a_soft" inputmode="numeric" value="' + settings.avisoSoft + '"></label></div>' +
-  '</div>' +
-  '<div class="card"><div class="small muted" style="margin-bottom:10px">Elegí qué indicadores mostrar arriba en Inicio.</div>' +
-  PANEL_KPIS.map(x => '<label class="chk"><input type="checkbox" class="a_kpi" value="' + x[0] + '"' + (settings.panelKpis.includes(x[0]) ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') +
-  '</div>' +
-  pushCard() +
-  avisosErroresCard() +
-  biometricCard() +
-  (isAdmin() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Umbrales y políticas de la flota.</div>' +
+  (isAdmin() ? '<div class="sec-t">Límites de la flota</div>' +
   '<div class="two"><label class="f"><span>Depósito: avisar si baja de <small>%</small></span><input id="a_depPct" inputmode="numeric" value="' + settings.depositoAvisoPct + '"></label>' +
   '<label class="f"><span>Multas: límite acumulado</span><input id="a_multaUmbral" inputmode="numeric" value="' + settings.multaUmbral + '"></label></div>' +
   '<div class="two"><label class="f"><span>Multas: plazo de pago <small>días</small></span><input id="a_multaPlazo" inputmode="numeric" value="' + settings.multaPlazoDias + '"></label>' +
@@ -127,33 +139,41 @@ export function ajustesCard() {
   (featureOculta('indiceSalud') ? '' : '<div class="sec-t">Peso de cada factor del índice de salud <small>%, se normalizan solos</small></div>' +
   '<div class="two"><label class="f"><span>Choferes al día</span><input id="a_pesoAlDia" inputmode="numeric" value="' + settings.pesoIndiceAlDia + '"></label>' +
   '<label class="f"><span>Sin vencimientos urgentes</span><input id="a_pesoUrgentes" inputmode="numeric" value="' + settings.pesoIndiceUrgentes + '"></label></div>' +
-  '<label class="f"><span>Utilización de flota</span><input id="a_pesoUtilizacion" inputmode="numeric" value="' + settings.pesoIndiceUtilizacion + '"></label>') +
-  conExplicacion('<div class="sec-t">Funciones opcionales</div>', 'Marcá las que quieras ver y desmarcá las que no uses. Ocultar una función no borra sus datos: la podés volver a mostrar cuando quieras.') +
-  FEATURES_TOGGLEABLES.map(x => '<label class="chk"><input type="checkbox" class="a_feat" value="' + x[0] + '"' + (featureOculta(x[0]) ? '' : ' checked') + '><span>' + x[1] + '</span></label>').join('') +
-  conExplicacion('<div class="sec-t">Accesos rápidos de arriba</div>', 'Elegí las acciones que aparecen arriba a la derecha (en el celular, como íconos al lado de la lupa). Buscar ya está siempre a mano.') +
-  [0, 1, 2].map(i => '<label class="f"><span>Botón ' + (i + 1) + (i === 2 ? ' (principal)' : '') + '</span><select id="a_fab' + i + '">' + FAB_OPCIONES.map(x => '<option value="' + x[0] + '"' + ((settings.fabAcciones || [])[i] === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>').join('') +
-  '</div>' : '') +
-  (isAdmin() ? '<div class="card"><div class="small muted" style="margin-bottom:10px">Nombre, teléfono y logo que aparecen en el login, el panel y los QR de los autos.</div>' +
+  '<label class="f"><span>Utilización de flota</span><input id="a_pesoUtilizacion" inputmode="numeric" value="' + settings.pesoIndiceUtilizacion + '"></label>') : '');
+}
+function indicadoresCampos() {
+  return '<div class="small muted" style="margin-bottom:10px">Elegí qué indicadores mostrar arriba en Inicio.</div>' +
+  PANEL_KPIS.map(x => '<label class="chk"><input type="checkbox" class="a_kpi" value="' + x[0] + '"' + (settings.panelKpis.includes(x[0]) ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('');
+}
+function funcionesCampos() {
+  return explicacion('Marcá las que quieras ver y desmarcá las que no uses. Ocultar una función no borra sus datos: la podés volver a mostrar cuando quieras.') +
+  FEATURES_TOGGLEABLES.map(x => '<label class="chk"><input type="checkbox" class="a_feat" value="' + x[0] + '"' + (featureOculta(x[0]) ? '' : ' checked') + '><span>' + x[1] + '</span></label>').join('');
+}
+function accesosCampos() {
+  return explicacion('Elegí las acciones que aparecen arriba a la derecha (en el celular, como íconos al lado de la lupa). Buscar ya está siempre a mano.') +
+  [0, 1, 2].map(i => '<label class="f"><span>Botón ' + (i + 1) + (i === 2 ? ' (principal)' : '') + '</span><select id="a_fab' + i + '">' + FAB_OPCIONES.map(x => '<option value="' + x[0] + '"' + ((settings.fabAcciones || [])[i] === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>').join('');
+}
+function empresaCard() {
+  return '<div class="card"><div class="small muted" style="margin-bottom:10px">Nombre, teléfono y logo que aparecen en el login, el panel y los QR de los autos.</div>' +
   '<label class="f"><span>Nombre de la empresa</span><input id="a_companyName" value="' + esc(settings.companyName) + '"></label>' +
   '<label class="f"><span>Teléfono de WhatsApp <small>para QR de reporte</small></span><input id="a_companyPhone" type="tel" placeholder="ej: 11 2233-4455" value="' + esc(settings.companyPhone) + '"></label>' +
   (settings.companyLogo ? '<div class="row" style="margin-bottom:10px;align-items:center"><img src="' + settings.companyLogo + '" alt="" style="height:36px"><button class="btn sec sm" onclick="quitarLogo()">Quitar logo</button></div>' : '') +
   '<label class="btn sec block filebtn" style="margin-bottom:10px">' + (settings.companyLogo ? 'Cambiar logo' : 'Subir logo') + '<input id="logoIn" type="file" accept="image/*" onchange="subirLogo(this)"></label>' +
-  '</div>' : '') +
-  (isAdmin() ? dolarCard() + datosPagoCard() : '') +
-  (isAdmin() ? '<div class="card">' + conExplicacion('<div class="sec-t" style="margin-top:0">Protocolo de emergencia</div>', 'Se muestra a todos los usuarios y a los choferes en su portal.') +
-  '<label class="f"><span>Teléfono de emergencia</span><input id="a_telEmergencia" type="tel" value="' + esc(settings.telefonoEmergencia) + '"></label>' +
-  '<label class="f"><span>Pasos a seguir</span><textarea id="a_protocoloEmergencia" placeholder="ej: 1) Ponerse a salvo. 2) Llamar al teléfono de emergencia. 3) Sacar fotos si es seguro hacerlo...">' + esc(settings.protocoloEmergencia) + '</textarea></label>' +
-  '</div>' : '') +
-  (isAdmin() ? modoConsultaCard() : '') + '</div>' + barraAjustes();
+  '</div>';
 }
-function modoConsultaCard() {
+function emergenciaCampos() {
+  return explicacion('Se muestra a todos los usuarios y a los choferes en su portal.') +
+  '<label class="f"><span>Teléfono de emergencia</span><input id="a_telEmergencia" type="tel" value="' + esc(settings.telefonoEmergencia) + '"></label>' +
+  '<label class="f"><span>Pasos a seguir</span><textarea id="a_protocoloEmergencia" placeholder="ej: 1) Ponerse a salvo. 2) Llamar al teléfono de emergencia. 3) Sacar fotos si es seguro hacerlo...">' + esc(settings.protocoloEmergencia) + '</textarea></label>';
+}
+function modoConsultaCampos() {
   const activo = modoConsultaActivo();
   const hasta = modoConsultaHasta();
   const txt = hasta ? new Date(hasta).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-  return '<div class="card">' + conExplicacion('<div class="sec-t" style="margin-top:0">Modo solo consulta</div>', 'Bloquea guardar y eliminar para todos, por un tiempo. Útil para revisar datos sin riesgo de cambios accidentales.') +
+  return explicacion('Bloquea guardar y eliminar para todos, por un tiempo. Útil para revisar datos sin riesgo de cambios accidentales.') +
   (activo ? '<div class="row between" style="margin-bottom:10px"><span>Activado hasta ' + esc(txt) + '</span><button class="btn sec sm" onclick="desactivarModoConsultaUI()">Desactivar</button></div>' :
   '<div class="two"><select id="a_consultaHoras"><option value="1">1 hora</option><option value="4">4 horas</option><option value="24">24 horas</option></select>' +
-  '<button class="btn sec" onclick="activarModoConsultaUI()">Activar</button></div>') + '</div>';
+  '<button class="btn sec" onclick="activarModoConsultaUI()">Activar</button></div>');
 }
 export function activarModoConsultaUI() {
   const horas = +val('a_consultaHoras') || 1;

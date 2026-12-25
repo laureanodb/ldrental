@@ -1,7 +1,7 @@
 // Preferencias de este celular: con qué pantalla abre la app y los filtros de
 // cada lista, que quedan como los dejaste la última vez.
 import { ui } from './state.js';
-import { conExplicacion } from './explicacion.js';
+import { explicacion } from './explicacion.js';
 
 const KEY_FILTROS = 'ld-filtros', KEY_INICIO = 'ld-inicio';
 const FILTROS = ['filterCar', 'showVendidos', 'showInactivos', 'showProspectos', 'mantProveedor', 'mantDesde', 'mantHasta', 'mantAuto', 'mantItem', 'mantTipo', 'mantOrden',
@@ -32,12 +32,12 @@ export function pantallaInicio() { try { return localStorage.getItem(KEY_INICIO)
 export function elegirPantallaInicio(v) {
   try { localStorage.setItem(KEY_INICIO, v); } catch (e) {}
 }
-export function preferenciasCard() {
+export function preferenciasCampos() {
   const ini = pantallaInicio();
-  return '<div class="card">' + conExplicacion('<div class="sec-t" style="margin-top:0">En este celular</div>', 'Con qué pantalla abre la app. Los filtros de cada lista (autos, choferes, cobros, pañol, multas…) quedan como los dejaste.') +
+  return explicacion('Con qué pantalla abre la app. Los filtros de cada lista (autos, choferes, cobros, pañol, multas…) quedan como los dejaste.') +
     '<label class="f"><span>Al abrir la app mostrar</span><select onchange="elegirPantallaInicio(this.value);toast(\'Listo: la próxima vez abre en \' + this.options[this.selectedIndex].text)">' +
     PANTALLAS_INICIO.map(([k, l]) => '<option value="' + k + '"' + (k === ini ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
-    '<button class="btn sec block" onclick="limpiarFiltrosGuardados()">Borrar los filtros guardados</button></div>';
+    '<button class="btn sec block" onclick="limpiarFiltrosGuardados()">Borrar los filtros guardados</button>';
 }
 export function limpiarFiltrosGuardados() {
   try { localStorage.removeItem(KEY_FILTROS); } catch (e) {}

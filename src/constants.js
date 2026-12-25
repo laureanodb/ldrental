@@ -33,6 +33,7 @@ export const CHANGELOG = [
     'Más quedó más corto: a la vista está lo de todos los días, y lo demás va en grupos que se abren al tocarlos. No se sacó nada, y con el buscador de arriba encontrás todo.',
     'Menos texto en las pantallas: las explicaciones ahora están detrás de un botón "?". Tocalo para leerlas y tocalo de nuevo para cerrarlas.',
     'Una sola lista para revisar datos: "Para corregir" ahora está a la vista en Más, con cuántos hay al lado. Las otras pantallas para revisar datos se abren desde ahí, al final de la lista.',
+    'Ajustes quedó más corto: a la vista está lo básico, y lo demás se abre al tocarlo. No se sacó nada.',
   ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',
