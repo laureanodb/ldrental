@@ -1,6 +1,7 @@
 // "Resultado por mes": lo que entró, lo que salió en gastos de autos, los gastos generales aparte y lo que quedó. Solo muestra:
 // los números salen de resultadoPorMes (la misma cuenta que la rentabilidad) y cada uno se toca para ver sus movimientos.
 import { ui } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, iso, today } from '../utils.js';
 import { canVerFinanzas } from '../roles.js';
 import { resultadoPorMes } from '../calc.js';
@@ -40,8 +41,7 @@ export function viewResultadoMes() {
   const unMes = /^\d{4}-\d{2}$/.test(elegido), opciones = [...new Set(conDatos.concat(actual, unMes ? elegido : []))].sort().reverse();
   const opcion = (v, l) => '<option value="' + v + '"' + (elegido === v ? ' selected' : '') + '>' + esc(l) + '</option>';
   return '<h1>Resultado por mes</h1><p class="sub">Lo que entró, lo que salió y lo que quedó</p>' +
-    '<label class="f"><span>Qué meses ver</span><select id="resultado_mes" onchange="ui.resultadoMes=this.value;render()">' + opcion('6', 'Los últimos 6 meses') + opcion('12', 'Los últimos 12 meses') + opciones.map(m => opcion(m, nombreMes(m))).join('') + '</select></label>' +
-    '<div class="small muted" style="margin:0 2px 8px">Quedó = entró − gastos de autos − gastos generales. En dólares, cada movimiento al dólar de su día; al lado, en pesos.</div>' +
+    conExplicacion('<label class="f"><span>Qué meses ver</span><select id="resultado_mes" onchange="ui.resultadoMes=this.value;render()">' + opcion('6', 'Los últimos 6 meses') + opcion('12', 'Los últimos 12 meses') + opciones.map(m => opcion(m, nombreMes(m))).join('') + '</select></label>', 'Quedó = entró − gastos de autos − gastos generales. En dólares, cada movimiento al dólar de su día; al lado, en pesos.', 'campo') +
     (unMes ? [elegido] : ultimos(elegido === '12' ? 12 : 6)).map(m => tarjetaMes(m, meses.get(m))).join('') +
     (sinFecha ? '<div class="small" style="color:var(--warn);margin:0 2px 8px">Hay ' + sinFecha + (sinFecha === 1 ? ' movimiento' : ' movimientos') + ' sin una fecha válida: no están en ningún mes.</div>' : '') +
     '<details class="card" id="resultado_reglas"><summary class="small" style="cursor:pointer"><b>Qué cuenta y por qué puede no dar igual que Cierre de mes</b></summary><div class="small muted">' +

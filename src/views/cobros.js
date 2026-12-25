@@ -1,4 +1,5 @@
 import { botonCambiosCobros } from '../forms/historial-cambios-ui.js';
+import { conExplicacion } from '../explicacion.js';
 import { telWa } from '../telefono.js';
 import { S, ui } from '../state.js';
 import { esc, money, moneyUSD, fdate, num1, parse, today, days, iso } from '../utils.js';
@@ -82,7 +83,8 @@ export function viewCobros() {
   h += '<h2>Estado de cada auto</h2>';
   if (nAvisar) h += '<div class="small muted" style="margin:-4px 0 8px">' + nAvisar + (nAvisar === 1 ? ' chofer para avisarle hoy' : ' choferes para avisarles hoy') + ' por WhatsApp: tienen el botón de WhatsApp al lado de Cobrar.</div>';
   if (!act.length && !finSinPagos.length) h += '<div class="card empty">Cuando tengas autos alquilados o financiados con chofer, van a aparecer acá.</div>';
-  if (finSinPagos.length) h += '<div class="card small muted" style="margin-bottom:10px">' + finSinPagos.length + (finSinPagos.length === 1 ? ' financiado no entra' : ' financiados no entran') + ' en esta lista de cobro: sus pagos se siguen en otra app. En la ficha del auto podés prender "Registrar pagos en esta app" cuando quieras llevarlos acá.</div>';
+  if (finSinPagos.length) h += '<div class="card small muted" style="margin-bottom:10px">' + conExplicacion('<span>' + finSinPagos.length + (finSinPagos.length === 1 ? ' financiado no entra' : ' financiados no entran') + ' en esta lista</span>',
+    'Sus pagos se siguen en otra app. En la ficha del auto podés prender "Registrar pagos en esta app" cuando quieras llevarlos acá.') + '</div>';
   filas.forEach(x => {
     const c = x.c, i = x.i, d = x.d, r = x.r;
     const mon = c.tipo === 'financiado' ? moneyUSD : money;
@@ -96,7 +98,7 @@ export function viewCobros() {
   '<select onchange="ui.filtroCobrosMetodo=this.value;render()"><option value="">Todos los métodos</option>' + METODOS_COBRO.map(m => '<option value="' + m[0] + '"' + (ui.filtroCobrosMetodo === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select></div>';
   h += botonCambiosCobros(); // historial de cambios de los cobros (admin y operador)
   const P = S.payments.filter(p => (!ui.filterCar || p.carId === ui.filterCar) && (!ui.filtroCobrosMetodo || p.metodo === ui.filtroCobrosMetodo)).sort((a, b) => (a.fecha === b.fecha ? (b.id > a.id ? 1 : b.id < a.id ? -1 : 0) : b.fecha > a.fecha ? 1 : -1));
-  if (!P.length) h += '<div class="card muted">Todavía no hay cobros registrados' + (ui.filterCar || ui.filtroCobrosMetodo ? ' con estos filtros' : '') + '.' + (!S.payments.length && act.some(x => x.i.debt > 0) ? ' Por eso la deuda de cada auto (arriba y en el Panel) es todo el alquiler esperado desde el inicio de su contrato. Si los contratos no empezaron en esa fecha, corregila en Más → Cobros y facturación → Inicio de los contratos.' : '') + '</div>';
+  if (!P.length) h += '<div class="card muted">Todavía no hay cobros registrados' + (ui.filterCar || ui.filtroCobrosMetodo ? ' con estos filtros' : '') + '.' + (!S.payments.length && act.some(x => x.i.debt > 0) ? conExplicacion('<span class="small muted">Por qué ya figura deuda</span>', 'La deuda de cada auto (arriba y en el Panel) es todo el alquiler esperado desde el inicio de su contrato. Si los contratos no empezaron en esa fecha, corregila en Más → Cobros y facturación → Inicio de los contratos.') : '') + '</div>';
   P.slice(0, 40).forEach(p => {
     const c = carById(p.carId);
     const editable = puedeEditarCobro(p);

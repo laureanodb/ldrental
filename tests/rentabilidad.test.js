@@ -7,7 +7,7 @@ import { setQueue } from '../src/offline.js';
 import { money } from '../src/utils.js';
 import { autosSinRoiEnDolares, costoTotalAuto, gastosRepuestosPorAuto, gastosSinAuto, mejorPeorMesAuto, porcentajePerdidaGanancia, rankingRoiAutos, rentabilidadAuto, repartoSocios, tableroSemanal } from '../src/calc.js';
 import { desgloseCobradoPorChofer } from '../src/asignaciones.js';
-import { viewReportes } from '../src/views/reportes.js';
+import { reportesCompleto as viewReportes } from './helpers/reportes.js';
 import { listTablero } from '../src/views/tablero.js';
 import { multaForm, saveMulta, descontarMultaDeDeposito } from '../src/forms/multa.js';
 import { precioMinimoVenta } from '../src/forms/compras.js';

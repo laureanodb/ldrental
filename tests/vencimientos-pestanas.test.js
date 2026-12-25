@@ -235,7 +235,7 @@ describe('barra de abajo y Más', () => {
     ui.tab = 'mas'; ui.masView = '';
     const d = dom(viewMas());
     const acciones = [...d.querySelector('.mas-grupo').querySelectorAll('.mas-item')].map(x => x.getAttribute('onclick'));
-    ["goMas('multas')", "go('cobros')", "goMas('segurosflota')", "goMas('ajustes')"].forEach((a, i) => {
+    ["go('cobros')", 'gastosGeneralesView()', "goMas('multas')", "goMas('segurosflota')", "goMas('paracorregir')", "goMas('reportes')", "goMas('ajustes')"].forEach((a, i) => {
       expect(acciones[i]).toContain(a);
       expect([...d.querySelectorAll('.mas-item')].filter(x => x.getAttribute('onclick').endsWith(a)).length).toBe(1);
     });

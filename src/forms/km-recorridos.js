@@ -2,6 +2,7 @@
 // para agregar, editar y anular filas, y la carga de una misma semana para toda la flota. Las cuentas están en
 // supabase/functions/_shared/km-recorridos.js. Las filas van dentro del auto, en `kmRecorridos`; nunca se borran.
 import { S } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, val, uid, iso, today, fdate } from '../utils.js';
 import { openModal, closeModal, volverDeForm, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -51,7 +52,7 @@ export function seccionKmRecorridos(c) {
   const L = (c.kmRecorridos || []).filter(r => r && r.desde && r.hasta).sort((a, b) => b.desde.localeCompare(a.desde)), editable = puedeCargarKm();
   const linea = (l, v) => '<div class="row between small" style="padding:2px 0"><span class="muted">' + l + '</span><span>' + v + '</span></div>';
   const plegado = (titulo, cuerpo) => '<details style="margin-bottom:8px"><summary class="small muted" style="cursor:pointer">' + titulo + '</summary>' + cuerpo + '</details>';
-  let h = '<div class="sec-t">Km recorridos</div><div class="small muted" style="margin-bottom:8px">Lo que anduvo el auto según el GPS o cargado a mano. No cambia el kilometraje del tablero.</div>';
+  let h = conExplicacion('<div class="sec-t">Km recorridos</div>', 'Lo que anduvo el auto según el GPS o cargado a mano. No cambia el kilometraje del tablero.');
   const P = promedioDiario(c, iso(today()));
   const prom = x => (x ? '<b>' + miles(x.promedio) + ' km</b> <span class="muted">(' + miles(x.km) + ' km en ' + x.dias + (x.dias === 1 ? ' día cargado)' : ' días cargados)') + '</span>' : 'sin datos');
   if (P.inicio) h += '<div class="card">' + linea('Promedio por día, últimos 30 días', prom(P.ultimos30)) + linea('Promedio por día desde el ' + fdate(P.inicio.desde), prom(P.inicio)) + '</div>';

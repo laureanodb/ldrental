@@ -2,6 +2,7 @@
 // 1) Preparar las asignaciones actuales (vista previa y confirmar).
 // 2) Importar planillas (CSV o Excel) de tramos, cambios de tarifa, otras deudas y pagos.
 import { S, ui } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, uid, iso, today, money, fdate } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, guardarImportacion, auditarImportacion, remove } from '../data.js';
@@ -22,14 +23,12 @@ export function historialImportarView() {
   const prep = planPrepararAsignaciones();
   const tipo = ui.importarTipo || 'tramos';
   openModal('<h3>Historial de choferes: preparar e importar</h3>' +
-    '<div class="sec-t" style="margin-top:0">1. Preparar las asignaciones actuales</div>' +
-    '<div class="small muted" style="margin-bottom:8px">Cada auto alquilado con chofer queda con su asignación activa (para atar los cobros) y la tarifa actual como primera tarifa. La deuda no cambia.</div>' +
+    conExplicacion('<div class="sec-t" style="margin-top:0">1. Preparar las asignaciones actuales</div>', 'Cada auto alquilado con chofer queda con su asignación activa (para atar los cobros) y la tarifa actual como primera tarifa. La deuda no cambia.') +
     (prep.length ? '<div class="card" style="margin-bottom:8px;max-height:220px;overflow:auto">' + prep.map(x => '<div class="row between small" style="padding:3px 0"><span><b>' + esc(x.c.patente) + '</b> · ' + esc(driverName(x.c.choferId)) + ' · desde ' + fdate(x.c.inicio) + '</span><span class="muted">' + money(x.c.monto) + ' · deuda ' + money(calc(x.c).debt) + ' (igual)</span></div>').join('') + '</div>' +
       '<button class="btn block" onclick="confirmarPrepararAsignaciones()">Preparar ' + prep.length + (prep.length === 1 ? ' auto' : ' autos') + '</button>'
       : '<div class="small" style="color:var(--ok);margin-bottom:8px">✓ Todos los autos alquilados con chofer ya tienen su asignación preparada.</div>') +
     '<div class="sec-t">2. Importar desde una planilla</div>' +
-    '<label class="f"><span>¿Qué planilla?</span><select id="ia_tipo" onchange="ui.importarTipo=this.value;historialImportarView()">' + Object.entries(PLANILLAS).map(([k, p]) => '<option value="' + k + '"' + (k === tipo ? ' selected' : '') + '>' + p.titulo + '</option>').join('') + '</select></label>' +
-    '<div class="small muted" style="margin-bottom:8px">Columnas: ' + PLANILLAS[tipo].columnas.map(c => c.replace(/_/g, ' ')).join(', ') + '. Obligatorias: ' + PLANILLAS[tipo].obligatorias.map(c => c.replace(/_/g, ' ')).join(', ') + '. Fechas DD/MM/AAAA; montos con o sin puntos.</div>' +
+    conExplicacion('<label class="f"><span>¿Qué planilla?</span><select id="ia_tipo" onchange="ui.importarTipo=this.value;historialImportarView()">' + Object.entries(PLANILLAS).map(([k, p]) => '<option value="' + k + '"' + (k === tipo ? ' selected' : '') + '>' + p.titulo + '</option>').join('') + '</select></label>', 'Columnas: ' + PLANILLAS[tipo].columnas.map(c => c.replace(/_/g, ' ')).join(', ') + '. Obligatorias: ' + PLANILLAS[tipo].obligatorias.map(c => c.replace(/_/g, ' ')).join(', ') + '. Fechas DD/MM/AAAA; montos con o sin puntos.', 'campo') +
     '<div class="row" style="gap:8px;margin-bottom:10px"><button class="btn sec sm" onclick="bajarPlantillaHistorial(\'' + tipo + '\')">Bajar plantilla de ejemplo</button>' +
     '<label class="btn sec sm filebtn">Elegir archivo (CSV o Excel)<input id="ia_file" type="file" accept=".csv,.xlsx,.xls,text/csv" onchange="leerPlanillaHistorial(\'' + tipo + '\')"></label></div>' +
     '<div id="ia_prev"></div>' +

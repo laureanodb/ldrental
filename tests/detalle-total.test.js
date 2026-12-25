@@ -10,7 +10,7 @@ import { metaSemanal } from '../src/forms/meta-semanal.js';
 import { detalleTotal, verDetalleTotal } from '../src/forms/detalle-total.js';
 import { fichaActual, instalarRutas } from '../src/rutas.js';
 import { viewPanel } from '../src/views/panel.js';
-import { viewReportes } from '../src/views/reportes.js';
+import { reportesCompleto as viewReportes } from './helpers/reportes.js';
 import { listTablero, viewTablero } from '../src/views/tablero.js';
 import { money, moneyUSD } from '../src/utils.js';
 import { leerSerie } from '../supabase/functions/_shared/dolar.js';

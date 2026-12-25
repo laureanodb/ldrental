@@ -3,6 +3,7 @@
 // no tienen una consulta que la app pueda hacer sola (piden código de seguridad), así que
 // la app copia la patente, abre la página oficial y vos anotás si está al día o cuánto debe.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, val, uid, iso, today, fdate, money, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -40,7 +41,7 @@ export function consultaPatenteView() {
   const A = autos(), pend = pendientes(), deuda = conDeuda();
   const total = deuda.reduce((s, c) => s + (+ultima(c).monto || 0), 0);
   let h = '<h3>Deuda de patente</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">La app te lleva auto por auto: copia la patente, abre la página de AGIP, ARBA o el municipio, y vos anotás si está al día o cuánto debe. Elegí en cada auto dónde paga patente.</div>';
+    explicacion('La app te lleva auto por auto: copia la patente, abre la página de AGIP, ARBA o el municipio, y vos anotás si está al día o cuánto debe. Elegí en cada auto dónde paga patente.');
   if (!A.length) { openModal(h + '<div class="card">Todavía no hay autos cargados.</div><button class="btn sec block" onclick="closeModal()">Cerrar</button>'); return; }
   h += '<div class="grid" style="margin-bottom:10px"><div class="kpi ' + (pend.length ? 'warn' : 'ok') + '"><div class="n">' + (A.length - pend.length) + ' de ' + A.length + '</div><div class="l">Consultados (últimos ' + diasLimite() + ' días)</div></div>' +
     '<div class="kpi ' + (deuda.length ? 'bad' : '') + '"><div class="n">' + money(total) + '</div><div class="l">' + deuda.length + (deuda.length === 1 ? ' auto con deuda' : ' autos con deuda') + '</div></div></div>' +
@@ -102,7 +103,7 @@ export async function resultadoPatente(i, resultado) {
   if (resultado === 'al_dia') { await anotar(carId, { resultado: 'al_dia', monto: 0 }); pasoPatente(i + 1); return; }
   const c = de('cars', 'id', carId)[0];
   openModal('<h3>Deuda de patente · ' + esc(c.patente) + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Anotá el total que figura como deuda. Si querés, poné qué cuotas son y hasta cuándo se puede pagar sin recargo.</div>' +
+    explicacion('Anotá el total que figura como deuda. Si querés, poné qué cuotas son y hasta cuándo se puede pagar sin recargo.') +
     '<div class="two"><label class="f"><span>Total adeudado</span><input id="rp_monto" inputmode="decimal"></label>' +
     '<label class="f"><span>Vence <small>opcional</small></span><input id="rp_venc" type="date"></label></div>' +
     '<label class="f"><span>Cuotas o detalle <small>opcional</small></span><input id="rp_nota" placeholder="ej: cuotas 7 y 8 de 2026"></label>' +
@@ -130,7 +131,7 @@ export function gastoPatente(carId) {
 export function lugaresPatenteView() {
   const extra = settings.patenteLugares || [];
   openModal('<h3>Dónde se paga la patente</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">AGIP y ARBA ya están. En Provincia, los autos con muchos años pagan la patente en el municipio: agregalo acá con el link oficial de consulta.</div>' +
+    explicacion('AGIP y ARBA ya están. En Provincia, los autos con muchos años pagan la patente en el municipio: agregalo acá con el link oficial de consulta.') +
     extra.map(l => '<div class="card row between" style="gap:8px"><div style="min-width:0"><b>' + esc(l.nombre) + '</b><div class="small muted" style="overflow-wrap:anywhere">' + esc(l.url) + '</div></div><button class="btn danger sm" onclick="quitarLugarPatente(\'' + esc(l.id) + '\')">Quitar</button></div>').join('') +
     '<div class="sec-t">Agregar un municipio</div><div class="two"><label class="f"><span>Nombre</span><input id="lp_nombre" placeholder="ej: Municipio de Morón"></label><label class="f"><span>Link oficial</span><input id="lp_url" placeholder="https://…"></label></div>' +
     '<label class="f"><span>Consultar cada cuántos días</span><input id="lp_dias" inputmode="numeric" value="' + diasLimite() + '"></label>' +

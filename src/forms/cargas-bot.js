@@ -2,6 +2,7 @@
 // que ninguna carga se pierda sin que nadie se entere. Los guarda el bot en app_errores (ver _shared/fallos-bot.js).
 // Marcar una como resuelta no toca el fallo ni carga nada: agrega una fila con la marca, quién y cuándo.
 import { S, sb } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { isAdmin } from '../roles.js';
@@ -44,7 +45,7 @@ async function dibujar() {
 }
 export async function cargasBotView() {
   if (!isAdmin()) { toast('Solo un administrador puede ver esta lista', 'error'); return; }
-  openModal('<h3>Cargas del bot que fallaron</h3><div class="small muted" style="margin-bottom:8px">Mensajes de WhatsApp que el bot no pudo procesar en los últimos 90 días. Cargá a mano lo que falte y marcalo como resuelto.</div><div id="cb_lista"><span class="small muted">Cargando…</span></div>');
+  openModal('<h3>Cargas del bot que fallaron</h3>' + explicacion('Mensajes de WhatsApp que el bot no pudo procesar en los últimos 90 días. Cargá a mano lo que falte y marcalo como resuelto.') + '<div id="cb_lista"><span class="small muted">Cargando…</span></div>');
   if (!sb) { document.getElementById('cb_lista').textContent = 'No disponible.'; return; }
   await dibujar();
 }

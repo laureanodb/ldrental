@@ -1,6 +1,7 @@
 // Ficha técnica por modelo: qué aceite, filtros, pastillas, lámparas, cubiertas y batería
 // usa cada modelo. Se carga una vez y vale para todos los autos de la misma marca y modelo.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, iso, today, fdate } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
@@ -33,7 +34,7 @@ function modelos() {
 export function fichasModeloView() {
   const M = modelos();
   const sinModelo = S.cars.filter(c => !c.vendido && !claveModelo(c)).length;
-  let h = '<h3>Ficha técnica por modelo</h3><div class="small muted" style="margin-bottom:10px">Cargá una vez qué repuestos y medidas usa cada modelo y lo ves en la ficha de todos los autos iguales.</div>';
+  let h = '<h3>Ficha técnica por modelo</h3>' + explicacion('Cargá una vez qué repuestos y medidas usa cada modelo y lo ves en la ficha de todos los autos iguales.');
   h += M.length ? M.map(m => {
     const f = fichas()[m.clave], n = llenos(f);
     return '<div class="card tap row between" onclick="fichaModeloForm(\'' + encodeURIComponent(m.clave) + '\')" style="gap:8px"><div style="min-width:0"><b>' + esc(m.nombre) + '</b><div class="small muted">' + m.autos.length + (m.autos.length === 1 ? ' auto' : ' autos') + ': ' + m.autos.map(c => esc(c.patente)).join(', ') + '</div></div>' +

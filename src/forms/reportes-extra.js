@@ -2,6 +2,7 @@
 // tipo de aviso, cuánto duran los choferes según edad y experiencia, km de la
 // flota por semana, services hechos a tiempo y el chequeo trimestral con IA.
 import { S } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { esc, val, iso, today, fdate, num1, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { de } from '../memo.js';
@@ -47,7 +48,7 @@ export function tiemposRespuestaView() {
   const max = Math.max(1, ...L.map(t => t.promedio || 0));
   const abiertos = alerts().length;
   openModal('<h3>Cuánto tardás en resolver</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Últimos 4 meses, en días, desde que llega el pedido hasta que lo resolvés. Hoy tenés ' + abiertos + ' avisos abiertos en Vencimientos.</div>' +
+    '<div style="margin-bottom:10px">' + conExplicacion('<span class="small muted">Últimos 4 meses. Hoy tenés ' + abiertos + ' avisos abiertos en Vencimientos.</span>', 'En días, desde que llega el pedido hasta que lo resolvés.') + '</div>' +
     (L.length ? L.map(t => '<div class="card"><div class="row between"><b>' + esc(t.tipo) + '</b><b>' + (t.promedio != null ? num1(t.promedio) + ' d' : '—') + '</b></div>' +
       (t.promedio != null ? barra(t.promedio / max * 100, t.promedio > 7 ? 'var(--bad)' : t.promedio > 2 ? 'var(--warn)' : 'var(--ok)') : '') +
       '<div class="small muted">' + t.resueltos.length + ' resueltos' + (t.pendientes ? ' · ' + t.pendientes + ' sin resolver' : '') + (t.peor ? ' · el más lento: ' + t.peor.d + ' d (' + esc(t.peor.quien || '') + ')' : '') + '</div></div>').join('')
@@ -95,7 +96,7 @@ export function duracionChoferesView() {
       '<div class="small muted">' + x.n + (x.n === 1 ? ' chofer' : ' choferes') + ' · ' + x.activos + ' siguen' + (x.n < 3 ? ' · pocos datos todavía' : '') + '</div></div>').join('');
   };
   openModal('<h3>Cuánto duran los choferes</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Tiempo promedio con la empresa (de los que siguen, hasta hoy). La edad es la que tenían al entrar. La experiencia sale del campo "Experiencia previa como chofer" (ej: "2 años", "no").</div>' +
+    explicacion('Tiempo promedio con la empresa (de los que siguen, hasta hoy). La edad es la que tenían al entrar. La experiencia sale del campo "Experiencia previa como chofer" (ej: "2 años", "no").') +
     (r.filas.length ? tabla('Según la edad', r.edad) + tabla('Según la experiencia previa', r.exp) : '<div class="card empty">Faltan datos: fecha de ingreso de los choferes.</div>') + cerrar);
 }
 
@@ -143,7 +144,7 @@ export function kmFlotaView() {
   const tend = ant4 ? (ult4 - ant4) / ant4 * 100 : null;
   const autos = S.cars.filter(c => !c.vendido && isContract(c)).length;
   openModal('<h3>Km de la flota por semana</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Si un auto tiene km recorridos cargados en esa semana (GPS o a mano), se usan esos. Si no, sale del odómetro (cobros, portal, ficha), repartido parejo entre dos lecturas. Debajo de cada semana dice de dónde salió. La semana actual puede verse baja hasta la próxima carga.</div>' +
+    explicacion('Si un auto tiene km recorridos cargados en esa semana (GPS o a mano), se usan esos. Si no, sale del odómetro (cobros, portal, ficha), repartido parejo entre dos lecturas. Debajo de cada semana dice de dónde salió. La semana actual puede verse baja hasta la próxima carga.') +
     '<div class="grid" style="margin-bottom:10px"><div class="kpi"><div class="n">' + Math.round(ult4 / 4).toLocaleString('es-AR') + '</div><div class="l">Km por semana (últ. 4)</div></div>' +
     '<div class="kpi ' + (tend == null ? '' : tend < -10 ? 'bad' : tend > 10 ? 'ok' : '') + '"><div class="n">' + (tend == null ? '—' : (tend > 0 ? '+' : '') + Math.round(tend) + '%') + '</div><div class="l">vs. las 4 anteriores</div></div>' +
     '<div class="kpi"><div class="n">' + (autos ? Math.round(ult4 / 4 / autos).toLocaleString('es-AR') : '—') + '</div><div class="l">Km por auto trabajando</div></div></div>' +
@@ -181,7 +182,7 @@ export function servicesATiempoView() {
   }));
   const nombreMes = k => new Date(k + '-02').toLocaleDateString('es-AR', { month: 'long' });
   openModal('<h3>Services hechos a tiempo</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Un service está a tiempo si se hizo antes de pasarse 500 km o una semana de lo que marca el plan del auto.</div>' +
+    explicacion('Un service está a tiempo si se hizo antes de pasarse 500 km o una semana de lo que marca el plan del auto.') +
     '<div class="grid" style="margin-bottom:10px"><div class="kpi ' + (tot.h && tot.t / tot.h < 0.8 ? 'warn' : '') + '"><div class="n">' + (tot.h ? Math.round(tot.t / tot.h * 100) + '%' : '—') + '</div><div class="l">A tiempo (6 meses)</div></div>' +
     '<div class="kpi ' + (vencidosHoy.length ? 'bad' : 'ok') + '"><div class="n">' + vencidosHoy.length + '</div><div class="l">Autos con algo vencido hoy</div></div></div>' +
     L.map(r => '<div class="card"><div class="row between"><b style="text-transform:capitalize">' + esc(nombreMes(r.mes)) + '</b><span>' + (r.hechos ? r.aTiempo + ' de ' + r.hechos + ' a tiempo' : 'sin services') + '</span></div>' +
@@ -251,7 +252,7 @@ function diagnosticoBasico(m, resp) {
 export function chequeoView() {
   const ult = chequeos().slice(-1)[0];
   openModal('<h3>Chequeo trimestral del negocio</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Cinco preguntas y la app junta tus números. La IA te dice dónde estás flojo y qué hacer. Te lo vuelve a pedir cada 3 meses.</div>' +
+    explicacion('Cinco preguntas y la app junta tus números. La IA te dice dónde estás flojo y qué hacer. Te lo vuelve a pedir cada 3 meses.') +
     (ult ? '<div class="card small" style="margin-bottom:10px">Último chequeo: ' + fdate(ult.fecha) + ' · <a class="tap" style="text-decoration:underline" onclick="verChequeo(\'' + ult.fecha + '\')">verlo</a></div>' : '') +
     PREGUNTAS.map(([k, q, ops]) => '<label class="f"><span>' + esc(q) + '</span>' + (ops ? '<select id="cq_' + k + '"><option value="">Elegí…</option>' + ops.map(o => '<option>' + esc(o) + '</option>').join('') + '</select>' : '<textarea id="cq_' + k + '" rows="2"></textarea>') + '</label>').join('') +
     '<button class="btn block" id="cq_btn" onclick="hacerChequeo()">Hacer el chequeo</button><div class="small muted" id="cq_status" style="margin-top:6px"></div>' + cerrar);

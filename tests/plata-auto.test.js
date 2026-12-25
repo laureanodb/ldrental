@@ -139,7 +139,7 @@ describe('solo lectura y navegación', () => {
     const antes = JSON.stringify(MOVIMIENTOS); abrir(MOVIMIENTOS); const guardado = JSON.stringify(base.filas('cars'));
     setTabAuto('plata');
     expect(panel().style.display).toBe(''); expect(el('.tab.on').textContent).toBe('Plata');
-    expect(panel().querySelectorAll('input,select,textarea,button')).toHaveLength(0);
+    expect(panel().querySelectorAll('input,select,textarea,button:not(.ayuda-btn)')).toHaveLength(0); // el "?" solo despliega la explicación
     expect(JSON.stringify(MOVIMIENTOS)).toBe(antes); expect(JSON.stringify(base.filas('cars'))).toBe(guardado);
   });
   it('Editar desde Plata lleva a Datos y Cerrar cierra la ficha', () => {

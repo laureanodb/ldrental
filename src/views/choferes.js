@@ -1,4 +1,5 @@
 import { rachaSinAtraso } from '../forms/choferes-extra.js';
+import { conExplicacion } from '../explicacion.js';
 import { S, ui } from '../state.js';
 import { pasaTipoPersona, FILTROS_TIPO_PERSONA, esComprador } from '../personas.js';
 import { esc } from '../utils.js';
@@ -13,7 +14,7 @@ import { chipsFiltro } from './autos.js';
 function linkPostulacion() { return location.origin + '/#/postulacion'; }
 function tarjetaPostulacion() {
   const url = linkPostulacion();
-  return '<div class="card" style="margin-bottom:10px"><div class="small muted" style="margin-bottom:6px">Link público para que alguien interesado se postule solo (sin loguearse). Se crea como prospecto.</div>' +
+  return '<div class="card" style="margin-bottom:10px">' + conExplicacion('<div class="sec-t" style="margin-top:0">Link para postulantes</div>', 'Link público para que alguien interesado se postule solo (sin loguearse). Se crea como prospecto.') +
   '<div class="row"><button class="btn sec sm" onclick="copiarLinkPortal(\'' + esc(url) + '\')">Copiar formulario</button>' +
   '<a class="btn sec sm" target="_blank" href="https://wa.me/?text=' + encodeURIComponent('¿Te interesa manejar con nosotros? Postulate acá: ' + url) + '">WhatsApp</a></div></div>';
 }

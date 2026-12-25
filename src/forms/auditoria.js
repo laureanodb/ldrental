@@ -1,4 +1,5 @@
 import { $, esc } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { sb } from '../state.js';
 import { openModal, toast } from '../modal.js';
 import { isAdmin } from '../roles.js';
@@ -29,7 +30,7 @@ function fila(r) {
 export async function auditoriaView() {
   if (!isAdmin()) { toast('Solo un administrador puede ver esto'); return; }
   filtros = { accion: '', tabla: '' }; offset = 0; fin = false;
-  openModal('<h3>Auditoría</h3><div class="small muted" style="margin-bottom:12px">Quién guardó o borró qué, y cuándo. Queda registrado automáticamente y nadie puede editarlo ni borrarlo. Para ver qué dato cambió, abrí "Historial de cambios" en la ficha del auto, del chofer o de la multa, o "Cambios en los cobros" en Cobros.</div>' +
+  openModal('<h3>Auditoría</h3>' + explicacion('Quién guardó o borró qué, y cuándo. Queda registrado automáticamente y nadie puede editarlo ni borrarlo. Para ver qué dato cambió, abrí "Historial de cambios" en la ficha del auto, del chofer o de la multa, o "Cambios en los cobros" en Cobros.') +
     '<div id="aud_filtros">' + filtrosHtml() + '</div><div id="aud_list" class="small muted">Cargando…</div>' +
     '<button id="aud_more" class="btn sec block" style="margin-top:8px;display:none" onclick="auditCargarMas()">Cargar más</button>');
   await auditCargar(true);

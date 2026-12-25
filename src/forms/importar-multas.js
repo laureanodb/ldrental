@@ -3,6 +3,7 @@
 // tienen error, con el motivo). Paso 3: confirmar. Paso 4: resumen y descarga de los errores.
 // Las reglas están en supabase/functions/_shared/multas-csv.js (las mismas que usa la API).
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, uid, iso, today, fdate, money } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save, guardarLote } from '../data.js';
@@ -23,7 +24,7 @@ export function importarMultasForm() {
   if (modoConsultaActivo()) { toast('Modo solo consulta: no se puede importar', 'error'); return; }
   plan = null;
   openModal('<h3>Importar multas desde un CSV</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Un archivo con encabezado y una multa por fila. Antes de guardar vas a ver qué se crea, qué se actualiza y qué tiene errores. Si un número de acta ya existe, se actualiza esa multa en vez de crear otra.</div>' +
+    explicacion('Un archivo con encabezado y una multa por fila. Antes de guardar vas a ver qué se crea, qué se actualiza y qué tiene errores. Si un número de acta ya existe, se actualiza esa multa en vez de crear otra.') +
     '<details class="small" style="margin-bottom:10px"><summary style="cursor:pointer">Columnas del archivo</summary>' +
     '<div style="margin-top:6px"><b>Obligatorias:</b> patente, numero_acta. Para multas nuevas también fecha (AAAA-MM-DD) y monto (sin $ ni puntos de miles, con punto decimal: 120000 o 1500.50).</div>' +
     '<div><b>Opcionales:</b> hora (HH:MM), tipo_infraccion, jurisdiccion, lugar, descripcion, fecha_limite_pago, estado, puntos, notas.</div>' +

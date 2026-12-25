@@ -1,6 +1,7 @@
 // Pantallas de depósito por contrato: editar el monto acordado, imputar parte de un cobro
 // y "Revisar depósitos" (solo administrador, con confirmación y deshacer).
 import { S } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { val, uid, esc, money, fdate } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove, auditarImportacion } from '../data.js';
@@ -58,8 +59,7 @@ export function editarDepositoAcordadoForm(carId, tramoId) {
   const e = estadoDepositoTramo(a);
   openModal('<h3>Depósito acordado — ' + esc(c.patente) + '</h3>' +
     '<div class="small muted" style="margin-bottom:8px">' + esc(driverName(a.choferId)) + ' · ahora: ' + textoEstadoDeposito(e).replace(/\$/g, '') + '</div>' +
-    '<label class="f"><span>Depósito (monto acordado)</span><input id="da_monto" inputmode="decimal" value="' + esc(e.acordado || '') + '"></label>' +
-    '<div class="small muted" style="margin-bottom:10px">Es lo pactado para este contrato. No registra un cobro: lo pagado sale de los movimientos de depósito.</div>' +
+    conExplicacion('<label class="f"><span>Depósito (monto acordado)</span><input id="da_monto" inputmode="decimal" value="' + esc(e.acordado || '') + '"></label>', 'Es lo pactado para este contrato. No registra un cobro: lo pagado sale de los movimientos de depósito.', 'campo') +
     '<div class="row"><button class="btn grow" onclick="guardarDepositoAcordado(\'' + c.id + '\',\'' + esc(tramoId) + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
 }
 
@@ -131,7 +131,7 @@ export function revisarDepositosView() {
   if (!soloAdmin()) return;
   const R = revisarDepositos({ cars: S.cars, depositos: S.depositos, drivers: S.drivers });
   let h = '<h3>Revisar depósitos</h3>' +
-    '<div class="small muted" style="margin-bottom:8px">Movimientos de depósito sin asignar o ambiguos, y el estado de cada contrato. Nada se borra; cada arreglo se confirma, queda en la auditoría y se puede deshacer. Los depósitos existentes no se tocan solos.</div>';
+    explicacion('Movimientos de depósito sin asignar o ambiguos, y el estado de cada contrato. Nada se borra; cada arreglo se confirma, queda en la auditoría y se puede deshacer. Los depósitos existentes no se tocan solos.');
   if (!R.movimientos.length) h += '<div class="card small" style="color:var(--ok)">✓ No hay depósitos sin asignar.</div>';
   R.movimientos.forEach(x => {
     const m = x.movimiento;

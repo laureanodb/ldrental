@@ -1,4 +1,5 @@
 import { val, uid, iso, today, esc } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { S, ui } from '../state.js';
 import { MANTENIMIENTO_ITEMS } from '../constants.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -10,7 +11,7 @@ import { render } from '../nav.js';
 export function mantenimientoLoteForm() {
   const cars = S.cars.filter(c => !c.vendido).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   const h = '<h3>Mantenimiento preventivo en lote</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Registrá el mismo mantenimiento en varios autos a la vez (ej: cambio de aceite de temporada).</div>' +
+  explicacion('Registrá el mismo mantenimiento en varios autos a la vez (ej: cambio de aceite de temporada).') +
   '<label class="f"><span>Ítem</span><select id="ml_item"><option value="">Elegir…</option>' +
   MANTENIMIENTO_ITEMS.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '<option value="__custom__">+ Ítem personalizado…</option></select></label>' +
   '<div id="ml_custom" style="display:none"><label class="f"><span>Nombre del ítem</span><input id="ml_customLabel"></label></div>' +

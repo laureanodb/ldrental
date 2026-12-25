@@ -1,4 +1,5 @@
 import { val, uid, iso, today, esc, money, fdate } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { S } from '../state.js';
 import { GASTO_CATS } from '../constants.js';
 import { openModal, closeModal, toast, confirmDel } from '../modal.js';
@@ -21,7 +22,7 @@ export function gastosGeneralesView() {
   const G = gastosGenerales();
   const R = S.gastosrecurrentes.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   let h = '<h3>Gastos generales de flota</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Gastos que no son de un auto puntual: herramientas, insumos, repuestos en stock, alquileres, sueldos, etc.</div>' +
+  explicacion('Gastos que no son de un auto puntual: herramientas, insumos, repuestos en stock, alquileres, sueldos, etc.') +
   '<div class="card row between" style="margin-bottom:10px"><span class="muted">Gastado este mes</span><b>' + money(gastosGeneralesDelMes()) + '</b></div>';
   h += '<div class="sec-t">Gastos recurrentes</div>';
   h += R.length ? R.map(r => '<div class="card tap" onclick="gastoRecurrenteForm(\'' + r.id + '\')"><div class="row between"><div>' + esc(r.nombre) + ' <span class="small muted">' + esc(catLabel(r.categoria)) + '</span></div>' + (r.activo === false ? badge('mute', 'Pausado') : badge('ok', money(r.montoMensual) + '/mes')) + '</div></div>').join('') : '<div class="small muted" style="margin-bottom:8px">Sin gastos recurrentes cargados.</div>';

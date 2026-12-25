@@ -4,6 +4,7 @@
 // auto por auto y lugar por lugar, copia la patente, abre la página oficial, anota
 // el resultado y carga las multas que encuentres (a mano o leyendo una captura con IA).
 import { S } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { esc, val, uid, iso, today, fdate, money, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -56,7 +57,7 @@ export function consultaMultasView() {
   const total = J.length * A.length, pend = pendientes().length;
   const col = e => (e === 'ok' ? 'var(--ok)' : e === 'vieja' ? 'var(--warn)' : 'var(--bad)');
   let h = '<h3>Consultar multas</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">La app te lleva auto por auto: copia la patente, abre la página oficial y vos anotás qué encontraste. Si hay multas, sacale una captura y la IA las carga solas.</div>';
+    explicacion('La app te lleva auto por auto: copia la patente, abre la página oficial y vos anotás qué encontraste. Si hay multas, sacale una captura y la IA las carga solas.');
   if (!J.length) h += '<div class="card">Elegí dónde consultar para empezar.</div>';
   else {
     h += '<div class="grid" style="margin-bottom:10px"><div class="kpi ' + (pend ? 'warn' : 'ok') + '"><div class="n">' + (total - pend) + ' de ' + total + '</div><div class="l">Consultas al día (últimos ' + diasLimite() + ' días)</div></div>' +
@@ -69,7 +70,7 @@ export function consultaMultasView() {
       }).join('') + '</div></div>').join('');
   }
   h += '<div class="row" style="margin-top:10px"><button class="btn sec grow" onclick="lugaresMultasView()">Elegir dónde consultar</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>' +
-    '<div class="small muted" style="margin-top:10px">¿Querés que sea automático? Los portales oficiales no lo permiten. Hay servicios pagos que consultan por vos (por ejemplo Multas.ar, Patente.ar o Multabot, que ofrecen acceso para sistemas). Si contratás uno, pasame los datos de acceso que te den y lo conecto.</div>';
+    conExplicacion('<span class="small muted">Consulta automática</span>', '¿Querés que sea automático? Los portales oficiales no lo permiten. Hay servicios pagos que consultan por vos (por ejemplo Multas.ar, Patente.ar o Multabot, que ofrecen acceso para sistemas). Si contratás uno, pasame los datos de acceso que te den y lo conecto.');
   openModal(h);
 }
 const corto = j => j.nombre.replace(/ \(.*\)$/, '').replace('Ciudad de Buenos Aires', 'CABA').replace('Provincia de Buenos Aires', 'Provincia');
@@ -103,7 +104,7 @@ export async function resultadoConsultaMulta(i, resultado) {
   const { c, j } = ronda[i];
   if (resultado === 'sin') { await anotar(c, j.id, 'sin', 0); rondaMultas(i + 1); return; }
   openModal('<h3>Multas en ' + esc(corto(j)) + ' · ' + esc(c.patente) + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Sacale una captura de pantalla (o una foto) a la lista de multas que muestra la página y subila: la IA las lee y te las muestra para cargar. También podés cargarlas a mano.</div>' +
+    explicacion('Sacale una captura de pantalla (o una foto) a la lista de multas que muestra la página y subila: la IA las lee y te las muestra para cargar. También podés cargarlas a mano.') +
     '<label class="btn block filebtn" style="margin-bottom:8px">Subir captura o PDF<input id="cm_file" type="file" accept="image/*,application/pdf" onchange="leerCapturaMultas(' + i + ')"></label>' +
     '<div id="cm_ia" class="small muted" style="margin-bottom:8px"></div>' +
     '<button class="btn sec block" style="margin-bottom:8px" onclick="cargarMultaManual(' + i + ')">Cargar una a mano</button>' +
@@ -164,7 +165,7 @@ export async function guardarMultasLeidas(i, archivo) {
 export function lugaresMultasView() {
   const J = jurisdicciones();
   openModal('<h3>Dónde consultar</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Marcá los lugares donde andan tus autos. A los municipios sin link, pegales el link oficial de consulta de infracciones (lo buscás una vez en la página del municipio).</div>' +
+    explicacion('Marcá los lugares donde andan tus autos. A los municipios sin link, pegales el link oficial de consulta de infracciones (lo buscás una vez en la página del municipio).') +
     J.map(j => '<div class="card"><label class="chk" style="margin:0"><input type="checkbox" class="lj_act" data-id="' + esc(j.id) + '"' + (j.activa ? ' checked' : '') + '><span><b>' + esc(j.nombre) + '</b></span></label>' +
       '<input class="lj_url" data-id="' + esc(j.id) + '" placeholder="Link oficial de consulta" value="' + esc(j.url || '') + '" style="margin-top:6px">' + (j.nota ? '<div class="small muted" style="margin-top:4px">' + esc(j.nota) + '</div>' : '') + '</div>').join('') +
     '<div class="sec-t">Otro lugar</div><div class="two"><label class="f"><span>Nombre</span><input id="lj_nombre" placeholder="ej: Luján"></label><label class="f"><span>Link</span><input id="lj_link" placeholder="https://…"></label></div>' +

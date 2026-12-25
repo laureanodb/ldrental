@@ -3,6 +3,7 @@
 // Cada parte se guarda donde corresponde (cobros o depósitos), todas con el mismo grupoCobro, el medio
 // de pago y las observaciones. Lo que va a "otras deudas" o multas no baja el alquiler, ni al revés.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { val, uid, iso, today, esc, money } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -34,7 +35,7 @@ export function cobroRepartidoForm(carId) {
   const t = deudaPorTipo(c.choferId);
   const debe = { alquiler: c.tipo === 'alquiler' ? calc(c).debt : 0, otras: t.otras, multas: t.multas, adelanto: t.adelantos };
   openModal('<h3>Cobro repartido</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Una sola transferencia repartida en partes. Cada parte se guarda en su lugar: el depósito, las otras deudas y las multas no bajan el alquiler.</div>' +
+    explicacion('Una sola transferencia repartida en partes. Cada parte se guarda en su lugar: el depósito, las otras deudas y las multas no bajan el alquiler.') +
     '<label class="f"><span>Auto</span><select id="cr_car" onchange="cobroRepartidoForm(this.value)">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(driverName(x.choferId)) + '</option>').join('') + '</select></label>' +
     '<div class="two"><label class="f"><span>Fecha</span><input id="cr_fecha" type="date" value="' + iso(today()) + '" onchange="sumarCobroRepartido()"></label>' +
     '<label class="f"><span>Medio de pago</span><select id="cr_metodo">' + METODOS_PAGO.map(x => '<option value="' + x[0] + '"' + (x[0] === 'transferencia' ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' +

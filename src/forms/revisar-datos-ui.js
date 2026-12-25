@@ -1,6 +1,7 @@
 // Más → "Revisar datos" (administrador y operador). Solo lectura: lista las inconsistencias que encuentra
 // revisar-datos.js y cada fila abre la ficha para corregirla a mano. No tiene botones que guarden ni borren.
 import { esc } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { openModal, toast } from '../modal.js';
 import { isAdmin, puedeRevisarDatos } from '../roles.js';
 import { revisarDatos, TIPOS_REVISION } from '../revisar-datos.js';
@@ -18,7 +19,7 @@ export function revisarDatosView() {
   if (!puedeRevisarDatos()) { toast('Tu usuario no tiene esta sección', 'error'); return; }
   const L = revisarDatos(datosParaRevisar());
   let h = '<h3>Revisar datos</h3>' +
-    '<div class="small muted" style="margin-bottom:8px">Datos cargados que no cierran entre sí. Esta pantalla solo muestra: tocá una fila para abrir la ficha y corregirla a mano.</div>';
+    explicacion('Datos cargados que no cierran entre sí. Esta pantalla solo muestra: tocá una fila para abrir la ficha y corregirla a mano.');
   if (!L.length) h += '<div class="card small" style="color:var(--ok)">✓ No se encontraron datos para revisar.</div>';
   else h += '<div class="small" style="margin-bottom:8px"><b>' + L.length + (L.length === 1 ? ' aviso' : ' avisos') + '</b></div>';
   TIPOS_REVISION.forEach(([tipo, titulo]) => {

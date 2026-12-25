@@ -1,5 +1,6 @@
 // Control del dueño: aprobación de gastos grandes, bitácora de decisiones y metas de la flota.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, val, uid, iso, today, fdate, money, num1 } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
@@ -23,7 +24,7 @@ export function aprobacionesView() {
   const L = pendientes();
   const admin = isAdmin();
   let h = '<h3>Gastos para aprobar</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Los gastos y mantenimientos de ' + (+settings.aprobacionUmbral ? money(settings.aprobacionUmbral) + ' o más' : 'cualquier monto (no hay monto configurado)') + ' que carga alguien que no es administrador quedan acá, sin contar en los números, hasta que se aprueban.</div>';
+    explicacion('Los gastos y mantenimientos de ' + (+settings.aprobacionUmbral ? money(settings.aprobacionUmbral) + ' o más' : 'cualquier monto (no hay monto configurado)') + ' que carga alguien que no es administrador quedan acá, sin contar en los números, hasta que se aprueban.');
   if (admin) h += '<div class="row" style="margin-bottom:12px"><label class="f grow" style="margin:0"><span>Monto a partir del cual se aprueba <small>0 = no pedir aprobación</small></span><input id="ap_umbral" inputmode="decimal" value="' + esc(settings.aprobacionUmbral || '') + '"></label><button class="btn sec" style="align-self:flex-end" onclick="guardarUmbralAprobacion()">Guardar</button></div>';
   h += L.length ? L.map(x => '<div class="card"><div class="row between"><div style="min-width:0"><b>' + money(x.o.costo) + '</b> ' + esc(descripcion(x)) + '<div class="small muted">' + fdate(x.o.fecha) + ' · lo cargó ' + esc(x.o.solicitadoPor || 'alguien del equipo') + (x.o.proveedor ? ' · ' + esc(x.o.proveedor) : '') + '</div></div>' + badge('warn', 'Pendiente') + '</div>' +
     (admin ? '<div class="row" style="margin-top:8px"><button class="btn sm grow" onclick="aprobarPendiente(\'' + x.col + '\',\'' + x.o.id + '\')">Aprobar</button><button class="btn danger sm" onclick="confirmDel(this,()=>rechazarPendiente(\'' + x.col + '\',\'' + x.o.id + '\'))">Rechazar y borrar</button></div>' : '') + '</div>').join('')
@@ -49,7 +50,7 @@ const decisiones = () => (settings.bitacoraDecisiones || []).slice().sort((a, b)
 export function bitacoraView() {
   const L = decisiones();
   const hoy = iso(today());
-  let h = '<h3>Bitácora de decisiones</h3><div class="small muted" style="margin-bottom:10px">Anotá qué decidiste y por qué. Si le ponés fecha para revisarla, ese día te aparece el aviso para anotar cómo salió.</div>';
+  let h = '<h3>Bitácora de decisiones</h3>' + explicacion('Anotá qué decidiste y por qué. Si le ponés fecha para revisarla, ese día te aparece el aviso para anotar cómo salió.');
   h += L.length ? L.map(x => '<div class="card tap" onclick="decisionForm(\'' + x.id + '\')"><div class="row between"><b>' + esc(x.titulo) + '</b><span class="small muted">' + fdate(x.fecha) + '</span></div>' +
     '<div class="small muted">' + esc(temaLabel(x.tema)) + (x.porque ? ' · ' + esc(x.porque.slice(0, 90)) + (x.porque.length > 90 ? '…' : '') : '') + '</div>' +
     (x.resultado ? '<div class="small" style="margin-top:4px">Cómo salió: ' + badge(x.resultado === 'bien' ? 'ok' : x.resultado === 'mal' ? 'bad' : 'warn', x.resultado === 'bien' ? 'Bien' : x.resultado === 'mal' ? 'Mal' : 'Más o menos') + (x.aprendizaje ? ' ' + esc(x.aprendizaje) : '') + '</div>' :
@@ -126,7 +127,7 @@ export function tarjetaMetas() {
 }
 export function metasForm() {
   const actual = settings.metasFlota || [];
-  openModal('<h3>Metas de la flota</h3><div class="small muted" style="margin-bottom:10px">Elegí las que querés seguir. Aparecen en el Panel con una barra de avance. Dejá vacío lo que no te interesa.</div>' +
+  openModal('<h3>Metas de la flota</h3>' + explicacion('Elegí las que querés seguir. Aparecen en el Panel con una barra de avance. Dejá vacío lo que no te interesa.') +
     METAS.map(m => {
       const v = (actual.find(x => x.tipo === m.tipo) || {}).objetivo;
       return '<label class="f"><span>' + m.label + (m.sentido === 'max' ? ' (máximo)' : ' (mínimo)') + ' <small>' + esc(m.ayuda) + ' · hoy: ' + fmt(m, valorMeta(m.tipo)) + '</small></span><input id="mt_' + m.tipo + '" inputmode="decimal" placeholder="' + (m.unidad === '$' ? 'Monto' : m.unidad === '%' ? 'Porcentaje' : 'Cantidad') + '" value="' + esc(v != null ? v : '') + '"></label>';

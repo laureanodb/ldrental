@@ -131,6 +131,29 @@ nav .dot{position:absolute;top:2px;left:calc(50% + 8px);background:var(--bad);co
 .sheet h3{margin:0 0 14px;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.015em;}
 .stickysave{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom,0px));margin:14px -16px calc(-24px - env(safe-area-inset-bottom,0px));padding:10px 16px calc(20px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line);z-index:1;}
 .sec-t{font-weight:600;margin:18px 0 8px;font-size:15px;line-height:20px;letter-spacing:-.01em;}
+/* Botón "?" y las explicaciones plegadas (explicacion.js). El ::after agranda la zona para el dedo a 44 px sin mover nada. */
+.ayuda-btn{position:relative;flex:none;width:24px;height:24px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:600 13px system-ui;letter-spacing:0;text-align:center;cursor:pointer;}
+.ayuda-btn::after{content:'';position:absolute;inset:-11px;}
+.ayuda-btn[aria-expanded="true"]{background:var(--ink);color:var(--bg);}
+h3>.ayuda-btn{margin-left:8px;vertical-align:2px;}
+.explica-txt{margin:6px 0 12px;font-weight:400;}
+.explica-txt[hidden]{display:none;}
+.explica.con-titulo{display:grid;grid-template-columns:minmax(0,max-content) 1fr;align-items:baseline;column-gap:8px;}
+.explica.con-titulo>.ayuda-btn{justify-self:start;}
+.explica.con-titulo>.explica-txt{grid-column:1/-1;min-width:0;}
+/* Adentro de la grilla los márgenes no se juntan con los de arriba: se achican para que quede igual que los otros títulos. */
+.explica.con-titulo>h2{margin-top:16px;}
+.explica.con-titulo>.sec-t{margin-top:8px;}
+.explica.con-titulo>b{margin-bottom:8px;}
+.explica.con-titulo>span{margin-bottom:4px;}
+.explica.con-titulo>.chk{border-bottom:0;}
+.explica.con-titulo>.chk,.explica.con-titulo>.chk+.ayuda-btn,.explica.con-titulo>.btn+.ayuda-btn{align-self:center;}
+.explica.campo{display:grid;grid-template-columns:minmax(0,1fr);}
+.explica.campo>:first-child{grid-area:1/1;}
+.explica.campo>.ayuda-btn{grid-area:1/1;justify-self:end;align-self:start;margin-top:-4px;}
+.explica.campo>.ayuda-btn::after{inset:-12px -14px -2px;} /* sin tapar el campo de abajo */
+.explica.campo>label.f>span,.explica.campo>.two>label.f:last-child>span{padding-right:32px;}
+.explica.campo>.explica-txt{margin:-4px 0 12px;}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:20;font-size:14px;max-width:90%;border-left:4px solid transparent;}
 .toast.ok{border-left-color:var(--ok);}
 .toast.bad{border-left-color:var(--bad);}
@@ -393,7 +416,7 @@ nav .nav-x{display:none;}
   nav button.on::before,nav button.on-celu::before{content:"";position:absolute;top:-5px;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--accent);}
 }
 @media (max-width:350px){nav button .nl{font-size:10px;}}
-/* Pestañas de Vencimientos: con el contador y altura para el dedo */
+/* Pestañas de Vencimientos y Reportes: con el contador y altura para el dedo */
 .venc-tabs .tab{min-height:44px;}
 .venc-tabs .n{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:9px;background:var(--subtle);color:var(--ink-2);font-size:12px;line-height:18px;text-align:center;}
 .venc-tabs .tab.on .n{background:var(--primary-ink);color:var(--primary);}
@@ -435,7 +458,7 @@ input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1
 .mas-pie{text-align:center;margin:18px 0 8px;}
 .mas-pie-botones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
 .mas-pie-botones .btn{white-space:nowrap;}
-.mas-plegado>summary{list-style:none;display:flex;align-items:center;gap:6px;}
+.mas-plegado>summary{list-style:none;display:flex;align-items:center;gap:6px;cursor:pointer;min-height:44px;margin:4px 0;}
 .mas-plegado>summary::-webkit-details-marker{display:none;}
 .mas-plegado>summary::after{content:'›';margin-left:auto;font-weight:400;color:var(--muted);transition:transform .15s;}
 .mas-plegado[open]>summary::after{transform:rotate(90deg);}

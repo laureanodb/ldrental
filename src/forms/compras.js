@@ -2,6 +2,7 @@
 // comprarlo, a quién se le compró cada auto y cómo salió, cuánto pierde de valor
 // cada 10.000 km, cuándo conviene sumar un auto y el precio mínimo de venta.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, val, uid, iso, today, fdate, money, moneyUSD, num1, parse } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -50,7 +51,7 @@ export function candidatosCompraView() {
       '<div class="small muted">' + [x.precio ? (x.moneda === 'USD' ? moneyUSD : money)(x.precio) : '', x.km ? Number(x.km).toLocaleString('es-AR') + ' km' : '', x.vendedor ? (x.tipoVendedor === 'agencia' ? 'Agencia ' : '') + x.vendedor : ''].filter(Boolean).map(esc).join(' · ') + '</div></div>';
   };
   openModal('<h3>Autos para comprar</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Anotá cada auto que te ofrecen y revisalo con el checklist mecánico antes de comprarlo. Si lo comprás, se carga solo en la flota con el vendedor y el precio.</div>' +
+    explicacion('Anotá cada auto que te ofrecen y revisalo con el checklist mecánico antes de comprarlo. Si lo comprás, se carga solo en la flota con el vendedor y el precio.') +
     (L.length ? L.map(fila).join('') : '<div class="small muted" style="margin-bottom:10px">No hay autos en evaluación.</div>') +
     '<button class="btn block" style="margin-top:6px" onclick="candidatoCompraForm()">+ Anotar un auto</button>' +
     (otros.length ? '<div class="sec-t">Ya decididos</div>' + otros.map(fila).join('') : '') +
@@ -128,7 +129,7 @@ export function comprasPorVendedorView() {
   }).sort((a, b) => (a.tallerProm ?? 1e12) - (b.tallerProm ?? 1e12));
   const sin = S.cars.filter(c => !c.compraVendedor).length;
   openModal('<h3>Cómo salió cada compra</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Por vendedor: cuánto gastaste en taller en los primeros 6 meses de cada auto (un auto que vino bien casi no gasta) y lo que dejó en total (cobrado y recuperado menos gastos, sin descontar la compra).</div>' +
+    explicacion('Por vendedor: cuánto gastaste en taller en los primeros 6 meses de cada auto (un auto que vino bien casi no gasta) y lo que dejó en total (cobrado y recuperado menos gastos, sin descontar la compra).') +
     (L.length ? L.map(g => '<div class="card"><div class="row between"><b>' + esc(g.vendedor) + '</b><span class="small muted">' + (g.tipo === 'agencia' ? 'Agencia · ' : g.tipo === 'particular' ? 'Particular · ' : '') + g.autos.length + (g.autos.length === 1 ? ' auto' : ' autos') + '</span></div>' +
       '<div class="small">' + g.autos.map(c => '<a class="tap" style="text-decoration:underline" onclick="carForm(\'' + c.id + '\')">' + esc(c.patente) + '</a>').join(', ') + '</div>' +
       '<div class="row between small" style="margin-top:4px"><span class="muted">Taller en los primeros 6 meses (promedio)</span><b style="color:' + (g.tallerProm > 300000 ? 'var(--bad)' : 'inherit') + '">' + (g.tallerProm != null ? money(g.tallerProm) : '—') + '</b></div>' +
@@ -194,7 +195,7 @@ export function calendarioComprasView() {
   }
   const primero = meses.findIndex(m => m.alcanza);
   openModal('<h3>Cuándo conviene comprar</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Junta la demanda (choferes esperando, ocupación, autos parados) con la plata que vas juntando según lo que deja la flota por mes.</div>' +
+    explicacion('Junta la demanda (choferes esperando, ocupación, autos parados) con la plata que vas juntando según lo que deja la flota por mes.') +
     '<div class="grid" style="margin-bottom:10px"><div class="kpi"><div class="n">' + ocupacion + '%</div><div class="l">Ocupación de la flota</div></div><div class="kpi"><div class="n">' + esperando + '</div><div class="l">Choferes esperando auto</div></div>' +
     '<div class="kpi"><div class="n">' + parados + '</div><div class="l">Autos parados</div></div><div class="kpi"><div class="n">' + money(neto) + '</div><div class="l">Deja la flota por mes (prom. 3 meses)</div></div></div>' +
     '<div class="card" style="margin-bottom:10px">' + badge(demanda[0], demanda[1]) + '</div>' +

@@ -1,6 +1,7 @@
 // Órdenes de trabajo del taller. Viven dentro de cada auto (c.ordenes), así no
 // hace falta una tabla nueva. Cada acción se guarda al instante.
 import { botonAgradecer } from './mensajes.js';
+import { explicacion } from '../explicacion.js';
 import { alPapelera } from './papelera.js';
 import { opcionesChecklist, tareasDeChecklist, checklistPorId } from './checklists.js';
 import { S, ui } from '../state.js';
@@ -205,7 +206,7 @@ export function agregarHorasOT(carId, otId) {
 }
 export function quitarHorasOT(carId, otId, id) { return cambiar(carId, otId, o => { o.horas = (o.horas || []).filter(x => x.id !== id); return o; }); }
 export function valorHoraForm(carId, otId) {
-  openModal('<h3>Valor de la hora del mecánico</h3><div class="small muted" style="margin-bottom:10px">Lo que te cuesta una hora de tu mecánico (sueldo y cargas divididos por las horas que trabaja). Se usa para calcular el costo real de cada arreglo.</div>' +
+  openModal('<h3>Valor de la hora del mecánico</h3>' + explicacion('Lo que te cuesta una hora de tu mecánico (sueldo y cargas divididos por las horas que trabaja). Se usa para calcular el costo real de cada arreglo.') +
     '<label class="f"><span>Valor por hora</span><input id="vh_valor" inputmode="decimal" value="' + esc(valorHora() || '') + '"></label>' +
     '<div class="row"><button class="btn grow" onclick="guardarValorHora(\'' + carId + '\',\'' + otId + '\')">Guardar</button><button class="btn sec" onclick="otForm(\'' + carId + '\',\'' + otId + '\')">Cancelar</button></div>');
 }

@@ -10,12 +10,12 @@ const PESTANAS = {
   choferes: 'Los choferes activos, los dados de baja y los postulantes. Arriba filtrás por estado (con deuda, en riesgo, al día, sin auto, papeles incompletos, inactivos, prospectos) y con Exportar bajás la lista. Cada chofer muestra solo su etiqueta más importante; las demás se ven al pasar el mouse por "+N más" o en su ficha. Desde la ficha mandás su link del portal, ves su cuenta corriente y lo liquidás.',
   cobros: 'Lo que pagó cada chofer en la semana. "Registrar cobro" anota un pago; si te equivocás, lo podés editar o borrar desde la lista (queda registrado quién lo hizo).',
   venc: 'Tres pestañas: Documentación (VTV, seguro, patente, licencias y demás papeles), Pagos (cuotas y alquileres) y Otros avisos (mantenimiento, portal, tareas). Rojo es vencido, amarillo vence hoy o en 30 días o menos y verde es más adelante. El número de cada pestaña cuenta lo rojo y lo amarillo; el del menú, solo lo urgente. Filtrá por auto o chofer, y elegí varios avisos para marcarlos resueltos, posponerlos o ponerlos en trámite. Las multas están en su sección.',
-  mas: 'Arriba, multas, cobros, seguros y ajustes. Después, todo lo demás: mantenimiento, siniestros, pañol, reportes, herramientas, comunicación con los choferes y la administración de la app.',
+  mas: 'Arriba, lo de todos los días: cobros, gastos, multas, seguros, reportes y ajustes. Lo demás está en grupos cerrados: tocá el nombre para abrirlos, o escribí lo que buscás arriba de todo.',
   'mas/mantenimiento': 'Services y arreglos de cada auto. La app avisa cuándo toca el próximo según los km o la fecha del plan de mantenimiento.',
   'mas/multas': 'Arriba, el total adeudado: las pendientes y las vencidas, sin las que están en descargo. Abajo, las multas agrupadas por auto con su subtotal, estado, tipo y responsable. "A cargo del chofer" muestra las que tienen un chofer asignado. Buscás por patente, acta o chofer; tildás varias y las marcás como pagadas de una vez; con Exportar bajás lo que ves. Las pendientes de hace más de un año aparecen con borde rojo. Si fue del chofer, podés descontársela de la cuenta o del depósito.',
   'mas/siniestros': 'Choques y robos: denuncia, fotos, presupuestos y quién paga. Desde acá armás la denuncia al seguro.',
   'mas/stock': 'Pañol: repuestos, insumos y herramientas. Cada uso descuenta del stock y avisa cuando hay que comprar.',
-  'mas/reportes': 'Rentabilidad por auto y por chofer, gastos por categoría y la evolución mes a mes.',
+  'mas/reportes': 'Cinco pestañas: Plata (lo que entra, lo que sale y lo que se espera), Autos, Choferes, Gastos y Mes (comparar meses, años o fechas).',
   'mas/resultadomes': 'Mes por mes: lo que entró, lo que salió en gastos de los autos, los gastos generales aparte y lo que quedó. Tocá un número para ver los cobros y gastos que lo forman. Es solo para mirar.',
   'mas/depositos': 'La plata de los choferes que tenés guardada, contrato por contrato: lo acordado, lo cobrado, lo que se aplicó a deudas o daños, lo que se devolvió y lo que queda. Tocá un número para ver los movimientos. Es solo para mirar.',
   'mas/ajustes': 'Datos de la empresa (nombre, logo, CUIT, teléfono), datos de pago, dólar y preferencias de la app. Cambiá lo que quieras y tocá "Guardar cambios" en la barra de abajo: guarda todo junto. Si te vas sin guardar, la app te pregunta.',
@@ -106,10 +106,16 @@ export function ponerAyudaVentana(raiz) {
   if (!h || h.querySelector('.ayuda-btn')) return;
   const titulo = h.dataset.ayuda || h.textContent.trim();
   const e = VENTANAS.find(([k]) => titulo === k || titulo.startsWith(k + ' ') || titulo.startsWith(k + ':'));
+  // Si la ventana empieza con una explicación plegada, queda un solo "?" (al lado del título) con los dos textos.
+  const sig = h.nextElementSibling;
+  if (sig && sig.classList.contains('explica') && sig.firstElementChild.classList.contains('ayuda-btn')) {
+    if (e) sig.lastElementChild.insertAdjacentHTML('beforeend', '<div style="margin-top:6px">' + esc(e[1]) + ' <a class="tap" style="text-decoration:underline" onclick="glosarioView()">Glosario</a></div>');
+    h.appendChild(sig.firstElementChild);
+    return;
+  }
   if (!e) return;
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'ayuda-btn'; b.textContent = '?'; b.setAttribute('aria-label', 'Ayuda');
-  b.style.cssText = 'margin-left:8px;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:600 13px system-ui;vertical-align:2px;cursor:pointer';
   b.onclick = () => {
     const ya = h.nextElementSibling && h.nextElementSibling.classList.contains('ayuda-caja');
     if (ya) { h.nextElementSibling.remove(); return; }

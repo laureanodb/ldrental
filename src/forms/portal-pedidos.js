@@ -1,6 +1,7 @@
 // Lo que llega desde el portal del chofer: turnos de service, auxilios,
 // cambios de datos, luces del tablero y arreglos que siguen fallando.
 import { telWa } from '../telefono.js';
+import { conExplicacion } from '../explicacion.js';
 import { S } from '../state.js';
 import { esc, val, iso, today, fdate } from '../utils.js';
 import { openModal, closeModal, volverDeForm, toast } from '../modal.js';
@@ -17,7 +18,7 @@ const fechaHora = isoStr => { try { const d = new Date(isoStr); return d.toLocal
 export function seccionTurnos(c) {
   const L = (c.turnosService || []).slice().reverse().slice(0, 5);
   const btn = c.vendido ? '' : '<button class="btn sec sm" onclick="agendarServiceForm(\'' + c.id + '\')">Agendar service</button>';
-  if (!L.length) return '<div class="sec-t row between">Turnos de service' + btn + '</div><div class="small muted" style="margin-bottom:12px">Sin turnos. Si lo agendás acá, el chofer lo ve en su portal y te aparece un aviso para recordárselo el día antes.</div>';
+  if (!L.length) return '<div class="sec-t row between">Turnos de service' + btn + '</div><div style="margin-bottom:12px">' + conExplicacion('<span class="small muted">Sin turnos.</span>', 'Si lo agendás acá, el chofer lo ve en su portal y te aparece un aviso para recordárselo el día antes.') + '</div>';
   return '<div class="sec-t row between">Turnos de service' + btn + '</div>' + L.map(t => '<div class="card row between"><div style="min-width:0"><div>' + esc(t.motivo || 'Service') + '</div><div class="small muted">' + (t.origen === 'empresa' ? 'Agendado el ' : 'Pedido el ') + fdate(t.pedidoEl) +
     (t.fecha ? ' · para el ' + fdate(t.fecha) + (t.hora ? ' ' + esc(t.hora) : '') : '') + (t.fechaConfirmada ? ' · confirmado ' + fdate(t.fechaConfirmada) + (t.horaConfirmada ? ' ' + esc(t.horaConfirmada) : '') : '') + '</div></div>' +
     (t.estado === 'pedido' ? '<button class="btn sm" onclick="turnoServiceForm(\'' + c.id + '\',\'' + t.id + '\')">Responder</button>' : (t.estado === 'confirmado' && t.fechaConfirmada >= iso(today()) ? '<button class="btn sec sm" onclick="recordarServiceView(\'' + c.id + '\',\'' + t.id + '\')">' + (t.recordado ? 'Avisado ✓' : 'Avisar') + '</button>' : badge(t.estado === 'confirmado' ? 'ok' : 'mute', t.estado === 'confirmado' ? 'Confirmado' : 'Rechazado'))) + '</div>').join('');

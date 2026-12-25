@@ -8,7 +8,7 @@ import { isContract } from '../calc.js';
 import { de } from '../memo.js';
 import { tarjetaCargaGuiada } from './carga-guiada-ui.js';
 
-const tiene = v => v != null && String(v).trim() !== '' && v !== 0;
+export const tiene = v => v != null && String(v).trim() !== '' && v !== 0;
 const archivo = (x, cats) => (x.files || []).some(f => cats.includes(f.cat));
 
 // [dato, ¿está?, dónde se carga]

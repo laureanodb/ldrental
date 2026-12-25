@@ -4,6 +4,7 @@
 // en dólares. Los saldos salen de las mismas cuentas que usa el resto de la
 // app (calc, seguroPendiente, multas, adelantos), así siempre coinciden.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, val, uid, money, moneyUSD, fdate, iso, today, parse } from '../utils.js';
 import { isContract, calc, pagosDelContrato, badge, saldosCuenta, estadoPlan, desgloseDepositoChofer } from '../calc.js';
 import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
@@ -126,7 +127,7 @@ export function planPagosForm(driverId) {
   const s = saldosCuenta(driverId);
   const moneda = s.ars > 0 || !s.usd ? 'ARS' : 'USD';
   const h = '<h3>Plan de pagos · ' + esc(d.nombre) + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Repartí la deuda en cuotas semanales que paga además de lo de siempre. La app sigue si va al día con el plan.</div>' +
+    explicacion('Repartí la deuda en cuotas semanales que paga además de lo de siempre. La app sigue si va al día con el plan.') +
     '<label class="f"><span>Deuda a refinanciar</span><select id="pp_moneda" onchange="planPagosRecalcular()"><option value="ARS"' + (moneda === 'ARS' ? ' selected' : '') + '>En pesos: ' + money(s.ars) + '</option>' + (s.usd ? '<option value="USD"' + (moneda === 'USD' ? ' selected' : '') + '>Cuotas en dólares: ' + moneyUSD(s.usd) + '</option>' : '') + '</select></label>' +
     '<div class="two"><label class="f"><span>Monto total</span><input id="pp_total" inputmode="decimal" value="' + (moneda === 'USD' ? s.usd : s.ars) + '" oninput="planPagosRecalcular(true)"></label>' +
     '<label class="f"><span>Cantidad de semanas</span><input id="pp_cuotas" inputmode="numeric" value="4" oninput="planPagosRecalcular(true)"></label></div>' +

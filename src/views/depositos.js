@@ -1,6 +1,7 @@
 // "Depósitos en custodia": cuánta plata es de los choferes, contrato por contrato y en total. Solo muestra: los números
 // salen de panelDepositos (src/depositos-contrato.js) y cada uno se toca para ver sus movimientos.
 import { S } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, fdate, money } from '../utils.js';
 import { canVerFinanzas, isAdmin } from '../roles.js';
 import { driverName, plate, rentabilidadAuto, totalDepositosFlota, totalSemanaAdelantadaFlota } from '../calc.js';
@@ -49,9 +50,8 @@ export function viewDepositos() {
   const L = P.contratos.slice().sort(orden), vigentes = L.filter(x => !x.cerrado || x.custodia), terminados = L.filter(x => x.cerrado && !x.custodia);
   const mezcladas = P.total.movimientos.some(m => nombreMovimientoDeposito(m) === 'Devuelto o aplicado a la deuda');
   let h = '<h1>Depósitos en custodia</h1><p class="sub">La plata de los choferes que tenés guardada: no es tuya</p>';
-  h += '<div class="card" id="dep_total"><div class="sec-t" style="margin-top:0">Total</div>' + numeros(P.total, P.total.movimientos, 'total') +
-    '<div class="small muted" style="margin-top:6px">En custodia = cobrado − aplicado − devuelto. Lo aplicado ya cubrió deudas o daños y cuenta como ingreso. Lo que sigue en custodia es del chofer.</div>' +
-    (mezcladas ? '<div class="small muted" style="margin-top:4px">Las liquidaciones viejas no guardaban qué parte se devolvió y qué parte cubrió deuda: figuran enteras en Devuelto.</div>' : '') + '</div>';
+  h += '<div class="card" id="dep_total">' + conExplicacion('<div class="sec-t" style="margin-top:0">Total</div>', 'En custodia = cobrado − aplicado − devuelto. Lo aplicado ya cubrió deudas o daños y cuenta como ingreso. Lo que sigue en custodia es del chofer.' +
+    (mezcladas ? ' Las liquidaciones viejas no guardaban qué parte se devolvió y qué parte cubrió deuda: figuran enteras en Devuelto.' : '')) + numeros(P.total, P.total.movimientos, 'total') + '</div>';
   h += '<h2>Por contrato</h2>' + (vigentes.map(tarjetaContrato).join('') || '<div class="card small muted">No hay contratos con depósito guardado.</div>');
   if (terminados.length) h += '<details id="dep_terminados"><summary class="sec-t" style="cursor:pointer">Contratos terminados, sin nada en custodia (' + terminados.length + ')</summary>' + terminados.map(tarjetaContrato).join('') + '</details>';
   if (P.sinAsignar.length) {

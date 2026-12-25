@@ -34,7 +34,7 @@ const ICONS = {
   multas: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
   mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
-// Botones que no entran en la barra del celular: ahí se llega desde Más → Lo principal.
+// Botones que no entran en la barra del celular: ahí se llega desde Más → Todos los días.
 export const NAV_SOLO_COMPU = ['cobros', 'multas'];
 export function renderNav() {
   document.body.classList.toggle('sin-sesion', !configured() || !S.user);

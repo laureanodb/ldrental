@@ -1,4 +1,5 @@
 import { telWa } from '../telefono.js';
+import { conExplicacion } from '../explicacion.js';
 import { TIPOS_APLICAR, planAplicacion, textoPlan, registrarCobroAplicado, deshacerAplicacion } from '../cobro-aplicar.js';
 const APLICA = ['auto', 'multa', 'adelanto', 'cargo']; // los mismos de TIPOS_APLICAR (cobro-aplicar.js)
 import { aplicacionDe, borrarAplicacion } from '../deposito-aplicado.js';
@@ -85,7 +86,7 @@ export function avisoMontoCobro() {
   const dif = monto - ref;
   el.style.display = '';
   el.style.color = explicado ? 'var(--muted)' : 'var(--warn)';
-  el.textContent = (explicado ? '' : '⚠ ') + 'Corresponde ' + mon(ref) + (deuda > 0 ? ' (lo que debe)' : ' (semanal)') + ': estás cargando ' + mon(Math.abs(dif)) + (dif > 0 ? ' de más' : ' de menos') + '.' + (explicado ? '' : ' Si es a propósito, marcá "pago parcial" o "no coincide con el semanal".');
+  el.textContent = (explicado ? '' : '⚠ ') + 'Corresponde ' + mon(ref) + (deuda > 0 ? ' (lo que debe)' : ' (semanal)') + ': estás cargando ' + mon(Math.abs(dif)) + (dif > 0 ? ' de más' : ' de menos') + '.' + (explicado ? '' : ' Si es a propósito, en "Más opciones" marcá "pago parcial" o "no coincide con el semanal".');
 }
 export function payForm(carId, comprobante) {
   if (!cobrosSeguidos.continuar) resetCobrosSeguidos();
@@ -100,17 +101,19 @@ export function payForm(carId, comprobante) {
   comprobanteRef = ''; notaLeida = '';
   const siguiente = cobrosSeguidos.n ? cars.find(x => !cobrosSeguidos.hechos.includes(x.id) && calc(x).debt > 0) || cars.find(x => !cobrosSeguidos.hechos.includes(x.id)) : null;
   const c = cars.find(x => x.id === carId) || siguiente || cars[0];
+  // Lo de todos los días va arriba; el resto sigue en el formulario, plegado, y se guarda igual aunque no se abra.
   const h = '<h3>Registrar cobro' + (cobrosSeguidos.n ? ' <small class="muted">(' + (cobrosSeguidos.n + 1) + '°)</small>' : '') + '</h3>' +
-  (comprobante ? '<div class="card small" style="margin-bottom:10px">📎 Se adjunta el comprobante que subió ' + esc(driverName(comprobante.driverId) || 'el chofer') + ' el ' + fdate(comprobante.fecha) + '.<div id="p_ia" class="small muted" style="margin-top:4px"></div></div>'
-    : '<label class="btn sec sm block filebtn" style="margin-bottom:4px">📷 Leer un comprobante (foto o PDF)<input id="p_compIn" type="file" accept="image/*,application/pdf" onchange="leerComprobanteCobro()"></label><div id="p_ia" class="small muted" style="margin-bottom:10px"></div>') +
+  (comprobante ? '<div class="card small" style="margin-bottom:10px">📎 Se adjunta el comprobante que subió ' + esc(driverName(comprobante.driverId) || 'el chofer') + ' el ' + fdate(comprobante.fecha) + '.<div id="p_ia" class="small muted" style="margin-top:4px"></div></div>' : '') +
   '<label class="f"><span>Auto</span><select id="p_car" onchange="onPayCar()">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(x.choferId ? driverName(x.choferId) : x.vendido ? 'vendido (chofer anterior)' : 'sin chofer (chofer anterior)') + '</option>').join('') + '</select></label>' +
   '<div class="small muted" id="p_info" style="margin:-4px 0 12px"></div>' +
-  '<div class="small" style="margin:-6px 0 12px"><a class="tap" style="text-decoration:underline" onclick="cobroRepartidoForm(document.getElementById(\'p_car\').value)">¿Una transferencia con varias cosas? Repartila en partes (semana, depósito, adelanto, otras deudas, multas)</a></div>' +
   '<div class="two"><label class="f"><span id="p_lblmonto">Monto</span><input id="p_monto" inputmode="decimal" oninput="avisoMontoCobro()"></label>' +
   '<label class="f"><span>Fecha</span><input id="p_fecha" type="date" value="' + iso(today()) + '" onchange="avisoMontoCobro()"></label></div>' +
   '<div id="p_anterior" class="card small" style="margin-bottom:10px;display:none"></div>' +
   '<div id="p_montoAviso" class="small" style="margin:-6px 0 10px;display:none"></div>' +
   '<div id="p_duplicado" class="small" style="margin:-6px 0 10px;color:var(--warn);display:none"></div>' +
+  '<details class="grupo" id="p_mas"><summary><b>Más opciones</b><span class="small muted">comprobante, repartir, tipo, método, km, nota</span></summary><div class="grupo-c">' +
+  (comprobante ? '' : '<label class="btn sec sm block filebtn" style="margin-bottom:4px">📷 Leer un comprobante (foto o PDF)<input id="p_compIn" type="file" accept="image/*,application/pdf" onchange="leerComprobanteCobro()"></label><div id="p_ia" class="small muted" style="margin-bottom:10px"></div>') +
+  '<div class="small" style="margin:0 0 12px"><a class="tap" style="text-decoration:underline" onclick="cobroRepartidoForm(document.getElementById(\'p_car\').value)">¿Una transferencia con varias cosas? Repartila en partes (semana, depósito, adelanto, otras deudas, multas)</a></div>' +
   '<div id="p_pesosBox" class="card small" style="display:none;margin-bottom:10px">' +
   '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><span>Pagó en</span><button type="button" class="btn sm" id="p_enUsd" onclick="monedaCobro(\'USD\')">Dólares</button><button type="button" class="btn sec sm" id="p_enArs" onclick="monedaCobro(\'ARS\')">Pesos</button></div>' +
   '<div id="p_pesosCampos" style="display:none"><div class="two"><label class="f"><span>Pesos que te dio</span><input id="p_pesos" inputmode="decimal" oninput="onPayPesos()"></label>' +
@@ -121,7 +124,7 @@ export function payForm(carId, comprobante) {
   '<label class="chk"><input type="checkbox" id="p_acuenta" onchange="avisoMontoCobro()"><span>El monto no coincide con el semanal (a cuenta, adelanto de varias semanas, etc.)</span></label>' +
   '<label class="chk"><input type="checkbox" id="p_generaradelanto"><span>Si sobra plata después de cubrir la deuda, generar semana adelantada con el resto <small>(en alquiler, lo que sobra queda a cuenta de las próximas semanas sin tildar esto)</small></span></label>' +
   '<label class="f"><span>Km actual <small>opcional</small></span><input id="p_km" inputmode="numeric" placeholder="' + esc(c.km || '') + '"></label>' +
-  '<label class="f"><span>Nota</span><input id="p_nota" oninput="avisoDuplicadoCobro()"></label>' +
+  '<label class="f"><span>Nota</span><input id="p_nota" oninput="avisoDuplicadoCobro()"></label></div></details>' +
   '<div class="botones-pie"><button class="btn" onclick="savePay(this)">Guardar cobro</button><button class="btn sec" onclick="savePay(this,true)" title="Guarda este cobro y abre otro con la misma fecha y método">Guardar y cargar otro</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +
   (cobrosSeguidos.n ? '<div class="small muted" style="margin-top:8px">Llevás ' + cobrosSeguidos.n + ' cobro' + (cobrosSeguidos.n === 1 ? '' : 's') + ' cargado' + (cobrosSeguidos.n === 1 ? '' : 's') + ' seguidos: ' + esc(cobrosSeguidos.resumen.join(', ')) + '</div>' : '');
   openModal(h); onPayCar();
@@ -410,7 +413,7 @@ async function guardarCobro(btn, otro) {
     const wa = 'https://wa.me/' + telWa(d.tel) + '?text=' + encodeURIComponent('Hola ' + (d.nombre || '').split(' ')[0] + ', te confirmamos que registramos tu pago de ' + mon2(montoPago) + ' del ' + val('p_fecha') + '. ¡Gracias!');
     openModal('<h3>Cobro registrado</h3><div class="small muted" style="margin-bottom:14px">' + esc(msgOk) + '.</div>' +
     '<div class="row" style="flex-wrap:wrap"><a class="btn grow" target="_blank" rel="noopener" href="' + wa + '">Avisar por WhatsApp</a><button class="btn sec grow" onclick="reciboCompartir(\'' + o.id + '\')">Compartir recibo</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>' +
-    '<div class="small muted" style="margin-top:8px">El recibo sale en PDF: en el celular se abre para mandarlo por WhatsApp; en la compu se descarga para adjuntarlo.</div>');
+    conExplicacion('<span class="small muted">Cómo mandar el recibo</span>', 'El recibo sale en PDF: en el celular se abre para mandarlo por WhatsApp; en la compu se descarga para adjuntarlo.'));
   } else {
     // Sin teléfono igual se puede sacar el recibo.
     openModal('<h3>Cobro registrado</h3><div class="small muted" style="margin-bottom:14px">' + esc(msgOk) + '.</div>' +

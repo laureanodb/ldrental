@@ -2,6 +2,7 @@
 // Abre un mini formulario encima (#modal2), así no se pierde lo cargado en el formulario de abajo, y al
 // crearlo queda elegido en el desplegable.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { uid } from '../utils.js';
 import { save } from '../data.js';
 import { toast } from '../modal.js';
@@ -34,7 +35,7 @@ export function nuevoChoferDesde(sel) {
   const rol = rolDeAuto(tipoAutoDelFormulario(sel.id));
   const m = document.getElementById('modal2');
   m.innerHTML = '<div class="scrim" onclick="cerrarChoferRapido()"></div><div class="sheet" role="dialog" aria-modal="true"><h3>Nuevo ' + rol.toLowerCase() + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Lo básico para asignarlo ahora. El resto (DNI, licencia…) lo completás después en su ficha.</div>' +
+    explicacion('Lo básico para asignarlo ahora. El resto (DNI, licencia…) lo completás después en su ficha.') +
     '<label class="f"><span>Nombre y apellido *</span><input id="crq_nombre" autocomplete="off"></label><div id="crq_err_nombre" class="err-campo"></div>' +
     '<label class="f"><span>Teléfono <small>ej: 11 5555-1234 (se guarda como +549…)</small></span><input id="crq_tel" type="tel"></label><div id="crq_err_tel" class="err-campo"></div>' +
     '<div class="row"><button class="btn grow" onclick="crearChoferRapido()">Crear y elegir</button><button class="btn sec" onclick="cerrarChoferRapido()">Cancelar</button></div></div>';

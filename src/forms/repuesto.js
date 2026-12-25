@@ -1,4 +1,5 @@
 import { val, uid, iso, today, esc, money, fdate, num1 } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { S } from '../state.js';
 import { STOCK_CATEGORIAS, STOCK_UNIDADES, PANOL_TIPOS } from '../constants.js';
 import { openModal, closeModal, toast, confirmDel } from '../modal.js';
@@ -233,7 +234,7 @@ export function inventarioPanolForm(ubic) {
   const ubs = ubicaciones();
   const L = itemsActivos().filter(r => !invUbic || (r.ubicacion || '').trim() === invUbic)
     .sort((a, b) => String(a.ubicacion || '~').localeCompare(String(b.ubicacion || '~')) || String(a.nombre).localeCompare(String(b.nombre)));
-  let h = '<h3>Hacer inventario</h3><div class="small muted" style="margin-bottom:10px">Contá lo que hay en el pañol y anotalo. Dejá vacío lo que no contaste. Al guardar se corrige el stock y te muestra cuánta plata falta o sobra.</div>';
+  let h = '<h3>Hacer inventario</h3>' + explicacion('Contá lo que hay en el pañol y anotalo. Dejá vacío lo que no contaste. Al guardar se corrige el stock y te muestra cuánta plata falta o sobra.');
   if (ubs.length) h += '<label class="f"><span>Contar solo</span><select onchange="inventarioPanolForm(this.value)"><option value="">Todo el pañol</option>' + ubs.map(u => '<option value="' + esc(u) + '"' + (invUbic === u ? ' selected' : '') + '>' + esc(u) + '</option>').join('') + '</select></label>';
   if (!L.length) h += '<div class="card empty">No hay ítems para contar.</div>';
   let ub = null;
@@ -286,7 +287,7 @@ export function verInventario(i) { const x = (settings.inventariosPanol || [])[i
 /* ---------- Kits de service ---------- */
 const kits = () => settings.kitsPanol || [];
 export function kitsPanolView() {
-  let h = '<h3>Kits de service</h3><div class="small muted" style="margin-bottom:10px">Armá el combo de lo que usás en cada service (ej: 4 litros de aceite + filtro de aceite + filtro de aire) y descontalo del pañol con un solo toque.</div>';
+  let h = '<h3>Kits de service</h3>' + explicacion('Armá el combo de lo que usás en cada service (ej: 4 litros de aceite + filtro de aceite + filtro de aire) y descontalo del pañol con un solo toque.');
   h += kits().length ? kits().map(k => {
     const costo = k.items.reduce((a, x) => { const r = repuestoById(x.rid); return a + (r ? costoDe(r) * x.cant : 0); }, 0);
     const falta = k.items.some(x => { const r = repuestoById(x.rid); return !r || stockDe(r) < x.cant; });

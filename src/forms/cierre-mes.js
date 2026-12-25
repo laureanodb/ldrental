@@ -2,6 +2,7 @@
 // cobros, gastos, depósitos y arreglos de ese mes solo los cambia un administrador,
 // y cada cambio queda anotado (data.js). Se puede reabrir.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, iso, today, money, moneyUSD } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
@@ -25,7 +26,7 @@ export function cierreMesView() {
   const cerrados = settings.mesesCerrados || [];
   const hoy = today();
   const meses = Array.from({ length: 6 }, (_, i) => iso(new Date(hoy.getFullYear(), hoy.getMonth() - 1 - i, 1)).slice(0, 7));
-  let h = '<h3>Cierre de mes</h3><div class="small muted" style="margin-bottom:10px">Revisá el resumen y cerrá el mes. Después, sus cobros y gastos solo los puede cambiar un administrador, y cada cambio te queda avisado. Lo podés reabrir.</div>';
+  let h = '<h3>Cierre de mes</h3>' + explicacion('Revisá el resumen y cerrá el mes. Después, sus cobros y gastos solo los puede cambiar un administrador, y cada cambio te queda avisado. Lo podés reabrir.');
   h += meses.map(m => {
     const r = resumen(m), cerrado = cerrados.includes(m);
     return '<div class="card"><div class="row between" style="gap:8px"><b>' + esc(nombreMes(m)) + '</b>' + (cerrado ? '<span class="badge b-ok">Cerrado</span>' : '<span class="badge b-warn">Abierto</span>') + '</div>' +

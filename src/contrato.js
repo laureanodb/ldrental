@@ -1,4 +1,5 @@
 import { telWa } from './telefono.js';
+import { explicacion } from './explicacion.js';
 import { S, as, sb } from './state.js';
 import { BUCKET } from './config.js';
 import { carById } from './calc.js';
@@ -77,7 +78,7 @@ function contratoFormInterno(carId) {
   if (!d) { toast('Chofer no encontrado'); return; }
   const mon = c.tipo === 'financiado' ? moneyUSD : money;
   const h = '<h3>' + (renovando ? 'Renovar contrato — ' : 'Contrato — ') + esc(c.patente) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Se genera con los datos actuales del auto y el chofer. Pedile al chofer que firme abajo antes de generar el PDF.</div>' +
+  explicacion('Se genera con los datos actuales del auto y el chofer. Pedile al chofer que firme abajo antes de generar el PDF.') +
   '<div class="card small" style="margin-bottom:10px">' +
     '<div><b>Chofer:</b> ' + esc(d.nombre) + (d.dni ? ' · DNI ' + esc(d.dni) : '') + '</div>' +
     '<div><b>Auto:</b> ' + esc(c.patente) + ' ' + esc([c.marca, c.modelo].filter(Boolean).join(' ')) + '</div>' +

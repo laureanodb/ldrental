@@ -1,4 +1,5 @@
 import { val, uid, iso, today, esc, fdate } from '../utils.js';
+import { conExplicacion } from '../explicacion.js';
 import { S } from '../state.js';
 import { INSPECCION_ITEMS, PASOS_FOTOS } from '../constants.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -26,7 +27,7 @@ export function inspeccionForm(carId) {
   '<div class="sec-t">Checklist</div>' + INSPECCION_ITEMS.map(x => '<label class="chk"><input type="checkbox" id="i_' + x[0] + '" checked><span>' + x[1] + '</span></label>').join('') +
   '<label class="f" style="margin-top:14px"><span>Observaciones</span><textarea id="i_notas"></textarea></label>' +
   '<div class="sec-t row between">Fotos del auto<span class="small muted" id="i_fotosCuenta"></span></div>' +
-  '<div class="small muted" style="margin-bottom:8px">Recorré el auto en este orden. En la devolución se ven al lado las fotos de la entrega para comparar.</div>' +
+  conExplicacion('<span class="small muted">Cómo sacarlas</span>', 'Recorré el auto en este orden. En la devolución se ven al lado las fotos de la entrega para comparar.') +
   '<div id="i_fotos"></div>' +
   '<div class="sec-t">Firma de conformidad</div>' +
   '<canvas id="in_firma" width="335" height="140" style="width:100%;height:140px;border:1px solid var(--line);border-radius:8px;touch-action:none;background:#fff;display:block"></canvas>' +

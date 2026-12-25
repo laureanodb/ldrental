@@ -3,6 +3,7 @@
 // más la deuda inicial, menos lo cobrado desde esa fecha. Si al cargar los autos se dejó la
 // fecha del día de la carga, todos arrancan juntos y deben lo mismo: acá se corrige en un solo lugar.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, fdate, money, moneyUSD, iso, today } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -18,7 +19,7 @@ export function inicioContratosView() {
   const repetida = Object.entries(porFecha).sort((a, b) => b[1] - a[1])[0];
   const mon = c => (c.tipo === 'financiado' ? moneyUSD : money);
   openModal('<h3>Inicio de los contratos</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">La deuda de cada auto se cuenta desde su fecha de inicio: cada semana empezada suma un alquiler, más la deuda inicial, menos lo cobrado desde esa fecha. Corregí acá la fecha real de inicio y, si el chofer ya debía algo antes, la deuda inicial.</div>' +
+    explicacion('La deuda de cada auto se cuenta desde su fecha de inicio: cada semana empezada suma un alquiler, más la deuda inicial, menos lo cobrado desde esa fecha. Corregí acá la fecha real de inicio y, si el chofer ya debía algo antes, la deuda inicial.') +
     (repetida && repetida[1] >= 3 && repetida[1] >= C.length / 2 ? '<div class="card small" style="border-color:var(--warn);margin-bottom:10px"><b>' + repetida[1] + ' de ' + C.length + ' contratos empiezan el ' + fdate(repetida[0]) + '.</b> Si fue el día en que se cargaron los autos y no el inicio real, la deuda de todos está calculada desde ese día.</div>' : '') +
     (C.length ? '<div style="overflow-x:auto"><table class="small" style="width:100%;border-collapse:collapse;min-width:620px"><tr class="muted"><td>Auto</td><td>Chofer</td><td>Inicio</td><td style="text-align:right">Semanas</td><td style="text-align:right">Cobrado</td><td style="text-align:right">Deuda</td><td>Deuda inicial</td></tr>' +
       C.map(c => { const r = calc(c); return '<tr style="border-top:1px solid var(--line)"><td><b>' + esc(c.patente) + '</b></td><td>' + esc(driverName(c.choferId) || '—') + '</td>' +

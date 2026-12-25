@@ -2,6 +2,7 @@
 // cuando el nuevo cumple las semanas elegidas trabajando. El premio se da como un
 // descuento (ajuste de deuda) en el auto del que lo refirió, así queda en su cuenta y en su portal.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, val, uid, iso, today, fdate, money, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -33,7 +34,7 @@ export function referidos() {
 export function referidosView() {
   const R = referidos();
   let h = '<h3>Premio por referido</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Cuando un chofer te trae a otro y el nuevo cumple ' + semanasRequeridas() + ' semanas trabajando, el que lo trajo gana una semana de alquiler bonificada. Se le descuenta de su deuda en su auto. Para anotarlo, en la ficha del chofer nuevo elegí "Referido por".</div>';
+    explicacion('Cuando un chofer te trae a otro y el nuevo cumple ' + semanasRequeridas() + ' semanas trabajando, el que lo trajo gana una semana de alquiler bonificada. Se le descuenta de su deuda en su auto. Para anotarlo, en la ficha del chofer nuevo elegí "Referido por".');
   if (!R.length) h += '<div class="card">Todavía no hay choferes referidos. Cuando cargues uno, elegí en su ficha quién lo trajo.</div>';
   h += R.map(x => {
     const auto = autoDe(x.quien);

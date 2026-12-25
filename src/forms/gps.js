@@ -2,6 +2,7 @@
 // gps-webhook y quedan en cada auto. Acá se configura (clave, velocidad máxima,
 // batería mínima, zonas permitidas) y se ve el estado y el manejo de cada chofer.
 import { S } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { esc, val, uid, fdate, parse, days, today } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { de } from '../memo.js';
@@ -45,12 +46,12 @@ export function gpsView() {
   const manejo = manejoPorChofer(30);
   let h = '<h3>GPS de la flota</h3>';
   if (!c.token) {
-    h += '<div class="card"><b>Conectá tus GPS</b><div class="small muted" style="margin:6px 0 10px">La plataforma de tu GPS (Traccar, Wialon, la de tu proveedor) tiene que poder mandar los reportes a una dirección web. Generá la dirección y pasásela a tu proveedor.</div>' +
+    h += '<div class="card">' + conExplicacion('<b>Conectá tus GPS</b>', 'La plataforma de tu GPS (Traccar, Wialon, la de tu proveedor) tiene que poder mandar los reportes a una dirección web. Generá la dirección y pasásela a tu proveedor.') +
       '<button class="btn block" onclick="generarClaveGps()">Generar la dirección para el GPS</button></div>';
   } else {
     h += '<div class="card"><div class="small muted">Dirección para la plataforma del GPS (método POST):</div><input readonly value="' + esc(urlWebhook()) + '" onclick="this.select()" style="margin:6px 0">' +
       '<div class="row"><button class="btn sec sm grow" onclick="copiarUrlGps()">Copiar</button><button class="btn sec sm" onclick="confirmDel(this,()=>generarClaveGps())">Cambiar la clave</button></div>' +
-      '<div class="small muted" style="margin-top:6px">Acepta el formato de Traccar o uno simple con imei/patente, lat, lng, velocidad, odómetro y batería. En cada auto cargá el ID del equipo (IMEI) en Datos → Ubicación y GPS, o usá la patente como nombre del equipo.</div></div>';
+      conExplicacion('<span class="small muted">Formatos y equipos</span>', 'Acepta el formato de Traccar o uno simple con imei/patente, lat, lng, velocidad, odómetro y batería. En cada auto cargá el ID del equipo (IMEI) en Datos → Ubicación y GPS, o usá la patente como nombre del equipo.') + '</div>';
   }
   h += '<div class="sec-t">Avisos</div><div class="card"><div class="two"><label class="f"><span>Velocidad máxima (km/h)</span><input id="gps_vel" inputmode="numeric" value="' + esc(c.velocidadMax || 120) + '"></label>' +
     '<label class="f"><span>Batería mínima (voltios)</span><input id="gps_bat" inputmode="decimal" value="' + esc(c.bateriaMinV || 11.8) + '"></label></div>' +
@@ -85,7 +86,7 @@ export function guardarConfigGps() {
 }
 export function zonaGpsForm() {
   const autos = S.cars.filter(x => !x.vendido);
-  openModal('<h3>Zona permitida</h3><div class="small muted" style="margin-bottom:10px">Un círculo: si el auto sale, te llega un aviso. Podés usar tu ubicación actual (por ejemplo, parado en la cochera) o pegar las coordenadas de Google Maps.</div>' +
+  openModal('<h3>Zona permitida</h3>' + explicacion('Un círculo: si el auto sale, te llega un aviso. Podés usar tu ubicación actual (por ejemplo, parado en la cochera) o pegar las coordenadas de Google Maps.') +
     '<label class="f"><span>Nombre</span><input id="zg_nombre" placeholder="ej: AMBA"></label>' +
     '<div class="two"><label class="f"><span>Latitud</span><input id="zg_lat" inputmode="decimal"></label><label class="f"><span>Longitud</span><input id="zg_lng" inputmode="decimal"></label></div>' +
     '<button class="btn sec sm block" style="margin-bottom:10px" onclick="ubicacionZonaGps()">Usar mi ubicación actual</button>' +

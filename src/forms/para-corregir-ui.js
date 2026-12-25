@@ -1,6 +1,7 @@
 // Más → "Para corregir": la lista única de datos que faltan o no cierran (ver para-corregir.js). Solo lectura: cada
 // fila tiene un botón a la pantalla donde se arregla o a la ficha. Las pantallas de siempre quedan enlazadas al pie.
 import { S, ui } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, fdate, iso, today } from '../utils.js';
 import { derivadoDeVarias } from '../memo.js';
 import { isAdmin, puedeRevisarDatos, puedeVer } from '../roles.js';
@@ -85,8 +86,8 @@ function pantallasDeSiempre() {
 
 export function viewParaCorregir() {
   const L = listaParaCorregir(), revision = conRevision() ? leerRevision() : null, nuevos = avisosNuevos(L, revision);
-  let h = '<div class="small muted" style="margin-bottom:8px">Los datos que faltan o no cierran, con lo más importante primero. Esta pantalla solo muestra: el botón de cada fila te lleva a donde se corrige.</div>';
-  if (!puedeRevisarDatos()) h += '<div class="small muted" style="margin-bottom:8px">Con tu usuario ves lo que falta en las fichas. Lo que no cierra en las cuentas lo ven el administrador y el operador.</div>';
+  let h = conExplicacion('<span class="small muted">Cómo funciona</span>', 'Los datos que faltan o no cierran, con lo más importante primero. Esta pantalla solo muestra: el botón de cada fila te lleva a donde se corrige.');
+  if (!puedeRevisarDatos()) h += conExplicacion('<span class="small muted">Qué ves con tu usuario</span>', 'Con tu usuario ves lo que falta en las fichas. Lo que no cierra en las cuentas lo ven el administrador y el operador.');
   if (revision) h += tarjetaRevision(L, revision, nuevos);
   h += tarjetaCargaGuiada();
   if (!L.length) h += '<div class="card small" style="color:var(--ok)">✓ No hay nada para corregir.</div>';
@@ -100,13 +101,13 @@ export function viewParaCorregir() {
   return h + pantallasDeSiempre();
 }
 
-// La fila de "Para completar" del Panel: cuántos avisos hay, sin contar los datos sueltos que faltan en las fichas
-// (casi siempre falta alguno: si es lo único, no hay fila, igual que antes).
+// La fila de "Para completar" del Panel y el número de "Para corregir" en Más: cuántos avisos hay, sin contar los
+// datos sueltos que faltan en las fichas (casi siempre falta alguno: si es lo único, no hay fila, igual que antes).
 export function resumenParaCorregir() {
   const L = listaParaCorregir(), { corregir: n, plata } = contarAvisos(L);
   if (!n) return null;
   const revision = conRevision() ? leerRevision() : null, nuevos = avisosNuevos(L, revision).size;
-  return { titulo: n + (n === 1 ? ' dato para corregir' : ' datos para corregir'),
+  return { n, titulo: n + (n === 1 ? ' dato para corregir' : ' datos para corregir'),
     detalle: (plata ? cambian(plata) : 'Ninguno cambia las cuentas de plata') + (revision ? ' · ' + (revision.fecha === iso(today()) ? 'revisado hoy' : 'última revisión: ' + fdate(revision.fecha)) : ''),
     nuevos: nuevos ? nNuevos(nuevos) + ' desde el ' + fdate(revision.anterior) : '' };
 }

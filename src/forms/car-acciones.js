@@ -1,6 +1,7 @@
 // Acciones sobre un auto fuera del formulario principal: valor semanal, favorito, venta,
 // cronograma de cuotas, accesorios, QR, km, taller y ajuste por inflación.
 import { telWa } from '../telefono.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { $, val, uid, iso, today, esc, fdate, money, moneyUSD, parse, days } from '../utils.js';
 import { driverName, badge, cronogramaCuotas } from '../calc.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -91,13 +92,12 @@ export function actualizarTarifaForm(carId) {
   const L = tarifasContrato(c);
   const corte = c.corteDeuda && c.corteDeuda.inicio === c.inicio ? c.corteDeuda : null;
   openModal('<h3>Actualizar tarifa — ' + esc(c.patente) + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">' + esc(driverName(c.choferId) || 'Sin chofer') + ' · contrato desde ' + fdate(c.inicio) + '. La tarifa nueva rige desde la fecha que pongas; las semanas anteriores siguen con la que tenían.</div>' +
+    '<div style="margin-bottom:10px">' + conExplicacion('<span class="small muted">' + esc(driverName(c.choferId) || 'Sin chofer') + ' · contrato desde ' + fdate(c.inicio) + '</span>', 'La tarifa nueva rige desde la fecha que pongas; las semanas anteriores siguen con la que tenían.') + '</div>' +
     '<div class="card" style="margin-bottom:10px"><div class="small muted" style="margin-bottom:4px">Tarifas de este contrato</div>' +
     L.map((t, i) => '<div class="row between small" style="padding:3px 0"><span>Desde ' + fdate(t.desde) + (i === 0 ? ' (inicio)' : '') + '</span><span><b>' + money(t.monto) + '</b>' +
       (L.length > 1 && i > 0 ? ' <button class="btn danger sm" style="margin-left:6px" onclick="confirmDel(this,()=>quitarTarifa(\'' + c.id + '\',\'' + t.desde + '\'))">Quitar</button>' : '') + '</span></div>').join('') + '</div>' +
-    '<div class="two"><label class="f"><span>Tarifa semanal nueva ($)</span><input id="tf_monto" inputmode="decimal"></label>' +
-    '<label class="f"><span>Vigente desde</span><input id="tf_desde" type="date" value="' + iso(today()) + '"></label></div>' +
-    '<div class="small muted" style="margin:-4px 0 12px">Si ponés la fecha de inicio del contrato, corregís la tarifa inicial. Si ya hay una tarifa con esa misma fecha, se reemplaza.</div>' +
+    conExplicacion('<div class="two"><label class="f"><span>Tarifa semanal nueva ($)</span><input id="tf_monto" inputmode="decimal"></label>' +
+    '<label class="f"><span>Vigente desde</span><input id="tf_desde" type="date" value="' + iso(today()) + '"></label></div>', 'Si ponés la fecha de inicio del contrato, corregís la tarifa inicial. Si ya hay una tarifa con esa misma fecha, se reemplaza.', 'campo') +
     (corte ? '<div class="small" style="color:var(--warn);margin-bottom:10px">Ojo: la deuda se puso en cero el ' + fdate(corte.fecha) + '. Un cambio con fecha anterior a ese día no cambia lo que se perdonó.</div>' : '') +
     '<div id="tf_prev" class="small muted" style="margin-bottom:10px"></div>' +
     '<div class="row"><button class="btn grow" onclick="guardarTarifa(\'' + c.id + '\')">Guardar tarifa</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
@@ -250,7 +250,7 @@ export function qrAutoForm(id) {
   const waUrl = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(msg);
   const qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=' + encodeURIComponent(waUrl);
   const h = '<h3>QR para reportar un problema — ' + esc(c.patente) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Imprimí este QR y pegalo en el auto. Al escanearlo, se abre WhatsApp con un mensaje pre-armado a tu número.</div>' +
+  explicacion('Imprimí este QR y pegalo en el auto. Al escanearlo, se abre WhatsApp con un mensaje pre-armado a tu número.') +
   '<div style="text-align:center"><img src="' + qrImg + '" alt="QR" style="width:220px;height:220px"></div>' +
   '<div class="row" style="margin-top:14px"><button class="btn sec grow" onclick="carForm(\'' + c.id + '\')">Volver</button></div>';
   openModal(h);
