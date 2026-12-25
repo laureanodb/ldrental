@@ -3,17 +3,18 @@
 const KEY = 'app-recorrido-v1';
 const PASOS = [
   ['.tb-search', 'Buscar', 'Encontrá cualquier auto, chofer, cobro o multa escribiendo la patente, el nombre o un monto.'],
-  ['#nav button:nth-child(1)', 'Panel', 'Lo importante del día: cuánto cobraste, quién debe, sugerencias y las metas de la flota.'],
-  ['#nav button:nth-child(2)', 'Autos', 'La ficha de cada auto: contrato, mantenimiento, gastos, papeles, órdenes del taller y la venta.'],
-  ['#nav button:nth-child(3)', 'Choferes', 'Datos, deuda, portal, reclamos y llamados de cada chofer.'],
-  ['#nav button:nth-child(4)', 'Cobros', 'Cargá los cobros. Con "Guardar y cargar otro" cargás varios seguidos.'],
-  ['#nav button:nth-child(5)', 'Vencimientos', 'Todos los avisos: lo que vence, lo que pidieron los choferes y lo que hay que resolver. Podés posponer o marcar en trámite.'],
-  ['#nav button:nth-child(6)', 'Más', 'Pañol, taller, reportes, compra de autos, mensajes programados, ajustes y la papelera.'],
+  ['#nav [data-nav=panel]', 'Inicio', 'Lo importante del día: cuánto cobraste, quién debe, sugerencias y las metas de la flota.'],
+  ['#nav [data-nav=autos]', 'Flota', 'La ficha de cada auto: contrato, mantenimiento, gastos, papeles, órdenes del taller y la venta.'],
+  ['#nav [data-nav=choferes]', 'Choferes', 'Datos, deuda, portal, reclamos y llamados de cada chofer.'],
+  ['#nav [data-nav=cobros]', 'Cobros', 'Cargá los cobros. Con "Guardar y cargar otro" cargás varios seguidos.'],
+  ['#nav [data-nav=venc]', 'Vencimientos', 'En pestañas: los papeles (VTV, seguro, patente, licencias), los pagos y los demás avisos. Podés posponer o marcar en trámite.'],
+  ['#nav [data-nav=mas]', 'Más', 'Multas, cobros, seguros, ajustes y todo lo demás: taller, reportes, mensajes y la papelera.'],
   ['#fabBar', 'Accesos rápidos', 'Botones para cargar un cobro o un gasto desde cualquier pantalla. Se eligen en Ajustes.'],
 ];
 export function recorridoApp(forzar) {
   if (!forzar) { try { if (localStorage.getItem(KEY)) return; } catch (e) { return; } }
-  const pasos = PASOS.filter(p => document.querySelector(p[0]));
+  // Lo que no se ve (Cobros, en la barra del celular) no se explica.
+  const pasos = PASOS.filter(p => { const el = document.querySelector(p[0]); return el && getComputedStyle(el).display !== 'none'; });
   if (!pasos.length || document.getElementById('recorrido-app')) return;
   let i = 0, marcado = null;
   const capa = document.createElement('div');

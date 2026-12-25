@@ -2,11 +2,13 @@
 //   /                      Panel
 //   /autos                 Autos          /autos/AF127DW   ficha del auto (por patente)
 //   /choferes              Choferes       /choferes/<id>   ficha del chofer
-//   /cobros  /vencimientos /multas
+//   /cobros  /multas
+//   /vencimientos          Documentación  /vencimientos/pagos  /vencimientos/otros
 //   /mas                   Más            /mas/<sección>   (mantenimiento, reportes, panol, …)
 // El portal del chofer, la postulación y la página de la empresa siguen con # (#/portal/…), como siempre.
 import { salirDeAjustes, hayCambiosAjustes } from './ajustes-cambios.js';
 import { S, ui } from './state.js';
+import { pestanaValida } from './vencimientos.js';
 
 const TAB_A_RUTA = { panel: '', autos: 'autos', choferes: 'choferes', cobros: 'cobros', venc: 'vencimientos', mas: 'mas' };
 const RUTA_A_TAB = Object.fromEntries(Object.entries(TAB_A_RUTA).map(([k, v]) => [v, k]));
@@ -24,6 +26,7 @@ let cerrandoLista = false;  // el Atrás que está por llegar es el de una lista
 export function rutaDePantalla() {
   if (ui.tab === 'mas' && ui.masView === 'multas') return '/multas';
   if (ui.tab === 'mas' && ui.masView) return '/mas/' + (MAS_A_RUTA[ui.masView] || ui.masView);
+  if (ui.tab === 'venc' && pestanaValida(ui.vencTab) !== 'docs') return '/vencimientos/' + ui.vencTab;
   const r = TAB_A_RUTA[ui.tab];
   return '/' + (r || '');
 }
@@ -92,7 +95,7 @@ export function aplicarRuta() {
       // ¿Es una sección propia de Más (reportes, mantenimiento…) o una ventana (cierre-de-mes…)?
       if (vista && !VISTAS_MAS.includes(vista)) { ui.masView = ''; paginaMas = b; } else ui.masView = vista;
     }
-    else if (a in RUTA_A_TAB) { ui.tab = RUTA_A_TAB[a]; if (ui.tab !== 'mas') ui.masView = ''; }
+    else if (a in RUTA_A_TAB) { ui.tab = RUTA_A_TAB[a]; if (ui.tab !== 'mas') ui.masView = ''; if (ui.tab === 'venc') ui.vencTab = pestanaValida(b); }
     else if (!a) { ui.tab = 'panel'; }
     window.render && window.render();
     // Ficha: abrirla si la dirección la pide; cerrarla si se volvió atrás.

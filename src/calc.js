@@ -745,7 +745,7 @@ function _alerts() {
   });
   S.proveedores.filter(p => !p.inactivo && p.deudaPendiente).forEach(p => {
     const key = 'proveedor:' + p.id + ':deuda'; if (isSnoozed(key)) return;
-    const s = p.fechaPago ? vs(p.fechaPago) : { d: 0, cls: 'warn', t: 'Pago pendiente' };
+    const s = p.fechaPago ? vs(p.fechaPago) : { d: 0, cls: 'warn', t: 'Pago pendiente', sinFecha: true };
     out.push(Object.assign({ who: p.nombre, sub: 'Cuenta por pagar: ' + money(p.deudaPendiente), kind: 'proveedor', id: p.id, key }, s));
   });
   activeCars().forEach(c => {

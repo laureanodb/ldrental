@@ -1,11 +1,13 @@
 import { S, ui } from '../state.js';
-import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
+import { money, moneyUSD, today, esc, num1, iso } from '../utils.js';
 import { sinPersonaTexto } from '../personas.js';
 import { resumenParaCorregir } from '../forms/para-corregir-ui.js';
-import { isContract, calc, urgent, driverName, plate, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, cobrosDelMesEnDosMonedas, deudaDeChoferes, ocupacionFlota, resultadoPorMes, alDolarDeHoy, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
+import { isContract, calc, driverName, plate, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, cobrosDelMesEnDosMonedas, deudaDeChoferes, ocupacionFlota, resultadoPorMes, alDolarDeHoy, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
 import { nombreMetodo, TIPOS } from '../constants.js';
 import { settings, verHerramientasAvanzadas } from '../settings.js';
 import { alertRow } from './shared.js';
+import { resumenMultas } from './multas.js';
+import { urgentesVenc } from '../vencimientos.js';
 import { isSnoozed, snooze } from '../snooze.js';
 import { render } from '../nav.js';
 import { toast } from '../modal.js';
@@ -27,6 +29,14 @@ import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.j
 // le ocultó esa sección al supervisor, el Panel le queda como siempre.
 const veSeisNumeros = () => canVerFinanzas() && puedeVer('reportes');
 
+// De las multas, en Inicio va solo el total: el detalle está en su sección.
+function tarjetaMultas() {
+  if (!S.multas.length || !puedeVer('multas')) return '';
+  const { adeudado, pendientes } = resumenMultas(S.multas);
+  return '<div class="card tap row between" id="inicio_multas" style="margin:12px 0" onclick="goMas(\'multas\')"><div><b>Multas</b><div class="small muted">' + (pendientes ? pendientes + (pendientes === 1 ? ' pendiente de pago' : ' pendientes de pago') : 'Ninguna pendiente') + '</div></div>' +
+    '<span class="row"><b' + (adeudado > 0 ? ' style="color:var(--debt)"' : '') + '>' + money(adeudado) + '</b><span class="muted">›</span></span></div>';
+}
+
 export function viewPanel() {
   const O = ocupacionFlota(), { flota, enCalle } = O;
   const act = flota.filter(c => isContract(c) && c.choferId);
@@ -46,13 +56,13 @@ export function viewPanel() {
   const disponibles = flota.filter(c => c.tipo === 'disponible').length;
   // En la calle: alquilados con chofer y todos los financiados activos (el auto lo tiene quien lo compra en cuotas).
   const nAlq = O.alquilados.length, nFin = O.financiados.length;
-  const urg = urgent();
+  const urg = urgentesVenc();
   if (!S.cars.length && !S.drivers.length) {
-    return '<h1>Panel</h1><p class="sub">Autos, choferes, cobros y vencimientos en un solo lugar.</p>' +
+    return '<h1>Inicio</h1><p class="sub">Autos, choferes, cobros y vencimientos en un solo lugar.</p>' +
     '<div class="card empty"><b>Empecemos por lo básico</b>Cargá tus choferes y tus autos. Después registrás cada cobro semanal y la app te dice quién debe y qué vence.<div style="margin-top:16px" class="row" ><button class="btn grow" onclick="altaRapidaChoferForm()">Cargar chofer</button><button class="btn grow" onclick="altaRapidaAutoForm()">Cargar auto</button></div></div>';
   }
   const morosos = infos.filter(x => x.i.debt > 0 && x.c.tipo !== 'financiado').sort((a, b) => b.i.debt - a.i.debt).slice(0, 5);
-  let h = '<h1>Panel</h1><p class="sub">' + saludo(t0, morosos.length, urg.length) + '</p>';
+  let h = '<h1>Inicio</h1><p class="sub">' + saludo(t0, morosos.length, urg.length) + '</p>';
   // ---- Estilo "Precisión": 4 tarjetas, "Para hacer hoy", cobranza por auto y tabla de flota ----
   const ms = metaSemanal();
   const pctSem = ms.esperado > 0 ? Math.min(100, Math.round(ms.cobrado / ms.esperado * 100)) : (ms.cobrado > 0 ? 100 : 0);
@@ -78,6 +88,7 @@ export function viewPanel() {
   // En el celular, el cobro va como botón a lo ancho (en la compu está arriba a la derecha).
   h += '<div class="solo-celu-block" style="margin:10px 0 14px"><button class="btn block" onclick="payForm()">+ Registrar cobro</button>' +
     '<div class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px"><button class="btn sec sm" onclick="payFormACuenta()">A cuenta</button><button class="btn sec sm" onclick="gastoGeneralForm()">Gasto</button></div></div>';
+  h += tarjetaMultas();
   const kpis = {
     cobrado: '<div class="kpi tap" onclick="ui.showDesgloseCobrado=!ui.showDesgloseCobrado;render()"><div class="n">' + totalTocable(money(cobMes) + (cobMesUSD ? '<div class="small">+ ' + moneyUSD(cobMesUSD) + '</div>' : ''), 'mes', '0', cobMes || cobMesUSD) + '</div><div class="l">Cobrado este mes' + deltaHtml + '</div></div>',
     esperado: '<div class="kpi"><div class="n">' + money(esperado) + (esperadoUSD ? '<div class="small">+ ' + moneyUSD(esperadoUSD) + '</div>' : '') + '</div><div class="l">Esperado por semana</div></div>',
@@ -222,7 +233,7 @@ function hoyMas(conMas) {
     ? '<button class="btn sec sm desliza-mas" aria-label="Más acciones" aria-expanded="false" onclick="toggleDesliza(this)">⋯</button>'
     : '<span class="hoy-mas" aria-hidden="true"></span>';
 }
-// "Para hacer hoy": quién debe (con Cobrar), vencimientos urgentes y multas por pagar (con Ver).
+// "Para hacer hoy": quién debe (con Cobrar) y vencimientos urgentes (con Ver). Las multas están en su sección.
 function paraHacerHoy(deudores, urg) {
   const filas = [], vence = [];
   // Una fila por chofer con lo que debe en total (alquiler, multas, adelantos, seguro, otras) y el desglose abajo.
@@ -241,12 +252,7 @@ function paraHacerHoy(deudores, urg) {
       (!soloAlquiler ? '<div class="hoy-s small muted deuda-desglose">' + lineas.map(esc).join('<br>') + '</div>' : '') + '</div>' +
       '<button class="btn sm hoy-cobrar" onclick="payForm(' + (c ? '\'' + c.id + '\'' : '') + ')">Cobrar</button>' + hoyMas(acc) + '</div></div>');
   });
-  // Multas asignadas que vencen ante el organismo en los próximos 7 días: cobrárselas al chofer antes del recargo.
-  multasPorVencer().forEach(({ m, d, c, dias }) => vence.push('<div class="hoy-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre) + '</div>' +
-    '<div class="hoy-s small muted">Multa' + (m.numeroActa ? ' acta ' + esc(m.numeroActa) : '') + ' vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fdate(m.fechaLimitePago)) + ': cobrásela antes del recargo</div>' +
-    '<div class="hoy-d"><span class="badge b-warn">' + money(m.monto) + '</span></div></div>' +
-    '<button class="btn sm hoy-cobrar" onclick="cobrarMulta(' + (c ? '\'' + c.id + '\'' : 'null') + ',' + (+m.monto || 0) + ')">Cobrar</button>' + hoyMas(false) + '</div>'));
-  const abrir = a => a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'driver' ? "driverForm('" + a.id + "')" : "go('venc')";
+  const abrir = a => a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'driver' ? "driverForm('" + a.id + "')" : "go('venc')";
   urg.filter(a => a.kind !== 'driver' || !deudores.some(m => m.d.id === a.id)).slice(0, 6).forEach(a => vence.push('<div class="hoy-fila"><span class="hoy-av" aria-hidden="true"></span><div class="hoy-t"><div class="hoy-n">' + esc(a.who) + '</div>' +
     (a.sub ? '<div class="hoy-s small muted" title="' + esc(a.sub) + '">' + esc(a.sub) + '</div>' : '') +
     '<div class="hoy-d"><span class="badge b-' + (a.cls === 'bad' ? 'bad' : 'warn') + '">' + esc(a.t) + '</span></div></div>' +
@@ -311,13 +317,4 @@ function tablaFlota(flota) {
   }).join('');
   return '<div class="card solo-compu-block" style="margin-top:12px"><div class="row between" style="margin-bottom:10px"><b>Flota</b><a class="tap small" onclick="go(\'autos\')">Ver autos</a></div>' +
     '<div style="overflow-x:auto"><table class="tabla"><thead><tr><th>Patente</th><th>Modelo</th><th>Chofer / comprador</th><th>Estado</th><th class="num">Semanal</th><th class="num">Deuda de alquiler</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
-}
-
-// Multas asignadas a un chofer, sin pagar, que vencen ante el organismo entre hoy y 7 días.
-export function multasPorVencer() {
-  const hoy = iso(today()), lim = new Date(today()); lim.setDate(lim.getDate() + 7);
-  const hasta = iso(lim);
-  return S.multas.filter(m => m.choferId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito && m.fechaLimitePago && m.fechaLimitePago >= hoy && m.fechaLimitePago <= hasta)
-    .map(m => ({ m, d: de('drivers', 'id', m.choferId)[0], c: de('cars', 'choferId', m.choferId).find(x => x.choferId === m.choferId && isContract(x)) || null, dias: Math.round((new Date(m.fechaLimitePago + 'T12:00:00') - new Date(hoy + 'T12:00:00')) / 864e5) }))
-    .filter(x => x.d).sort((a, b) => a.m.fechaLimitePago.localeCompare(b.m.fechaLimitePago));
 }

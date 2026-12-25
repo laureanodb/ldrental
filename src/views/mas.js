@@ -163,9 +163,15 @@ export function viewMas() {
   h += '<label class="f" style="margin-bottom:6px"><span class="sr-only">Buscar en el menú</span><input id="mas_q" type="search" placeholder="Buscar en el menú (ej: patente, contador, usuarios)" oninput="filtrarMas(this.value)" autocomplete="off"></label>' +
     '<div id="mas_vacio" class="small muted" style="display:none;margin:10px 0">No hay nada con esa palabra.</div>';
   // [texto, acción, sección para los permisos por rol (opcional), clase (opcional)]
+  // Lo que no entra en la barra del celular. En la compu, Multas y Cobros ya están en el menú de la izquierda.
+  const nMultas = multasPendientesCount();
+  h += grupo('Lo principal', [
+    ['Multas' + (nMultas ? ' (' + nMultas + ' pendientes de pago)' : ''), "goMas('multas')", 'multas', 'solo-celu'],
+    ['Pagos y cobros', "go('cobros')", 'cobros', 'solo-celu'],
+    ['Seguros de la flota (vencimientos, pólizas, cobertura para apps)', "goMas('segurosflota')"],
+    ['Ajustes', "goMas('ajustes')"],
+  ]);
   h += grupo('Flota', [
-    // En la compu, Choferes ya está en el menú de la izquierda; en el celular se llega desde acá.
-    ['Choferes y compradores', "go('choferes')", null, 'solo-celu'],
     ['Para corregir (datos que faltan o no cierran)', "goMas('paracorregir')"],
     ...(isAdmin() ? [['Marcar compradores de autos financiados (vista previa antes de cambiar)', 'reclasificarCompradoresView()']] : []),
     ...(isAdmin() ? [['Historial de choferes: preparar asignaciones e importar planillas', 'historialImportarView()'], ['Revisar tramos del historial', 'revisarTramosView()'], ['Revisar depósitos', 'revisarDepositosView()']] : []),
@@ -176,14 +182,11 @@ export function viewMas() {
     ...(puedeCargarKm() ? [['Carga semanal de km (todos los autos)', 'kmSemanaForm()']] : []),
     ['Órdenes de trabajo del taller', 'ordenesView()', 'mantenimiento'],
     ['Mantenimiento preventivo en lote', 'mantenimientoLoteForm()', 'mantenimiento'],
-    // En la compu, Multas ya está en el menú de la izquierda.
-    ['Multas' + ((() => { const n = multasPendientesCount(); return n ? ' (' + n + ' pendientes de pago)' : ''; })()), "goMas('multas')", 'multas', 'solo-celu'],
     ...(isAdmin() ? [['Asignar multas a los choferes (según quién tenía el auto)', 'asignarMultasView()', 'multas']] : []),
     ['Deuda de patente (AGIP, ARBA, municipio)', 'consultaPatenteView()', 'multas'],
     ['Siniestros', "goMas('siniestros')", 'siniestros'],
     ['Pañol (repuestos, insumos y herramientas)', "goMas('stock')", 'stock'],
     ['Proveedores y talleres', 'proveedoresView()', 'gastos'],
-    ['Seguros de la flota (vencimientos, pólizas, cobertura para apps)', "goMas('segurosflota')"],
     ...(isAdmin() ? [['Importar el seguro de los autos financiados (vista previa antes de cargar)', 'importarSegurosForm()']] : []),
     ['Autos parados (días sin chofer y lo que se deja de cobrar)', 'autosParadosView()'],
     ['Mapa de flota', 'mapaFlotaView()'],
@@ -243,7 +246,7 @@ export function viewMas() {
   ]));
   const nPend = cantidadPendientes();
   const admin = (isAdmin() || nPend ? [['Gastos para aprobar' + (nPend ? ' (' + nPend + ')' : ''), 'aprobacionesView()']] : [])
-    .concat([['Ajustes', "goMas('ajustes')"], ['Copia de seguridad', "goMas('backup')"], ['Salud de los datos', "goMas('saluddatos')"], ['Google (Calendar, Sheets, Drive)', "goMas('google')"]])
+    .concat([['Copia de seguridad', "goMas('backup')"], ['Salud de los datos', "goMas('saluddatos')"], ['Google (Calendar, Sheets, Drive)', "goMas('google')"]])
     .concat(isAdmin() ? [['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ...(featureOculta('bitacoraDecisiones') ? [] : [['Bitácora de decisiones', 'bitacoraView()']]),['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Errores de la app', 'erroresView()'], ['Cargas del bot que fallaron', 'cargasBotView()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']] : [])
     .concat([['Papelera (lo borrado en los últimos 30 días)', 'papeleraView()']]);
   h += grupo('Administración', admin);

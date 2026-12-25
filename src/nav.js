@@ -1,7 +1,7 @@
 import { salirDeAjustes, capturarAjustes, restaurarAjustes } from './ajustes-cambios.js';
 import { $, esc } from './utils.js';
 import { S, ui, configured } from './state.js';
-import { urgent, mantenimientoVencidosCount, multasPendientesCount } from './calc.js';
+import { mantenimientoVencidosCount, multasPendientesCount } from './calc.js';
 import { viewSetup, viewLogin } from './session.js';
 import { viewPanel } from './views/panel.js';
 import { viewAutos, listAutos } from './views/autos.js';
@@ -23,9 +23,10 @@ import { enPractica } from './practica.js';
 import { puedeVer, nombreRol } from './roles.js';
 import { programarRecorrido } from './recorrido.js';
 import { anotarPantalla } from './rutas.js';
+import { pestanaValida, urgentesVenc } from './vencimientos.js';
 
 const ICONS = {
-  panel: '<path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z"/>',
+  panel: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
   autos: '<path d="M5 16v-4l2-5h10l2 5v4M3 16h18M7 19v-3M17 19v-3M7.5 12h9"/>',
   choferes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
   cobros: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
@@ -33,20 +34,22 @@ const ICONS = {
   multas: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
   mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
+// Botones que no entran en la barra del celular: ahí se llega desde Más → Lo principal.
+export const NAV_SOLO_COMPU = ['cobros', 'multas'];
 export function renderNav() {
   document.body.classList.toggle('sin-sesion', !configured() || !S.user);
   if (!configured() || !S.user) { $('#nav').innerHTML = ''; return; }
-  const n = urgent().length;
+  const nVenc = urgentesVenc().length;
   // El globo de Más es el mismo en el celular y en la compu: ítems de mantenimiento vencidos.
   // Las multas pendientes van en el globo de Multas (en el celular, en la fila Multas de Más).
   const nMas = mantenimientoVencidosCount();
   const nMultas = multasPendientesCount();
-  // Multas va directo a Más → Multas. Multas y Choferes solo están en el menú de la izquierda (compu): en el celular
-  // la barra de abajo queda con 5 (Panel, Autos, Cobros, Vencimientos, Más) y se llega a ellos desde Más.
-  const items = [['panel', 'Panel'], ['autos', 'Autos'], ['choferes', 'Choferes'], ['cobros', 'Cobros'], ['venc', 'Vencimientos'], ['multas', 'Multas'], ['mas', 'Más']]
+  // Barra del celular: Inicio, Flota, Choferes, Vencimientos y Más. Mientras se ven Cobros o Multas queda marcado "Más".
+  const items = [['panel', 'Inicio'], ['autos', 'Flota'], ['choferes', 'Choferes'], ['cobros', 'Cobros'], ['venc', 'Vencimientos'], ['multas', 'Multas'], ['mas', 'Más']]
     .filter(x => (x[0] !== 'cobros' || puedeVer('cobros')) && (x[0] !== 'multas' || puedeVer('multas')));
-  const activo = k => (k === 'multas' ? ui.tab === 'mas' && ui.masView === 'multas' : k === 'mas' ? ui.tab === 'mas' && ui.masView !== 'multas' : ui.tab === k);
-  const boton = ([k, l]) => '<button class="' + (activo(k) ? 'on' : '') + (k === 'multas' || k === 'choferes' ? ' solo-compu' : '') + (k === 'mas' && ui.tab === 'choferes' ? ' on-celu' : '') + '" onclick="' + (k === 'autos' ? "ui.filtroAutoTipo='';" : '') + (k === 'mas' ? "ui.masView='';" : '') + (k === 'multas' ? "ui.masView='multas';go('mas')" : 'go(\'' + k + '\')') + '"><svg viewBox="0 0 24 24">' + ICONS[k] + '</svg><span class="nl">' + l + '</span>' + (k === 'venc' && n ? '<span class="dot" title="Vencimientos urgentes">' + n + '</span>' : '') + (k === 'multas' && nMultas ? '<span class="dot" title="Multas pendientes de pago">' + nMultas + '</span>' : '') + (k === 'mas' && nMas ? '<span class="dot" title="Ítems de mantenimiento vencidos">' + nMas + '</span>' : '') + '</button>';
+  const enMultas = ui.tab === 'mas' && ui.masView === 'multas';
+  const activo = k => (k === 'multas' ? enMultas : k === 'mas' ? ui.tab === 'mas' && !enMultas : ui.tab === k);
+  const boton = ([k, l]) => '<button data-nav="' + k + '" class="' + (activo(k) ? 'on' : '') + (NAV_SOLO_COMPU.includes(k) ? ' solo-compu' : '') + (k === 'mas' && (ui.tab === 'cobros' || enMultas) ? ' on-celu' : '') + '"' + (activo(k) ? ' aria-current="page"' : '') + ' onclick="' + (k === 'autos' ? "ui.filtroAutoTipo='';" : '') + (k === 'mas' ? "ui.masView='';" : '') + (k === 'multas' ? "ui.masView='multas';go('mas')" : 'go(\'' + k + '\')') + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[k] + '</svg><span class="nl">' + l + '</span>' + (k === 'venc' && nVenc ? '<span class="dot" title="Vencimientos urgentes">' + nVenc + '</span>' : '') + (k === 'multas' && nMultas ? '<span class="dot" title="Multas pendientes de pago">' + nMultas + '</span>' : '') + (k === 'mas' && nMas ? '<span class="dot" title="Ítems de mantenimiento vencidos">' + nMas + '</span>' : '') + '</button>';
   // En la compu: logo, buscador, el menú con el grupo "Control" (Vencimientos y Multas) y abajo Ajustes y el usuario.
   // En el celular solo se ve la barra de abajo (lo demás está oculto por CSS).
   const nombre = esc(settings.companyName || 'LD Rental');
@@ -58,9 +61,11 @@ export function renderNav() {
   const antes = items.filter(x => !['venc', 'multas', 'mas'].includes(x[0])), control = items.filter(x => ['venc', 'multas'].includes(x[0])), resto = items.filter(x => x[0] === 'mas');
   $('#nav').innerHTML = cab + antes.map(boton).join('') + '<div class="nav-x nav-grupo">Control</div>' + control.map(boton).join('') + '<div class="nav-x nav-sep"></div>' + resto.map(boton).join('') + pie;
 }
-export function go(t) {
+// `sub`: la pestaña de Vencimientos (sin ella, Documentación).
+export function go(t, sub) {
   if (!salirDeAjustes()) return;
   ui.tab = t;
+  if (t === 'venc') ui.vencTab = pestanaValida(sub);
   if (document.querySelector('#modal.pagina')) window.closeModal(true);
   render(); anotarPantalla(); window.scrollTo(0, 0);
 }
@@ -87,9 +92,9 @@ function syncDot() {
   const title = !navigator.onLine ? 'Sin conexión' : n ? n + ' cambio' + (n === 1 ? '' : 's') + ' por sincronizar (tocá para reintentar)' : 'Todo sincronizado';
   return '<span class="syncdot ' + cls + '" title="' + esc(title) + '"' + (navigator.onLine && n ? ' onclick="sincronizarAhora()"' : '') + '></span>';
 }
-// Nombre de la pantalla para las migas del encabezado ("LD Rental / Panel").
-const NOMBRES_TAB = { panel: 'Panel', autos: 'Autos', choferes: 'Choferes', cobros: 'Cobros', venc: 'Vencimientos', mas: 'Más' };
-const NOMBRES_MAS = { multas: 'Multas', mantenimiento: 'Mantenimiento', reportes: 'Reportes', siniestros: 'Siniestros', stock: 'Pañol', tablero: 'Tablero semanal', ajustes: 'Ajustes', backup: 'Copia de seguridad', saluddatos: 'Salud de los datos', paracorregir: 'Para corregir', google: 'Google', cruce: 'Cruce con el banco', depositos: 'Depósitos en custodia', resultadomes: 'Resultado por mes' };
+// Nombre de la pantalla para las migas del encabezado ("LD Rental / Inicio").
+const NOMBRES_TAB = { panel: 'Inicio', autos: 'Flota', choferes: 'Choferes', cobros: 'Cobros', venc: 'Vencimientos', mas: 'Más' };
+const NOMBRES_MAS = { multas: 'Multas', mantenimiento: 'Mantenimiento', reportes: 'Reportes', siniestros: 'Siniestros', stock: 'Pañol', tablero: 'Tablero semanal', ajustes: 'Ajustes', backup: 'Copia de seguridad', saluddatos: 'Salud de los datos', paracorregir: 'Para corregir', google: 'Google', cruce: 'Cruce con el banco', segurosflota: 'Seguros de la flota', depositos: 'Depósitos en custodia', resultadomes: 'Resultado por mes' };
 function migas() {
   const t = ui.tab === 'mas' && ui.masView ? (NOMBRES_MAS[ui.masView] ? (ui.masView === 'multas' || ui.masView === 'ajustes' ? '' : 'Más / ') + NOMBRES_MAS[ui.masView] : 'Más') : NOMBRES_TAB[ui.tab] || '';
   return '<span class="tb-brand"><span class="solo-compu-inline">' + esc(settings.companyName || 'LD Rental') + ' / </span><b class="tb-pag solo-compu-inline">' + esc(t) + '</b><span class="solo-celu-inline">' + esc(settings.companyName || 'LD Rental') + '</span>' + syncDot() + '</span>';

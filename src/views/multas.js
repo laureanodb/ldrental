@@ -1,6 +1,6 @@
 import { S, ui } from '../state.js';
 import { esc, money, fdate, iso, today } from '../utils.js';
-import { carById, driverName, estadoMultaCls, badge, responsableMulta, multasSinChoferAsignado, esMultaPendiente } from '../calc.js';
+import { alerts, carById, driverName, estadoMultaCls, badge, responsableMulta, multasSinChoferAsignado, esMultaPendiente, isContract, vs } from '../calc.js';
 import { MULTA_ESTADOS, TIPOS_INFRACCION } from '../constants.js';
 import { de } from '../memo.js';
 import { save } from '../data.js';
@@ -13,6 +13,9 @@ import { PAGO_MULTA } from '../../supabase/functions/_shared/rentabilidad.js';
 import { pendientes, activas } from '../forms/consulta-multas.js';
 import { settings } from '../settings.js';
 import { canDelete, isAdmin } from '../roles.js';
+import { avatarChofer } from '../avatar.js';
+import { alertRow } from './shared.js';
+import { pestanaDeAviso } from '../vencimientos.js';
 
 // Multas cuyo auto ya no existe (se borró el auto antes de que se borraran sus multas solas).
 export function multasHuerfanas() {
@@ -34,7 +37,41 @@ function avisoHuerfanas() {
 }
 
 const PAGABLE = m => m.estado !== 'pagada';
-const PENDIENTE = m => m.estado === 'pendiente' || m.estado === 'vencida';
+const PENDIENTE = m => esMultaPendiente(m);
+// Filtro por estado. Se arma con los estados guardados (MULTA_ESTADOS) sin cambiar ningún dato: "Pendientes" junta las
+// pendientes y las vencidas (las dos se deben), y "A cargo del chofer" son las que tienen un chofer asignado, en cualquier estado.
+export const FILTROS_MULTA = [['pendiente', 'Pendientes de pago'], ['vencida', 'Solo las vencidas'], ['pagada', 'Pagadas'], ['chofer', 'A cargo del chofer'], ['apelada', 'En descargo / apeladas']];
+export const pasaFiltroMulta = (m, k) => (!k ? true : k === 'pendiente' ? PENDIENTE(m) : k === 'chofer' ? Boolean(m.choferId) : m.estado === k);
+// Lo que se debe: pendientes y vencidas. Las pagadas y las que están en descargo no suman.
+export function resumenMultas(L) {
+  const suma = X => X.reduce((a, m) => a + (+m.monto || 0), 0);
+  const P = L.filter(PENDIENTE), D = L.filter(m => m.estado === 'apelada');
+  return { adeudado: suma(P), pendientes: P.length, deChofer: suma(P.filter(m => m.choferId)), sinChofer: suma(P.filter(m => !m.choferId)), enDescargo: suma(D), total: suma(L) };
+}
+// Un grupo por auto, primero el que más debe. Adentro queda el orden elegido.
+export function multasPorAuto(L) {
+  const M = new Map();
+  L.forEach(m => { const k = m.carId || ''; if (!M.has(k)) M.set(k, []); M.get(k).push(m); });
+  return [...M].map(([carId, multas]) => Object.assign({ carId, patente: (carById(carId) || {}).patente || 'Auto eliminado', multas }, resumenMultas(multas)))
+    .sort((a, b) => b.adeudado - a.adeudado || b.total - a.total || a.patente.localeCompare(b.patente));
+}
+// Multas asignadas a un chofer, sin pagar, que vencen ante el organismo entre hoy y 7 días.
+export function multasPorVencer() {
+  const hoy = iso(today()), lim = new Date(today()); lim.setDate(lim.getDate() + 7);
+  const hasta = iso(lim);
+  return S.multas.filter(m => m.choferId && PENDIENTE(m) && !m.descontada && !m.descontadaDeposito && m.fechaLimitePago && m.fechaLimitePago >= hoy && m.fechaLimitePago <= hasta)
+    .map(m => ({ m, d: de('drivers', 'id', m.choferId)[0], c: de('cars', 'choferId', m.choferId).find(x => x.choferId === m.choferId && isContract(x)) || null, dias: Math.round((new Date(m.fechaLimitePago + 'T12:00:00') - new Date(hoy + 'T12:00:00')) / 864e5) }))
+    .filter(x => x.d).sort((a, b) => a.m.fechaLimitePago.localeCompare(b.m.fechaLimitePago));
+}
+// Lo que antes avisaban Inicio y Vencimientos: a quién cobrarle antes del recargo y quién pasó el límite de multas.
+function avisosMultas() {
+  const cobrar = multasPorVencer().map(({ m, d, c, dias }) => '<div class="hoy-fila">' + avatarChofer(d) + '<div class="hoy-t"><div class="hoy-n">' + esc(d.nombre) + '</div>' +
+    '<div class="hoy-s small muted">Multa' + (m.numeroActa ? ' acta ' + esc(m.numeroActa) : '') + ' vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fdate(m.fechaLimitePago)) + '</div>' +
+    '<div class="hoy-d"><span class="badge b-warn">' + money(m.monto) + '</span></div></div>' +
+    '<button class="btn sm hoy-cobrar" onclick="cobrarMulta(' + (c ? '\'' + c.id + '\'' : 'null') + ',' + (+m.monto || 0) + ')">Cobrar</button><span class="hoy-mas" aria-hidden="true"></span></div>').join('');
+  return (cobrar ? '<div class="card" style="margin-bottom:12px"><b>Cobráselas al chofer antes del recargo</b>' + cobrar + '</div>' : '') +
+    alerts().filter(a => a.kind === 'driver' && pestanaDeAviso(a) === 'multas').map(a => alertRow(a)).join('');
+}
 // Multa vieja: sigue pendiente y la infracción es de hace más de un año.
 export function esMultaVieja(m) {
   if (!PENDIENTE(m) || !m.fecha) return false;
@@ -52,7 +89,7 @@ const sinEspacios = x => String(x || '').toLowerCase().replace(/[\s.-]/g, '');
 export function multasFiltradas() {
   let L = S.multas.slice();
   if (ui.muAuto) L = L.filter(m => m.carId === ui.muAuto);
-  if (ui.muEstado) L = L.filter(m => m.estado === ui.muEstado);
+  if (ui.muEstado) L = L.filter(m => pasaFiltroMulta(m, ui.muEstado));
   if (ui.muVieja) L = L.filter(esMultaVieja);
   const q = String(ui.muQ || '').trim().toLowerCase();
   if (q) {
@@ -66,13 +103,12 @@ export function multasFiltradas() {
   L.sort((a, b) => ui.muOrden === 'monto' ? (+b.monto || 0) - (+a.monto || 0) : String(b.fecha || '').localeCompare(String(a.fecha || '')));
   return L;
 }
-function seccionResumen(L) {
-  const total = L.reduce((a, m) => a + (+m.monto || 0), 0);
-  const pend = L.filter(PENDIENTE).length;
-  return '<div class="grid" style="margin-bottom:14px">' +
-    '<div class="kpi ' + (pend ? 'warn' : '') + '"><div class="n">' + pend + '</div><div class="l">Pendientes</div></div>' +
-    '<div class="kpi"><div class="n">' + money(total) + '</div><div class="l">Total de lo que se ve</div></div>' +
-  '</div>';
+// El total de toda la flota, sin importar los filtros.
+function seccionResumen() {
+  const r = resumenMultas(S.multas);
+  return '<div class="kpi ' + (r.adeudado > 0 ? 'bad' : '') + '" style="margin-bottom:12px"><div class="l" style="margin:0 0 6px">Total adeudado</div><div class="n" id="mu_total">' + money(r.adeudado) + '</div>' +
+    '<div class="small muted" style="margin-top:6px">' + r.pendientes + (r.pendientes === 1 ? ' multa pendiente' : ' multas pendientes') + (r.pendientes ? ' · con chofer asignado ' + money(r.deChofer) + ' · sin asignar ' + money(r.sinChofer) : '') + '</div>' +
+    (r.enDescargo ? '<div class="small muted">Aparte, en descargo ' + money(r.enDescargo) + '</div>' : '') + '</div>';
 }
 const botonesArriba = extra => '<div class="row" style="margin-bottom:14px;flex-wrap:wrap"><button class="btn grow" onclick="multaForm()">+ Registrar multa</button><button class="btn sec" onclick="consultaMultasView()">Consultar multas' + extra + '</button><button class="btn sec" onclick="importarMultasForm()">Importar CSV</button></div>';
 export function viewMultas() {
@@ -81,10 +117,12 @@ export function viewMultas() {
     '<div class="card empty">Todavía no hay multas registradas.</div>';
   }
   const L = multasFiltradas();
-  const cars = S.cars.filter(c => !c.vendido).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
-  let h = '<h1>Multas</h1><p class="sub">Todas las infracciones de la flota</p>' +
+  // Los autos de la flota y los vendidos que tengan multas.
+  const conMultas = new Set(S.multas.map(m => m.carId));
+  const cars = S.cars.filter(c => !c.vendido || conMultas.has(c.id)).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
+  let h = '<h1>Multas</h1><p class="sub">Todas las infracciones de la flota</p>' + seccionResumen() +
     botonesArriba(activas().length && pendientes().length ? ' (' + pendientes().length + (pendientes().length === 1 ? ' consulta' : ' consultas') + ')' : '');
-  h += avisoHuerfanas();
+  h += avisosMultas() + avisoHuerfanas();
   const sinChofer = multasSinChoferAsignado();
   const sinPend = sinChofer.filter(esMultaPendiente).length;
   if (sinChofer.length && isAdmin()) h += '<div class="card row between" style="margin-bottom:12px;align-items:center"><span><b>' + sinPend + (sinPend === 1 ? ' pendiente sin chofer asignado' : ' pendientes sin chofer asignado') + '</b> <span class="small muted">de ' + sinChofer.length + (sinChofer.length === 1 ? ' multa' : ' multas') + ' sin chofer (incluye pagadas y otros estados). La app puede asignar las pendientes según quién tenía el auto ese día. El número del menú cuenta todas las pendientes de pago.</span></span><button class="btn sec sm" onclick="asignarMultasView()">Asignar</button></div>';
@@ -93,10 +131,9 @@ export function viewMultas() {
     h += '<div class="card vieja row between" style="margin-bottom:12px;align-items:center"><span><b>' + nViejas + (nViejas === 1 ? ' multa sigue pendiente' : ' multas siguen pendientes') + '</b> <span class="small muted">con más de un año desde la infracción</span></span>' +
       '<button class="btn sec sm" onclick="ui.muVieja=!ui.muVieja;render()">' + (ui.muVieja ? 'Ver todas' : 'Ver solo esas') + '</button></div>';
   }
-  h += seccionResumen(L);
   h += '<div class="bar"><input type="search" placeholder="Buscar patente, N° de acta o chofer" value="' + esc(ui.muQ || '') + '" oninput="ui.muQ=this.value;ui.multasLimite=50;renderList()"><button class="btn sec exp" onclick="exportarListaForm(\'multas\')" title="Bajar este listado en Excel o CSV" aria-label="Exportar">⤓<span class="t"> Exportar</span></button></div>';
   h += '<div class="two" style="margin:10px 0"><label class="f"><span>Auto</span><select onchange="ui.muAuto=this.value;render()"><option value="">Todos los autos</option>' + cars.map(c => '<option value="' + c.id + '"' + (ui.muAuto === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select></label>' +
-  '<label class="f"><span>Estado</span><select onchange="ui.muEstado=this.value;render()"><option value="">Todos</option>' + MULTA_ESTADOS.map(x => '<option value="' + x[0] + '"' + (ui.muEstado === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>';
+  '<label class="f"><span>Estado</span><select onchange="ui.muEstado=this.value;render()"><option value="">Todos</option>' + FILTROS_MULTA.map(x => '<option value="' + x[0] + '"' + (ui.muEstado === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>';
   h += '<label class="f" style="margin-bottom:10px"><span>Ordenar por</span><select onchange="ui.muOrden=this.value;render()"><option value="fecha"' + (ui.muOrden === 'fecha' ? ' selected' : '') + '>Fecha (más reciente primero)</option><option value="monto"' + (ui.muOrden === 'monto' ? ' selected' : '') + '>Monto (mayor primero)</option></select></label>';
   if (!modoConsultaActivo() && L.some(PAGABLE)) {
     h += '<div class="card selbar"><label class="chk" style="margin:0;border:0"><input type="checkbox" id="mu_todas" onchange="elegirTodasMultas(this.checked)"><span>Elegir todas las sin pagar</span></label><span id="mu_n" class="small muted grow">Ninguna elegida</span>' +
@@ -110,16 +147,22 @@ export function listMultas() {
   if (!L.length) return '<div class="card empty">Ninguna multa coincide con la búsqueda o el filtro.</div>';
   const estLabel = e => (MULTA_ESTADOS.find(x => x[0] === e) || [0, e])[1];
   const limite = ui.multasLimite || 50;
-  const visibles = L.slice(0, limite), restantes = L.length - visibles.length;
+  // Se muestran autos enteros hasta llegar al límite, para que cada subtotal tenga todas sus multas abajo.
+  const grupos = []; let vistas = 0;
+  for (const g of multasPorAuto(L)) { if (vistas >= limite) break; grupos.push(g); vistas += g.multas.length; }
+  const restantes = L.length - vistas;
   const conCasilla = !modoConsultaActivo();
-  return visibles.map(m => {
+  const tarjeta = m => {
     const c = carById(m.carId);
+    const limitePago = PENDIENTE(m) ? vs(m.fechaLimitePago) : null;
     const vieja = esMultaVieja(m);
     const casilla = conCasilla && PAGABLE(m) ? '<input type="checkbox" class="mu-sel" data-id="' + m.id + '" style="width:20px;height:20px;min-height:0;margin-right:8px;vertical-align:-4px" onclick="event.stopPropagation()" onchange="contarMultasSel()">' : '';
     return '<div class="card tap' + (vieja ? ' vieja' : '') + '" onclick="multaForm(\'' + m.carId + '\',\'' + m.id + '\')"><div class="row between"><div>' + casilla + money(m.monto) + (m.recargo ? ' <span class="small" style="color:var(--bad)">+' + money(m.recargo) + ' recargo</span>' : '') + ' <span class="small muted">' + fdate(m.fecha) + '</span></div><div>' + (vieja ? badge('bad', 'Más de un año') + ' ' : '') + badge(estadoMultaCls(m.estado), estLabel(m.estado)) + '</div></div>' +
     '<div class="small" style="margin-top:4px"><b>' + esc(c ? c.patente : 'Auto eliminado') + '</b>' + (m.tipoInfraccion ? ' · ' + esc(tipoLabel(m.tipoInfraccion)) : '') + (m.numeroActa ? ' <span class="muted">· Acta ' + esc(m.numeroActa) + '</span>' : '') + (linkActaValido(m.linkActa) ? ' <a class="tap" style="text-decoration:underline" href="' + esc(m.linkActa) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Ver acta</a>' : '') + (m.puntos ? ' <span class="muted">· ' + m.puntos + ' pts</span>' : '') + '</div>' +
-    '<div class="small muted" style="margin-top:2px">Responsable: ' + esc(textoResponsable(m)) + '</div></div>';
-  }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.multasLimite=(ui.multasLimite||50)+50;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
+    '<div class="small muted" style="margin-top:2px">Responsable: ' + esc(textoResponsable(m)) + (limitePago ? ' · Pago: ' + esc(limitePago.t.charAt(0).toLowerCase() + limitePago.t.slice(1)) : '') + '</div></div>';
+  };
+  return grupos.map(g => '<details class="grupo" open data-auto="' + esc(g.carId) + '"><summary><span class="row between"><span><b>' + esc(g.patente) + '</b> <span class="small muted">' + g.multas.length + (g.multas.length === 1 ? ' multa' : ' multas') + '</span></span>' +
+    '<span class="mu-subtotal"' + (g.adeudado > 0 ? ' style="color:var(--debt)"' : '') + '>' + (g.adeudado > 0 ? 'Debe <b>' + money(g.adeudado) + '</b>' : '<span class="small muted">Nada pendiente · total ' + money(g.total) + '</span>') + '</span></span></summary><div class="grupo-c">' + g.multas.map(tarjeta).join('') + '</div></details>').join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.multasLimite=' + (vistas + 50) + ';renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
 }
 
 // ---------- Marcar como pagadas en bloque ----------

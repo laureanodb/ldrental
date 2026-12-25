@@ -36,7 +36,8 @@ En Vercel, `buildCommand` es `npm test && npm run build`: si un test falla, no s
 | `src/main.js` | Entrada. Decide si cargar la app, el portal del chofer (`#/portal/...`) o la postulación (`#/postulacion`). |
 | `src/app.js` | Cuelga de `window` todas las funciones que usan los botones. Las pantallas poco usadas se cargan bajo demanda (`perezoso`). |
 | `src/session.js` | Login, carga inicial, cierre de sesión forzado. |
-| `src/nav.js` | Pestañas y `render()`. |
+| `src/nav.js` | Pestañas y `render()`. En el celular la barra tiene 5 botones; los de `NAV_SOLO_COMPU` se ven solo en la compu y en el celular están en Más → Lo principal. |
+| `src/vencimientos.js` | Vencimientos: en qué pestaña va cada aviso (por su `key`), semáforo, orden, contadores y las cuotas y alquileres. Un aviso nuevo cae en "Otros avisos" salvo que se sume a `RE_DOCS` o `RE_PAGOS`. |
 | `src/state.js` | Estado en memoria `S` (colecciones) y `ui` (filtros). Clientes `sb` (Supabase) y `as` (archivos). |
 | `src/data.js` | `save()` / `remove()`: guardado con control de versiones, cola sin conexión, cierre de mes, auditoría y cambios sensibles. |
 | `src/memo.js` | Índices (`de(col, campo, valor)`) y memoria de cálculos. Llamar `tocarDatos()` si se cambia `S` a mano. |
