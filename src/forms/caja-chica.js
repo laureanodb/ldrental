@@ -13,6 +13,7 @@ import { GASTO_CATS } from '../constants.js';
 import { subirArchivoSuelto } from '../files.js';
 import { isAdmin, isSupervisor } from '../roles.js';
 import { datosDelRecibo, periodoGastoHtml } from './periodo-gasto.js';
+import { confirmarGastoRaro } from './gasto-raro.js';
 import { leerTabla } from '../../supabase/functions/_shared/leer-tabla.js';
 
 // Los movimientos van en su propia tabla (cajachica) si ya está creada en Supabase;
@@ -143,13 +144,14 @@ export async function guardarCajaChica(tipo) {
     if (tipo === 'gasto') {
       if (!concepto) { toast('Contá en qué gastó'); return; }
       const carId = val(p + 'auto');
+      // También como gasto normal, para que cuente en la rentabilidad.
+      const g = { id: uid(), carId, categoria: val(p + 'cat'), fecha, costo: monto, proveedor: '', descripcion: concepto + ' (caja chica de ' + nombre(quien) + ')', sinFactura: true, cajaChica: quien };
+      Object.assign(g, datosDelRecibo(g, de('cars', 'id', carId)[0], p));
       const inp = document.getElementById(p + 'foto'); const f = inp && inp.files && inp.files[0];
+      if (!(await confirmarGastoRaro(g))) return; // antes de subir la foto
       let archivo = null;
       if (f) { const r = await subirArchivoSuelto(f); if (r) archivo = { id: r.id, name: f.name || 'ticket.jpg', cat: 'comprobante', type: r.type, size: r.size, fecha }; }
-      // También como gasto normal, para que cuente en la rentabilidad.
-      const g = { id: uid(), carId, categoria: val(p + 'cat'), fecha, costo: monto, proveedor: '', descripcion: concepto + ' (caja chica de ' + nombre(quien) + ')', sinFactura: !archivo, cajaChica: quien };
-      if (archivo) g.files = [archivo];
-      Object.assign(g, datosDelRecibo(g, de('cars', 'id', carId)[0], p));
+      if (archivo) Object.assign(g, { sinFactura: false, files: [archivo] });
       if (!(await save('gastos', g))) return;
       m.gastoId = g.id; m.carId = carId; m.foto = archivo ? archivo.id : '';
     }

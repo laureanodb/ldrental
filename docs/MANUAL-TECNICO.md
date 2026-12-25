@@ -147,6 +147,11 @@ en la base sin cambios. La regla está solo en `supabase/functions/_shared/gasto
 de gastos sale de ahí** (en la app, `src/gastos-vigentes.js`), nunca de `S.gastos`: `vigentes` para totales y `porCargo`
 para separar lo que se le cobra al chofer, porque el recibo sigue a cargo de quien tenía el estimado (`recuperaDe`).
 
+**Gasto fuera de lo normal:** la regla está en `supabase/functions/_shared/gasto-raro.js` (app y bot): más del doble de la mediana de
+los últimos 10 gastos vigentes del mismo auto y categoría, en dólares del día de cada uno, con un mínimo de 3; seguro y patente, por
+mes. Sin auto, con categoría `otro` o sin cotización no compara. En la app pregunta `src/forms/gasto-raro.js` antes de `save`; el bot
+solo suma una línea a la confirmación. Nunca impide guardar ni deja nada escrito en el gasto.
+
 **Rentabilidad por auto:** la única cuenta está en `supabase/functions/_shared/rentabilidad.js`, para la app (`rentabilidadAuto`
 en `src/calc.js`) y el bot. `neto = ingresos + recuperos − gastos`, desde la compra; `enPeriodo` da la misma cuenta entre dos
 fechas. No sumar cobros o gastos de un auto por otro lado. Lo dudoso no se corrige ni se inventa: va en `revisar`. Los financiados

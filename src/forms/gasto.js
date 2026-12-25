@@ -9,6 +9,7 @@ import { subirYLeerFactura, resumenFactura, opcionParecida } from '../factura.js
 import { de } from '../memo.js';
 import { esEstimado, segurosACargoDe, vigentes } from '../gastos-vigentes.js';
 import { datosDelRecibo, onPeriodoGasto, periodoGastoHtml } from './periodo-gasto.js';
+import { confirmarGastoRaro } from './gasto-raro.js';
 
 export function gastoForm(carId) {
   const c = carById(carId);
@@ -85,6 +86,7 @@ export async function saveGasto(carId, btn) {
   if (facturaDatos && facturaDatos.numero) { o.facturaNumero = facturaDatos.numero; o.facturaCuit = facturaDatos.cuit || ''; }
   // Mes al que corresponde y, si el seguro de ese auto se le cobra al chofer, a cargo de quién queda.
   Object.assign(o, datosDelRecibo(o, carById(carId), 'g_'));
+  if (!(await confirmarGastoRaro(o))) return;
   if (await save('gastos', o)) {
     facturaGasto = null; facturaDatos = null; closeModal();
     // Si reemplaza un estimado, sigue a cargo del chofer que tenía ese estimado.

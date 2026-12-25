@@ -11,6 +11,7 @@ import { isSnoozed } from '../snooze.js';
 import { cotizacion } from '../dolar.js';
 import { GASTO_CATS } from '../constants.js';
 import { datosDelRecibo } from './periodo-gasto.js';
+import { confirmarGastoRaro } from './gasto-raro.js';
 
 const carDe = id => de('cars', 'id', id)[0];
 const choferDe = id => de('drivers', 'id', id)[0];
@@ -60,10 +61,14 @@ export function seccionPedidosChofer(d) {
 }
 
 /* ---------- Acciones ---------- */
+const autoDelGasto = (id, g) => carDe(g.carId) || S.cars.find(x => x.choferId === id && isContract(x));
+const gastoPendiente = (id, gid) => ((choferDe(id) || {}).gastosChofer || []).find(x => x.id === gid && x.estado === 'pendiente');
 export async function aprobarGastoChofer(id, gid) {
-  const d = choferDe(id); if (!d) return;
-  const g = (d.gastosChofer || []).find(x => x.id === gid); if (!g) return;
-  const c = carDe(g.carId) || S.cars.find(x => x.choferId === id && isContract(x));
+  const previo = gastoPendiente(id, gid), auto = previo && autoDelGasto(id, previo);
+  if (auto && !(await confirmarGastoRaro({ carId: auto.id, categoria: previo.categoria || 'otro', fecha: previo.fecha, costo: +previo.monto || 0 }))) return;
+  // Se lee todo después de la pregunta: mientras estaba abierta pudo cambiar el auto o aprobarlo otra persona.
+  const d = choferDe(id), g = gastoPendiente(id, gid); if (!g) return;
+  const c = autoDelGasto(id, g);
   if (!c) { toast('El chofer no tiene un auto alquilado para descontarle'); return; }
   let monto = +g.monto || 0, nota = '';
   if (c.tipo === 'financiado') {
