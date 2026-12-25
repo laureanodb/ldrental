@@ -8,6 +8,7 @@ import { proveedoresActivos, badge, montoSugeridoGasto } from '../calc.js';
 import { canDelete } from '../roles.js';
 import { de } from '../memo.js';
 import { vigentes } from '../gastos-vigentes.js';
+import { selectorAutoGasto } from './gasto-rapido.js';
 
 const catLabel = k => (GASTO_CATS.find(x => x[0] === k) || [0, 'Gasto'])[1];
 
@@ -33,10 +34,12 @@ export function gastosGeneralesView() {
   '<button class="btn sec block" onclick="closeModal()">Cerrar</button>';
   openModal(h);
 }
-export function gastoGeneralForm(editId) {
+// elegirAuto: abierto desde el gasto rápido ("+"): arriba se puede elegir un auto en vez de gasto general.
+export function gastoGeneralForm(editId, elegirAuto) {
   const ex = editId ? de('gastos', 'id', editId)[0] : null;
+  const rapido = Boolean(elegirAuto && !ex);
   const sugerido = ex ? null : montoSugeridoGasto(GASTO_CATS[0][0]);
-  const h = '<h3>' + (ex ? 'Editar gasto general' : 'Nuevo gasto general') + '</h3>' +
+  const h = '<h3>' + (ex ? 'Editar gasto general' : rapido ? 'Nuevo gasto' : 'Nuevo gasto general') + '</h3>' + (rapido ? selectorAutoGasto('') : '') +
   '<div class="two"><label class="f"><span>Categoría</span><select id="gg_cat" onchange="onGastoGeneralCat()">' + GASTO_CATS.map(x => '<option value="' + x[0] + '"' + (ex && ex.categoria === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Fecha</span><input id="gg_fecha" type="date" value="' + esc(ex ? ex.fecha : iso(today())) + '"></label></div>' +
   '<label class="f"><span>Costo</span><input id="gg_costo" inputmode="decimal" value="' + esc(ex ? ex.costo : (sugerido || '')) + '" oninput="this.dataset.touched=1"></label>' +
@@ -44,7 +47,7 @@ export function gastoGeneralForm(editId) {
   '<div id="gg_proveedorOtroBox" style="display:none"><label class="f"><span>Nombre del proveedor</span><input id="gg_proveedorOtro" value="' + esc(ex ? ex.proveedor : '') + '"></label></div>' +
   '<label class="f"><span>Descripción</span><textarea id="gg_desc">' + esc(ex ? ex.descripcion : '') + '</textarea></label>' +
   '<label class="chk"><input type="checkbox" id="gg_sinFactura"' + (ex && ex.sinFactura ? ' checked' : '') + '><span>Sin factura</span></label>' +
-  '<div class="row"><button class="btn grow" onclick="saveGastoGeneral(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="gastosGeneralesView()">Cancelar</button></div>' +
+  '<div class="row"><button class="btn grow" onclick="saveGastoGeneral(' + (ex ? "'" + ex.id + "'" : 'null') + (rapido ? ',true' : '') + ')">Guardar</button><button class="btn sec" onclick="' + (rapido ? 'closeModal()' : 'gastosGeneralesView()') + '">Cancelar</button></div>' +
   (ex && canDelete() ? '<div style="margin-top:8px"><button class="btn danger block" onclick="confirmDel(this,()=>delGastoGeneral(\'' + ex.id + '\'))">Eliminar gasto</button></div>' : '');
   openModal(h);
 }
@@ -54,7 +57,7 @@ export function onGastoGeneralCat() {
   const costoEl = document.getElementById('gg_costo');
   if (costoEl && !costoEl.dataset.touched && sugerido) costoEl.value = sugerido;
 }
-export async function saveGastoGeneral(editId) {
+export async function saveGastoGeneral(editId, rapido) {
   const costo = +val('gg_costo');
   if (!costo || costo <= 0) { toast('Poné el costo del gasto'); return; }
   const selProveedor = val('gg_proveedorSel');
@@ -65,7 +68,9 @@ export async function saveGastoGeneral(editId) {
     proveedor, descripcion: val('gg_desc'), sinFactura: document.getElementById('gg_sinFactura').checked,
     generadoAuto: (ex && ex.generadoAuto) || false, recurrenteId: (ex && ex.recurrenteId) || '',
   };
-  if (await save('gastos', o)) { toast('Gasto guardado'); gastosGeneralesView(); }
+  if (!(await save('gastos', o))) return;
+  toast('Gasto guardado');
+  if (rapido) { closeModal(); if (window.render) window.render(); } else gastosGeneralesView();
 }
 export async function delGastoGeneral(id) {
   if (await remove('gastos', id)) { toast('Gasto borrado'); gastosGeneralesView(); }
