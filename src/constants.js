@@ -37,6 +37,7 @@ export const CHANGELOG = [
     'Registrar cobro más simple: a la vista quedan el auto, el monto y la fecha, y lo demás (comprobante, tipo, método, km, nota) está en "Más opciones". No se sacó nada.',
     'En Más ya no aparecen Glosario, Modo práctica ni Novedades. El glosario se abre desde la ayuda ("?"), el modo práctica desde la pantalla de ingreso, y las novedades salen solas cuando hay algo nuevo.',
     'Importar el seguro de los autos financiados (administrador) ahora está en Más → Revisar y ordenar datos, porque se usa una sola vez. Funciona igual que antes.',
+    'Ficha del chofer: si las encuestas están ocultas en Ajustes, tampoco aparecen en la pestaña Historial. No se borró ninguna: si las volvés a mostrar, aparecen de nuevo.',
   ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',
@@ -325,7 +326,7 @@ export const FEATURES_TOGGLEABLES = [
   ['fab', 'Botón flotante de acceso rápido'],
   ['obd', 'Leer códigos de falla con escáner Bluetooth'],
   ['indiceSalud', 'Índice de salud de la flota (Reportes)'],
-  ['encuestas', 'Satisfacción de choferes: encuestas del portal (Reportes)'],
+  ['encuestas', 'Satisfacción de choferes: encuestas del portal (Reportes y ficha del chofer)'],
   ['chequeo', 'Chequeo trimestral del negocio (IA)'],
   ['bitacoraDecisiones', 'Bitácora de decisiones'],
   ['herramientasAvanzadas', 'Herramientas avanzadas en Más (calculadoras, pañol, GPS, metas, mensajes programados…)'],

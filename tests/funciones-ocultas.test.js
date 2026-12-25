@@ -153,7 +153,20 @@ describe('Lo que tiene que seguir andando', () => {
     expect(settings.pesoIndiceAlDia).toBe(60);
   });
 
-  it('las encuestas del chofer siguen en su ficha', () => {
+  it('las encuestas del chofer se ven en su ficha solo si se muestran, y ocultarlas no las borra', async () => {
+    S.encuestas[0].comentario = 'Comentario inventado';
+    const antes = copia(S.encuestas);
+    const oculta = ficha();
+    expect(oculta).not.toContain('Encuestas de satisfacción');
+    expect(oculta).not.toContain('Comentario inventado');
+    // El resto de la pestaña Historial sigue estando.
+    expect(oculta).toContain('Llamados y comunicaciones');
+    expect(oculta).toContain('Documentación legal');
+    await marcar(['encuestas'], true);
     expect(ficha()).toContain('Encuestas de satisfacción');
+    expect(ficha()).toContain('Comentario inventado');
+    await marcar(['encuestas'], false);
+    expect(ficha()).not.toContain('Encuestas de satisfacción');
+    expect(S.encuestas).toEqual(antes);
   });
 });
