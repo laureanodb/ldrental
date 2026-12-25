@@ -21,10 +21,12 @@ export function valorSemanalRow(c, volver) {
   const fin = c.tipo === 'financiado', alq = c.tipo === 'alquiler';
   const v = (alq || fin) ? +c.monto || 0 : +c.valorSemanal || 0;
   const label = fin ? 'Cuota semanal' : alq ? 'Alquiler semanal' : 'Valor semanal de alquiler';
-  return '<div class="row between" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line)"><div><div class="small muted">' + label + '</div>' +
-    '<b>' + (v ? (fin ? moneyUSD(v) : money(v)) : '<span class="muted">Sin cargar</span>') + '</b>' +
-    (alq && c.inicio && tieneTramos(c) ? '<div class="small muted">' + tarifasContrato(c).map(t => money(t.monto) + ' desde ' + fdate(t.desde)).join(' → ') + '</div>' : '') + '</div>' +
-    (fin ? '' : alq && c.inicio && c.choferId ? '<button class="btn sec sm" onclick="actualizarTarifaForm(\'' + c.id + '\')">Actualizar tarifa</button>' : '<button class="btn sec sm" onclick="valorSemanalForm(\'' + c.id + '\',\'' + volver + '\')">' + (v ? 'Editar' : 'Cargar') + '</button>') + '</div>';
+  // Historial de la tarifa: solo los cambios de monto (si dos tarifas seguidas tienen el mismo monto, va la primera).
+  const cambios = alq && c.inicio && tieneTramos(c) ? tarifasContrato(c).filter((t, i, L) => !i || +t.monto !== +L[i - 1].monto) : [];
+  const historial = cambios.length > 1 ? '<div class="tarifas-hist small muted">' + cambios.map((t, i) => '<div class="row between"><span>' + (i ? 'Desde ' : 'Al empezar, ') + fdate(t.desde) + '</span><span>' + money(t.monto) + '</span></div>').join('') + '</div>' : '';
+  return '<div class="valor-semanal"><div class="row between" style="gap:10px"><div><div class="small muted">' + label + '</div>' +
+    '<b class="valor-semanal-n">' + (v ? (fin ? moneyUSD(v) : money(v)) : '<span class="muted">Sin cargar</span>') + '</b></div>' +
+    (fin ? '' : alq && c.inicio && c.choferId ? '<button class="btn sec sm" onclick="actualizarTarifaForm(\'' + c.id + '\')">Actualizar tarifa</button>' : '<button class="btn sec sm" onclick="valorSemanalForm(\'' + c.id + '\',\'' + volver + '\')">' + (v ? 'Editar' : 'Cargar') + '</button>') + '</div>' + historial + '</div>';
 }
 function semanasCorridas(c) {
   if (c.tipo !== 'alquiler' || !c.inicio || !c.monto) return 0;

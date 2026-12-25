@@ -408,3 +408,25 @@ input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1
 .mas-item{flex-wrap:nowrap;gap:10px;}
 .mas-item>span:first-child{flex:1;min-width:0;}
 .mas-item>span:last-child{flex:none;}
+
+/* Fichas: persona o auto asignado con el nombre a lo ancho y las acciones abajo (no se aprietan). */
+.persona-asignada .persona-nombre{display:block;font-weight:650;font-size:17px;line-height:1.3;color:var(--ink);text-decoration:none;margin-top:2px;overflow-wrap:anywhere;}
+.persona-asignada .persona-nombre:hover{text-decoration:underline;}
+.acciones-fila{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+.acciones-fila .btn{white-space:nowrap;}
+/* Alquiler semanal: monto grande, botón al costado y los cambios de tarifa abajo, uno por renglón. */
+.valor-semanal{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);}
+.valor-semanal .btn{white-space:nowrap;flex:none;}
+.valor-semanal-n{font-size:18px;}
+.tarifas-hist{margin-top:8px;padding:8px 10px;background:var(--subtle);border-radius:8px;}
+.tarifas-hist .row{padding:2px 0;}
+/* Ficha completa: el resumen sin el triángulo del navegador. */
+.ficha-completa summary{list-style:none;cursor:pointer;}
+.ficha-completa summary::-webkit-details-marker{display:none;}
+/* Pestañas: se deslizan sin mostrar la barra de scroll. */
+.tabs{scrollbar-width:none;}
+.tabs::-webkit-scrollbar{display:none;}
+/* Papeles del auto: el nombre del papel no se parte; el detalle largo se corta con "…" (completo al pasar el mouse). */
+.papel-fila{flex-wrap:nowrap;}
+.papel-fila .papel-n{white-space:nowrap;flex:none;}
+.papel-fila .papel-d{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
