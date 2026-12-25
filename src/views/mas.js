@@ -3,6 +3,8 @@ import { conExplicacion } from '../explicacion.js';
 import { S, ui } from '../state.js';
 import { esc } from '../utils.js';
 import { render } from '../nav.js';
+import { icono } from '../iconos.js';
+import { flecha } from '../modulos.js';
 import { isAdmin, canVerFinanzas, puedeVer, puedeRevisarDatos } from '../roles.js';
 import { proveedoresView } from '../forms/proveedor.js';
 import { recordatoriosView } from '../forms/recordatorio.js';
@@ -27,7 +29,7 @@ import { featureOculta, settings, saveSettings, verHerramientasAvanzadas } from 
 import { viewCruce } from '../forms/cruce.js';
 import { TAMANOS_LETRA, tamanoLetra } from '../preferencias.js';
 import { anotarPantalla } from '../rutas.js';
-import { multasPendientesCount, mantenimientoVencidosCount } from '../calc.js';
+import { badge, multasPendientesCount, mantenimientoVencidosCount } from '../calc.js';
 import { htmlSegurosFlota } from '../forms/seguros.js';
 import { viewParaCorregir, resumenParaCorregir } from '../forms/para-corregir-ui.js';
 import { puedeCargarKm } from '../forms/km-recorridos.js';
@@ -57,14 +59,17 @@ const SIN_RUTA = ['entrarPractica', 'logout', 'cerrarSesionGlobal', 'pantallaOfi
 // Pantallas de Más que son ventanas: dirección /mas/<nombre> → acción. Se completa al dibujar el menú.
 export const PAGINAS_MAS = new Map();
 export const slugMas = label => sinAcentos(String(label).toLowerCase()).replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
-function tarjeta(label, action, clase, palabras) {
+// Ícono de cada acceso de todos los días (los de adentro de un grupo no llevan). etiqueta: lo pendiente, a la derecha.
+const ICONO_DE = { 'go:cobros': 'cobros', gastosGeneralesView: 'gastos', 'goMas:multas': 'multas', 'goMas:segurosflota': 'seguro', 'goMas:paracorregir': 'corregir', 'goMas:reportes': 'reportes', 'goMas:ajustes': 'ajustes' };
+function tarjeta(label, action, clase, palabras, etiqueta) {
   // Todo lo que se abre desde Más se ve como página (con "‹ Más" arriba), sea una sección o una ventana,
   // y las ventanas tienen su dirección (/mas/cierre-de-mes) para recargar, compartir y volver con Atrás.
   const fn = (/^(\w+)\(/.exec(action) || [])[1] || '';
   const conRuta = fn && fn !== 'goMas' && !SIN_RUTA.includes(fn);
   const slug = conRuta ? slugMas(label) : '';
   if (slug) PAGINAS_MAS.set(slug, action);
-  return '<div class="card row between tap mas-item' + (clase ? ' ' + clase : '') + '" data-q="' + esc(sinAcentos((label + ' ' + (palabras || '')).toLowerCase())) + '" onclick="ui.desdeMas=Date.now();' + (slug ? "anotarPaginaMas('" + slug + "');" : '') + action + '"><span>' + label + '</span><span class="muted">›</span></div>';
+  const ico = ICONO_DE[fnDe(action)];
+  return '<div class="fila tap mas-item' + (clase ? ' ' + clase : '') + '" data-q="' + esc(sinAcentos((label + ' ' + (palabras || '')).toLowerCase())) + '" onclick="ui.desdeMas=Date.now();' + (slug ? "anotarPaginaMas('" + slug + "');" : '') + action + '">' + (ico ? icono(ico) : '') + '<span class="t">' + label + '</span>' + (etiqueta ? badge('warn', etiqueta) : '') + flecha() + '</div>';
 }
 // Ejecuta una acción del menú escrita como texto ("cajaChicaView('')") sin usar eval.
 export function ejecutarAccionMas(action) {
@@ -90,6 +95,8 @@ export function filtrarMas(q) {
     if (t) { if (!('antes' in g.dataset)) g.dataset.antes = g.open ? '1' : ''; g.open = n > 0; }
     else if ('antes' in g.dataset) { g.open = g.dataset.antes === '1'; delete g.dataset.antes; }
   });
+  // El título "Por tema" se esconde si ningún grupo tiene nada.
+  document.querySelectorAll('.mas-temas').forEach(el => { el.style.display = [...el.querySelectorAll('.mas-grupo')].some(g => g.style.display !== 'none') ? '' : 'none'; });
   const v = document.getElementById('mas_vacio'); if (v) v.style.display = hay ? 'none' : '';
   document.querySelectorAll('.mas-extra').forEach(el => { el.style.display = t ? 'none' : ''; });
   document.body.classList.toggle('mas-buscando', Boolean(t));
@@ -99,7 +106,7 @@ export function filtrarMas(q) {
    comunicación extra…) se esconden hasta que un administrador las muestre (Ajustes → Funciones, o el botón
    al final de Más): no se borra nada y sus direcciones (/mas/…) siguen andando.
    Las herramientas para revisar y ordenar datos van juntas, en un grupo plegado. */
-const fnDe = action => { const m = /^(\w+)\((.*)\)$/.exec(String(action).trim()); if (!m) return String(action); return m[1] === 'goMas' ? 'goMas:' + m[2].replace(/['"]/g, '') : m[1]; };
+const fnDe = action => { const m = /^(\w+)\((.*)\)$/.exec(String(action).trim()); if (!m) return String(action); return m[1] === 'goMas' || m[1] === 'go' ? m[1] + ':' + m[2].replace(/['"]/g, '') : m[1]; };
 export const HERRAMIENTAS_AVANZADAS = new Set([
   // Flota
   'fichasModeloView', 'ordenesView', 'mantenimientoLoteForm', 'consultaPatenteView', 'goMas:stock', 'proveedoresView',
@@ -128,9 +135,10 @@ export const PARA_ORDENAR_DATOS = new Set([
 export { verHerramientasAvanzadas };
 let menu = { ocultas: 0, ordenar: [] };
 // Palabras con las que el buscador también encuentra esos ítems (el nombre del grupo donde estaban antes).
-const conPalabras = (palabras, items) => items.map(x => [x[0], x[1], x[2], x[3], palabras]);
-// plegado: va cerrado hasta que se toca. aviso: lo pendiente de adentro, para verlo sin abrir el grupo.
-function grupo(titulo, items, plegado, aviso) {
+const conPalabras = (palabras, items) => items.map(x => [x[0], x[1], x[2], x[3], palabras, x[5]]);
+// plegado: va cerrado hasta que se toca, con `ico`. aviso: lo pendiente de adentro, para verlo sin abrir el grupo.
+// Sin plegar es una sección con su tarjeta; `der`: un dato a la derecha del título.
+function grupo(titulo, items, { plegado, aviso, ico, der } = {}) {
   const ordenando = items === menu.ordenar;
   // Un tercer dato en el ítem es la sección: si el rol no la ve, no aparece.
   items = items.filter(x => !x[2] || puedeVer(x[2]));
@@ -143,13 +151,12 @@ function grupo(titulo, items, plegado, aviso) {
     visibles.push(x);
   });
   if (!visibles.length) return '';
-  const tarjetas = visibles.map(([label, action, , clase, palabras]) => tarjeta(label, action, clase, palabras || titulo)).join('');
-  if (!plegado) return '<div class="mas-grupo"><div class="sec-t">' + titulo + '</div>' + tarjetas + '</div>';
+  const tarjetas = visibles.map(([label, action, , clase, palabras, etiqueta]) => tarjeta(label, action, clase, palabras || titulo, etiqueta)).join('');
+  if (!plegado) return '<div class="mas-grupo seccion"><div class="sec-cab"><div class="sec-t">' + titulo + '</div>' + (der ? '<span class="der corta">' + der + '</span>' : '') + '</div><div class="card lista">' + tarjetas + '</div></div>';
   const k = 'mas:' + slugMas(titulo);
   // Se acuerda de cómo lo dejaste, salvo que lo haya abierto el buscador.
   return '<details class="mas-grupo mas-plegado" data-grupo="' + k + '"' + (grupoAbierto(k) ? ' open' : '') + ' ontoggle="if(!document.body.classList.contains(\'mas-buscando\'))recordarGrupo(this)">' +
-    '<summary class="sec-t">' + titulo + ' <span class="small muted" style="font-weight:400">(' + visibles.length + ')</span>' +
-    (aviso ? ' <span class="small" style="font-weight:400;color:var(--warn)">' + aviso + '</span>' : '') + '</summary>' + tarjetas + '</details>';
+    '<summary class="fila tap">' + icono(ico) + '<span class="t">' + titulo + '</span>' + (aviso ? badge('warn', aviso) : '') + '<span class="cant">' + visibles.length + '</span>' + icono('abajo', 16, 'fle') + '</summary>' + tarjetas + '</details>';
 }
 // Botón al final de Más para mostrar u ocultar las herramientas avanzadas (solo administrador).
 export function mostrarHerramientasAvanzadas(mostrar) {
@@ -158,11 +165,11 @@ export function mostrarHerramientasAvanzadas(mostrar) {
   saveSettings({ featuresMostradas: mostrar ? L.concat(['herramientasAvanzadas']) : L, featuresOcultas: (settings.featuresOcultas || []).filter(k => k !== 'herramientasAvanzadas') });
   render();
 }
-function pieHerramientas() {
-  if (menu.ocultas) return '<div class="mas-extra" style="margin-top:10px">' +
-    conExplicacion(isAdmin() ? '<button class="btn sec sm" onclick="mostrarHerramientasAvanzadas(true)">Mostrar las herramientas avanzadas</button>' : '<span class="small muted">Herramientas avanzadas</span>',
-      'Hay ' + menu.ocultas + ' herramientas avanzadas escondidas (calculadoras, pañol, GPS…).' + (isAdmin() ? '' : ' Un administrador puede mostrarlas.')) + '</div>';
-  if (isAdmin()) return '<div class="card small muted mas-extra" style="margin-top:10px">Estás viendo también las herramientas avanzadas.<button class="btn sec sm block" style="margin-top:8px" onclick="mostrarHerramientasAvanzadas(false)">Volver al menú simple</button></div>';
+function filaHerramientas() {
+  const boton = (texto, titulo, mostrar) => '<button class="btn sec sm" aria-label="' + titulo + '" onclick="mostrarHerramientasAvanzadas(' + mostrar + ')">' + texto + '</button>';
+  if (menu.ocultas) return conExplicacion('<span class="t">Herramientas avanzadas</span>' + (isAdmin() ? boton('Mostrar', 'Mostrar las herramientas avanzadas', true) : ''),
+    'Hay ' + menu.ocultas + ' herramientas avanzadas escondidas (calculadoras, pañol, GPS…).' + (isAdmin() ? '' : ' Un administrador puede mostrarlas.'), 'fila ctl');
+  if (isAdmin()) return conExplicacion('<span class="t">Herramientas avanzadas</span>' + boton('Ocultar', 'Volver al menú simple', false), 'Estás viendo también las herramientas avanzadas. Al ocultarlas volvés al menú simple: no se borra nada.', 'fila ctl');
   return '';
 }
 
@@ -186,8 +193,8 @@ export function viewMas() {
 
   menu = { ocultas: 0, ordenar: [] };
   document.body.classList.remove('mas-buscando'); // el menú se dibuja con el buscador vacío
-  let h = '<h1>Más</h1>';
-  h += '<label class="f" style="margin-bottom:6px"><span class="sr-only">Buscar en el menú</span><input id="mas_q" type="search" placeholder="Buscar en el menú" oninput="filtrarMas(this.value)" autocomplete="off"></label>' +
+  let h = '<div class="titulo"><h1>Más</h1></div>';
+  h += '<label class="campo-buscar"><span class="sr-only">Buscar en el menú</span>' + icono('buscar') + '<input id="mas_q" type="search" placeholder="Buscar en el menú" oninput="filtrarMas(this.value)" autocomplete="off"></label>' +
     '<div id="mas_vacio" class="small muted" style="display:none;margin:10px 0">No hay nada con esa palabra.</div>';
   // [texto, acción, sección para los permisos por rol (opcional), clase (opcional), palabras para el buscador (opcional)]
   // Flota, Choferes y Vencimientos ya están siempre en la barra. Cobros y Multas no entran en la del celular:
@@ -196,20 +203,21 @@ export function viewMas() {
   h += grupo('Todos los días', [
     ['Pagos y cobros', "go('cobros')", 'cobros', 'solo-celu'],
     ['Gastos generales', 'gastosGeneralesView()', 'gastos', '', 'finanzas'],
-    ['Multas' + (nMultas ? ' (' + nMultas + ' sin pagar)' : ''), "goMas('multas')", 'multas', 'solo-celu'],
+    ['Multas', "goMas('multas')", 'multas', 'solo-celu', '', nMultas ? nMultas + ' sin pagar' : ''],
     ['Seguros de la flota', "goMas('segurosflota')", '', '', 'vencimientos, pólizas, cobertura para apps'],
     // Con los nombres de las pantallas que se abren desde ahí, para que el buscador la encuentre.
-    ['Para corregir' + (corregir ? ' (' + corregir.n + ')' : ''), "goMas('paracorregir')", '', '', 'flota, datos que faltan cargar o no cierran, revisar datos, revisar tramos del historial, revisar depósitos, salud de los datos, ficha completa'],
+    ['Para corregir', "goMas('paracorregir')", '', '', 'flota, datos que faltan cargar o no cierran, revisar datos, revisar tramos del historial, revisar depósitos, salud de los datos, ficha completa', corregir ? String(corregir.n) : ''],
     ['Reportes', "goMas('reportes')", 'reportes', '', 'análisis'],
     ['Ajustes', "goMas('ajustes')"],
   ]);
+  h += '<section class="seccion mas-temas"><div class="sec-cab"><div class="sec-t">Por tema</div></div><div class="card lista">';
   h += grupo('Flota', [
     ...(isAdmin() ? [['Marcar compradores de autos financiados (vista previa antes de cambiar)', 'reclasificarCompradoresView()']] : []),
     ...(isAdmin() ? [['Historial de choferes: preparar asignaciones e importar planillas', 'historialImportarView()'], ['Revisar tramos del historial', 'revisarTramosView()'], ['Revisar depósitos', 'revisarDepositosView()']] : []),
     ...(puedeRevisarDatos() ? [['Revisar datos', 'revisarDatosView()']] : []),
     ['Datos que faltan cargar (ficha completa)', 'datosFaltantesView()'],
     ['Ficha técnica por modelo', 'fichasModeloView()'],
-    ['Mantenimiento' + (nMant ? ' (' + nMant + (nMant === 1 ? ' vencido)' : ' vencidos)') : ''), "goMas('mantenimiento')", 'mantenimiento'],
+    ['Mantenimiento', "goMas('mantenimiento')", 'mantenimiento', '', '', nMant ? nMant + (nMant === 1 ? ' vencido' : ' vencidos') : ''],
     ...(puedeCargarKm() ? [['Carga semanal de km (todos los autos)', 'kmSemanaForm()']] : []),
     ['Órdenes de trabajo del taller', 'ordenesView()', 'mantenimiento'],
     ['Mantenimiento preventivo en lote', 'mantenimientoLoteForm()', 'mantenimiento'],
@@ -226,7 +234,7 @@ export function viewMas() {
     ['Autos para comprar (checklist de revisión)', 'candidatosCompraView()', 'compras'],
     ['Cuándo conviene comprar otro auto', 'calendarioComprasView()', 'compras'],
     ['Cómo salió cada compra (por vendedor)', 'comprasPorVendedorView()', 'compras'],
-  ], true, nMant && puedeVer('mantenimiento') ? nMant + ' de mantenimiento' : '');
+  ], { plegado: true, ico: 'autos', aviso: nMant && puedeVer('mantenimiento') ? nMant + ' de mantenimiento' : '' });
   const cobros = !canVerFinanzas() ? [] : [
     ['Cruzar con el resumen de Mercado Pago o del banco', "goMas('cruce')", 'cobros'],
     ['Inicio de los contratos (desde cuándo se cuenta la deuda)', 'inicioContratosView()', 'cobros'],
@@ -237,7 +245,7 @@ export function viewMas() {
   const finanzas = [
     ['Caja chica del equipo', "cajaChicaView('')", 'cajachica'],
   ].concat(canVerFinanzas() ? [['Resultado por mes (lo que entró, lo que salió y lo que quedó)', "goMas('resultadomes')", 'reportes'], ['Depósitos en custodia (la plata de los choferes)', "goMas('depositos')", 'reportes'], ['Patrimonio de la empresa', 'patrimonioView()']].concat(featureOculta('autoseguro') ? [] : [['Fondo de autoseguro', 'autoseguroForm()']]) : []);
-  h += grupo('Cobros y finanzas', conPalabras('Cobros y facturación', cobros).concat(conPalabras('Finanzas', finanzas)), true);
+  h += grupo('Cobros y finanzas', conPalabras('Cobros y facturación', cobros).concat(conPalabras('Finanzas', finanzas)), { plegado: true, ico: 'finanzas' });
   const analisis = [
     ['Tablero semanal por auto', "goMas('tablero')", 'reportes'],
     ['Reporte personalizado', 'reportePersonalizadoForm()', 'reportes'],
@@ -274,24 +282,23 @@ export function viewMas() {
   ].concat(isAdmin() ? [['Tablón de anuncios (portal del chofer)', 'anunciosForm()', 'comunicacion']] : []).concat([
     ['Página de la empresa (web)', 'sitioEmpresaForm()', 'comunicacion'],
   ]);
-  h += grupo('Mensajes y herramientas', conPalabras('Comunicación', comunicacion).concat(conPalabras('Herramientas', herramientas), conPalabras('Análisis', analisis)), true);
-  const admin = (isAdmin() || nPend ? [['Gastos para aprobar' + (nPend ? ' (' + nPend + ')' : ''), 'aprobacionesView()']] : [])
+  h += grupo('Mensajes y herramientas', conPalabras('Comunicación', comunicacion).concat(conPalabras('Herramientas', herramientas), conPalabras('Análisis', analisis)), { plegado: true, ico: 'mensajes' });
+  const admin = (isAdmin() || nPend ? [['Gastos para aprobar', 'aprobacionesView()', '', '', '', nPend ? String(nPend) : '']] : [])
     .concat([['Copia de seguridad', "goMas('backup')"], ['Salud de los datos', "goMas('saluddatos')"], ['Google (Calendar, Sheets, Drive)', "goMas('google')"]])
     .concat(isAdmin() ? [['Usuarios y permisos', 'usuariosView()'], ['Auditoría', 'auditoriaView()'], ...(featureOculta('bitacoraDecisiones') ? [] : [['Bitácora de decisiones', 'bitacoraView()']]),['Modelo de contrato (versión y cláusulas)', 'modeloContratoForm()'], ['Errores de la app', 'erroresView()'], ['Cargas del bot que fallaron', 'cargasBotView()'], ['Revisar instalación (qué falta configurar)', 'revisarInstalacion()']] : [])
     .concat([['Papelera (lo borrado en los últimos 30 días)', 'papeleraView()']]);
-  h += grupo('Administración', admin, true, nPend ? nPend + ' para aprobar' : '');
+  h += grupo('Administración', admin, { plegado: true, ico: 'admin', aviso: nPend ? nPend + ' para aprobar' : '' });
   // Revisar y ordenar datos: lo que se usa de vez en cuando para corregir o completar datos.
-  if (menu.ordenar.length) h += grupo('Revisar y ordenar datos', menu.ordenar, true);
-  h += pieHerramientas();
-  h += '<div class="mas-extra">';
-  if (canVerFinanzas()) h += '<div class="sec-t">Ver los montos en <span class="small muted" style="font-weight:400">en este celular</span></div>' + selectorMonedaVista();
-  h += '<div class="sec-t">Tamaño de letra <span class="small muted" style="font-weight:400">en este celular</span></div><div class="row" style="gap:8px;margin-bottom:6px">' +
-    TAMANOS_LETRA.map(([k, l]) => '<button class="btn ' + (tamanoLetra() === k ? '' : 'sec ') + 'sm grow" onclick="elegirLetra(\'' + k + '\');render()">' + l + '</button>').join('') + '</div>';
-  h += '</div>';
-  h += grupo('Cuenta', [['Cambiar mi contraseña', 'cambiarMiContrasenaForm()'], ['Cerrar mi sesión en todos los dispositivos', 'cerrarSesionGlobal()'], ['Cerrar sesión (' + esc(S.user && S.user.email || '') + ')', 'logout()']]);
+  if (menu.ordenar.length) h += grupo('Revisar y ordenar datos', menu.ordenar, { plegado: true, ico: 'ordenar' });
+  h += '</div></section><section class="seccion mas-extra"><div class="sec-cab"><div class="sec-t">Preferencias</div><span class="der">En este celular</span></div><div class="card lista">' +
+    (canVerFinanzas() ? '<div class="fila ctl"><div class="t">Ver los montos en</div>' + selectorMonedaVista() + '</div>' : '') +
+    '<div class="fila ctl"><div class="t">Tamaño de letra</div><div class="moneda-vista letra-vista" role="group" aria-label="Tamaño de letra">' +
+    TAMANOS_LETRA.map(([k, l]) => '<button type="button" class="' + (tamanoLetra() === k ? 'on' : '') + '" aria-pressed="' + (tamanoLetra() === k) + '" onclick="elegirLetra(\'' + k + '\');render()">' + l + '</button>').join('') + '</div></div></div></section>';
+  const correo = esc(S.user && S.user.email || '');
+  h += grupo('Cuenta', [['Cambiar mi contraseña', 'cambiarMiContrasenaForm()'], ['Cerrar mi sesión en todos los dispositivos', 'cerrarSesionGlobal()'], ['Cerrar sesión', 'logout()']], { der: correo });
   const ver = typeof __VERSION__ !== 'undefined' ? __VERSION__ : '';
-  h += '<div class="mas-pie"><div class="small muted">' + (ver ? 'Versión del ' + esc(ver.slice(8, 10) + '/' + ver.slice(5, 7) + ' ' + ver.slice(11)) : 'Versión actual') + '</div>' +
-    '<div class="mas-pie-botones"><button class="btn sec sm" onclick="buscarActualizacion()">Buscar actualización</button>' +
-    '<button class="btn sec sm" onclick="go(\'panel\');setTimeout(()=>recorridoApp(true),300)">Cómo usar la app</button></div></div>';
-  return h;
+  h += '<section class="seccion mas-pie mas-extra"><div class="sec-cab"><div class="sec-t">La app</div><span class="der">' + (ver ? 'Versión del ' + esc(ver.slice(8, 10) + '/' + ver.slice(5, 7) + ' ' + ver.slice(11)) : 'Versión actual') + '</span></div><div class="card lista">' +
+    '<button type="button" class="fila tap" onclick="go(\'panel\');setTimeout(()=>recorridoApp(true),300)"><span class="t">Cómo usar la app</span>' + flecha() + '</button>' +
+    '<button type="button" class="fila tap" onclick="buscarActualizacion()"><span class="t">Buscar actualización</span>' + flecha() + '</button>' + filaHerramientas() + '</div></section>';
+  return '<div class="mas-menu">' + h + '</div>';
 }

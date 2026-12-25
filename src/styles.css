@@ -593,3 +593,18 @@ input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1
 .tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:13px;line-height:18px;overflow-wrap:anywhere;}
 .tres .muted{font-size:12px;}
 .tres .small{text-align:left;}
+
+/* Más: listas agrupadas. En la compu no se estira a todo el ancho, para que el nombre y la flecha queden cerca. */
+.mas-menu>.titulo{margin-bottom:8px;}
+@media (min-width:1000px){.mas-menu{max-width:760px;}}
+.mas-plegado{box-shadow:0 -1px 0 var(--border);}
+.mas-plegado>summary{list-style:none;cursor:pointer;box-shadow:none;}
+.mas-plegado>summary::-webkit-details-marker{display:none;}
+.mas-plegado>summary>.fle{transition:transform .15s;}
+.mas-plegado[open]>summary>.fle{transform:rotate(180deg);}
+.mas-plegado>.mas-item{padding-left:48px;background:var(--bg);}
+.mas-plegado[open]>summary>.t{font-weight:500;}
+.fila.explica>.ayuda-btn{order:1;}
+.fila.explica>.btn{order:2;}
+.fila.explica>.explica-txt{order:3;flex-basis:100%;margin:0 0 6px;}
+.letra-vista button{min-width:0;padding:0 7px;font-weight:500;}
