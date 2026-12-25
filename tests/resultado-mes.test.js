@@ -137,6 +137,38 @@ describe('dólares', () => {
   });
 });
 
+describe('Quedó = Entró − Salió − Gastos generales, también en pesos', () => {
+  const cierra = R => {
+    expect(R.quedo.neto).toBeCloseTo(R.entro.ars - R.salio.ars - R.generales.ars, 2);
+    expect(R.quedo.enUSD.neto).toBeCloseTo(R.entro.usd - R.salio.usd - R.generales.usd, 2);
+  };
+  it('con todas las clases de movimiento juntas: cuotas en dólares, depósito aplicado, recuperos, saldo de alquiler, gastos en dólares y pañol', () => {
+    poner({
+      drivers: [{ id: 'dani', nombre: 'Dani Prueba', cargosOtros: [{ id: 'k1', concepto: 'Saldo de alquiler', monto: 28000, fecha: '2026-12-01' }, { id: 'k2', concepto: 'Daños', monto: 14000, fecha: '2026-12-02' }] }],
+      payments: [
+        cobro('x1', '2026-12-21', 60, { tipo: 'cuota', carId: 'a3', choferId: 'caro' }),
+        cobro('x2', '2026-12-21', 40, { tipo: 'cuota', carId: 'a3', choferId: 'caro', pesos: 50000, cotizacion: 1250 }), // pagada en pesos, a otro dólar
+        cobro('x3', '2026-12-21', 42000, { tipo: 'cargo', choferId: 'dani' }),
+        cobro('x4', '2026-12-18', 13000, { tipo: 'multa', multaIds: ['mu'] }),
+        cobro('x5', '2026-12-18', 26000, { tipo: 'otro' }),
+      ],
+      multas: [{ id: 'mu', carId: 'a1', choferId: 'ana', fecha: '2026-11-10', monto: 13000, estado: 'pagada', fechaPago: '2026-12-18' }],
+      siniestros: [{ id: 's1', carId: 'a1', choferId: 'ana', fecha: '2026-12-18', costoTaller: 39000, montoSeguro: 0, costoDescontadoDeposito: true }],
+      depositos: [{ id: 'd3', driverId: 'ana', carId: 'a1', fecha: '2026-12-21', monto: -39000, tipo: 'descuento_siniestro', siniestroId: 's1' }],
+      gastos: [gasto('x6', '2026-12-21', 10, { moneda: 'USD' }), gasto('x7', '2026-12-21', 5, { moneda: 'USD', carId: '', categoria: 'otro' }), gasto('x8', '2026-12-18', 26000, { carId: '', descripcion: 'Compra pañol: Filtro' })],
+    });
+    const R = diciembre(); cierra(R);
+    // 400.000 + cuotas 84.000 y 50.000 + otras deudas 42.000 + multa 13.000 + otro 26.000 + siniestro descontado 39.000
+    expect([R.entro.ars, R.salio.ars, R.generales.ars, R.quedo.neto]).toEqual([654000, 105000, 77000, 472000]);
+    pantalla(); expect(tocar('quedo').suma.ars).toBe(472000);
+  });
+  it('con los pesos de diciembre que se vieron en producción', () => {
+    Object.assign(S, { payments: [cobro('p1', '2026-12-18', 11395000), cobro('p2', '2026-12-21', 50000, { metodo: 'deposito' })], gastos: [gasto('g1', '2026-12-18', 225572)], mantenimientos: [] }); tocarDatos();
+    cierra(diciembre()); pantalla();
+    for (const n of ['$ 11.445.000', '$ 225.572', '$ 11.219.428']) expect(texto('2026-12')).toContain(n);
+  });
+});
+
 describe('qué meses se ven', () => {
   it('los últimos, desde el primero con datos, y un mes sin movimientos lo dice', () => {
     poner({ payments: [cobro('x1', '2026-09-10', 1000)] }); pantalla();
