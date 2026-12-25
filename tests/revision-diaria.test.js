@@ -65,7 +65,7 @@ describe('cuándo corre', () => {
     conRol('admin'); revisionDiaria(); expect(tarjeta()).not.toBeNull();
     // En el mismo celular entra otro usuario.
     conRol('empleado');
-    expect(tarjeta()).toBeNull(); expect(resumenParaCorregir().detalle).not.toContain('revisado hoy');
+    expect(tarjeta()).toBeNull(); expect(resumenParaCorregir().revisado).toBe('');
   });
   it('en modo práctica no corre: son datos de ejemplo', () => {
     sessionStorage.setItem('ld-practica', '1');

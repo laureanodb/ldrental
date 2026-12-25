@@ -36,7 +36,10 @@ describe('deuda de LHD404 en el Panel y en la ficha', () => {
     const panel = viewPanel();
     expect(panel).toContain('Alquiler LHD404: ' + money(9000000));
     expect(panel).toContain('Otras deudas del chofer: Multas ' + money(210000));
-    expect(panel).toContain('Total del chofer ' + money(9210000));
+    // A la vista: el total del chofer y abajo cada parte con su nombre.
+    const d = document.createElement('div'); d.innerHTML = panel;
+    expect(d.querySelector('.hoy-l>b').textContent).toBe(money(9210000));
+    expect(d.querySelector('.hoy-x').textContent).toContain('Alquiler ' + money(9000000) + ' · Multas ' + money(210000));
     expect(panel).toContain('+ ' + money(210000) + ' otras deudas del chofer');
     // La tabla de la flota muestra la deuda de alquiler del auto, no el total.
     expect(panel).toMatch(new RegExp('Deuda de alquiler</th>'));

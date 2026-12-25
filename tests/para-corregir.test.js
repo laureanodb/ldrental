@@ -220,12 +220,12 @@ describe('cómo se llega', () => {
     expect([ui.tab, ui.masView]).toEqual(['mas', 'paracorregir']);
   });
   it('en Más muestra al lado cuántos hay, igual que el Panel y sin cambiar datos; si no hay nada, va sin número', () => {
-    const texto = () => item(dom(viewMas()))[0].querySelector('span').textContent;
-    ui.tab = 'mas'; poner({}); expect(texto()).toBe('Para corregir');
+    const fila = () => item(dom(viewMas()))[0], texto = () => fila().querySelector('span').textContent, etiqueta = () => (fila().querySelector('.badge') || { textContent: '' }).textContent;
+    ui.tab = 'mas'; poner({}); expect([texto(), etiqueta()]).toEqual(['Para corregir', '']);
     poner(flota());
     const datos = () => JSON.stringify(COLECCIONES.map(k => S[k])), antes = datos();
     const n = listaParaCorregir().filter(x => x.tipo !== 'fichas').length;
-    expect(texto()).toBe('Para corregir (' + n + ')');
+    expect([texto(), etiqueta()]).toEqual(['Para corregir', String(n)]);
     expect(resumenParaCorregir().titulo).toBe(n + ' datos para corregir');
     expect(datos()).toBe(antes);
   });

@@ -107,7 +107,8 @@ export function resumenParaCorregir() {
   const L = listaParaCorregir(), { corregir: n, plata } = contarAvisos(L);
   if (!n) return null;
   const revision = conRevision() ? leerRevision() : null, nuevos = avisosNuevos(L, revision).size;
+  const revisado = revision ? (revision.fecha === iso(today()) ? 'revisado hoy' : 'última revisión: ' + fdate(revision.fecha)) : '';
   return { n, titulo: n + (n === 1 ? ' dato para corregir' : ' datos para corregir'),
-    detalle: (plata ? cambian(plata) : 'Ninguno cambia las cuentas de plata') + (revision ? ' · ' + (revision.fecha === iso(today()) ? 'revisado hoy' : 'última revisión: ' + fdate(revision.fecha)) : ''),
+    afecta: plata ? plata + (plata === 1 ? ' afecta' : ' afectan') + ' la plata' : 'Ninguno afecta la plata', revisado,
     nuevos: nuevos ? nNuevos(nuevos) + ' desde el ' + fdate(revision.anterior) : '' };
 }
