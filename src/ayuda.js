@@ -106,10 +106,16 @@ export function ponerAyudaVentana(raiz) {
   if (!h || h.querySelector('.ayuda-btn')) return;
   const titulo = h.dataset.ayuda || h.textContent.trim();
   const e = VENTANAS.find(([k]) => titulo === k || titulo.startsWith(k + ' ') || titulo.startsWith(k + ':'));
+  // Si la ventana empieza con una explicación plegada, queda un solo "?" (al lado del título) con los dos textos.
+  const sig = h.nextElementSibling;
+  if (sig && sig.classList.contains('explica') && sig.firstElementChild.classList.contains('ayuda-btn')) {
+    if (e) sig.lastElementChild.insertAdjacentHTML('beforeend', '<div style="margin-top:6px">' + esc(e[1]) + ' <a class="tap" style="text-decoration:underline" onclick="glosarioView()">Glosario</a></div>');
+    h.appendChild(sig.firstElementChild);
+    return;
+  }
   if (!e) return;
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'ayuda-btn'; b.textContent = '?'; b.setAttribute('aria-label', 'Ayuda');
-  b.style.cssText = 'margin-left:8px;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:600 13px system-ui;vertical-align:2px;cursor:pointer';
   b.onclick = () => {
     const ya = h.nextElementSibling && h.nextElementSibling.classList.contains('ayuda-caja');
     if (ya) { h.nextElementSibling.remove(); return; }

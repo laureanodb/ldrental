@@ -2,6 +2,7 @@
 // gastos a cargo del chofer…). Los adelantos van a la lista de adelantos de siempre; las otras a
 // cargosOtros del chofer. Las multas se cargan desde Multas.
 import { S } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { val, uid, iso, today, esc, money, fdate } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -17,16 +18,16 @@ export function cargarDeudaForm(driverId) {
   const choferes = S.drivers.filter(x => !x.prospecto).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const otros = d ? (d.cargosOtros || []).slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))) : [];
   openModal('<h3>Cargar deuda' + (d ? ' — ' + esc(d.nombre) : '') + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Para lo que el chofer debe y no es alquiler. Suma a su deuda total y a su cuenta corriente. Las multas se cargan desde Multas.</div>' +
+    explicacion('Para lo que el chofer debe y no es alquiler. Suma a su deuda total y a su cuenta corriente. Las multas se cargan desde Multas.') +
     (d ? '<input type="hidden" id="cd_chofer" value="' + esc(d.id) + '">' : '<label class="f"><span>Chofer</span><select id="cd_chofer">' + choferes.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nombre) + '</option>').join('') + '</select></label>') +
     '<label class="f"><span>Tipo</span><select id="cd_tipo" onchange="document.getElementById(\'cd_conceptoBox\').style.display=document.getElementById(\'cd_cuotasBox\').style.display=this.value===\'otra\'?\'\':\'none\'"><option value="otra">Otra deuda (daños, franquicia, gastos…)</option><option value="adelanto">Adelanto (plata que le diste)</option></select></label>' +
     '<div id="cd_conceptoBox"><label class="f"><span>Concepto</span><select id="cd_concepto" onchange="sugerirRecargo(this.value)">' + CONCEPTOS.map(c => '<option' + (c === 'Daños al auto' ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label>' +
     '<div id="cd_recargoNota" class="small muted" style="display:none;margin:-4px 0 10px">Solo si decidís cobrarlo: si el atraso es corto, no hace falta. No cambia la deuda de las semanas.</div></div>' +
     '<div class="two"><label class="f"><span>Monto</span><input id="cd_monto" inputmode="decimal"></label><label class="f"><span>Fecha</span><input id="cd_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
     '<label class="f"><span>Fecha para devolver / cobrar <small>opcional: el atraso cuenta desde ahí (si no, desde la fecha de carga)</small></span><input id="cd_vence" type="date"></label>' +
-    '<div id="cd_cuotasBox" class="two"><label class="f"><span>Cuotas <small>opcional</small></span><input id="cd_cuotas" inputmode="numeric" placeholder="ej: 10"></label>' +
-    '<label class="f"><span>Cada</span><select id="cd_frec"><option value="semanal">Semana</option><option value="mensual">Mes</option></select></label></div>' +
-    '<div class="small muted" style="margin:-4px 0 12px">Con cuotas, solo se debe lo de las cuotas ya vencidas (la primera vence en la fecha para cobrar, o en la de carga). Se paga aparte del alquiler.</div>' +
+    '<div id="cd_cuotasBox">' + conExplicacion('<div class="two"><label class="f"><span>Cuotas <small>opcional</small></span><input id="cd_cuotas" inputmode="numeric" placeholder="ej: 10"></label>' +
+    '<label class="f"><span>Cada</span><select id="cd_frec"><option value="semanal">Semana</option><option value="mensual">Mes</option></select></label></div>',
+      'Con cuotas, solo se debe lo de las cuotas ya vencidas (la primera vence en la fecha para cobrar, o en la de carga). Se paga aparte del alquiler.', 'campo') + '</div>' +
     '<label class="f"><span>Nota <small>opcional</small></span><input id="cd_nota" placeholder="ej: paragolpes trasero, siniestro del 10/12"></label>' +
     '<div class="row"><button class="btn grow" onclick="guardarDeudaCargada()">Guardar</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +
     (otros.length ? '<div class="sec-t">Otras deudas cargadas <span class="small muted">(pendiente ' + money(otrasPendiente(d.id)) + ')</span></div>' + otros.map(x => '<div class="row between small" style="padding:6px 0;border-top:1px solid var(--line)"><span>' + fdate(x.fecha) + ' · ' + esc(x.concepto || 'Otra') + (x.nota ? ' · ' + esc(x.nota) : '') + (x.vence ? ' · a cobrar el ' + fdate(x.vence) : '') + detalleCargo(d.id, x.id) + '</span><span class="row" style="gap:8px"><b>' + money(x.monto) + '</b>' +

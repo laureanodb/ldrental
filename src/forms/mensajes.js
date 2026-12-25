@@ -2,6 +2,7 @@
 // una fecha, saber si el chofer abrió el portal después de mandarle el link y
 // agradecerle cuando avisa un problema a tiempo.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, val, uid, iso, today, fdate, parse, days } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -84,7 +85,7 @@ export function mensajesProgramadosView() {
       '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarMensajeProgramado(\'' + m.id + '\'))">Borrar</button></div></div>';
   };
   openModal('<h3>Mensajes programados</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Dejá escrito un mensaje para un día (un aumento, un feriado, un aviso). Ese día te aparece en Vencimientos y lo mandás por WhatsApp a cada chofer con un toque, ya con su nombre.</div>' +
+    explicacion('Dejá escrito un mensaje para un día (un aumento, un feriado, un aviso). Ese día te aparece en Vencimientos y lo mandás por WhatsApp a cada chofer con un toque, ya con su nombre.') +
     (pend.length ? pend.map(fila).join('') : '<div class="small muted" style="margin-bottom:10px">No hay mensajes programados.</div>') +
     '<div class="sec-t">Nuevo mensaje</div>' +
     '<div class="two"><label class="f"><span>Día</span><input id="mp_fecha" type="date" value="' + hoy + '"></label>' +
@@ -97,7 +98,7 @@ export function mensajesProgramadosView() {
 // Mensaje a todos ahora: arma la lista para mandarlo uno por uno por WhatsApp.
 export function mensajeATodosForm() {
   openModal('<h3>Mensaje a los choferes</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Escribís el mensaje una vez y después tocás cada chofer: se abre WhatsApp con el mensaje listo y con su nombre. Queda anotado a quién ya le mandaste.</div>' +
+    explicacion('Escribís el mensaje una vez y después tocás cada chofer: se abre WhatsApp con el mensaje listo y con su nombre. Queda anotado a quién ya le mandaste.') +
     '<label class="f"><span>Para</span><select id="mt_destino">' + DESTINOS.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="f"><span>Mensaje <small>podés usar {nombre}, {patente} y {deuda}</small></span><textarea id="mt_texto" rows="5" placeholder="Hola {nombre}, el lunes la oficina abre a las 10."></textarea></label>' +
     '<div id="mt_cuantos" class="small muted" style="margin-bottom:8px"></div>' +
@@ -128,7 +129,7 @@ export function enviarMensajeProgramado(id) {
   const m = lista().find(x => x.id === id); if (!m) return;
   const dest = destinatarios(m);
   openModal('<h3>Mandar mensaje del ' + fdate(m.fecha) + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Tocá cada chofer: se abre WhatsApp con el mensaje listo y queda marcado como enviado.</div>' +
+    explicacion('Tocá cada chofer: se abre WhatsApp con el mensaje listo y queda marcado como enviado.') +
     (dest.length ? dest.map(d => {
       const env = (m.enviados || {})[d.id];
       return '<div class="card row between"><span>' + esc(d.nombre) + '</span>' + (env ? '<span class="small" style="color:var(--ok)">✓ Enviado</span>' : '<a class="btn sm" target="_blank" rel="noopener" href="' + waLink(d.tel, personalizar(m.texto, d)) + '" onclick="marcarMensajeEnviado(\'' + m.id + '\',\'' + d.id + '\')">WhatsApp</a>') + '</div>';

@@ -1,4 +1,5 @@
 import { botonHistorialCambios } from './historial-cambios-ui.js';
+import { conExplicacion } from '../explicacion.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
 import { S } from '../state.js';
@@ -208,8 +209,7 @@ export function carForm(id) {
   selectorMoneda('c_gastosPatentamientoMoneda', 'Moneda del patentamiento', c.gastosPatentamiento, c.gastosPatentamientoMoneda) + '</div>' +
   camposTransferencia(c) +
   '<label class="f"><span>Titular registral <small>si no es la empresa</small></span><input id="c_titularRegistral" value="' + esc(c.titularRegistral) + '"></label>' +
-  '<div class="sec-t">Costos mensuales</div>' +
-  '<div class="small muted" style="margin:-4px 0 8px">Si cargás un monto mensual de patente, la app genera el gasto automáticamente cada mes (dejalo en 0 para no generarlo).' + (!isAdmin() ? ' Solo un administrador puede editar estos montos.' : '') + '</div>' +
+  conExplicacion('<div class="sec-t">Costos mensuales</div>', 'Si cargás un monto mensual de patente, la app genera el gasto automáticamente cada mes (dejalo en 0 para no generarlo).' + (!isAdmin() ? ' Solo un administrador puede editar estos montos.' : '')) +
   '<div class="two">' +
   '<label class="f"><span>Patente: monto mensual</span><input id="c_patenteMensual" inputmode="decimal" value="' + esc(c.patenteMensual || '') + '"' + (isAdmin() ? '' : ' disabled') + '></label></div>' +
   '<label class="f"><span>Mantenimiento preventivo: estimado mensual <small>no genera gasto, solo para la rentabilidad</small></span><input id="c_mantenimientoMensualEstimado" inputmode="decimal" value="' + esc(c.mantenimientoMensualEstimado || '') + '"' + (isAdmin() ? '' : ' disabled') + '></label>'));
@@ -283,9 +283,8 @@ export function carForm(id) {
   '<label class="f"><span>¿Quién paga el seguro?</span><select id="c_seguroPaga" onchange="document.getElementById(\'seguroPagaAyuda\').textContent=ayudaSeguroPaga(this.value)"' + (isAdmin() ? '' : ' disabled') + '>' +
     SEGURO_PAGA.map(x => '<option value="' + x[0] + '"' + (seguroPaga(c) === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<div id="seguroPagaAyuda" class="small muted" style="margin:-4px 0 8px">' + esc(ayudaSeguroPaga(seguroPaga(c))) + '</div>' +
-  '<div class="two"><label class="f"><span>Vencimiento de la póliza</span><input id="v_seguro" type="date" value="' + esc(c.seguro) + '"></label>' +
-  '<label class="f"><span>Seguro: monto mensual</span><input id="c_seguroMensual" inputmode="decimal" value="' + esc(c.seguroMensual || '') + '"' + (isAdmin() ? '' : ' disabled') + '></label>' + '</div>' +
-  '<div class="small muted" style="margin:-4px 0 8px">Con el monto mensual cargado, la app genera el gasto del seguro cada mes (salvo que lo pague el chofer).</div>';
+  conExplicacion('<div class="two"><label class="f"><span>Vencimiento de la póliza</span><input id="v_seguro" type="date" value="' + esc(c.seguro) + '"></label>' +
+  '<label class="f"><span>Seguro: monto mensual</span><input id="c_seguroMensual" inputmode="decimal" value="' + esc(c.seguroMensual || '') + '"' + (isAdmin() ? '' : ' disabled') + '></label>' + '</div>', 'Con el monto mensual cargado, la app genera el gasto del seguro cada mes (salvo que lo pague el chofer).', 'campo');
   if (ex && seguroPaga(c) === 'recupera') seguroTab += tarjetaSeguroRecupera(c);
   if (ex) seguroTab += '<div class="sec-t">Renovación y cotizaciones</div><div id="segRenov">' + renovacionSeguroHtml(c) + '</div>';
   seguroTab += '<div class="sec-t">Documentos del seguro</div>' + (ex ? '<div id="segDocs">' + seguroDocsHtml(c) + '</div><div id="segStatus" class="small" style="margin:-4px 0 12px;overflow-wrap:anywhere"></div>' : '<div class="small muted" style="margin-bottom:12px">Guardá el auto y después subís la credencial, la póliza y el certificado.</div>');
@@ -361,15 +360,15 @@ export function carForm(id) {
   '<div id="finbox" class="two"><label class="f"><span id="lbltotal">Total a pagar en cuotas</span><input id="c_total" inputmode="decimal" value="' + esc(c.total || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Cantidad de cuotas</span><input id="c_cuotas" inputmode="numeric" value="' + esc(c.cuotas || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Anticipo pagado <small>opcional</small></span><input id="c_anticipo" inputmode="decimal" value="' + esc(c.anticipo || '') + '"></label></div>' +
-  '<div class="two"><label class="f"><span id="lblmonto">Monto semanal</span><input id="c_monto" inputmode="decimal" value="' + esc(c.monto || '') + '" data-vs="' + esc(c.valorSemanal || '') + '" oninput="this.dataset.touched=1;onFrecuencia()"></label>' +
-  '<label class="f"><span>Inicio del contrato <small>' + (c.tipo === 'financiado' ? 'fecha de inicio del plan' : 'desde acá se cuenta la deuda') + '</small></span><input id="c_inicio" type="date" value="' + esc(c.inicio) + '"></label></div>' +
+  conExplicacion('<div class="two"><label class="f"><span id="lblmonto">Monto semanal</span><input id="c_monto" inputmode="decimal" value="' + esc(c.monto || '') + '" data-vs="' + esc(c.valorSemanal || '') + '" oninput="this.dataset.touched=1;onFrecuencia()"></label>' +
+  '<label class="f"><span>Inicio del contrato <small>' + (c.tipo === 'financiado' ? 'fecha de inicio del plan' : 'desde acá se cuenta la deuda') + '</small></span><input id="c_inicio" type="date" value="' + esc(c.inicio) + '"></label></div>',
+    'Si cambia el chofer o pasa de alquiler a financiación, poné la fecha nueva de inicio. La deuda se cuenta desde ahí.', 'campo') +
   '<div id="depwrap"' + (c.tipo === 'alquiler' ? '' : ' style="display:none"') + '><label class="f"><span>Depósito (monto acordado) <small>opcional, no es un cobro</small></span><input id="c_depositoAcordado" inputmode="decimal" value="' + esc((() => { const h = (c.historialChoferes || []).find(x => x && !x.hasta && x.choferId === c.choferId); return h ? (montoAcordadoTramo(h) || '') : ''; })()) + '"></label></div>' +
-  '<div class="two"><label class="f"><span id="lbldeudaini">Deuda inicial <small>opcional</small></span><input id="c_deudaInicial" inputmode="decimal" placeholder="0" value="' + esc(c.deudaInicial || '') + '" data-orig="' + esc(c.deudaInicial || '') + '"></label>' +
-  '<label class="f"><span>¿De qué es? <small>opcional</small></span><input id="c_deudaInicialNota" placeholder="ej: semanas que debía antes de usar la app" value="' + esc(c.deudaInicialNota || '') + '"></label></div>' +
-  '<div class="small muted" style="margin:-4px 0 12px">Lo que el chofer ya debía al empezar a usar la app (o de un contrato anterior). Se suma a la deuda y se descuenta con los cobros, como una semana más.</div>' +
+  conExplicacion('<div class="two"><label class="f"><span id="lbldeudaini">Deuda inicial <small>opcional</small></span><input id="c_deudaInicial" inputmode="decimal" placeholder="0" value="' + esc(c.deudaInicial || '') + '" data-orig="' + esc(c.deudaInicial || '') + '"></label>' +
+  '<label class="f"><span>¿De qué es? <small>opcional</small></span><input id="c_deudaInicialNota" placeholder="ej: semanas que debía antes de usar la app" value="' + esc(c.deudaInicialNota || '') + '"></label></div>', 'Lo que el chofer ya debía al empezar a usar la app (o de un contrato anterior). Se suma a la deuda y se descuenta con los cobros, como una semana más.', 'campo') +
   '<div id="frecwrap"' + (c.tipo === 'financiado' ? '' : ' style="display:none"') + '>' + camposFinanciado(c) + (ex && c.tipo === 'financiado' ? seccionCargosFinanciados(c) : '') + '</div>' +
   (ex && isContract(c) && c.tipo !== 'financiado' && c.inicio && c.monto ? '<button type="button" class="btn sec sm" style="margin:-4px 0 12px" onclick="sugerirAjusteInflacion(\'' + c.id + '\')">Sugerir ajuste por inflación</button>' : '') +
-  '<div class="small muted" style="margin:-4px 0 12px">Si cambia el chofer o pasa de alquiler a financiación, poné la fecha nueva de inicio. La deuda se cuenta desde ahí.</div></div>';
+  '</div>';
   if (ex) {
     const P = de('payments', 'carId', c.id).filter(p => p.carId === c.id).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 5);
     if (P.length) contrato += '<div class="sec-t">Últimos cobros</div>' + P.map(p => '<div class="row between small"><span class="muted">' + fdate(p.fecha) + '</span><span>' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(p.monto)) + '</span></div>').join('');

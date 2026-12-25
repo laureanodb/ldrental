@@ -3,6 +3,7 @@
 // no se suman al alquiler, así no se cuentan dos veces. Antes de aplicar se hace una copia de seguridad,
 // y se puede deshacer: solo se tocan las multas que asignó esta herramienta (marca asignadaPorFecha).
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, money, fdate, iso, today } from '../utils.js';
 import { carById, driverName, responsableMulta } from '../calc.js';
 import { MULTA_ESTADOS } from '../constants.js';
@@ -26,7 +27,7 @@ export function asignarMultasView() {
   pend.forEach(x => { porChofer[x.choferId] = (porChofer[x.choferId] || 0) + (+x.m.monto || 0); });
   const fila = x => { const c = carById(x.m.carId); return '<tr><td>' + fdate(x.m.fecha) + '</td><td>' + esc(c ? c.patente : '') + '</td><td class="num">' + money(x.m.monto) + '</td><td>' + esc(estadoTxt(x.m.estado)) + '</td><td>' + (x.choferId ? esc(driverName(x.choferId)) : '<a class="tap" onclick="multaForm(\'' + x.m.carId + '\',\'' + x.m.id + '\')">asignar a mano</a>') + '</td></tr>'; };
   openModal('<h3>Asignar multas a los choferes</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">A cada multa sin chofer se le asigna el que tenía el auto el día de la infracción, según el historial del auto. Las que siguen sin pagar aparecen en la <b>cuenta corriente</b> de ese chofer (línea Multas). No se suman al alquiler, así no se cuentan dos veces.</div>' +
+    explicacion('A cada multa sin chofer se le asigna el que tenía el auto el día de la infracción, según el historial del auto. Las que siguen sin pagar aparecen en la <b>cuenta corriente</b> de ese chofer (línea Multas). No se suman al alquiler, así no se cuentan dos veces.') +
     '<div class="card"><div><b>' + sin.length + '</b>' + (sin.length === 1 ? ' multa sin chofer' : ' multas sin chofer') + '</div>' +
     '<div class="small" style="margin-top:4px">' + det.length + (det.length === 1 ? ' se puede asignar' : ' se pueden asignar') + (pend.length ? ' (' + pend.length + ' sin pagar, ' + money(pend.reduce((a, x) => a + (+x.m.monto || 0), 0)) + ')' : '') + ' · ' + nodet.length + (nodet.length === 1 ? ' sin saber quién tenía el auto: queda' : ' sin saber quién tenía el auto: quedan') + ' para asignar a mano</div>' +
     (Object.keys(porChofer).length ? '<div class="small muted" style="margin-top:6px">Pasan a la cuenta de: ' + Object.entries(porChofer).sort((a, b) => b[1] - a[1]).map(([id, t]) => esc(driverName(id)) + ' ' + money(t)).join(' · ') + '</div>' : '') + '</div>' +

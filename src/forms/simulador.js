@@ -3,6 +3,7 @@
 // tasa anual en dólares. Se calcula con interés sobre saldo (sistema francés);
 // la cuota se redondea al dólar para arriba y el total es cuota × semanas.
 import { S } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { $, val, esc, moneyUSD, money, iso, today } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
@@ -47,7 +48,7 @@ export function simuladorFinanciacionForm(carId) {
   plazos = plazosGuardados();
   const autos = S.cars.filter(x => !x.vendido).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   const h = '<h3>Simulador de financiación</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Cuotas semanales en dólares, con interés sobre saldo. Cambiá la tasa de cada plazo y mirá cómo queda la cuota.</div>' +
+    explicacion('Cuotas semanales en dólares, con interés sobre saldo. Cambiá la tasa de cada plazo y mirá cómo queda la cuota.') +
     '<label class="f"><span>Auto <small>opcional</small></span><select id="sf_car" onchange="simuladorElegirAuto(this.value)"><option value="">Sin elegir</option>' +
       autos.map(x => '<option value="' + x.id + '"' + (x.id === simCarId ? ' selected' : '') + '>' + esc(x.patente) + (x.marca || x.modelo ? ' · ' + esc([x.marca, x.modelo, x.anio].filter(Boolean).join(' ')) : '') + '</option>').join('') + '</select></label>' +
     '<div class="two"><label class="f"><span>Precio del auto (US$)</span><input id="sf_precio" inputmode="decimal" value="' + esc(sugerido.usd || '') + '" oninput="simuladorCalcular()"></label>' +
@@ -122,7 +123,7 @@ export function simuladorCalcular() {
       (cot ? '<div class="small muted" style="margin-bottom:4px">≈ ' + money(enPesos(r.cuota)) + '</div>' : '') +
       linea('Por mes', moneyUSD(r.mensual)) + linea('Total', moneyUSD(r.total)) + linea('Ganancia', moneyUSD(r.ganancia), 'var(--ok)') + linea('Recargo', r.recargoPct + '%') +
       '<button class="btn sm block" style="margin-top:8px" onclick="simuladorUsar(' + i + ')">Usar este plan</button></div>').join('') + '</div>' +
-    '<div class="small muted" style="margin-top:6px">Total que paga = anticipo + cuotas. Ganancia = intereses sobre lo financiado.' + (cot ? ' Pesos al ' + esc(textoCotizacion()) + '.' : '') + '</div>';
+    '<div style="margin-top:6px">' + conExplicacion('<span class="small muted">' + (cot ? 'Pesos al ' + esc(textoCotizacion()) + '.' : 'Cómo se calcula') + '</span>', 'Total que paga = anticipo + cuotas. Ganancia = intereses sobre lo financiado.') + '</div>';
 }
 function textoSimulacion() {
   const e = leerEntradas();

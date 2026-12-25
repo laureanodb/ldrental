@@ -27,7 +27,8 @@ const TODO = { revisar: true, admin: true };
 const lista = (datos, puede = TODO) => { poner(datos); return paraCorregir({ ...datos, hoy: HOY, puede }); };
 const de = (L, tipo) => L.filter(x => x.tipo === tipo);
 const dom = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
-const acciones = el => [...el.querySelectorAll('[onclick]')].map(e => e.getAttribute('onclick'));
+// Sin contar el "?", que solo despliega la explicación.
+const acciones = el => [...el.querySelectorAll('[onclick]:not(.ayuda-btn)')].map(e => e.getAttribute('onclick'));
 const modal = () => document.getElementById('modal');
 
 const tarifa = desde => [{ desde, monto: 100000 }];
@@ -262,7 +263,7 @@ describe('las pantallas de siempre siguen abriendo', () => {
     const pie = acciones(dom(viewParaCorregir())).slice(-5);
     expect(pie).toEqual(['revisarDatosView()', "goMas('saluddatos')", 'revisarTramosView()', 'revisarDepositosView()', 'datosFaltantesView()']);
     [[revisarDatosView, 'Revisar datos'], [revisarTramosView, 'Revisar tramos del historial'], [revisarDepositosView, 'Revisar depósitos'], [datosFaltantesView, 'Datos que faltan cargar']].forEach(([abrir, titulo]) => {
-      abrir(); expect(modal().querySelector('h3').textContent).toBe(titulo);
+      abrir(); expect(modal().querySelector('h3').firstChild.textContent).toBe(titulo); // al lado puede ir el "?"
     });
     goMas('saluddatos'); expect(viewMas()).toContain('Datos que faltan o no cierran. Tocá cada uno para corregirlo.');
   });

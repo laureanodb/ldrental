@@ -1,6 +1,7 @@
 // Totales de Kuotta de un auto financiado: los campos de la ficha y cómo se muestran. La regla está en
 // supabase/functions/_shared/kuotta.js. Son datos cargados a mano: no son cobros de LD y no se suman a nada.
 import { cotizar } from './dolar.js';
+import { conExplicacion } from './explicacion.js';
 import { selectorMoneda } from './moneda-ui.js';
 import { normalizarNumero } from './numeros.js';
 import { dosMonedas, dosMonedasHtml } from './rentabilidad-ui.js';
@@ -15,8 +16,7 @@ const CAMPOS = ['cobrado', 'falta', 'moneda', 'fecha'];
 export function camposKuotta(c) {
   const k = totalesKuotta(c) ? c.kuotta : {}, v = n => esc(n == null ? '' : n);
   // `data-orig`: lo que había al abrir la ficha, para saber si se tocó algo aunque el auto cambie mientras tanto.
-  return '<div class="sec-t">Totales de Kuotta</div>' +
-    '<div class="small muted" style="margin:-4px 0 8px">Copialos a mano desde Kuotta. Son solo para mirar: no se suman a los cobros, la deuda ni los reportes. No cargues acá cuota por cuota.</div>' +
+  return conExplicacion('<div class="sec-t">Totales de Kuotta</div>', 'Copialos a mano desde Kuotta. Son solo para mirar: no se suman a los cobros, la deuda ni los reportes. No cargues acá cuota por cuota.') +
     '<div class="two"><label class="f"><span>Cobrado en Kuotta <small>hasta la fecha del dato</small></span><input id="c_kuottaCobrado" inputmode="decimal" value="' + v(k.cobrado) + '" data-orig="' + esc(JSON.stringify(CAMPOS.map(x => k[x] ?? ''))) + '"></label>' +
     '<label class="f"><span>Falta cobrar en Kuotta <small>a la fecha del dato</small></span><input id="c_kuottaFalta" inputmode="decimal" value="' + v(k.falta) + '"></label></div>' +
     '<div class="two">' + selectorMoneda('c_kuottaMoneda', 'Moneda de los dos importes', 0, k.moneda) +

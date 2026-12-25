@@ -1,6 +1,7 @@
 // Editor de la página pública de la empresa. Los textos se guardan en los ajustes
 // compartidos (sitioEmpresa) y la página los lee por la función pública "postulacion".
 import { normalizarTelAR } from '../validar.js';
+import { explicacion } from '../explicacion.js';
 import { esc } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
@@ -23,7 +24,7 @@ export const urlPaginaEmpresa = () => location.origin + '/#/empresa';
 export function sitioEmpresaForm() {
   const s = settings.sitioEmpresa || {};
   openModal('<h3>Página de la empresa</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Es la página pública para que te conozcan y se postulen. El nombre y el logo salen de Ajustes. Lo que dejes vacío no aparece.</div>' +
+    explicacion('Es la página pública para que te conozcan y se postulen. El nombre y el logo salen de Ajustes. Lo que dejes vacío no aparece.') +
     CAMPOS.map(([k, l, ph, t]) => '<label class="f"><span>' + l + '</span>' + (t === 'textarea' ? '<textarea id="se_' + k + '" rows="' + (k === 'bajada' ? 2 : 4) + '" placeholder="' + esc(ph) + '">' + esc(valor(s, k)) + '</textarea>' : '<input id="se_' + k + '" value="' + esc(valor(s, k)) + '" placeholder="' + esc(ph) + '">') + '</label>').join('') +
     '<div class="row"><button class="btn grow" onclick="guardarSitioEmpresa()">Guardar</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>' +
     '<div class="card small" style="margin-top:10px"><b>Dónde se ve</b><div style="margin-top:4px;overflow-wrap:anywhere">' + esc(urlPaginaEmpresa()) + '</div>' +

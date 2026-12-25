@@ -1,4 +1,5 @@
 import { telWa } from '../telefono.js';
+import { conExplicacion } from '../explicacion.js';
 import { TIPOS_APLICAR, planAplicacion, textoPlan, registrarCobroAplicado, deshacerAplicacion } from '../cobro-aplicar.js';
 const APLICA = ['auto', 'multa', 'adelanto', 'cargo']; // los mismos de TIPOS_APLICAR (cobro-aplicar.js)
 import { aplicacionDe, borrarAplicacion } from '../deposito-aplicado.js';
@@ -410,7 +411,7 @@ async function guardarCobro(btn, otro) {
     const wa = 'https://wa.me/' + telWa(d.tel) + '?text=' + encodeURIComponent('Hola ' + (d.nombre || '').split(' ')[0] + ', te confirmamos que registramos tu pago de ' + mon2(montoPago) + ' del ' + val('p_fecha') + '. ¡Gracias!');
     openModal('<h3>Cobro registrado</h3><div class="small muted" style="margin-bottom:14px">' + esc(msgOk) + '.</div>' +
     '<div class="row" style="flex-wrap:wrap"><a class="btn grow" target="_blank" rel="noopener" href="' + wa + '">Avisar por WhatsApp</a><button class="btn sec grow" onclick="reciboCompartir(\'' + o.id + '\')">Compartir recibo</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>' +
-    '<div class="small muted" style="margin-top:8px">El recibo sale en PDF: en el celular se abre para mandarlo por WhatsApp; en la compu se descarga para adjuntarlo.</div>');
+    conExplicacion('<span class="small muted">Cómo mandar el recibo</span>', 'El recibo sale en PDF: en el celular se abre para mandarlo por WhatsApp; en la compu se descarga para adjuntarlo.'));
   } else {
     // Sin teléfono igual se puede sacar el recibo.
     openModal('<h3>Cobro registrado</h3><div class="small muted" style="margin-bottom:14px">' + esc(msgOk) + '.</div>' +

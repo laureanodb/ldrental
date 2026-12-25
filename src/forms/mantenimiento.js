@@ -1,4 +1,5 @@
 import { subirYLeerFactura, resumenFactura, opcionParecida } from '../factura.js';
+import { explicacion } from '../explicacion.js';
 import { $, val, uid, iso, today, esc } from '../utils.js';
 import { S } from '../state.js';
 import { MANTENIMIENTO_CHECKLIST, STOCK_UNIDADES } from '../constants.js';
@@ -149,7 +150,7 @@ export function editarPlanMantenimiento(carId) {
   const plan = c.mantenimientoPlan || [];
   if (!plan.length) { toast('Este auto no tiene ítems en su plan'); return; }
   const h = '<h3>Editar plan — ' + esc(c.patente) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:12px">Dejá vacío el campo que no aplique para cada ítem. Se avisa cuando se cumpla cualquiera de los dos, lo que llegue primero.</div>' +
+  explicacion('Dejá vacío el campo que no aplique para cada ítem. Se avisa cuando se cumpla cualquiera de los dos, lo que llegue primero.') +
   plan.map((p, i) => '<div class="sec-t">' + esc(p.label || p.item) + '</div><div class="two"><label class="f"><span>Cada cuántos km</span><input id="ep_km_' + i + '" inputmode="numeric" value="' + esc(p.intervaloKm || '') + '"></label>' +
   '<label class="f"><span>Cada cuántos meses</span><input id="ep_meses_' + i + '" inputmode="numeric" value="' + esc(p.intervaloMeses || '') + '"></label></div>').join('') +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarPlanMantenimiento(\'' + c.id + '\')">Guardar</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>';

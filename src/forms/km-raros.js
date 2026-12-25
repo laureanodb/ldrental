@@ -2,6 +2,7 @@
 // normalmente (la mediana de sus tramos anteriores), con o sin GPS. Marca si hizo
 // muchos más o muchos menos km de lo habitual, o si el kilometraje bajó (error de carga).
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { parse, days, fdate, esc } from '../utils.js';
 import { openModal } from '../modal.js';
 import { save } from '../data.js';
@@ -74,7 +75,7 @@ export function kmHistorialView(carId) {
   const total = A.length > 1 ? A[A.length - 1].km - A[0].km : 0;
   const dTot = A.length > 1 ? days(parse(A[0].fecha), parse(A[A.length - 1].fecha)) : 0;
   openModal('<h3>Kilometraje · ' + esc(c.patente || '') + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Cada vez que se carga el km queda una lectura. Si una lectura arregló un dato mal cargado, marcala como <b>corrección</b>: el km del auto no cambia, pero ese salto no cuenta como km recorridos. Si una lectura está mal, borrala.</div>' +
+    explicacion('Cada vez que se carga el km queda una lectura. Si una lectura arregló un dato mal cargado, marcala como <b>corrección</b>: el km del auto no cambia, pero ese salto no cuenta como km recorridos. Si una lectura está mal, borrala.') +
     (A.length > 1 ? '<div class="card row between small" style="margin-bottom:10px"><span>Recorrido medido</span><b>' + fmt(total) + ' km en ' + dTot + ' días' + (dTot ? ' (' + fmt(total / dTot * 7) + ' por semana)' : '') + '</b></div>' : '') +
     (filas ? '<div style="overflow-x:auto"><table class="small" style="width:100%;border-collapse:collapse"><tr class="muted"><td>Fecha</td><td style="text-align:right">Km</td><td style="text-align:right">Diferencia</td><td></td></tr>' + filas + '</table></div>' : '<div class="small muted">Todavía no hay lecturas de km.</div>') +
     '<div class="row" style="margin-top:12px"><button class="btn sec grow" onclick="carForm(\'' + c.id + '\')">Ir a la ficha</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>');

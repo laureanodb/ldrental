@@ -1,4 +1,5 @@
 import { marcaCorregida, textoLimpio, listaMarcas } from '../textos.js';
+import { explicacion } from '../explicacion.js';
 import { S } from '../state.js';
 import { val, uid, iso, today, esc } from '../utils.js';
 import { TIPOS } from '../constants.js';
@@ -24,7 +25,7 @@ export function altaRapidaAutoForm() {
   const drivers = S.drivers.filter(d => !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   descartarTituloPendiente();
   const h = '<h3>Nuevo auto</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Cargá lo básico y creá el auto. El resto (documentación, seguro, mantenimiento...) lo completás después en la ficha. Los campos con <span class="oblig">*</span> son obligatorios.</div>' +
+  explicacion('Cargá lo básico y creá el auto. El resto (documentación, seguro, mantenimiento...) lo completás después en la ficha. Los campos con <span class="oblig">*</span> son obligatorios.') +
   botonTituloAuto(null, 'nr') +
   '<div class="two"><div><label class="f"><span>Patente' + ob + '</span><input id="nr_patente" autocapitalize="characters" oninput="this.classList.remove(\'campo-error\')"></label>' + errDiv('nr_patente') + '</div>' +
   '<label class="f"><span>Color</span><input id="nr_color" placeholder="ej: Gris plata"></label></div>' +
@@ -93,7 +94,7 @@ export async function guardarAltaRapidaAuto() {
 
 export function altaRapidaChoferForm() {
   const h = '<h3>Nuevo chofer</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Cargá lo básico y creá el chofer. El resto (DNI, licencia, contacto de emergencia...) lo completás después en la ficha.</div>' +
+  explicacion('Cargá lo básico y creá el chofer. El resto (DNI, licencia, contacto de emergencia...) lo completás después en la ficha.') +
   '<label class="f"><span>Nombre y apellido</span><input id="nr_nombre"></label>' +
   '<label class="f"><span>Teléfono <small>con código de país, ej: +5491155551234</small></span><input id="nr_tel" type="tel"></label>' +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarAltaRapidaChofer()">Crear chofer</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>';

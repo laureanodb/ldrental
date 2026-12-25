@@ -1,6 +1,7 @@
 // Secciones extra de la ficha del auto: papeles, cédulas de autorizado, turno de VTV,
 // batería, cubiertas (con estimación por foto), valor de mercado y códigos de falla.
 import { textoDepreciacion, depreciacionFlota } from './compras.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { S } from '../state.js';
 import { esc, val, uid, iso, today, fdate, money, num1 } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
@@ -108,7 +109,7 @@ export function seccionBateria(c) {
 export function medicionBateriaForm(carId) {
   const c = carDe(carId); if (!c) return;
   openModal('<h3>Medición de batería · ' + esc(c.patente) + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Con el motor apagado: 12,6 V o más está bien; 12,2 a 12,4 V está floja; menos de 12 V está para cambiar. Si la mide una casa de baterías, anotá lo que te dijeron.</div>' +
+    explicacion('Con el motor apagado: 12,6 V o más está bien; 12,2 a 12,4 V está floja; menos de 12 V está para cambiar. Si la mide una casa de baterías, anotá lo que te dijeron.') +
     '<div class="two"><label class="f"><span>Fecha</span><input id="bm_fecha" type="date" value="' + iso(today()) + '"></label>' +
     '<label class="f"><span>Tensión <small>V, opcional</small></span><input id="bm_voltaje" inputmode="decimal" placeholder="12,6"></label></div>' +
     '<label class="f"><span>Resultado</span><select id="bm_resultado"><option value="buena">Buena</option><option value="regular">Regular / floja</option><option value="mala">Mala, para cambiar</option></select></label>' +
@@ -168,7 +169,7 @@ export function linkMercadoLibre(c) {
 export function valoresMercadoView() {
   const L = S.cars.filter(c => !c.vendido).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   const desact = new Set(autosValorDesactualizado().map(c => c.id));
-  let h = '<h3>Valores de mercado</h3><div class="small muted" style="margin-bottom:10px">Una vez por mes, mirá cuánto se publica cada modelo y anotá el valor. Queda el historial de cada auto y sirve para la rentabilidad, el simulador y la decisión de vender.</div>' +
+  let h = '<h3>Valores de mercado</h3>' + explicacion('Una vez por mes, mirá cuánto se publica cada modelo y anotá el valor. Queda el historial de cada auto y sirve para la rentabilidad, el simulador y la decisión de vender.') +
     '<div class="kpi" style="margin-bottom:10px"><div class="n">' + money(valorFlota()) + '</div><div class="l">Valor de la flota según lo cargado</div></div>' +
     (() => { const d = depreciacionFlota(); return d.promedio != null ? '<div class="card small" style="margin-bottom:10px">En promedio, cada auto pierde <b>' + money(d.promedio) + '</b> (' + num1(d.promedioPct) + '%) de valor cada 10.000 km (' + d.autos.length + (d.autos.length === 1 ? ' auto' : ' autos') + ' con dos valores cargados o más).</div>' : '<div class="small muted" style="margin-bottom:10px">Cuando un auto tenga dos valores cargados en distintos meses (y km), vas a ver cuánto pierde cada 10.000 km.</div>'; })();
   h += L.map(c => {
@@ -177,7 +178,7 @@ export function valoresMercadoView() {
       '<div class="row" style="margin-top:6px"><input class="vm-valor grow" data-id="' + c.id + '" inputmode="decimal" placeholder="Valor actual" value="' + esc(c.valorMercado || '') + '">' +
       '<a class="btn sec sm" target="_blank" rel="noopener" href="' + linkMercadoLibre(c) + '">Mercado Libre</a></div>' + textoDepreciacion(c) + '</div>';
   }).join('');
-  h += '<div class="small muted" style="margin:8px 0">Para que se actualice solo hace falta contratar el acceso a una guía de precios (InfoAuto o similar). Si lo contratás, avisame y lo conecto.</div>' +
+  h += conExplicacion('<span class="small muted">Actualización automática</span>', 'Para que se actualice solo hace falta contratar el acceso a una guía de precios (InfoAuto o similar). Si lo contratás, avisame y lo conecto.') +
     '<div class="row"><button class="btn grow" onclick="guardarValoresMercado()">Guardar valores</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>';
   openModal(h);
 }

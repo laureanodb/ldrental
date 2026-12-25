@@ -2,6 +2,7 @@
 // número de versión. Cada vez que cambia el texto, sube la versión; cada contrato guarda
 // con qué versión se hizo, así sabés qué firmó cada chofer.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, iso, today, fdate } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
@@ -13,7 +14,7 @@ export function modeloContratoForm() {
   if (!isAdmin()) { toast('Solo un administrador puede cambiar esto'); return; }
   const m = modeloContrato();
   openModal('<h3>Modelo de contrato</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Las cláusulas básicas (vehículo, inicio, monto, multas, depósito, uso y rescisión) las arma la app con los datos de cada auto. Acá agregás las tuyas. Cuando cambiás el texto, la versión sube sola.</div>' +
+    explicacion('Las cláusulas básicas (vehículo, inicio, monto, multas, depósito, uso y rescisión) las arma la app con los datos de cada auto. Acá agregás las tuyas. Cuando cambiás el texto, la versión sube sola.') +
     '<div class="card row between" style="margin-bottom:10px"><span>Versión vigente</span><b>v' + m.version + '</b></div>' +
     '<label class="f"><span>Cláusulas adicionales <small>una por párrafo, separadas por una línea en blanco</small></span><textarea id="mc_texto" rows="10" placeholder="Ej: El chofer no podrá ceder el uso del vehículo a terceros.">' + esc(m.clausulas.join('\n\n')) + '</textarea></label>' +
     '<div class="two"><label class="f"><span>Revisado por <small>abogado/a</small></span><input id="mc_por" value="' + esc(m.revisadoPor) + '" placeholder="Dra. …"></label>' +

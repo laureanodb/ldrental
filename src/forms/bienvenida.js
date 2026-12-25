@@ -2,6 +2,7 @@
 // el monto y el día de cobro, el teléfono de emergencia y tus reglas. El texto base se
 // edita una vez (Más → Mensaje de bienvenida) y se completa solo para cada chofer.
 import { esc, uid, iso, today, parse, money, moneyUSD } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
@@ -64,7 +65,7 @@ export async function copiarBienvenida() {
 
 export function bienvenidaConfigForm() {
   openModal('<h3>Mensaje de bienvenida</h3>' +
-    '<div class="small muted" style="margin-bottom:8px">Se completa solo para cada chofer. Podés usar: {nombre} {empresa} {auto} {patente} {monto} {periodo} {dia} {portal} {emergencia} {reglas}.</div>' +
+    explicacion('Se completa solo para cada chofer. Podés usar: {nombre} {empresa} {auto} {patente} {monto} {periodo} {dia} {portal} {emergencia} {reglas}.') +
     '<label class="f"><span>Texto</span><textarea id="bv_base" rows="10">' + esc(texto()) + '</textarea></label>' +
     '<label class="f"><span>Tus reglas <small>van donde dice {reglas}</small></span><textarea id="bv_reglas" rows="5" placeholder="Ej: No se fuma en el auto. El auto no se presta. Avisá cualquier ruido o luz en el tablero.">' + esc(settings.bienvenidaReglas || '') + '</textarea></label>' +
     '<div class="row"><button class="btn grow" onclick="guardarBienvenidaConfig()">Guardar</button><button class="btn sec" onclick="volverTextoBienvenida()">Volver al texto original</button></div>' +

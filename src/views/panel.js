@@ -1,4 +1,5 @@
 import { S, ui } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { money, moneyUSD, today, esc, num1, iso } from '../utils.js';
 import { sinPersonaTexto } from '../personas.js';
 import { resumenParaCorregir } from '../forms/para-corregir-ui.js';
@@ -154,8 +155,8 @@ function seisNumeros({ O, deuda, detalleDeuda, detalleCalle, deltaHtml }) {
     tarjeta('resultado', 'Resultado del mes', R ? totalTocable(netoHtml(R.quedo), 'resultado-quedo', mes, R.quedo.movimientos.length) : cero,
       (R ? nota('Entró ' + de2('entro') + ', menos los gastos') : nota('Sin movimientos')) + (R && R.sinPesos ? '<div class="small" style="color:var(--warn)">Pesos incompletos: ' + R.sinPesos + ' sin cotización</div>' : '')) +
     tarjeta('depositos', 'Depósitos en custodia', totalTocable(custodia, 'panel', 'depositos', D.movimientos.some(m => parteDeposito(m, 'custodia'))), nota('Es plata de los choferes')) +
-    '</div><div class="small muted" style="margin:6px 2px 12px">' + (dolarHoy ? 'Atrasado y depósitos, al valor de hoy (' + esc(dolarHoy) + '). ' : '') +
-    'Lo que entró puede no ser igual a lo cobrado: la semana adelantada, los adelantos devueltos, el seguro a cargo del chofer y las ventas del pañol no son ingreso.</div>';
+    '</div><div style="margin:6px 2px 12px">' + conExplicacion('<span class="small muted">' + (dolarHoy ? 'Atrasado y depósitos, al valor de hoy (' + esc(dolarHoy) + ').' : 'Cómo se calcula') + '</span>',
+      'Lo que entró puede no ser igual a lo cobrado: la semana adelantada, los adelantos devueltos, el seguro a cargo del chofer y las ventas del pañol no son ingreso.') + '</div>';
 }
 function cobradoPorMetodo() {
   const porMetodo = cobradoDelMesPorMetodo(0);

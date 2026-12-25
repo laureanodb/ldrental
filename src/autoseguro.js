@@ -8,6 +8,7 @@ import { openModal, closeModal, toast, confirmDel } from './modal.js';
 import { canDelete, canVerFinanzas } from './roles.js';
 import { modoConsultaActivo } from './consulta.js';
 import { TIPOS_SINIESTRO } from './constants.js';
+import { conExplicacion } from './explicacion.js';
 
 const CATEGORIAS_EGRESO = TIPOS_SINIESTRO;
 
@@ -50,7 +51,7 @@ export function autoseguroForm() {
   const max = Math.max(...evo.map(x => Math.abs(x.neto)), 1);
   const soloLectura = modoConsultaActivo();
   const h = '<h3>Fondo de autoseguro</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Caja interna para cubrir reparaciones de siniestros en vez de pagar una aseguradora. Saldo actual: <b>' + money(saldoAutoseguro()) + '</b></div>' +
+  '<div style="margin-bottom:10px">' + conExplicacion('<span class="small muted">Saldo actual: <b>' + money(saldoAutoseguro()) + '</b></span>', 'Caja interna para cubrir reparaciones de siniestros en vez de pagar una aseguradora.') + '</div>' +
   '<div class="row" style="align-items:flex-end;gap:6px;height:60px;margin-bottom:10px">' + evo.map(x => {
     const h2 = Math.max(4, Math.round(Math.abs(x.neto) / max * 50));
     return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="width:100%;height:' + h2 + 'px;background:' + (x.neto >= 0 ? 'var(--ok)' : 'var(--bad)') + ';border-radius:4px 4px 0 0"></div><div class="small muted">' + x.label + '</div></div>';

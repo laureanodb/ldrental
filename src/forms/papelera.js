@@ -2,6 +2,7 @@
 // ajustes compartidos, así lo ve cualquiera del equipo desde cualquier celular.
 // Los archivos (fotos, PDF) que se borraron junto con el registro no vuelven.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, uid, today, iso, fdate, money, moneyUSD } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -39,7 +40,7 @@ function descripcion(x) {
 export function papeleraView() {
   const L = vigentes().slice().reverse();
   openModal('<h3>Papelera</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Lo que se borró en los últimos ' + DIAS + ' días. Al recuperarlo vuelve tal cual estaba; las fotos o archivos que se borraron con el registro no vuelven.</div>' +
+    explicacion('Lo que se borró en los últimos ' + DIAS + ' días. Al recuperarlo vuelve tal cual estaba; las fotos o archivos que se borraron con el registro no vuelven.') +
     (L.length ? L.map(x => '<div class="card row between"><div style="min-width:0"><div><b>' + esc(NOMBRES[x.col] || x.col) + '</b> · ' + esc(descripcion(x)) + '</div>' +
       '<div class="small muted">Borrado el ' + fdate(String(x.borrado).slice(0, 10)) + (x.por ? ' por ' + esc(x.por) : '') + ' · se va en ' + Math.max(0, DIAS - diasEnPapelera(x, hoy())) + ' d</div></div>' +
       '<button class="btn sec sm" onclick="restaurarPapelera(\'' + x.id + '\')">Recuperar</button></div>').join('') : '<div class="card empty">La papelera está vacía.</div>') +

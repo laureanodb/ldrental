@@ -208,10 +208,11 @@ describe('pantalla (solo lectura)', () => {
     const d = datos(), base = usarBaseFalsa(d); poner(d);
     const antes = JSON.stringify(COLECCIONES.map(k => S[k]));
     conRol('empleado'); revisarDatosView();
-    const acciones = [...modal().querySelectorAll('[onclick]')].map(e => e.getAttribute('onclick'));
+    // El "?" solo despliega la explicación.
+    const acciones = [...modal().querySelectorAll('[onclick]:not(.ayuda-btn)')].map(e => e.getAttribute('onclick'));
     expect(acciones).toEqual(expect.arrayContaining(["carForm('aa')", "driverForm('ronny')", "multaForm('ad','m1')"]));
     acciones.forEach(a => expect(a).toMatch(/^(carForm|driverForm|multaForm)\('[^']+'(,'[^']+')?\)$|^closeModal\(\)$/));
-    expect([...modal().querySelectorAll('button')].map(b => b.textContent.trim())).toEqual(['Cerrar']);
+    expect([...modal().querySelectorAll('button:not(.ayuda-btn)')].map(b => b.textContent.trim())).toEqual(['Cerrar']);
     expect(modal().querySelectorAll('input,select,textarea,form')).toHaveLength(0);
     expect(modal().textContent).toContain('Se corrige en Revisar tramos (lo hace un administrador)');
     expect(JSON.stringify(COLECCIONES.map(k => S[k]))).toBe(antes);

@@ -2,6 +2,7 @@
 // rayones y roturas con su foto. Cada daño queda con la fecha y el chofer que tenía el auto,
 // así al devolverlo se ve qué es nuevo desde que se lo entregaste.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, uid, iso, today, fdate } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -57,7 +58,7 @@ export function danosView(carId, nuevos) {
   if (soloNuevos && e) A = A.filter(d => d.fecha >= e.desde);
   const rep = (c.danos || []).filter(d => d.reparado).slice(-10).reverse();
   let h = '<h3>Daños · ' + esc(c.patente) + '</h3>' +
-    '<div class="small muted" style="margin-bottom:8px">Tocá el dibujo donde está el daño para marcarlo. Cada marca queda con la fecha y el chofer que tenía el auto.</div>' +
+    explicacion('Tocá el dibujo donde está el daño para marcarlo. Cada marca queda con la fecha y el chofer que tenía el auto.') +
     (e ? '<div class="row" style="margin-bottom:8px;gap:8px"><button class="btn ' + (soloNuevos ? 'sec ' : '') + 'sm grow" onclick="danosView(\'' + c.id + '\',false)">Todos</button><button class="btn ' + (soloNuevos ? '' : 'sec ') + 'sm grow" onclick="danosView(\'' + c.id + '\',true)">Nuevos desde el ' + fdate(e.desde) + '</button></div>' : '') +
     '<div class="card" style="color:var(--ink)">' + dibujo(c, A, true) + '</div>' +
     '<div class="small" style="display:flex;flex-wrap:wrap;gap:6px 12px;margin:6px 0 10px">' + TIPOS_DANO.map(t => '<span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:' + COLOR[t[0]] + '"></span> ' + esc(t[1].split(' ')[0]) + '</span>').join('') + '</div>';

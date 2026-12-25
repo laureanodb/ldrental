@@ -2,6 +2,7 @@
 // Solo muestra. Todos los números salen de rentabilidadAuto (supabase/functions/_shared/rentabilidad.js): acá no se hace ninguna cuenta.
 // Los totales de Kuotta de un financiado van en una tarjeta aparte (src/kuotta-ui.js).
 import { rentabilidadAuto, driverName } from '../calc.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, fdate, money, moneyUSD } from '../utils.js';
 import { dosMonedas, dosMonedasHtml, netoHtml, resultadoVentaHtml, revisarHtml, textoPago, textoRoi } from '../rentabilidad-ui.js';
 import { FALTA_COSTO, NOMBRE_CATEGORIA, enPeriodo } from '../../supabase/functions/_shared/rentabilidad.js';
@@ -71,7 +72,7 @@ export function seccionPlata(c) {
   return '<div class="card"><div class="sec-t" style="margin-top:0">Lo que te dejó</div>' +
     fila('Cobrado', ingresos) + fila('Recuperado del chofer', recuperos) + fila('Gastos', gastos) +
     '<div class="row between" style="margin-top:6px;gap:10px"><b>Resultado</b>' + netoHtml(r) + '</div>' +
-    '<div class="small muted">Cobrado más recuperado, menos gastos' + (r.desde ? ', desde el ' + fdate(r.desde) : '') + '. No incluye lo que pagaste por el auto.</div>' +
+    '' + conExplicacion('<span class="small muted">' + (r.desde ? 'Desde el ' + fdate(r.desde) : 'Cómo se calcula') + '</span>', 'Cobrado más recuperado, menos gastos. No incluye lo que pagaste por el auto.') +
     (r.falta > 0 || U.falta > 0 ? fila(vendido ? 'Faltaba recuperar antes de venderlo' : 'Falta recuperar', '<b>' + dosMonedasHtml(U.falta, r.falta) + '</b>') : '') +
     (r.roi != null || U.roi != null ? fila('Retorno (ROI)', esc(textoRoi(r))) : '') +
     (r.incompleto || vendido ? '' : fila('Lo invertido', esc(textoPago(r)))) +

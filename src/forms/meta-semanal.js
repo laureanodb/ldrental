@@ -1,6 +1,7 @@
 // Meta de cobranza semanal: lo que vence esta semana (lunes a domingo) contra lo cobrado,
 // día por día. Los alquileres van en pesos y las cuotas de financiados en dólares, por separado.
 import { S } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, iso, today, money, moneyUSD } from '../utils.js';
 import { openModal } from '../modal.js';
 import { isContract, calc } from '../calc.js';
@@ -43,7 +44,7 @@ export function metaSemanalView() {
   const m = metaSemanal();
   const p = pct(m.cobrado, m.esperado);
   let acumE = 0, acumC = 0;
-  let h = '<h3>Cobranza de la semana</h3><div class="small muted" style="margin-bottom:10px">Del lunes ' + m.desde.slice(8, 10) + '/' + m.desde.slice(5, 7) + ' al domingo ' + m.hasta.slice(8, 10) + '/' + m.hasta.slice(5, 7) + '. La meta es lo que vence esta semana; lo cobrado incluye pagos atrasados que entren.</div>' +
+  let h = '<h3>Cobranza de la semana</h3><div style="margin-bottom:10px">' + conExplicacion('<span class="small muted">Del lunes ' + m.desde.slice(8, 10) + '/' + m.desde.slice(5, 7) + ' al domingo ' + m.hasta.slice(8, 10) + '/' + m.hasta.slice(5, 7) + '</span>', 'La meta es lo que vence esta semana; lo cobrado incluye pagos atrasados que entren.') + '</div>' +
     '<div class="grid" style="margin-bottom:10px"><div class="kpi ' + (p >= 90 ? 'ok' : p >= 50 ? 'warn' : 'bad') + '"><div class="n">' + money(m.cobrado) + '</div><div class="l">Cobrado de ' + money(m.esperado) + ' (' + p + '%)</div></div>' +
     '<div class="kpi"><div class="n">' + money(Math.max(0, m.esperado - m.cobrado)) + '</div><div class="l">Falta para la meta</div></div></div>' +
     (m.esperadoUSD ? '<div class="card small" style="margin-bottom:10px">Cuotas en dólares: cobrado ' + moneyUSD(m.cobradoUSD) + ' de ' + moneyUSD(m.esperadoUSD) + '</div>' : '') +

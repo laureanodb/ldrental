@@ -2,6 +2,7 @@
 // fotos y la firma de los dos en el celular. Sale un PDF con membrete que queda en los
 // archivos del auto. En la devolución se compara con el acta de entrega (km y daños nuevos).
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, uid, iso, today, fdate } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -31,7 +32,7 @@ export function actaForm(carId, tipo) {
   const ultimaEntrega = (c.actas || []).filter(a => a.tipo === 'entrega').sort((a, b) => String(b.fecha).localeCompare(a.fecha))[0];
   const chk = (id, l, on) => '<label class="chk"><input type="checkbox" class="ac_el" data-k="' + id + '"' + (on ? ' checked' : '') + '><span>' + l + '</span></label>';
   openModal('<h3>Acta de ' + (tipo === 'entrega' ? 'entrega' : 'devolución') + ' · ' + esc(c.patente) + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Completala con el chofer al lado. Al final firman los dos en la pantalla y queda el PDF en los archivos del auto.</div>' +
+    explicacion('Completala con el chofer al lado. Al final firman los dos en la pantalla y queda el PDF en los archivos del auto.') +
     '<label class="f"><span>Chofer</span><select id="ac_chofer"><option value="">Sin chofer</option>' + S.drivers.filter(d => !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (d.id === choferId ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
     '<div class="two"><label class="f"><span>Kilometraje</span><input id="ac_km" inputmode="numeric" value="' + esc(c.km || '') + '"></label>' +
     '<label class="f"><span>Combustible</span><select id="ac_comb">' + COMBUSTIBLE.map(x => '<option>' + x + '</option>').join('') + '</select></label></div>' +

@@ -1,6 +1,7 @@
 // Pantallas de asignaciones: historial de choferes por auto (cada tramo con fechas, tarifas, cobros y
 // saldo final), "Cerrar y asignar otro" y los autos que tuvo cada chofer.
 import { S } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { val, uid, iso, today, esc, fdate, money } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -81,8 +82,7 @@ export function cerrarYAsignarForm(carId) {
     '<label class="f"><span>Tarifa semanal ($)</span><input id="cya_tarifa" inputmode="decimal" value="' + esc(c.monto || c.valorSemanal || '') + '"></label></div>' +
     '<div class="two"><label class="f"><span>Depósito acordado <small>opcional</small></span><input id="cya_deposito_acordado" inputmode="decimal" placeholder="0"></label>' +
     '<label class="f"><span>Depósito ya cobrado <small>opcional</small></span><input id="cya_deposito" inputmode="decimal" placeholder="0"></label></div>' +
-    '<label class="f"><span>Semana adelantada <small>opcional</small></span><input id="cya_semana" inputmode="decimal" placeholder="0"></label>' +
-    '<div class="small muted" style="margin:-4px 0 12px">El depósito acordado queda en el contrato. Solo "ya cobrado" registra un movimiento de depósito. La semana adelantada, si la cargás, se registra como cobrada al chofer nuevo con la fecha de inicio.</div>' +
+    conExplicacion('<label class="f"><span>Semana adelantada <small>opcional</small></span><input id="cya_semana" inputmode="decimal" placeholder="0"></label>', 'El depósito acordado queda en el contrato. Solo "ya cobrado" registra un movimiento de depósito. La semana adelantada, si la cargás, se registra como cobrada al chofer nuevo con la fecha de inicio.', 'campo') +
     '<label class="f"><span>Observaciones <small>opcional</small></span><input id="cya_notas"></label>' +
     '<div class="row"><button class="btn grow" onclick="confirmarCerrarYAsignar(\'' + c.id + '\')">Confirmar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
 }

@@ -1,6 +1,7 @@
 // Más → Flota → "Importar el seguro de los autos financiados" (solo administrador): elegir los archivos o pegar el JSON, ver
 // qué cambiaría y recién ahí guardar. Las reglas están en ../importar-seguros.js y el formato en docs/FORMATO-SEGUROS.md.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, iso, today, val } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { auditarImportacion, guardarImportacion } from '../data.js';
@@ -17,7 +18,7 @@ export function importarSegurosForm() {
   if (!puede()) return;
   datos = null; visto = null;
   openModal('<h3>Importar el seguro de los autos financiados</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Elegí el JSON (con los autos y las cuotas) o los dos CSV, o pegá el JSON abajo. Primero ves qué cambiaría: no se guarda nada hasta que confirmes. Si importás dos veces lo mismo, no se duplica.</div>' +
+    explicacion('Elegí el JSON (con los autos y las cuotas) o los dos CSV, o pegá el JSON abajo. Primero ves qué cambiaría: no se guarda nada hasta que confirmes. Si importás dos veces lo mismo, no se duplica.') +
     '<label class="btn sec sm filebtn">Elegir archivos (JSON o CSV)<input id="is_file" type="file" multiple accept=".json,.csv,application/json,text/csv" onchange="previsualizarSeguros(true)"></label>' +
     '<label class="f" style="margin-top:10px"><span>O pegá el JSON</span><textarea id="is_texto" rows="4" autocomplete="off"></textarea></label>' +
     '<button class="btn sec block" onclick="previsualizarSeguros()">Ver qué cambiaría</button><div id="is_prev" style="margin-top:12px"></div>' +

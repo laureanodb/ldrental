@@ -1,4 +1,5 @@
 import { S, ui } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { esc, money, moneyUSD, num1, fdate, parse, today } from '../utils.js';
 import { STOCK_CATEGORIAS, PANOL_TIPOS } from '../constants.js';
 import { openModal, toast } from '../modal.js';
@@ -37,7 +38,7 @@ function seccionResumen() {
   let h = '<div class="tabs" style="margin-bottom:10px">' +
     '<button class="tab' + (modo() === 'costo' ? ' on' : '') + '" onclick="ui.panolValuacion=\'costo\';render()">Valuado a costo</button>' +
     '<button class="tab' + (modo() === 'reposicion' ? ' on' : '') + '" onclick="ui.panolValuacion=\'reposicion\';render()">A precio de hoy</button></div>' +
-    '<div class="small muted" style="margin:-4px 0 10px">' + (modo() === 'costo' ? 'Lo que te costó lo que tenés (costo promedio de tus compras).' : 'Lo que te saldría volver a comprar todo hoy (último precio pagado o el que cargaste a mano).') + '</div>';
+    conExplicacion('<span class="small muted">Cómo se valúa</span>', modo() === 'costo' ? 'Lo que te costó lo que tenés (costo promedio de tus compras).' : 'Lo que te saldría volver a comprar todo hoy (último precio pagado o el que cargaste a mano).');
   h += '<div class="kpi" style="margin-bottom:8px"><div class="n">' + money(R.total) + enDolares(R.total) + '</div><div class="l">Plata total en el pañol · ' + R.items + ' ítem' + (R.items === 1 ? '' : 's') + '</div></div>';
   h += '<div class="grid" style="margin-bottom:8px">' + PANOL_TIPOS.filter(([k]) => k !== 'herramienta' || t.herramienta.items).map(([k, l]) =>
     '<div class="kpi tap" onclick="ui.panolTipo=ui.panolTipo===\'' + k + '\'?\'\':\'' + k + '\';render()" style="' + (ui.panolTipo === k ? 'outline:2px solid var(--btn)' : '') + '"><div class="n">' + money(t[k].valor) + '</div><div class="l">' + l + 's · ' + t[k].items + '</div></div>').join('') +
@@ -89,7 +90,7 @@ export function listaDeCompraForm() {
   if (!grupos.length) { toast('No hay nada para reponer'); return; }
   const dias = +settings.panolCoberturaDias || 30;
   let texto = 'Lista de compra:\n', total = 0;
-  let h = '<h3>Lista de compra</h3><div class="small muted" style="margin-bottom:8px">Lo que está bajo el mínimo o se termina en menos de 10 días. La cantidad sugerida cubre el mínimo y ' + dias + ' días de consumo.</div>' +
+  let h = '<h3>Lista de compra</h3>' + explicacion('Lo que está bajo el mínimo o se termina en menos de 10 días. La cantidad sugerida cubre el mínimo y ' + dias + ' días de consumo.') +
   '<label class="f"><span>Comprar para cuántos días</span><select onchange="guardarCoberturaPanol(this.value)">' + [15, 30, 45, 60, 90].map(d => '<option value="' + d + '"' + (d === dias ? ' selected' : '') + '>' + d + ' días</option>').join('') + '</select></label>';
   grupos.forEach(g => {
     texto += '\n' + g.proveedorNombre + ':\n'; total += g.total;

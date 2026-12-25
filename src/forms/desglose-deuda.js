@@ -1,5 +1,6 @@
 // Lo que debe un chofer, por tipo, con el atraso de lo más viejo sin pagar de cada uno.
 import { esc, money, moneyUSD, num1 } from '../utils.js';
+import { conExplicacion } from '../explicacion.js';
 import { deudaPorTipo, TIPOS_DEUDA, claseAtraso, badge, isContract } from '../calc.js';
 import { openModal } from '../modal.js';
 import { de } from '../memo.js';
@@ -16,7 +17,7 @@ export function desgloseDeudaView(driverId) {
   const wa = linkRecordatorio(d, c);
   openModal('<h3>Lo que debe ' + esc(d.nombre) + '</h3>' +
     '<div class="card"><div class="row between"><span class="muted">Total en pesos</span><b style="font-size:20px;color:' + (t.ars > 0 ? 'var(--debt)' : 'inherit') + '">' + money(t.ars) + '</b></div>' + (filas || '<div class="small muted" style="padding-top:8px">No debe nada.</div>') + '</div>' +
-    '<div class="small muted" style="margin:4px 0 12px">El atraso cuenta desde la deuda más vieja sin pagar de cada tipo. Multas: desde que se le asignaron (o desde su vencimiento). Adelantos y otras deudas: desde la fecha para devolver, si se cargó.</div>' +
+    conExplicacion('<span class="small muted">Cómo se cuenta el atraso</span>', 'El atraso cuenta desde la deuda más vieja sin pagar de cada tipo. Multas: desde que se le asignaron (o desde su vencimiento). Adelantos y otras deudas: desde la fecha para devolver, si se cargó.') +
     '<div class="row" style="flex-wrap:wrap">' + (c ? '<button class="btn grow" onclick="payForm(\'' + c.id + '\')">Cobrar</button>' : '') +
     (wa ? '<a class="btn sec grow" target="_blank" rel="noopener" href="' + wa + '">WhatsApp</a>' : '') +
     (canVerFinanzas() ? '<button class="btn sec grow" onclick="cuentaCorrienteView(\'' + d.id + '\')">Cuenta corriente</button>' : '') +

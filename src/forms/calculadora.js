@@ -1,10 +1,11 @@
 import { val } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { openModal } from '../modal.js';
 import { activeCars, isContract } from '../calc.js';
 
 export function calculadoraForm() {
   const h = '<h3>Calculadora: financiar vs. alquilar</h3>' +
-  '<div class="small muted" style="margin-bottom:10px">Ingresá todos los montos en la misma moneda para que la comparación tenga sentido (por ejemplo, todo en dólares si el auto se financia en dólares).</div>' +
+  explicacion('Ingresá todos los montos en la misma moneda para que la comparación tenga sentido (por ejemplo, todo en dólares si el auto se financia en dólares).') +
   '<label class="f"><span>Anticipo (financiado)</span><input id="cf_anticipo" inputmode="decimal" value="0" oninput="calcularComparacion()"></label>' +
   '<div class="two"><label class="f"><span>Cuota semanal (financiado)</span><input id="cf_cuota" inputmode="decimal" value="0" oninput="calcularComparacion()"></label>' +
   '<label class="f"><span>Cantidad de semanas a comparar</span><input id="cf_cuotas" inputmode="numeric" value="0" oninput="calcularComparacion()"></label></div>' +

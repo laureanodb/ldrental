@@ -2,6 +2,7 @@
 // (auto, póliza, chofer, siniestro y tercero) más lo que falte: hora, heridos, testigos y
 // denuncia policial. Sale como PDF o como texto para pegar en la web o el WhatsApp del seguro.
 import { esc, iso, today, fdate } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
@@ -56,7 +57,7 @@ export function denunciaSiniestroView(id) {
   const { c, d, dn } = datos(s);
   const faltan = [!c.polizaNumero && 'número de póliza', !c.aseguradora && 'aseguradora', !s.choferId && 'conductor', s.choferId && !d.dni && 'DNI del conductor', !s.descripcion && 'relato'].filter(Boolean);
   openModal('<h3>Denuncia para el seguro</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Se arma con los datos del auto, la póliza, el chofer y el siniestro. Completá lo que falta y bajala en PDF o copiá el texto.</div>' +
+    explicacion('Se arma con los datos del auto, la póliza, el chofer y el siniestro. Completá lo que falta y bajala en PDF o copiá el texto.') +
     (faltan.length ? '<div class="small" style="color:var(--warn);margin-bottom:8px">Falta cargar: ' + faltan.join(', ') + '. Se completa en la ficha del auto, del chofer o del siniestro.</div>' : '') +
     CAMPOS.map(([k, l, ph]) => '<label class="f"><span>' + l + '</span><input id="dn_' + k + '" value="' + esc(dn[k] || '') + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></label>').join('') +
     '<details style="margin:6px 0 10px"><summary class="small" style="cursor:pointer">Ver el texto</summary><textarea id="dn_texto" rows="14" readonly style="margin-top:6px">' + esc(textoDenuncia(s)) + '</textarea></details>' +

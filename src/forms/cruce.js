@@ -6,6 +6,7 @@
 // - están registrados como transferencia/Mercado Pago pero no aparecen.
 // Los movimientos quedan solo en memoria mientras dure la sesión.
 import { S } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, money, moneyUSD, fdate, iso, today, parse, days } from '../utils.js';
 import { leerFechaTexto, fechaAmbigua, revisarOrdenFechas } from '../fechas.js';
 import { isContract, calc, driverName, badge, seguroPendiente } from '../calc.js';
@@ -211,7 +212,7 @@ export function problemasFechaHtml({ aviso, fechas = [] }) {
     (fechas.length ? '<div class="small" style="color:var(--bad);margin-top:8px"><b>' + fechas.length + (fechas.length === 1 ? ' movimiento quedó' : ' movimientos quedaron') + ' afuera por la fecha:</b>' + fechas.slice(0, 20).map(x => '<div>Fila ' + x.fila + ': ' + esc(x.msg) + '</div>').join('') + (fechas.length > 20 ? '<div>… y ' + (fechas.length - 20) + ' más.</div>' : '') + '</div>' : '');
 }
 export function viewCruce() {
-  let h = '<div class="small muted" style="margin-bottom:10px">Subí el resumen de Mercado Pago o del banco y la app te dice qué cobros ya entraron, cuáles faltan registrar y cuáles no aparecen. En Mercado Pago: <b>Tu dinero → Reportes → Descargar</b> (Excel o CSV). Del banco sirve el Excel, o el PDF (se lee con IA).</div>';
+  let h = conExplicacion('<span class="small muted">Cómo funciona</span>', 'Subí el resumen de Mercado Pago o del banco y la app te dice qué cobros ya entraron, cuáles faltan registrar y cuáles no aparecen. En Mercado Pago: <b>Tu dinero → Reportes → Descargar</b> (Excel o CSV). Del banco sirve el Excel, o el PDF (se lee con IA).');
   h += '<div class="card"><label class="btn block filebtn">' + (CR.nombre ? 'Cambiar archivo' : 'Elegir archivo (Excel, CSV o PDF)') + '<input id="cr_file" type="file" accept=".xlsx,.xls,.csv,.pdf,application/pdf,image/*" onchange="cruceArchivo()"></label>' +
     (CR.nombre ? '<div class="small muted" style="margin-top:6px;overflow-wrap:anywhere">' + esc(CR.nombre) + ' · ' + CR.movimientos.length + ' movimientos <a class="tap" style="text-decoration:underline" onclick="cruceLimpiar()">quitar</a></div>' : '') +
     (CR.cargando ? '<div class="small" style="margin-top:6px">' + esc(CR.cargando) + '</div>' : '') +
@@ -246,7 +247,7 @@ export function viewCruce() {
   }).join('') : '<div class="card empty">Todo lo que entró está registrado.</div>';
 
   h += '<div class="sec-t">Registrados pero no aparecen en el resumen</div>';
-  h += sinMov.length ? '<div class="small muted" style="margin-bottom:6px">Están cargados como transferencia o Mercado Pago en esas fechas, pero no se encontró la plata. Revisá si entró a otra cuenta o si se cargó mal.</div>' +
+  h += sinMov.length ? conExplicacion('<span class="small muted">Qué revisar</span>', 'Están cargados como transferencia o Mercado Pago en esas fechas, pero no se encontró la plata. Revisá si entró a otra cuenta o si se cargó mal.') +
     sinMov.map(p => '<div class="card row between"><div><div>' + monP(p) + ' · ' + esc(driverName(p.choferId) || 'sin chofer') + '</div><div class="small muted">' + fdate(p.fecha) + (p.nota ? ' · ' + esc(p.nota) : '') + '</div></div>' + badge('bad', 'No aparece') + '</div>').join('')
     : '<div class="card empty">Todos los cobros por transferencia de esas fechas aparecen.</div>';
 

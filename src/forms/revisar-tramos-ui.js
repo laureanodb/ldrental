@@ -4,6 +4,7 @@
 // También los contratos que se cerraron sin anotar la deuda, con la cuenta hecha, para anotarla.
 // Cada arreglo se confirma, no borra nada, queda en la auditoría y se puede deshacer.
 import { S } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { esc, fdate, money, iso, today } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save, auditarImportacion } from '../data.js';
@@ -23,7 +24,7 @@ const cuentaDeuda = x => x.cuenta.semanas + (x.cuenta.semanas === 1 ? ' semana v
 function sinDeudaHtml(L) {
   const filas = L.flatMap(r => r.sinDeuda.map(x => ({ c: r.car, x })));
   if (!filas.length) return '';
-  return '<div class="sec-t">Contratos cerrados sin anotar deuda</div><div class="card small"><div class="muted" style="margin-bottom:6px">Se cerraron sin dejar anotado lo que debía el chofer. La cuenta sale de las tarifas y los cobros de cada contrato, con las semanas vencidas hasta el día en que terminó. No se anota nada solo. Los que dan cero no aparecen.</div>' +
+  return conExplicacion('<div class="sec-t">Contratos cerrados sin anotar deuda</div>', 'Se cerraron sin dejar anotado lo que debía el chofer. La cuenta sale de las tarifas y los cobros de cada contrato, con las semanas vencidas hasta el día en que terminó. No se anota nada solo. Los que dan cero no aparecen.') + '<div class="card small">' +
     filas.map(({ c, x }) => '<div style="padding:6px 0;border-top:1px solid var(--line)"><span class="plate">' + esc(c.patente) + '</span> <b>' + esc(x.nombre) + '</b> ' + (x.desde ? fdate(x.desde) : '¿?') + ' – ' + fdate(x.hasta) +
       (x.cuenta.motivo ? '<div style="color:var(--warn)">No se puede calcular: ' + esc(x.cuenta.motivo) + '.</div>'
         : '<div>Debe ' + money(x.cuenta.deuda) + ' <span class="muted">(' + cuentaDeuda(x) + ')</span></div>' + x.cuenta.avisos.map(a => '<div style="color:var(--warn)">' + esc(a) + '</div>').join('') +
@@ -35,7 +36,7 @@ export function revisarTramosView() {
   const L = revisarTramos({ cars: S.cars, payments: S.payments, drivers: S.drivers, hoy: iso(today()) });
   const pend = L.filter(hayPendientes);
   let h = '<h3>Revisar tramos del historial</h3>' +
-    '<div class="small muted" style="margin-bottom:8px">Tramos que vienen del historial viejo (cambios de chofer cargados desde la ficha, con la fecha en que se cargó el cambio), superpuestos o abiertos, y cobros que quedan del lado de otro chofer. Nada se borra; cada arreglo se puede deshacer.</div>';
+    explicacion('Tramos que vienen del historial viejo (cambios de chofer cargados desde la ficha, con la fecha en que se cargó el cambio), superpuestos o abiertos, y cobros que quedan del lado de otro chofer. Nada se borra; cada arreglo se puede deshacer.');
   if (!pend.length) h += '<div class="card small" style="color:var(--ok)">✓ No hay tramos ni cobros para revisar.</div>';
   pend.forEach(r => {
     const c = r.car;

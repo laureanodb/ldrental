@@ -1,6 +1,7 @@
 // Pantallas de financiados: pago mensual, arreglos financiados sumados a las
 // cuotas y ranking de cuánto rinde cada dólar puesto en cada financiación.
 import { S } from '../state.js';
+import { conExplicacion, explicacion } from '../explicacion.js';
 import { esc, val, uid, iso, today, fdate, moneyUSD, money, num1, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -22,8 +23,8 @@ export function camposFinanciado(c) {
     '<label class="f" id="c_ajfrec_box" style="' + (mensual ? '' : 'display:none') + '"><span>Descuento (−) o recargo (+) %</span><input id="c_ajfrec" inputmode="decimal" value="' + esc(c.ajusteFrecuenciaPct || '') + '" placeholder="ej: -3 o 5" oninput="onFrecuencia()"></label></div>' +
     '<div class="muted" id="c_frec_txt">' + (mensual && +c.monto ? 'Cuota mensual: ' + moneyUSD(montoMensual(c)) + (c.cuotas ? ' · ' + cuotasMensuales(c) + ' cuotas · total ' + moneyUSD(totalPlan(c)) : '') + '. Vence el mismo día de cada mes que el inicio.' : '') + '</div>' +
     '<label class="f" style="margin-top:8px"><span>Lo que pusiste en el auto, en dólares <small>para el ranking de rendimiento</small></span><input id="c_costousd" inputmode="decimal" value="' + esc(c.costoCompraUSD || '') + '"></label>' +
-    '<label class="chk" style="margin-top:10px"><input type="checkbox" id="c_regpagos"' + (c.registrarPagosEnApp ? ' checked' : '') + ' onchange="onRegistrarPagos()"><span>Registrar pagos en esta app</span></label>' +
-    '<div class="small muted" id="c_regpagos_ayuda" style="margin:-4px 0 8px">Los pagos de este financiado se siguen en otra app. Mientras esto esté apagado, acá no se calcula deuda ni atraso.</div>' +
+    conExplicacion('<label class="chk" style="margin-top:10px"><input type="checkbox" id="c_regpagos"' + (c.registrarPagosEnApp ? ' checked' : '') + ' onchange="onRegistrarPagos()"><span>Registrar pagos en esta app</span></label>',
+      'Los pagos de este financiado se siguen en otra app. Mientras esto esté apagado, acá no se calcula deuda ni atraso.') +
     '<label class="f" id="c_regpagosdesde_box" style="' + (c.registrarPagosEnApp ? '' : 'display:none') + '"><span>Registrar pagos desde <small>opcional</small></span><input id="c_regpagosdesde" type="date" value="' + esc(c.registrarPagosDesde || '') + '"></label>' +
     '<div class="small muted" id="c_regpagosdesde_ayuda" style="' + (c.registrarPagosEnApp ? '' : 'display:none') + 'margin:-4px 0 8px">Si ponés una fecha, la deuda cuenta solo las cuotas que vencen ese día o después. Los cobros ya cargados no se borran.</div>' +
     camposKuotta(c) + '</div>';
@@ -127,7 +128,7 @@ export function rankingFinanciacionesView() {
   const conCosto = L.filter(x => x.puesto);
   const tot = conCosto.reduce((a, x) => ({ puesto: a.puesto + x.puesto, ganancia: a.ganancia + x.ganancia, cobrado: a.cobrado + x.cobrado }), { puesto: 0, ganancia: 0, cobrado: 0 });
   openModal('<h3>Rendimiento de las financiaciones</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Por cada dólar que pusiste en el auto, cuánto ganás al terminar el plan (total + anticipo − lo que pusiste) y cuánto es por año. "Recuperado" es lo que ya cobraste sobre lo que pusiste.</div>' +
+    explicacion('Por cada dólar que pusiste en el auto, cuánto ganás al terminar el plan (total + anticipo − lo que pusiste) y cuánto es por año. "Recuperado" es lo que ya cobraste sobre lo que pusiste.') +
     (conCosto.length ? '<div class="grid" style="margin-bottom:10px"><div class="kpi"><div class="n">' + moneyUSD(tot.puesto) + '</div><div class="l">Puesto en autos</div></div><div class="kpi"><div class="n">' + moneyUSD(tot.ganancia) + '</div><div class="l">Ganancia al terminar</div></div>' +
       '<div class="kpi"><div class="n">' + (tot.puesto ? num1(tot.ganancia / tot.puesto * 100) + '%' : '—') + '</div><div class="l">Sobre lo puesto</div></div><div class="kpi"><div class="n">' + (tot.puesto && conCosto.every(x => x.recuperado != null) ? Math.round(tot.cobrado / tot.puesto * 100) + '%' : '—') + '</div><div class="l">Recuperado</div></div></div>' : '') +
     (L.length ? L.map((x, i) => '<div class="card tap" onclick="carForm(\'' + x.c.id + '\')"><div class="row between"><b>' + (x.puesto ? (i + 1) + '. ' : '') + esc(x.c.patente) + ' <span class="small muted">' + esc(driverName(x.c.choferId)) + '</span></b>' +

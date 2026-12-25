@@ -3,6 +3,7 @@
 // como gasto normal (del auto o general), así cuenta en la rentabilidad. Al final devuelve
 // lo que sobró. El saldo de cada persona es: lo que le diste − lo que gastó − lo que devolvió.
 import { S, sb } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { tablaFalta, marcarTabla, esTablaFaltante } from '../tablas.js';
 import { esc, val, uid, iso, today, fdate, money } from '../utils.js';
 import { openModal, toast } from '../modal.js';
@@ -87,7 +88,7 @@ export function cajaChicaView(p) {
   const L = saldos();
   let h = '<h3>Caja chica</h3>';
   if (!persona) {
-    h += '<div class="small muted" style="margin-bottom:10px">La plata que le das a alguien del equipo para gastos del día. Cada gasto se carga con su ticket y queda también en los gastos del auto o en gastos generales.</div>';
+    h += explicacion('La plata que le das a alguien del equipo para gastos del día. Cada gasto se carga con su ticket y queda también en los gastos del auto o en gastos generales.');
     const total = L.reduce((s, x) => s + Math.max(0, x.saldo), 0);
     h += '<div class="card row between" style="margin-bottom:10px"><span class="muted">En manos del equipo</span><b>' + money(total) + '</b></div>';
     h += L.length ? L.map(x => '<div class="card tap row between" onclick="cajaChicaView(\'' + esc(x.persona) + '\')"><div><b>' + esc(nombre(x.persona)) + '</b><div class="small muted">Le diste ' + money(x.entregado) + ' · gastó ' + money(x.gastado) + (x.devuelto ? ' · devolvió ' + money(x.devuelto) : '') + '</div></div>' +

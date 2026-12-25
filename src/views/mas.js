@@ -1,4 +1,5 @@
 import { salirDeAjustes } from '../ajustes-cambios.js';
+import { conExplicacion } from '../explicacion.js';
 import { S, ui } from '../state.js';
 import { esc } from '../utils.js';
 import { render } from '../nav.js';
@@ -153,8 +154,9 @@ export function mostrarHerramientasAvanzadas(mostrar) {
   render();
 }
 function pieHerramientas() {
-  if (menu.ocultas) return '<div class="card small muted mas-extra" style="margin-top:10px">Hay ' + menu.ocultas + ' herramientas avanzadas escondidas (calculadoras, pañol, GPS…).' +
-    (isAdmin() ? '<button class="btn sec sm block" style="margin-top:8px" onclick="mostrarHerramientasAvanzadas(true)">Mostrar las herramientas avanzadas</button>' : ' Un administrador puede mostrarlas.') + '</div>';
+  if (menu.ocultas) return '<div class="mas-extra" style="margin-top:10px">' +
+    conExplicacion(isAdmin() ? '<button class="btn sec sm" onclick="mostrarHerramientasAvanzadas(true)">Mostrar las herramientas avanzadas</button>' : '<span class="small muted">Herramientas avanzadas</span>',
+      'Hay ' + menu.ocultas + ' herramientas avanzadas escondidas (calculadoras, pañol, GPS…).' + (isAdmin() ? '' : ' Un administrador puede mostrarlas.')) + '</div>';
   if (isAdmin()) return '<div class="card small muted mas-extra" style="margin-top:10px">Estás viendo también las herramientas avanzadas.<button class="btn sec sm block" style="margin-top:8px" onclick="mostrarHerramientasAvanzadas(false)">Volver al menú simple</button></div>';
   return '';
 }

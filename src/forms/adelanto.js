@@ -1,4 +1,5 @@
 import { val, uid, iso, today, esc, money, fdate } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { S } from '../state.js';
 import { openModal, closeModal, toast, confirmDel } from '../modal.js';
 import { save } from '../data.js';
@@ -22,7 +23,7 @@ export function adelantoForm(driverId) {
   if (!d) { toast('Chofer no encontrado'); return; }
   const cuotas = cuotasVinculables(driverId);
   const h = '<h3>Adelanto — ' + esc(d.nombre) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:12px">Un adelanto suma a la deuda del chofer. Cuando lo devuelva o quieras descontárselo, registrá una devolución.</div>' +
+  explicacion('Un adelanto suma a la deuda del chofer. Cuando lo devuelva o quieras descontárselo, registrá una devolución.') +
   '<label class="f"><span>Tipo</span><select id="ad_tipo"><option value="adelanto">Adelanto (le doy plata)</option><option value="devolucion">Devolución / descuento (me devuelve)</option></select></label>' +
   '<label class="f"><span>Monto</span><input id="ad_monto" inputmode="decimal"></label>' +
   '<label class="f"><span>Fecha</span><input id="ad_fecha" type="date" value="' + iso(today()) + '"></label>' +

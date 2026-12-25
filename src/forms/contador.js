@@ -2,6 +2,7 @@
 // egresos (gastos y mantenimiento) del mes, con los datos que pide cualquier sistema
 // contable: fecha, comprobante, persona, CUIT/DNI, concepto y monto en pesos.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { iso, today } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { settings } from '../settings.js';
@@ -23,7 +24,7 @@ function mesAnterior() { const h = today(); return iso(new Date(h.getFullYear(),
 export function contadorForm() {
   if (!canVerFinanzas()) { toast('Tu usuario no tiene acceso a las finanzas'); return; }
   openModal('<h3>Exportación para el contador</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Un archivo con los cobros y los gastos del mes. Si el sistema de tu contador pide otro formato, pasale el CSV: casi todos lo importan.</div>' +
+    explicacion('Un archivo con los cobros y los gastos del mes. Si el sistema de tu contador pide otro formato, pasale el CSV: casi todos lo importan.') +
     '<label class="f"><span>Mes</span><input id="ct_mes" type="month" value="' + mesAnterior() + '"></label>' +
     '<div id="ct_info" class="small muted" style="margin-bottom:10px"></div>' +
     '<div class="row" style="gap:8px"><button class="btn grow" onclick="exportarContador(\'xlsx\')">Excel</button><button class="btn sec grow" onclick="exportarContador(\'csv\')">CSV</button></div>' +

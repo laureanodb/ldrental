@@ -2,6 +2,7 @@
 // choque, cómo cuidar el auto, cómo cargar GNC). Se editan acá y se guardan en los ajustes
 // compartidos; el portal las recibe junto con los anuncios.
 import { esc, uid } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
 
@@ -15,7 +16,7 @@ const guias = () => settings.guiasChofer || [];
 export function guiasView() {
   const G = guias();
   let h = '<h3>Guías para el chofer</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">El chofer las ve en su portal, debajo del protocolo de emergencia. Escribilas con tus palabras.</div>';
+    explicacion('El chofer las ve en su portal, debajo del protocolo de emergencia. Escribilas con tus palabras.');
   h += G.length ? G.map((g, i) => '<div class="card"><label class="f"><span>Título</span><input class="gu_titulo" value="' + esc(g.titulo) + '"></label>' +
     '<label class="f"><span>Texto</span><textarea class="gu_texto" rows="6">' + esc(g.texto) + '</textarea></label>' +
     '<input type="hidden" class="gu_id" value="' + esc(g.id) + '"><button class="btn danger sm" onclick="this.closest(\'.card\').remove()">Quitar</button></div>').join('')

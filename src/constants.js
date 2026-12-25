@@ -31,6 +31,7 @@ export const CHANGELOG = [
     'Vencimientos ordenado en pestañas: Documentación (VTV, seguro, patente, licencias y demás papeles), Pagos (cuotas y alquileres) y Otros avisos, con lo más urgente arriba: rojo vencido, amarillo 30 días o menos, verde el resto. Las multas ya no se mezclan ahí: tienen su sección, con el total adeudado, filtros y un subtotal por auto, y en Inicio queda una sola tarjeta con el total. En el celular la barra de abajo ahora es Inicio (antes Panel), Flota (antes Autos), Choferes, Vencimientos y Más; Cobros, Multas, Seguros y Ajustes están arriba de todo en Más.',
     'Reportes más corto: ahora está en cinco pestañas (Plata, Autos, Choferes, Gastos y Mes) y ves un tema por vez. No se sacó nada.',
     'Más quedó más corto: a la vista está lo de todos los días, y lo demás va en grupos que se abren al tocarlos. No se sacó nada, y con el buscador de arriba encontrás todo.',
+    'Menos texto en las pantallas: las explicaciones ahora están detrás de un botón "?". Tocalo para leerlas y tocalo de nuevo para cerrarlas.',
   ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',

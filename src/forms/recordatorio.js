@@ -2,6 +2,7 @@
 // email de usuario) y a un auto; cada uno ve las suyas en el celular y las marca como hechas.
 // Sin asignar, es un recordatorio de quien lo cargó.
 import { S, sb } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { val, uid, esc, iso, today, fdate, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
@@ -36,7 +37,7 @@ export async function recordatoriosView(editId, f) {
   const ed = editId ? de('recordatorios', 'id', editId)[0] : null;
   const U = await cargarUsuarios();
   const tab = (k, t) => '<button class="btn ' + (filtro === k ? '' : 'sec ') + 'sm grow" onclick="recordatoriosView(null,\'' + k + '\')">' + t + '</button>';
-  let h = '<h3>Tareas y recordatorios</h3><div class="small muted" style="margin-bottom:10px">Cargá una tarea con fecha y, si querés, asignásela a alguien del equipo y a un auto. Cada uno ve las suyas en el Panel y en la Agenda.</div>' +
+  let h = '<h3>Tareas y recordatorios</h3>' + explicacion('Cargá una tarea con fecha y, si querés, asignásela a alguien del equipo y a un auto. Cada uno ve las suyas en el Panel y en la Agenda.') +
     '<div class="row" style="margin-bottom:10px">' + tab('mias', 'Mías') + (veTodo() ? tab('todas', 'Todo el equipo') : '') + tab('hechas', 'Hechas') + '</div>';
   h += R.length ? R.map(r => {
     const c = r.carId ? de('cars', 'id', r.carId)[0] : null;

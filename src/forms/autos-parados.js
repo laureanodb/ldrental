@@ -1,6 +1,7 @@
 // Autos parados: los que no tienen chofer (disponibles, en taller o con contrato sin chofer),
 // cuántos días llevan así y lo que dejan de cobrar según su valor semanal.
 import { S } from '../state.js';
+import { explicacion } from '../explicacion.js';
 import { esc, money, fdate, parse, today, days } from '../utils.js';
 import { isContract } from '../calc.js';
 import { TIPOS } from '../constants.js';
@@ -24,7 +25,7 @@ export function autosParadosView() {
   const L = autosParados();
   const porSemana = L.reduce((a, x) => a + x.semanal, 0), total = L.reduce((a, x) => a + x.perdido, 0);
   openModal('<h3>Autos parados</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Autos sin chofer (disponibles, en taller o con contrato sin chofer), desde cuándo y cuánto dejan de cobrar según su valor semanal. Los que no tienen valor semanal cargado no suman.</div>' +
+    explicacion('Autos sin chofer (disponibles, en taller o con contrato sin chofer), desde cuándo y cuánto dejan de cobrar según su valor semanal. Los que no tienen valor semanal cargado no suman.') +
     (L.length ? '<div class="grid" style="margin-bottom:12px"><div class="kpi"><div class="l" style="margin:0 0 4px">Autos parados</div><div class="n">' + L.length + '</div></div>' +
       '<div class="kpi"><div class="l" style="margin:0 0 4px">Se deja de cobrar por semana</div><div class="n" style="color:var(--debt)">' + money(porSemana) + '</div></div></div>' +
       (total ? '<div class="small" style="margin-bottom:10px">En total, desde que están parados: <b style="color:var(--debt)">' + money(total) + '</b></div>' : '') +

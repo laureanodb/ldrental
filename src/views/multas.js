@@ -1,4 +1,5 @@
 import { S, ui } from '../state.js';
+import { conExplicacion } from '../explicacion.js';
 import { esc, money, fdate, iso, today } from '../utils.js';
 import { alerts, carById, driverName, estadoMultaCls, badge, responsableMulta, multasSinChoferAsignado, esMultaPendiente, isContract, vs } from '../calc.js';
 import { MULTA_ESTADOS, TIPOS_INFRACCION } from '../constants.js';
@@ -32,7 +33,7 @@ function patentesBorradas(L) {
 function avisoHuerfanas() {
   const L = multasHuerfanas(); if (!L.length) return '';
   return '<div class="card" style="border-color:var(--warn);margin-bottom:12px"><b>' + L.length + (L.length === 1 ? ' multa es' : ' multas son') + ' de autos que ya borraste</b>' +
-    '<div class="small muted" style="margin:4px 0 8px">' + esc(patentesBorradas(L).join(', ')) + '. Al borrar un auto ahora se borran también sus multas; estas quedaron de antes.</div>' +
+    '<div style="margin:4px 0 8px">' + conExplicacion('<span class="small muted">' + esc(patentesBorradas(L).join(', ')) + '</span>', 'Al borrar un auto ahora se borran también sus multas; estas quedaron de antes.') + '</div>' +
     (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>borrarMultasHuerfanas())">Borrar ' + (L.length === 1 ? 'esa multa' : 'esas ' + L.length + ' multas') + '</button>' : '<div class="small muted">Pedile a un administrador que las borre.</div>') + '</div>';
 }
 
@@ -125,7 +126,8 @@ export function viewMultas() {
   h += avisosMultas() + avisoHuerfanas();
   const sinChofer = multasSinChoferAsignado();
   const sinPend = sinChofer.filter(esMultaPendiente).length;
-  if (sinChofer.length && isAdmin()) h += '<div class="card row between" style="margin-bottom:12px;align-items:center"><span><b>' + sinPend + (sinPend === 1 ? ' pendiente sin chofer asignado' : ' pendientes sin chofer asignado') + '</b> <span class="small muted">de ' + sinChofer.length + (sinChofer.length === 1 ? ' multa' : ' multas') + ' sin chofer (incluye pagadas y otros estados). La app puede asignar las pendientes según quién tenía el auto ese día. El número del menú cuenta todas las pendientes de pago.</span></span><button class="btn sec sm" onclick="asignarMultasView()">Asignar</button></div>';
+  if (sinChofer.length && isAdmin()) h += '<div class="card row between" style="margin-bottom:12px;align-items:center">' + conExplicacion('<span><b>' + sinPend + (sinPend === 1 ? ' pendiente sin chofer asignado' : ' pendientes sin chofer asignado') + '</b> <span class="small muted">de ' + sinChofer.length + (sinChofer.length === 1 ? ' multa' : ' multas') + ' sin chofer (incluye pagadas y otros estados)</span></span>',
+    'La app puede asignar las pendientes según quién tenía el auto ese día. El número del menú cuenta todas las pendientes de pago.') + '<button class="btn sec sm" onclick="asignarMultasView()">Asignar</button></div>';
   const nViejas = S.multas.filter(esMultaVieja).length;
   if (nViejas || ui.muVieja) {
     h += '<div class="card vieja row between" style="margin-bottom:12px;align-items:center"><span><b>' + nViejas + (nViejas === 1 ? ' multa sigue pendiente' : ' multas siguen pendientes') + '</b> <span class="small muted">con más de un año desde la infracción</span></span>' +
@@ -182,7 +184,7 @@ export function pagarMultasForm() {
   if (!aPagar.length) { toast('Tildá las multas que ya se pagaron', 'error'); return; }
   const total = aPagar.reduce((a, m) => a + (+m.monto || 0), 0);
   openModal('<h3>Marcar ' + aPagar.length + (aPagar.length === 1 ? ' multa' : ' multas') + ' como pagada' + (aPagar.length === 1 ? '' : 's') + '</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Total: ' + money(total) + '. Quedan en estado "Pagada" con la fecha de pago que pongas. No cambia la deuda de ningún chofer.</div>' +
+    '<div style="margin-bottom:10px">' + conExplicacion('<span>Total: ' + money(total) + '</span>', 'Quedan en estado "Pagada" con la fecha de pago que pongas. No cambia la deuda de ningún chofer.') + '</div>' +
     '<label class="f"><span>Fecha de pago</span><input id="mp_fecha" type="date" value="' + iso(today()) + '" onchange="infoRecargoMultas()"></label>' +
     '<label class="f"><span>Las pagó <small>opcional: si las pagaste vos, cuentan como gasto del auto</small></span><select id="mp_pagadaPor">' + PAGO_MULTA.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="chk"><input type="checkbox" id="mp_recargo" checked onchange="infoRecargoMultas()"><span>Sumar el recargo (' + settings.multaRecargoPct + '%) a las que se pagaron después de la fecha límite</span></label>' +

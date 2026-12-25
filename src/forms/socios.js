@@ -1,4 +1,5 @@
 import { val, uid, esc } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { dosMonedas, dosMonedasHtml, textoNeto } from '../rentabilidad-ui.js';
 import { save } from '../data.js';
 import { carById, rentabilidadAuto, repartoSocios } from '../calc.js';
@@ -11,7 +12,7 @@ export function socioForm(carId) {
   const c = carById(carId);
   if (!c) { toast('Auto no encontrado'); return; }
   const h = '<h3>Agregar socio inversor — ' + esc(c.patente) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:12px">El % se calcula sobre la rentabilidad neta acumulada del auto (cobrado y recuperado menos gastos, sin descontar la compra). No aplica a autos financiados: sus cobros se siguen en Kuotta.</div>' +
+  explicacion('El % se calcula sobre la rentabilidad neta acumulada del auto (cobrado y recuperado menos gastos, sin descontar la compra). No aplica a autos financiados: sus cobros se siguen en Kuotta.') +
   '<label class="f"><span>Nombre</span><input id="sc_nombre"></label>' +
   '<label class="f"><span>Participación <small>%</small></span><input id="sc_pct" inputmode="decimal"></label>' +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarSocio(\'' + c.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';

@@ -1,4 +1,5 @@
 import { val, uid, iso, today, esc } from '../utils.js';
+import { explicacion } from '../explicacion.js';
 import { S } from '../state.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -10,7 +11,7 @@ export function ajusteForm(carId) {
   const c = carById(carId);
   if (!c) { toast('Auto no encontrado'); return; }
   const h = '<h3>Ajustar deuda — ' + esc(c.patente) + '</h3>' +
-  '<div class="small muted" style="margin-bottom:12px">Un monto positivo reduce la deuda calculada (condonación, descuento, error a favor del chofer).</div>' +
+  explicacion('Un monto positivo reduce la deuda calculada (condonación, descuento, error a favor del chofer).') +
   '<div class="two"><label class="f"><span>Monto a descontar</span><input id="aj_monto" inputmode="decimal"></label>' +
   '<label class="f"><span>Fecha</span><input id="aj_fecha" type="date" value="' + iso(today()) + '"></label></div>' +
   '<label class="f"><span>Motivo <small>obligatorio</small></span><textarea id="aj_motivo"></textarea></label>' +
