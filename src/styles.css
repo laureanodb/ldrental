@@ -430,3 +430,22 @@ input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1
 .papel-fila{flex-wrap:nowrap;}
 .papel-fila .papel-n{white-space:nowrap;flex:none;}
 .papel-fila .papel-d{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* Más: pie con la versión y dos botones iguales; grupo plegado con la flecha de la app. */
+.mas-pie{text-align:center;margin:18px 0 8px;}
+.mas-pie-botones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+.mas-pie-botones .btn{white-space:nowrap;}
+.mas-plegado>summary{list-style:none;display:flex;align-items:center;gap:6px;}
+.mas-plegado>summary::-webkit-details-marker{display:none;}
+.mas-plegado>summary::after{content:'›';margin-left:auto;font-weight:400;color:var(--muted);transition:transform .15s;}
+.mas-plegado[open]>summary::after{transform:rotate(90deg);}
+/* El nombre de la persona o la patente se toca para abrir su ficha. */
+.persona-asignada .persona-nombre::after{content:' ›';color:var(--muted);font-weight:400;}
+/* Botón principal a lo ancho y los secundarios abajo, mitad y mitad (no se parten). */
+.botones-pie{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.botones-pie>.btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.botones-pie>.btn:first-child{grid-column:1/-1;}
+/* Para hacer hoy: el detalle de lo que debe se ve entero. */
+.hoy-s.deuda-desglose{white-space:normal;}
+.hoy-d .badge{white-space:normal !important;text-overflow:clip;}
+.hoy-s{white-space:normal;}

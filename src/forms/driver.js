@@ -79,7 +79,7 @@ export function driverForm(id) {
     // Si fue chofer y después comprador (o al revés), su historial sigue en la misma ficha.
     h += '<div class="card" style="margin-bottom:10px">' + (autoAsignado ?
       '<div class="persona-asignada"><div class="small muted">Auto asignado</div><a class="tap persona-nombre" onclick="carForm(\'' + autoAsignado.id + '\')">' + esc(autoAsignado.patente) + '</a>' +
-      '<div class="acciones-fila"><button class="btn sec sm" onclick="carForm(\'' + autoAsignado.id + '\')">Ver auto</button><button class="btn sec sm" onclick="bienvenidaForm(\'' + autoAsignado.id + '\',\'chofer\')">Bienvenida</button><button class="btn sec sm" onclick="asignarAutoForm(\'' + d.id + '\')">Cambiar</button>' +
+      '<div class="acciones-fila"><button class="btn sec sm" onclick="bienvenidaForm(\'' + autoAsignado.id + '\',\'chofer\')">Bienvenida</button><button class="btn sec sm" onclick="asignarAutoForm(\'' + d.id + '\')">Cambiar</button>' +
       (autoAsignado.tipo === 'alquiler' ? '<button class="btn danger sm" onclick="confirmDel(this,()=>quitarAutoDeChofer(\'' + d.id + '\',\'' + autoAsignado.id + '\'))">Quitar</button>' : '') + '</div></div>' +
       valorSemanalRow(autoAsignado, d.id)
       : '<div class="row between"><span class="muted">Sin auto asignado</span><button class="btn sm" onclick="asignarAutoForm(\'' + d.id + '\')">Asignar auto</button></div>') +
@@ -204,9 +204,9 @@ export function driverForm(id) {
     if (canDelete() && gruposDuplicadosLedger(d.id, 'semana_adelantada').length) financiacion += '<div class="card row between small" style="background:#fff8c4;border-color:#e8d47a;margin-bottom:8px"><span>Hay movimientos que parecen duplicados</span><button class="btn sec sm" onclick="fusionarDuplicadosLedger(\'' + d.id + '\',\'semana_adelantada\')">Fusionar</button></div>';
     financiacion += '<button class="btn sec block" style="margin:8px 0 20px" onclick="semanaAdelantadaForm(\'' + d.id + '\')">+ Registrar semana adelantada</button>';
     financiacion += '<button class="btn block" style="margin-bottom:8px" onclick="cuentaCorrienteView(\'' + d.id + '\')">Cuenta corriente' + (estadoPlan(d) ? ' y plan de pagos' : '') + '</button>';
-    if (canVerFinanzas()) financiacion += '<button class="btn sec block" style="margin-bottom:8px" onclick="cargarDeudaForm(\'' + d.id + '\')">+ Cargar deuda (adelanto, daños, cuotas de algo que debe…)</button>';
+    if (canVerFinanzas()) financiacion += '<button class="btn sec block" style="margin-bottom:8px" onclick="cargarDeudaForm(\'' + d.id + '\')">+ Cargar deuda <span class="muted">(adelanto, daños…)</span></button>';
     const autoCobro = S.cars.find(c => c.choferId === d.id && !c.vendido);
-    if (canVerFinanzas() && autoCobro) financiacion += '<button class="btn sec block" style="margin-bottom:8px" onclick="cobroRepartidoForm(\'' + autoCobro.id + '\')">Cobro repartido (semana, depósito, adelanto, otras deudas…)</button>';
+    if (canVerFinanzas() && autoCobro) financiacion += '<button class="btn sec block" style="margin-bottom:8px" onclick="cobroRepartidoForm(\'' + autoCobro.id + '\')">Cobro repartido <span class="muted">(varias cosas juntas)</span></button>';
     if (canVerFinanzas()) financiacion += '<button class="btn sec block" style="margin-bottom:20px" onclick="estadoCuentaPDF(\'' + d.id + '\')">Estado de cuenta del mes (PDF)</button>';
     if (!featureOculta('adelantos')) financiacion += seccionAdelantos(d);
     const cortada = liquidacionSinTerminar(d);

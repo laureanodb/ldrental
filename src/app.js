@@ -1,4 +1,5 @@
 // App del dueño y su equipo (se carga solo cuando no es el portal del chofer ni la postulación).
+import { plataSinCortes } from './plata-sin-cortes.js';
 import { ui } from './state.js';
 import { init } from './session.js';
 import { go, render, renderList } from './nav.js';
@@ -230,3 +231,4 @@ window.buscarActualizacion = async () => {
 
 cargarPreferencias();
 init();
+plataSinCortes();
