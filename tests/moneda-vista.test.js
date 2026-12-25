@@ -31,6 +31,6 @@ describe('moneda para ver las pantallas', () => {
   });
 
   it('el selector marca la moneda elegida', () => {
-    expect(selectorMonedaVista()).toContain('class="on" aria-pressed="true" onclick="elegirMonedaVista(\'ARS\')"');
+    expect(selectorMonedaVista()).toMatch(/class="on" aria-pressed="true"[^>]*elegirMonedaVista\('ARS'\)">\$<\/button>/);
   });
 });
