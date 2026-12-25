@@ -88,8 +88,10 @@ describe('Más: menú simple', () => {
 
   it('todo lo demás sigue estando, en grupos cerrados y sin repetirse', () => {
     dibujar();
-    expect(plegados().map(g => g.querySelector('summary').textContent.split(' (')[0])).toEqual(['Flota', 'Cobros y finanzas', 'Mensajes y herramientas', 'Administración', 'Revisar y ordenar datos']);
+    expect(plegados().map(g => nombre(g.querySelector('summary')))).toEqual(['Flota', 'Cobros y finanzas', 'Mensajes y herramientas', 'Administración', 'Revisar y ordenar datos']);
     expect(plegados().some(g => g.open)).toBe(false);
+    // A la derecha del nombre, cuántos tiene.
+    plegados().forEach(g => expect(+g.querySelector('.cant').textContent).toBe(g.querySelectorAll('.mas-item').length));
     const dentro = plegados().flatMap(g => [...g.querySelectorAll('.mas-item')]).map(x => x.getAttribute('onclick'));
     ["goMas('mantenimiento')", 'kmSemanaForm()', "goMas('siniestros')", 'importarSegurosForm()', 'autosParadosView()',
       "goMas('cruce')", 'contadorForm()', 'cargarDeudaForm()', 'arcaForm()', 'cierreMesView()', "goMas('resultadomes')", "goMas('depositos')",
@@ -184,8 +186,16 @@ describe('Más: menú simple', () => {
     dibujar();
     expect(grupoDe('Administración').querySelector('summary').textContent).toContain('1 para aprobar');
     expect(grupoDe('Flota').querySelector('summary').textContent).toContain('1 de mantenimiento');
-    expect(grupoDe('Flota').textContent).toContain('Mantenimiento (1 vencido)');
+    const mant = [...grupoDe('Flota').querySelectorAll('.mas-item')].find(x => nombre(x) === 'Mantenimiento');
+    expect(mant.querySelector('.badge').textContent).toBe('1 vencido');
     S.pendientes = previo; S.cars = []; S.mantenimientos = []; tocarDatos();
+  });
+
+  it('buscando, el título "Por tema" se va si ningún grupo tiene nada', () => {
+    dibujar(); const temas = document.querySelector('.mas-temas');
+    filtrarMas('polizas'); expect(temas.style.display).toBe('none');
+    filtrarMas('papelera'); expect(temas.style.display).toBe('');
+    filtrarMas(''); expect(temas.style.display).toBe('');
   });
 
   it('un grupo abierto sigue abierto cuando se vuelve a dibujar el menú', () => {

@@ -92,7 +92,7 @@ describe('las pantallas', () => {
   });
   it('Más: las herramientas avanzadas escondidas; el botón para mostrarlas queda a la vista', () => {
     ui.tab = 'mas'; const el = dibujar(viewMas());
-    expect(aLaVista(el)).toContain('Mostrar las herramientas avanzadas');
+    expect(aLaVista(el)).toContain('Herramientas avanzadas'); expect(el.querySelector('[onclick="mostrarHerramientasAvanzadas(true)"]').textContent).toBe('Mostrar');
     plegadoYDisponible(el, 'herramientas avanzadas escondidas');
   });
   it('Ajustes: avisos de errores y dólar; la cotización sigue a la vista', () => {

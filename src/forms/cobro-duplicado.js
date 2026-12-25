@@ -6,6 +6,7 @@ import { driverName, carById } from '../calc.js';
 import { isAdmin } from '../roles.js';
 import { settings } from '../settings.js';
 import { modoConsultaActivo } from '../consulta.js';
+import { alerta } from '../modulos.js';
 import { buscarCobroDuplicado, cobrosCargados } from '../../supabase/functions/_shared/cobro-duplicado.js';
 
 const buscar = x => buscarCobroDuplicado(cobrosCargados(S.payments, S.depositos), x);
@@ -18,8 +19,10 @@ export function pintarDuplicado(prefijo, x) {
   const el = document.getElementById(prefijo + '_duplicado'); if (!el) return;
   const dup = buscar(x);
   el.style.display = dup ? '' : 'none';
-  el.textContent = !dup ? '' : dup.porRef ? '⚠ Esta transferencia ya está cargada: ' + cobroEnTexto(dup.pago) + '.'
-    : '⚠ Ya hay un cobro igual: ' + cobroEnTexto(dup.pago) + '. Si es otro pago, guardalo igual.';
+  // Uno igual tiene el mismo monto, fecha y chofer que ya se ven en el formulario: no se repiten. Una misma transferencia
+  // puede estar cargada con otros datos: ahí sí se dice cuál es.
+  el.innerHTML = !dup ? '' : dup.porRef ? alerta('Esta transferencia ya está cargada', esc(cobroEnTexto(dup.pago)) + '.')
+    : alerta('Ya hay un cobro igual en esta fecha', (dup.pago.partes ? 'Está repartido en ' + dup.pago.partes + ' partes. ' : '') + 'Si es otro pago, guardalo igual.');
 }
 /* Antes de guardar: si es la misma transferencia (número de operación o archivo), pregunta. Devuelve si se guarda.
    Si el guardado se va a rechazar igual (modo consulta, mes cerrado), no pregunta: lo explica save(). */

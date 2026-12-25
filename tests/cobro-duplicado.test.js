@@ -136,7 +136,9 @@ it('automático desde el portal: guarda la referencia y deja el comprobante revi
 it('solo mismo monto, fecha y chofer: avisa en el formulario y guarda sin preguntar', async () => {
   armar({ payments: [viejo({ carId: 'a1', choferId: 'ana', monto: 100000, fecha: HOY })] });
   abrir(); avisoMontoCobro();
-  expect(plano(el('p_duplicado').textContent)).toContain('Ya hay un cobro igual: $ 100.000 del 22/12/2026 de Ana Prueba');
+  // El monto, la fecha y el chofer ya se ven en el formulario: el aviso no los repite.
+  expect(el('p_duplicado').style.display).toBe('');
+  expect(plano(el('p_duplicado').textContent)).toBe('Ya hay un cobro igual en esta fecha Si es otro pago, guardalo igual.');
   await savePay({});
   expect(pregunta()).toBe('');
   expect(nuevos()).toHaveLength(1);
@@ -145,7 +147,7 @@ it('solo mismo monto, fecha y chofer: avisa en el formulario y guarda sin pregun
 });
 it('el aviso aparece al escribir el número y se va si no coincide', () => {
   abrir(); poner('p_nota', 'Op. 98765432101'); avisoDuplicadoCobro();
-  expect(el('p_duplicado').textContent).toContain('ya está cargada');
+  expect(plano(el('p_duplicado').textContent)).toContain('ya está cargada $ 77.000 del 10/12/2026 de Beto Ensayo (BB222BB)');
   poner('p_nota', 'Op. 111222333'); avisoDuplicadoCobro();
   expect(el('p_duplicado').style.display).toBe('none');
 });

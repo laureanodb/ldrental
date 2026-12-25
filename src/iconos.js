@@ -1,0 +1,28 @@
+// Los íconos de la app: todos con el mismo trazo (1,6) sobre una grilla de 24. Los usan la barra de abajo y las pantallas.
+export const ICONS = {
+  panel: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
+  autos: '<path d="M5 16v-4l2-5h10l2 5v4M3 16h18M7 19v-3M17 19v-3M7.5 12h9"/>',
+  choferes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  cobros: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
+  venc: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M12 13v3l2 1"/>',
+  multas: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+  mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  buscar: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  gastos: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8h5M9.5 12h5"/>',
+  seguro: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  corregir: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+  reportes: '<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>',
+  ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  mensajes: '<path d="M4 5h16v11H9l-5 4z"/>',
+  admin: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V5h6v3M3 13h18"/>',
+  ordenar: '<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  deposito: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
+  finanzas: '<circle cx="12" cy="12" r="9"/><path d="M15 9c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2.2 0 3.1 6 1.5 6 4.6 0 1.4-1.3 2.2-3 2.2-1.4 0-2.5-.5-3-1.5M12 5.8v12.4"/>',
+  bajar: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  abajo: '<path d="M6 9l6 6 6-6"/>',
+  der: '<path d="M9 6l6 6-6 6"/>',
+  aviso: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.01"/>',
+  estrella: '<path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z"/>',
+  calendario: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',
+};
+export const icono = (k, n = 20, clase = '') => '<svg class="ic' + (clase ? ' ' + clase : '') + '" viewBox="0 0 24 24" width="' + n + '" height="' + n + '" aria-hidden="true">' + ICONS[k] + '</svg>';

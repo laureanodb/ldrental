@@ -24,7 +24,7 @@ describe('Panel de hoy', () => {
 
   it('simple: números, cobrar y "Para hacer hoy" por bloques; sin metas, tablero ni agenda', () => {
     const h = viewPanel();
-    expect(h).toContain('Cobrado esta semana');
+    expect(h).toContain('<h2>Esta semana</h2>');
     expect(h).toContain('+ Registrar cobro');
     expect(h).toContain('Para hacer hoy');
     expect(h).toContain('Quién debe');

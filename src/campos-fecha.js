@@ -10,7 +10,14 @@ const textos = new WeakMap(); // campo → renglón con la fecha
 function actualizar(inp) {
   const el = textos.get(inp); if (!el) return;
   const f = fechaDMA(inp.value);
-  el.textContent = f ? f + ' (día/mes/año)' : '';
+  // En .campo-fecha (Registrar cobro) la fecha va encima del campo: se ve una sola vez y no hace falta aclararla.
+  el.textContent = f ? f + (inp.closest('.campo-fecha') ? '' : ' (día/mes/año)') : '';
+}
+// Cuando el código cambia el valor (campo.value = …) el navegador no avisa: se engancha acá. No toca el valor.
+export function engancharValor(inp, avisar) {
+  let proto = Object.getPrototypeOf(inp), d;
+  while (proto && !(d = Object.getOwnPropertyDescriptor(proto, 'value'))) proto = Object.getPrototypeOf(proto);
+  if (d && d.get && d.set) Object.defineProperty(inp, 'value', { configurable: true, enumerable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, v); avisar(this); } });
 }
 function preparar(inp) {
   if (textos.has(inp)) return;
@@ -18,10 +25,7 @@ function preparar(inp) {
   el.className = 'fecha-dma';
   textos.set(inp, el);
   inp.insertAdjacentElement('afterend', el);
-  // Cuando el código cambia la fecha (campo.value = …) el navegador no avisa: se engancha acá.
-  let proto = Object.getPrototypeOf(inp), d;
-  while (proto && !(d = Object.getOwnPropertyDescriptor(proto, 'value'))) proto = Object.getPrototypeOf(proto);
-  if (d && d.get && d.set) Object.defineProperty(inp, 'value', { configurable: true, enumerable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, v); actualizar(this); } });
+  engancharValor(inp, actualizar);
   actualizar(inp);
 }
 const revisar = nodo => {

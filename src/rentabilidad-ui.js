@@ -21,13 +21,14 @@ export const totalTocable = (html, que, id, hay = true) => (!hay || !canVerFinan
 
 // El neto en plata o, si no se puede calcular, por qué. Sin etiquetas: sirve para el PDF y las planillas.
 export const textoNeto = r => (r.neto == null ? r.incompleto : dosMonedas(enDolares(r), r.neto) + (enDolares(r) == null && faltaDolar(r) ? ' (' + faltaDolar(r) + ')' : ''));
-export function netoHtml(r) {
+// `sinMotivo`: el que lo muestra avisa aparte que falta la cotización.
+export function netoHtml(r, sinMotivo) {
   if (r.neto == null) return '<span class="small muted" style="text-align:right">' + esc(r.incompleto) + '</span>';
   const usd = enDolares(r);
   if (usd != null) return verEnDolares()
     ? '<span style="text-align:right"><b style="' + color(usd) + '">' + moneyUSD(usd) + '</b> <span class="small muted" style="white-space:nowrap">' + money(r.neto) + '</span></span>'
     : '<span style="text-align:right"><b style="' + color(r.neto) + '">' + money(r.neto) + '</b> <span class="small muted" style="white-space:nowrap">' + moneyUSD(usd) + '</span></span>';
-  return '<span style="text-align:right"><b style="' + color(r.neto) + '">' + money(r.neto) + '</b>' + (faltaDolar(r) ? '<div class="small muted">' + esc(faltaDolar(r)) + '</div>' : '') + '</span>';
+  return '<span style="text-align:right"><b style="' + color(r.neto) + '">' + money(r.neto) + '</b>' + (faltaDolar(r) && !sinMotivo ? '<div class="small muted">' + esc(faltaDolar(r)) + '</div>' : '') + '</span>';
 }
 // El resultado de un auto vendido (neto + precio de venta − lo invertido) o por qué no se puede calcular.
 export function resultadoVentaHtml(r) {

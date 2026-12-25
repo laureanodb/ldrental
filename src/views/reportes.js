@@ -359,7 +359,7 @@ function seccionVentaOptima() {
 }
 function barritas(rows, key, neto) {
   const max = Math.max(...rows.map(x => Math.max(x[key], 1)));
-  return '<div class="row" style="align-items:flex-end;gap:6px;height:70px">' + rows.map(x => {
+  return '<div class="row" style="align-items:flex-end;gap:6px;height:82px">' + rows.map(x => {
     const h = Math.max(4, Math.round(x[key] / max * 60));
     const color = neto ? (x.neto >= 0 ? 'var(--ok)' : 'var(--bad)') : 'var(--teal)';
     return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="width:100%;height:' + h + 'px;background:' + color + ';border-radius:4px 4px 0 0"></div><div class="small muted">S' + x.semana + '</div></div>';
@@ -372,7 +372,7 @@ function seccionFlujoCajaReal() {
   const max = Math.max(...F.map(x => Math.max(x.cobrado, x.gastos, 1)));
   const totalNeto = F.reduce((a, x) => a + x.neto, 0);
   return conExplicacion('<h2>Flujo de caja real (últimos 6 meses)</h2>', 'Lo que efectivamente entró (cobros) y salió (gastos), mes a mes, según lo cargado en la app.') + '<div class="card">' +
-  '<div class="row" style="align-items:flex-end;gap:6px;height:70px">' + F.map(x => {
+  '<div class="row" style="align-items:flex-end;gap:6px;height:82px">' + F.map(x => {
     const hc = Math.max(2, Math.round(x.cobrado / max * 60)), hg = Math.max(2, Math.round(x.gastos / max * 60));
     return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div class="row" style="gap:2px;align-items:flex-end;height:60px"><div style="width:8px;height:' + hc + 'px;background:var(--ok);border-radius:3px 3px 0 0"></div><div style="width:8px;height:' + hg + 'px;background:var(--bad);border-radius:3px 3px 0 0"></div></div><div class="small muted">' + x.label + '</div></div>';
   }).join('') + '</div>' +

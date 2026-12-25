@@ -47,7 +47,7 @@ export function cobroRepartidoForm(carId) {
     '<div id="cr_anterior" class="card small" style="margin:8px 0;display:none"></div>' +
     '<div class="row between" style="margin:8px 0;padding-top:8px;border-top:1px solid var(--line)"><b>Total de la transferencia</b><b id="cr_total">' + money(0) + '</b></div>' +
     '<label class="f"><span>Observaciones <small>opcional</small></span><input id="cr_nota" value="' + esc(nota) + '" oninput="sumarCobroRepartido()" placeholder="ej: Op. 123456789, incluye 2 cuotas"></label>' +
-    '<div id="cr_duplicado" class="small" style="margin:-4px 0 10px;color:var(--warn);display:none"></div>' +
+    '<div id="cr_duplicado" class="alerta" style="display:none"></div>' +
     '<div class="row"><button class="btn grow" onclick="guardarCobroRepartido(\'' + c.id + '\')">Guardar cobro</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>');
   if (nota) sumarCobroRepartido();
 }
