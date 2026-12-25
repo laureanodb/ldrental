@@ -164,6 +164,15 @@ Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'pan
 usan `src/kuotta-ui.js`. No son cobros: nunca sumarlos a cobros, deudas ni reportes. `resultadoConKuotta` da el resultado contando lo
 cobrado ahí, solo en la pestaña Plata y sin tocar `neto`; no suma las cuotas ni los anticipos cargados en LD, para no contarlos dos veces.
 
+**Seguro de los financiados:** va en dos campos del auto, `seguroFinanciado` (quién lo paga, si se cobra, inicio, titular, medio de pago,
+anulaciones) y `seguroCuotas` (una por `nro`); la aseguradora y la póliza son `aseguradora` y `polizaNumero`. La regla está en
+`supabase/functions/_shared/seguro-financiado.js` y las pantallas en `src/forms/seguro-financiado.js` (edita solo el administrador). El
+`estado` de una cuota es de la aseguradora (debitada a Laureano); `devolucion` dice si el chofer la devolvió. El chofer debe solo las
+cuotas ya debitadas y a su cargo; ese pendiente se muestra aparte y nunca se suma a `calc`, `driverDebt` ni Kuotta. En la rentabilidad
+cada cuota debitada es un gasto y cada devolución un recupero: la cuota reemplaza al estimado del mes, y si hay un recibo cargado vale el
+recibo. Guardar siempre con `sellarCuotas`, que anota de qué comprador es cada cuota. No confundir con `seguroPaga: 'recupera'`, que sí
+le suma deuda al chofer. La importación (`src/importar-seguros.js`) está explicada en `docs/FORMATO-SEGUROS.md`.
+
 **Km recorridos:** se cargan a mano y van en `kmRecorridos` del auto (`{ id, desde, hasta, km, fuente, nota, cargadoPor, cargadoEl }`;
 anular pone `anulada: true`, nunca se borra una fila). Son aparte del odómetro (`km` y `kmHistorial`): cargar una cosa no cambia la
 otra. Todas las cuentas están en `supabase/functions/_shared/km-recorridos.js` (app, bot y portal) y las pantallas en

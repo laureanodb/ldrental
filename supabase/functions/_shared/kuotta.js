@@ -11,7 +11,7 @@ import { enPeriodo } from './rentabilidad.js';
 export const ACLARACION_KUOTTA = 'cargado a mano desde Kuotta';
 const cent = n => Math.round(n * 100) / 100;
 const dmy = f => String(f).split('-').reverse().join('/');
-const esFinanciado = c => c.tipo === 'financiado' || (c.tipo === 'taller' && c.tipoPrevioTaller === 'financiado');
+export const esFinanciado = c => c.tipo === 'financiado' || (c.tipo === 'taller' && c.tipoPrevioTaller === 'financiado');
 
 // Los totales del comprador actual: { cobrado, falta, moneda, fecha }, con cada importe como { usd, ars } o null. Sin datos, null.
 export function totalesKuotta(c, cotizar) {

@@ -4,6 +4,7 @@ import { INSPECCION_ITEMS } from '../constants.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { kuottaAlTraspasar } from '../kuotta-ui.js';
+import { seguroAlTraspasar } from '../../supabase/functions/_shared/seguro-financiado.js';
 import { carById, driverName, isContract } from '../calc.js';
 import { asignarChoferForm } from './asignacion.js';
 import { carForm, actualizarKm, actualizarHistorialChoferes } from './car.js';
@@ -45,7 +46,7 @@ export async function saveTraspaso(carId) {
   registros.push({ id: uid(), carId, driverId: entranteId, tipo: 'entrega', fecha, km, combustible, items, notas, traspasoId });
   for (const r of registros) await save('inspecciones', r);
   const historialChoferes = actualizarHistorialChoferes(c, entranteId, { desde: fecha });
-  await save('cars', Object.assign({}, c, { choferId: entranteId, historialChoferes }, kuottaAlTraspasar(c, entranteId)));
+  await save('cars', Object.assign({}, c, { choferId: entranteId, historialChoferes }, kuottaAlTraspasar(c, entranteId), seguroAlTraspasar(c, entranteId)));
   if (km) await actualizarKm(carId, km);
   toast('Traspaso registrado');
   carForm(carId);

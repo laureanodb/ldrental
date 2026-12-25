@@ -184,6 +184,7 @@ export function viewMas() {
     ['Pañol (repuestos, insumos y herramientas)', "goMas('stock')", 'stock'],
     ['Proveedores y talleres', 'proveedoresView()', 'gastos'],
     ['Seguros de la flota (vencimientos, pólizas, cobertura para apps)', "goMas('segurosflota')"],
+    ...(isAdmin() ? [['Importar el seguro de los autos financiados (vista previa antes de cargar)', 'importarSegurosForm()']] : []),
     ['Autos parados (días sin chofer y lo que se deja de cobrar)', 'autosParadosView()'],
     ['Mapa de flota', 'mapaFlotaView()'],
     ['GPS de la flota (zonas, batería, velocidad)', 'gpsView()'],

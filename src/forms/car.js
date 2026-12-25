@@ -24,6 +24,7 @@ import { renderFiles } from '../files.js';
 import { canDelete, isAdmin, canVerFinanzas } from '../roles.js';
 import { seccionSocios } from './socios.js';
 import { seccionPlata } from './plata-auto.js';
+import { avisoSeguroFinanciado, seccionSeguroFinanciado } from './seguro-financiado.js';
 import { detalleServiceKm, seccionKmRecorridos } from './km-recorridos.js';
 import { featureOculta } from '../settings.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
@@ -258,7 +259,7 @@ export function carForm(id) {
   '<label class="f"><span>Notas</span><textarea id="c_notas">' + esc(c.notas) + '</textarea></label>');
 
   /* ---- Seguro ---- */
-  let seguroTab = '<div class="sec-t">Datos del seguro</div>' +
+  let seguroTab = (ex ? seccionSeguroFinanciado(c) : '') + '<div class="sec-t">Datos del seguro</div>' +
   '<div class="two"><label class="f"><span>N° de póliza</span><input id="c_poliza" value="' + esc(c.polizaNumero) + '"></label>' +
   (() => {
     const fija = c.aseguradora && ASEGURADORAS.slice(0, -1).includes(c.aseguradora);
@@ -322,7 +323,7 @@ export function carForm(id) {
     (c.tipo !== 'financiado' ? '<div class="row" style="margin-top:8px"><button class="btn sec grow" onclick="simularAumentoForm(\'' + c.id + '\')">Simular aumento</button></div>' : '') +
     '</div>';
     }
-    contrato += tarjetaKuotta(c);
+    contrato += tarjetaKuotta(c) + avisoSeguroFinanciado(c);
     const AJ = (c.ajustesDeuda || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
     if (AJ.length && (c.tipo !== 'financiado' || registraPagosEnApp(c))) contrato += '<div class="sec-t">Ajustes de deuda</div>' + AJ.map(x => '<div class="card row"><div class="grow"><div>' + (x.monto >= 0 ? '-' + mon(x.monto) : '+' + mon(-x.monto)) + ' <span class="small muted">' + fdate(x.fecha) + '</span></div>' + (x.motivo ? '<div class="small muted">' + esc(x.motivo) + '</div>' : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delAjuste(\'' + c.id + '\',\'' + x.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     if (c.tipo === 'financiado' && registraPagosEnApp(c) && i.saldo != null && i.saldo <= 0) {

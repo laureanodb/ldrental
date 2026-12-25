@@ -9,12 +9,15 @@
 // - Recuperos: multas, daños y otros cargos cobrados al chofer o descontados del depósito.
 // - Un cobro con metodo 'deposito' cuenta en su fecha, según la deuda que cubre (igual que cualquier cobro de ese tipo).
 // - El seguro que se le cobra al chofer (recuperaDe) y sus cobros quedan los dos afuera.
+// - Las cuotas del seguro de un financiado (seguro-financiado.js) que la aseguradora le debitó a Laureano son un gasto, y lo
+//   que el chofer devolvió, un recupero. La cuota reemplaza al estimado de ese mes; si hay un recibo, vale el recibo.
 // - Las cuotas en dólares nunca se suman con pesos: van en `ingresosUSD`. Con parte de la historia financiada no hay
 //   neto, porque esos cobros se siguen en Kuotta.
 // - La misma cuenta sale en las dos monedas: los campos sueltos son pesos y `enUSD` son dólares (el dato principal). Cada
 //   movimiento se pasa al dólar de su día (ver dolar.js). Si a alguno le falta la cotización, `enUSD` no da un resultado:
 //   `enUSD.incompleto` dice cuántos faltan.
-import { analizarGastos, esCategoriaFija, esSeguroRecuperable } from './gastos-vigentes.js';
+import { analizarGastos, esCategoriaFija, esEstimado, esSeguroRecuperable, mesesDelGasto } from './gastos-vigentes.js';
+import { cuotasPagadas, devuelta, fechaCuota, montoDevuelto } from './seguro-financiado.js';
 import { CONCEPTO_SALDO } from './cierre-contrato.js';
 import { desgloseDeposito, esMovimientoDeposito } from './depositos.js';
 import { compraDe, cotizacionDe, enDosMonedas, esEnDolares, textoSinCotizar } from './dolar.js';
@@ -135,10 +138,17 @@ export function prepararRentabilidad(D) {
   const multaDeCargo = new Map(multas.filter(m => m.pasadaACargo).map(m => [m.pasadaACargo, m]));
   const totalMulta = m => Math.abs(num(m.monto)) + num(m.recargo);
 
+  /* Seguro de los financiados, cuota por cuota. Los meses que ya tienen un gasto cargado se anotan al recorrer los gastos. */
+  const delSeguro = cars.map(c => ({ c, ...cuotasPagadas(c) })).filter(x => x.cuotas.length || x.sinDebito.length), delMes = (carId, mes) => carId + '|' + mes;
+  const conCuota = new Set(delSeguro.flatMap(x => x.cuotas.map(({ q }) => delMes(x.c.id, q.mes)))), conRecibo = new Set(), conCargo = new Set();
+
   /* Gastos: cada uno una sola vez, con el recibo en lugar del estimado */
   const gastos = de('gastos'), gastosMulta = [], gastosSiniestro = [], generales = { total: 0, comprasPanol: 0 }, movsGenerales = [];
   analizarGastos(gastos).porCargo.forEach(g => {
-    if (esSeguroRecuperable(g)) { anotar(seguro, g.carId, { cargado: num(g.costo) }); return; }
+    const mesesSeguro = g.carId && g.categoria === 'seguro' && !g.siniestroId ? (g.mesesDeLaParte || mesesDelGasto(g)).map(m => delMes(g.carId, m)) : [];
+    if (esSeguroRecuperable(g)) { anotar(seguro, g.carId, { cargado: num(g.costo) }); mesesSeguro.forEach(m => conCargo.add(m)); return; }
+    if (esEstimado(g) && mesesSeguro.some(m => conCuota.has(m))) return;
+    mesesSeguro.forEach(m => conRecibo.add(m));
     if (!g.carId) {
       generales.total = cent(generales.total + num(g.costo));
       const panol = plano(g.descripcion).startsWith('compra panol');
@@ -154,6 +164,18 @@ export function prepararRentabilidad(D) {
     if (cat === 'multa') gastosMulta.push(g);
     if (cat === 'siniestro' && !g.siniestroId) gastosSiniestro.push(g);
     if (g.pagadoPorChofer) dudar(g.carId, 'gasto-chofer', 'Gasto de ' + plata(g.costo) + ' del ' + dmy(g.fecha) + ' que pagó el chofer: está sumado como gasto y además se le descontó del alquiler, así que el neto puede estar bajo por ese monto', { id: g.id });
+  });
+  delSeguro.forEach(({ c, cuotas, sinDebito }) => {
+    const nombre = q => 'Cuota ' + q.nro + ' del seguro (' + q.mes.slice(5) + '/' + q.mes.slice(0, 4) + ')';
+    cuotas.forEach(({ q, gasto, choferId }) => {
+      const mes = delMes(c.id, q.mes), vence = fechaCuota(q), que = nombre(q);
+      // Ya debitada aunque venza más adelante: cuenta hoy.
+      if (!conRecibo.has(mes)) sumar(c.id, 'gasto', 'seguro', vence > hoy ? hoy : vence, gasto, { texto: que, choferId });
+      else if (gasto) dudar(c.id, 'seguro', que + ': ese mes ya tiene cargado un gasto de seguro. Se suma ese gasto y no la cuota');
+      if (choferId && conCargo.has(mes)) dudar(c.id, 'seguro', que + ': ese mes el seguro también está cargado como deuda del chofer en LD. Revisá que no lo pague dos veces');
+      if (devuelta(q)) sumar(c.id, 'recupero', 'seguro', q.devueltoFecha, montoDevuelto(q), { texto: que + ', devuelta por el chofer', choferId: choferId || q.choferId || '' });
+    });
+    sinDebito.forEach(q => dudar(c.id, 'seguro', nombre(q) + ': el chofer ya la devolvió, pero la aseguradora figura sin debitarla. No se suma hasta que la debite'));
   });
   // Los que esperan aprobación todavía no cuentan (la app los guarda aparte; el bot los lee todos juntos).
   de('mantenimientos').filter(m => !m.pendienteAprobacion).forEach(m => sumar(m.carId, 'gasto', 'mantenimiento', m.fecha, m.costo, { texto: m.label || m.item || 'Mantenimiento', reg: m }));
