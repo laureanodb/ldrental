@@ -24,7 +24,7 @@ export function combinar(servidor, mio, base) {
 }
 
 const NOMBRES = {
-  monto: 'monto', inicio: 'inicio del contrato', choferId: 'chofer', tipo: 'estado', km: 'kilometraje', kmHistorial: 'historial de km', ajustesDeuda: 'ajustes de deuda',
+  monto: 'monto', inicio: 'inicio del contrato', choferId: 'chofer', tipo: 'estado', km: 'kilometraje', kmHistorial: 'historial de km', kmRecorridos: 'km recorridos', ajustesDeuda: 'ajustes de deuda',
   files: 'archivos', notas: 'notas', fecha: 'fecha', costo: 'costo', estado: 'estado', tel: 'teléfono', nombre: 'nombre', danos: 'daños', ordenes: 'órdenes de taller',
   turnosService: 'turnos de service', mantenimientoPlan: 'plan de mantenimiento', valorSemanal: 'valor semanal', seguro: 'vencimiento del seguro', vtv: 'vencimiento de la VTV',
   kuotta: 'totales de Kuotta', mesCorresponde: 'mes al que corresponde', mesesCubre: 'meses que cubre',

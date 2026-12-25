@@ -58,6 +58,7 @@ import { actaForm, limpiarFirmaActa, guardarActa } from './forms/acta.js';
 import { ayudaPantalla, glosarioView } from './ayuda.js';
 import { contarAvisosSel, elegirTodosAvisos, avisosEnBloque } from './views/venc.js';
 import { kmHistorialView, marcarCorreccionKm, borrarLecturaKm } from './forms/km-raros.js';
+import { kmRecorridoForm, guardarKmRecorrido, anularKmRecorrido, kmSemanaForm, yaCargadosKmSemana, guardarKmSemana } from './forms/km-recorridos.js';
 import { arcaForm, guardarArca, generarCsrArca, guardarCertArca, probarArca, facturarCobro, facturaPDF } from './forms/arca.js';
 import { instalarBloqueo } from './bloqueo.js';
 import { permisosSeccionesForm, guardarPermisosSecciones } from './forms/permisos.js';
@@ -119,6 +120,7 @@ Object.assign(window, { cargaGuiadaForm, previsualizarCarga, guardarCargaGuiada,
   gpsView, generarClaveGps, copiarUrlGps, guardarConfigGps, zonaGpsForm, ubicacionZonaGps, guardarZonaGps, borrarZonaGps,
   elegirPantallaInicio, limpiarFiltrosGuardados, toast, recorridoApp,
   papeleraView, restaurarPapelera,
+  kmRecorridoForm, guardarKmRecorrido, anularKmRecorrido, kmSemanaForm, yaCargadosKmSemana, guardarKmSemana,
   tiemposRespuestaView, duracionChoferesView, kmFlotaView, servicesATiempoView, chequeoView, hacerChequeo, verChequeo,
   candidatosCompraView, candidatoCompraForm, guardarCandidatoCompra, descartarCandidato, comprarCandidato, comprasPorVendedorView, calendarioComprasView, guardarCalendarioCompras,
   onFrecuencia, onRegistrarPagos, cargoFinanciadoForm, calcCargoFinanciado, guardarCargoFinanciado, borrarCargoFinanciado, rankingFinanciacionesView,

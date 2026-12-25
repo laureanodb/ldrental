@@ -24,6 +24,7 @@ import { renderFiles } from '../files.js';
 import { canDelete, isAdmin, canVerFinanzas } from '../roles.js';
 import { seccionSocios } from './socios.js';
 import { seccionPlata } from './plata-auto.js';
+import { detalleServiceKm, seccionKmRecorridos } from './km-recorridos.js';
 import { featureOculta } from '../settings.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { patenteValida, avisarUnaVez } from '../validar.js';
@@ -394,8 +395,9 @@ export function carForm(id) {
       }
       mant += '<div class="row" style="margin-bottom:10px"><button class="btn sec grow" onclick="sacarDeTaller(\'' + c.id + '\')">Sacar de taller</button></div>';
     }
-    if (plan.length) mant += plan.map(p => { const e = estadoPlanItem(c, p); return '<div class="row between small" style="padding:4px 0"><span>' + esc(p.label || p.item) + '</span><span>' + badge(e.cls, textoRestante(e)) + '</span></div>'; }).join('');
+    if (plan.length) mant += plan.map(p => { const e = estadoPlanItem(c, p); return '<div class="row between small" style="padding:4px 0"><span>' + esc(p.label || p.item) + '</span><span>' + badge(e.cls, e.cls === 'warn' ? textoRestante(e).replace(/^En /, 'Toca pronto: ') : textoRestante(e)) + '</span></div>' + detalleServiceKm(e.km, p.ultimaFecha); }).join('');
     mant += '<div class="row" style="margin:8px 0"><button class="btn sec grow" onclick="mantenimientoForm(\'' + c.id + '\')">+ Registrar mantenimiento</button>' + (plan.length ? '<button class="btn sec" onclick="editarPlanMantenimiento(\'' + c.id + '\')">Editar plan</button>' : '') + '</div>';
+    mant += seccionKmRecorridos(c);
     mant += seccionOrdenes(c) + seccionTurnos(c) + seccionCodigosFalla(c);
     if (MH.length) mant += '<div class="sec-t">Historial de mantenimiento</div>' + MH.map(m => '<div class="card row"><div class="grow tap" onclick="mantenimientoForm(\'' + c.id + '\',\'' + m.id + '\')"><div>' + money(m.costo) + ' <span class="small muted">' + esc(m.label || m.item) + (m.tipo === 'correctivo' ? ' · correctivo' : '') + (m.sinFactura ? ' · sin factura' : '') + '</span></div><div class="small muted">' + fdate(m.fecha) + (m.km ? ' · ' + (+m.km).toLocaleString('es-AR') + ' km' : '') + ([m.marca, m.especificacion].filter(Boolean).length ? ' · ' + esc([m.marca, m.especificacion].filter(Boolean).join(' · ')) : '') + '</div></div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delMantenimiento(\'' + m.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     const MR = MH.filter(m => m.marca || m.especificacion);

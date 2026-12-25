@@ -29,6 +29,7 @@ import { anotarPantalla } from '../rutas.js';
 import { multasPendientesCount } from '../calc.js';
 import { htmlSegurosFlota } from '../forms/seguros.js';
 import { viewParaCorregir } from '../forms/para-corregir-ui.js';
+import { puedeCargarKm } from '../forms/km-recorridos.js';
 
 const SECCION_DE_VISTA = { mantenimiento: 'mantenimiento', multas: 'multas', siniestros: 'siniestros', stock: 'stock', reportes: 'reportes', tablero: 'reportes', depositos: 'reportes', resultadomes: 'reportes', cruce: 'cobros' };
 export function goMas(v) {
@@ -172,6 +173,7 @@ export function viewMas() {
     ['Datos que faltan cargar (ficha completa)', 'datosFaltantesView()'],
     ['Ficha técnica por modelo', 'fichasModeloView()'],
     ['Mantenimiento', "goMas('mantenimiento')", 'mantenimiento'],
+    ...(puedeCargarKm() ? [['Carga semanal de km (todos los autos)', 'kmSemanaForm()']] : []),
     ['Órdenes de trabajo del taller', 'ordenesView()', 'mantenimiento'],
     ['Mantenimiento preventivo en lote', 'mantenimientoLoteForm()', 'mantenimiento'],
     // En la compu, Multas ya está en el menú de la izquierda.

@@ -6,11 +6,12 @@ import { esc, val, iso, today, fdate, num1, parse, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { de } from '../memo.js';
 import { settings, saveSettings, featureOculta } from '../settings.js';
-import { calc, isContract, alerts, rentabilidadAuto, driverDebt, estadoPlanItem } from '../calc.js';
+import { calc, isContract, alerts, rentabilidadAuto, driverDebt, driverName, estadoPlanItem } from '../calc.js';
 import { leerDocumento } from '../ia.js';
 import { isSnoozed } from '../snooze.js';
 import { fechaIngreso } from './choferes-extra.js';
 import { kmHistorialAjustado } from '../km.js';
+import { hayRegistroEntre, kmEntre, kmPorChofer, sumarDiasKm } from '../../supabase/functions/_shared/km-recorridos.js';
 import { vigentes } from '../gastos-vigentes.js';
 import { sumarPorMoneda } from '../../supabase/functions/_shared/dolar.js';
 import { netoPrincipal } from '../../supabase/functions/_shared/rentabilidad.js';
@@ -99,12 +100,14 @@ export function duracionChoferesView() {
 }
 
 /* ---------- Km de la flota por semana ---------- */
+// Cada auto y cada semana: si hay filas del registro de km recorridos en esa semana, valen esas; si no, el odómetro.
+// `autosRegistro` y `autosOdometro`: de cuántos autos salió cada parte.
 export function kmFlotaPorSemana(semanas = 12) {
   const hoy = today();
   const inicio = new Date(hoy); inicio.setDate(inicio.getDate() - semanas * 7 + 1);
-  const out = Array.from({ length: semanas }, (_, i) => { const d = new Date(inicio); d.setDate(d.getDate() + i * 7); return { desde: iso(d), km: 0 }; });
+  const out = Array.from({ length: semanas }, (_, i) => { const d = new Date(inicio); d.setDate(d.getDate() + i * 7); return { desde: iso(d), km: 0, autosRegistro: 0, autosOdometro: 0 }; });
   S.cars.forEach(c => {
-    const H = kmHistorialAjustado(c);
+    const H = kmHistorialAjustado(c), odometro = new Array(semanas).fill(0);
     for (let i = 1; i < H.length; i++) {
       const a = H[i - 1], b = H[i], kmDif = +b.km - +a.km, dd = days(parse(a.fecha), parse(b.fecha));
       if (kmDif <= 0 || dd <= 0 || kmDif / dd > 1500) continue;
@@ -112,11 +115,26 @@ export function kmFlotaPorSemana(semanas = 12) {
       for (let k = 0; k < dd; k++) {
         const f = new Date(parse(a.fecha)); f.setDate(f.getDate() + k + 1);
         const idx = Math.floor(days(inicio, f) / 7);
-        if (idx >= 0 && idx < semanas) out[idx].km += porDia;
+        if (idx >= 0 && idx < semanas) odometro[idx] += porDia;
       }
     }
+    out.forEach((w, i) => {
+      const hasta = sumarDiasKm(w.desde, 6);
+      if (hayRegistroEntre(c, w.desde, hasta)) { w.km += kmEntre(c, w.desde, hasta); w.autosRegistro++; }
+      else if (odometro[i] > 0) { w.km += odometro[i]; w.autosOdometro++; }
+    });
   });
   return out;
+}
+const nAutos = n => n + (n === 1 ? ' auto' : ' autos');
+const fuenteSemana = x => [x.autosRegistro && 'registro: ' + nAutos(x.autosRegistro), x.autosOdometro && 'odómetro: ' + nAutos(x.autosOdometro)].filter(Boolean).join(' · ') || 'sin datos';
+// Km del registro de las últimas 4 semanas, según quién tenía cada auto cada día.
+function kmPorChoferHtml(desde) {
+  const L = Object.entries(kmPorChofer(S.cars, desde, iso(today()))).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]);
+  if (!L.length) return '';
+  return '<details style="margin-top:10px"><summary class="small muted" style="cursor:pointer">Km por chofer, últimas 4 semanas (solo del registro)</summary>' +
+    L.map(([id, km]) => '<div class="row between small" style="padding:2px 0"><span>' + esc(id ? driverName(id) || 'Chofer eliminado' : 'Sin chofer en esas fechas') + '</span><span>' + Math.round(km).toLocaleString('es-AR') + ' km</span></div>').join('') +
+    '<div class="small muted" style="margin-top:4px">Si una carga abarca dos choferes, los km se reparten según los días que lo tuvo cada uno.</div></details>';
 }
 export function kmFlotaView() {
   const L = kmFlotaPorSemana(12);
@@ -125,11 +143,11 @@ export function kmFlotaView() {
   const tend = ant4 ? (ult4 - ant4) / ant4 * 100 : null;
   const autos = S.cars.filter(c => !c.vendido && isContract(c)).length;
   openModal('<h3>Km de la flota por semana</h3>' +
-    '<div class="small muted" style="margin-bottom:10px">Sale de los km que se cargan (cobros, portal, ficha). Entre dos cargas se reparte parejo por día, así que la semana actual puede verse baja hasta que se cargue el próximo km.</div>' +
+    '<div class="small muted" style="margin-bottom:10px">Si un auto tiene km recorridos cargados en esa semana (GPS o a mano), se usan esos. Si no, sale del odómetro (cobros, portal, ficha), repartido parejo entre dos lecturas. Debajo de cada semana dice de dónde salió. La semana actual puede verse baja hasta la próxima carga.</div>' +
     '<div class="grid" style="margin-bottom:10px"><div class="kpi"><div class="n">' + Math.round(ult4 / 4).toLocaleString('es-AR') + '</div><div class="l">Km por semana (últ. 4)</div></div>' +
     '<div class="kpi ' + (tend == null ? '' : tend < -10 ? 'bad' : tend > 10 ? 'ok' : '') + '"><div class="n">' + (tend == null ? '—' : (tend > 0 ? '+' : '') + Math.round(tend) + '%') + '</div><div class="l">vs. las 4 anteriores</div></div>' +
     '<div class="kpi"><div class="n">' + (autos ? Math.round(ult4 / 4 / autos).toLocaleString('es-AR') : '—') + '</div><div class="l">Km por auto trabajando</div></div></div>' +
-    L.map(x => '<div class="row" style="gap:8px;align-items:center;padding:2px 0"><span class="small muted" style="width:62px">' + fdate(x.desde).slice(0, 5) + '</span><div style="flex:1;background:var(--soft);border-radius:4px;height:14px;overflow:hidden"><div style="width:' + Math.round(x.km / max * 100) + '%;height:100%;background:var(--btn)"></div></div><span class="small" style="width:70px;text-align:right">' + Math.round(x.km).toLocaleString('es-AR') + '</span></div>').join('') + cerrar);
+    L.map(x => '<div class="row" style="gap:8px;align-items:center;padding:2px 0"><span class="small muted" style="width:62px">' + fdate(x.desde).slice(0, 5) + '</span><div style="flex:1;background:var(--soft);border-radius:4px;height:14px;overflow:hidden"><div style="width:' + Math.round(x.km / max * 100) + '%;height:100%;background:var(--btn)"></div></div><span class="small" style="width:70px;text-align:right">' + Math.round(x.km).toLocaleString('es-AR') + '</span></div><div class="small muted" style="padding:0 0 4px 70px">' + fuenteSemana(x) + '</div>').join('') + kmPorChoferHtml(L[L.length - 4].desde) + cerrar);
 }
 
 /* ---------- Services hechos a tiempo ---------- */

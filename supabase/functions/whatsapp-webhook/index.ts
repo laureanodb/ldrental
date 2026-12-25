@@ -66,6 +66,7 @@ import { HORAS_DESHACER, diceNo, diceSi, estadoParte, idCargas, marcarDeshecha, 
 import { DIAS_PAPELERA, sumarAPapelera } from '../_shared/papelera.js';
 import { mesCerradoDe } from '../_shared/mes-cerrado.js';
 import { textoKuotta, totalesKuotta } from '../_shared/kuotta.js';
+import { estadoDelPlan } from '../_shared/km-recorridos.js';
 import { INCOMPLETO, NOMBRE_CATEGORIA, compararNetos, enPeriodo, filaTablero, peorNetoPrimero, prepararRentabilidad, sumarNetos, textoPago } from '../_shared/rentabilidad.js';
 import { cotizador, esEnDolares, leerSerie, nombreCotizacion, sumarPorMoneda, textoMonedas, urlSerieDolar } from '../_shared/dolar.js';
 import { normalizarTelAR } from '../_shared/telefono.js';
@@ -449,17 +450,8 @@ function vs(f: string, hoy: string): any {
   if (d <= AVISO_SOFT) return { d, cls: 'soft' };
   return { d, cls: 'ok' };
 }
-function estadoPlanItem(c: any, p: any, hoy: string): any {
-  const km = +c.km || 0;
-  let restanteKm: number | null = null, restanteDias: number | null = null;
-  if (p.intervaloKm) restanteKm = (+p.ultimoKm || 0) + (+p.intervaloKm) - km;
-  if (p.intervaloMeses && p.ultimaFecha) restanteDias = dias(hoy, sumarMeses(p.ultimaFecha, +p.intervaloMeses));
-  let cls = 'ok';
-  if ((restanteKm != null && restanteKm <= 0) || (restanteDias != null && restanteDias <= 0)) cls = 'bad';
-  else if ((restanteKm != null && restanteKm <= 1000) || (restanteDias != null && restanteDias <= AVISO_WARN)) cls = 'warn';
-  else if ((restanteKm != null && restanteKm <= 3000) || (restanteDias != null && restanteDias <= AVISO_SOFT)) cls = 'soft';
-  return { cls, restanteKm, restanteDias };
-}
+// La misma cuenta que la app: odómetro y registro de km recorridos (_shared/km-recorridos.js).
+const estadoPlanItem = (c: any, p: any, hoy: string): any => estadoDelPlan(c, p, hoy, { warn: AVISO_WARN, soft: AVISO_SOFT });
 function textoRestante(e: any): string {
   if (e.cls === 'ok') return 'al día';
   if (e.cls === 'bad') return 'vencido';

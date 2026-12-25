@@ -31,6 +31,7 @@ import { esperadoAlquiler, vencimientosAlquiler, proximoCobro } from '../_shared
 import { pagosDelContrato, pendienteOtras, atrasoOtras } from '../_shared/cobros-contrato.js';
 import { METODO_DEPOSITO, NOMBRE_METODO_DEPOSITO, saldoDeDeposito } from '../_shared/depositos.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
+import { serviceKm } from '../_shared/km-recorridos.js';
 import { anotarEnServidor } from '../_shared/historial-cambios.js';
 import { analizarGastos, cargosDeSeguro } from '../_shared/gastos-vigentes.js';
 import { mandarPush, prepararPush } from '../_shared/push.js';
@@ -127,12 +128,12 @@ const guardarChofer = (sb: any, driverId: string, patch: (d: any) => any) => gua
 const ESTADOS_OT: Record<string, string> = { reportada: 'Recibido, la empresa lo va a revisar', abierta: 'Abierta', en_reparacion: 'En reparación', esperando_repuesto: 'Esperando un repuesto', lista: 'Listo para retirar', cerrada: 'Terminado', cancelada: 'Cancelado' };
 // Próximos services del plan del auto, con km y fecha estimada.
 function planService(c: any) {
-  const km = +c.km || 0;
   return (c.mantenimientoPlan || []).filter((p: any) => p.intervaloKm || p.intervaloMeses).map((p: any) => {
     const proxKm = p.intervaloKm ? (+p.ultimoKm || 0) + +p.intervaloKm : null;
     let proxFecha = '';
     if (p.intervaloMeses && p.ultimaFecha) { const f = new Date(p.ultimaFecha + 'T00:00:00'); f.setMonth(f.getMonth() + +p.intervaloMeses); proxFecha = f.toISOString().slice(0, 10); }
-    const faltanKm = proxKm != null ? proxKm - km : null;
+    const k = serviceKm(c, p, hoyIso()); // la misma cuenta que la app
+    const faltanKm = k ? k.restanteKm : null;
     const faltanDias = proxFecha ? Math.round((new Date(proxFecha + 'T00:00:00').getTime() - Date.now()) / 86400000) : null;
     const vencido = (faltanKm != null && faltanKm <= 0) || (faltanDias != null && faltanDias <= 0);
     const pronto = !vencido && ((faltanKm != null && faltanKm <= 1500) || (faltanDias != null && faltanDias <= 20));

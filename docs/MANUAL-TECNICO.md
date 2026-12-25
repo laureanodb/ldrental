@@ -164,6 +164,13 @@ Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'pan
 usan `src/kuotta-ui.js`. No son cobros: nunca sumarlos a cobros, deudas ni reportes. `resultadoConKuotta` da el resultado contando lo
 cobrado ahí, solo en la pestaña Plata y sin tocar `neto`; no suma las cuotas ni los anticipos cargados en LD, para no contarlos dos veces.
 
+**Km recorridos:** se cargan a mano y van en `kmRecorridos` del auto (`{ id, desde, hasta, km, fuente, nota, cargadoPor, cargadoEl }`;
+anular pone `anulada: true`, nunca se borra una fila). Son aparte del odómetro (`km` y `kmHistorial`): cargar una cosa no cambia la
+otra. Todas las cuentas están en `supabase/functions/_shared/km-recorridos.js` (app, bot y portal) y las pantallas en
+`src/forms/km-recorridos.js`. `estadoDelPlan` es la única cuenta de cuánto falta para un service: con una lectura del odómetro
+posterior al service manda el odómetro (más lo que el registro sume después de esa lectura); si no, el registro; si no hay ninguna fila
+desde el service, km del auto menos km del service. La fecha estimada usa el promedio de los últimos 30 días y no manda ningún aviso.
+
 **Resultado por mes:** `resultadoPorMes` (`src/calc.js`, con `porMes()` de `rentabilidad.js`) agrupa por mes los mismos movimientos de
 la rentabilidad más los gastos generales: `quedo = entro − salio − generales`. Las compras para el pañol van aparte (`panol`), porque
 se cuentan como gasto del auto cuando se usan. La pantalla es `src/views/resultado-mes.js`. No es lo mismo que Cierre de mes, que

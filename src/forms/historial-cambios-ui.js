@@ -35,7 +35,7 @@ const NOMBRES = {
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
   kuotta: 'Totales de Kuotta', total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
   factura: 'Factura', docs: 'Documentación', docsPortal: 'Documentos del portal', comprobantesPortal: 'Comprobantes del portal', cambiosPendientes: 'Datos a aprobar',
-  gastosChofer: 'Gastos del chofer', avisosAtraso: 'Avisos de atraso', turnosService: 'Turnos de service', ordenes: 'Órdenes de trabajo', kmHistorial: 'Historial de km',
+  gastosChofer: 'Gastos del chofer', avisosAtraso: 'Avisos de atraso', turnosService: 'Turnos de service', ordenes: 'Órdenes de trabajo', kmHistorial: 'Historial de km', kmRecorridos: 'Km recorridos',
   firmaRemota: 'Firma del contrato', terminosAceptados: 'Términos aceptados', devolucion: 'Devolución', reclamos: 'Reclamos', auxilios: 'Pedidos de auxilio',
 };
 export const nombreCampo = k => NOMBRES[k] || String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).toLowerCase().replace(/^./, c => c.toUpperCase());
@@ -59,7 +59,7 @@ export function valorLegible(campo, v) {
   if (Array.isArray(v)) {
     if (!v.length) return '(vacío)';
     const ult = v[v.length - 1];
-    const det = ult && typeof ult === 'object' ? [ult.choferId && nombreChofer(ult.choferId), ult.desde && 'desde ' + dmy(ult.desde), ult.hasta && 'hasta ' + dmy(ult.hasta), ult.concepto, ult.name, ult.monto != null && money(+ult.monto)].filter(Boolean).join(' ') : String(ult);
+    const det = ult && typeof ult === 'object' ? [ult.choferId && nombreChofer(ult.choferId), ult.desde && 'desde ' + dmy(ult.desde), ult.hasta && 'hasta ' + dmy(ult.hasta), ult.concepto, ult.name, ult.monto != null && money(+ult.monto), campo === 'kmRecorridos' && (+ult.km || 0).toLocaleString('es-AR') + ' km'].filter(Boolean).join(' ') : String(ult);
     return v.length + (v.length === 1 ? ' elemento' : ' elementos') + (det ? ' (último: ' + det + ')' : '');
   }
   if (v && v.resumen) return v.resumen;

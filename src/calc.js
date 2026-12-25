@@ -20,6 +20,7 @@ import { alertasPortal } from './forms/portal-pedidos.js';
 import { alertasExtra } from './alertas-extra.js';
 import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, montoMensual, cuotasMensuales, fechaMes, registraPagosEnApp, siguePagosEnApp, pagosDesdeFinanciado, vencidoDesde, cargosVencidosDesde } from './financiados.js';
 import { kmHistorialAjustado } from './km.js';
+import { clasificarVencimiento as clasificar, estadoDelPlan } from '../supabase/functions/_shared/km-recorridos.js';
 import { compararNetos, costoSalida, enPeriodo, filaTablero, netoPrincipal, prepararRentabilidad, sumarNetos } from '../supabase/functions/_shared/rentabilidad.js';
 import { cotizacionDe, enDosMonedas, esEnDolares, sumarPorMoneda, textoMonedas } from '../supabase/functions/_shared/dolar.js';
 import { claveSerieDolar, cotizacion, cotizar } from './dolar.js';
@@ -270,28 +271,18 @@ export function planMantenimientoDefault(km, fecha) {
     item, label, intervaloKm: intervaloKm || null, intervaloMeses: intervaloMeses || null, ultimoKm: +km || 0, ultimaFecha: fecha,
   }));
 }
-function clasificarVencimiento(restanteKm, restanteDias) {
-  if ((restanteKm != null && restanteKm <= 0) || (restanteDias != null && restanteDias <= 0)) return 'bad';
-  if ((restanteKm != null && restanteKm <= 1000) || (restanteDias != null && restanteDias <= settings.avisoWarn)) return 'warn';
-  if ((restanteKm != null && restanteKm <= 3000) || (restanteDias != null && restanteDias <= settings.avisoSoft)) return 'soft';
-  return 'ok';
-}
+const diasDeAviso = () => ({ warn: settings.avisoWarn, soft: settings.avisoSoft });
+const clasificarVencimiento = (restanteKm, restanteDias) => clasificar(restanteKm, restanteDias, diasDeAviso());
 // Hay un service cargado de ese ítem. El plan que se arma al crear el auto pone fecha y km
 // de hoy, pero eso no es un service: sin un registro, el ítem está "Sin cargar".
 export function serviceDeItemCargado(c, item) {
   if (!c || !item) return false;
   return de('mantenimientos', 'carId', c.id).some(m => m.carId === c.id && m.item === item);
 }
+// La cuenta está en _shared/km-recorridos.js, la misma del bot. En `km` viene de dónde salen los km y la fecha estimada.
 export function estadoPlanItem(c, p) {
   if (!serviceDeItemCargado(c, p.item)) return { cls: 'mute', sinDatos: true, restanteKm: null, restanteDias: null };
-  const kmActual = +c.km || 0;
-  let restanteKm = null, restanteDias = null;
-  if (p.intervaloKm) restanteKm = (+p.ultimoKm || 0) + (+p.intervaloKm) - kmActual;
-  if (p.intervaloMeses && p.ultimaFecha) {
-    const venc = parse(p.ultimaFecha); venc.setMonth(venc.getMonth() + (+p.intervaloMeses));
-    restanteDias = days(today(), venc);
-  }
-  return { cls: clasificarVencimiento(restanteKm, restanteDias), restanteKm, restanteDias };
+  return estadoDelPlan(c, p, iso(today()), diasDeAviso());
 }
 export function estadoGeneralAuto(c) {
   const orden = { ok: 0, soft: 1, warn: 2, bad: 3 };
