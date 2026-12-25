@@ -10,7 +10,7 @@ import { estadoDepositoTramo, panelDepositos } from '../src/depositos-contrato.j
 import { verDetalleTotal } from '../src/forms/detalle-total.js';
 import { aplicarRuta, rutaDePantalla } from '../src/rutas.js';
 import { viewMas } from '../src/views/mas.js';
-import { viewReportes } from '../src/views/reportes.js';
+import { reportesCompleto as viewReportes } from './helpers/reportes.js';
 import { viewDepositos } from '../src/views/depositos.js';
 
 const tramo = (id, choferId, desde, hasta, depositoAcordado) => ({ id, choferId, desde, hasta, estado: hasta ? 'cerrada' : 'activa', depositoAcordado });

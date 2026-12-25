@@ -11,7 +11,7 @@ import { activarModoConsulta } from '../src/consulta.js';
 import { combinar } from '../src/conflictos.js';
 import { listAutos } from '../src/views/autos.js';
 import { viewCobros } from '../src/views/cobros.js';
-import { viewReportes } from '../src/views/reportes.js';
+import { reportesCompleto as viewReportes } from './helpers/reportes.js';
 import { carForm, editarFichaAuto, saveCar } from '../src/forms/car.js';
 import { rankingFinanciacionesView } from '../src/forms/financiados-ui.js';
 import { valorLegible } from '../src/forms/historial-cambios-ui.js';

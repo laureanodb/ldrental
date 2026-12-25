@@ -6,7 +6,7 @@ import { settings, featureOculta, SYNC_KEYS, cargarSettingsServidor } from '../s
 import { FEATURES_TOGGLEABLES, FEATURES_OCULTAS_POR_DEFECTO } from '../src/constants.js';
 import { alerts } from '../src/calc.js';
 import { viewMas } from '../src/views/mas.js';
-import { viewReportes } from '../src/views/reportes.js';
+import { reportesCompleto as viewReportes } from './helpers/reportes.js';
 import { ajustesCard, guardarTodoAjustes } from '../src/views/shared.js';
 import { seccionCodigosFalla, codigoFallaForm, guardarCodigoFalla } from '../src/forms/auto-extra.js';
 import { driverForm } from '../src/forms/driver.js';

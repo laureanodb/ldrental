@@ -399,17 +399,19 @@ function seccionFlujoCaja() {
   '<div class="row between small" style="margin-top:8px"><span class="muted">Total esperado en 8 semanas</span><b>' + moneyUSD(totalUSD) + '</b></div></div>' : '');
 }
 
+// El puntaje del mes se guarda al abrir Reportes, en cualquier pestaña. Oculto: ni se muestra ni se guarda.
+function guardarIndiceDelMes() {
+  if (featureOculta('indiceSalud') || modoConsultaActivo()) return;
+  const mesActual = iso(today()).slice(0, 7), hist = settings.indiceSaludHistorial || [];
+  if (hist.some(x => x.mes === mesActual)) return;
+  const idx = indiceSaludFlota();
+  if (idx) saveSettings({ indiceSaludHistorial: hist.concat([{ mes: mesActual, score: idx.score }]).slice(-12) });
+}
 function seccionIndiceSalud() {
-  // Oculto: ni se muestra ni guarda el puntaje del mes.
   if (featureOculta('indiceSalud')) return '';
   const idx = indiceSaludFlota();
   if (!idx) return '';
   const color = idx.score >= 80 ? 'var(--ok)' : idx.score >= 55 ? 'var(--warn)' : 'var(--bad)';
-  const mesActual = iso(today()).slice(0, 7);
-  const hist = settings.indiceSaludHistorial || [];
-  if (!modoConsultaActivo() && !hist.some(x => x.mes === mesActual)) {
-    saveSettings({ indiceSaludHistorial: hist.concat([{ mes: mesActual, score: idx.score }]).slice(-12) });
-  }
   const ultimos = (settings.indiceSaludHistorial || []).slice(-6);
   return '<h2>Índice de salud de la flota</h2><div class="card">' +
   '<div class="row between" style="align-items:center"><span class="muted">Puntaje del mes</span><b style="font-size:26px;color:' + color + '">' + idx.score + '</b></div>' +
@@ -523,49 +525,29 @@ function seccionRangoPersonalizado() {
   (resultado || '<div class="small muted">Elegí las dos fechas para ver el total cobrado y gastado en ese rango.</div>');
 }
 
+// Cada sección va en una sola pestaña, y se dibuja solo la pestaña elegida.
+export const PESTANAS_REPORTES = [
+  ['plata', 'Plata', [seccionFlujoCajaReal, seccionFlujoCaja, seccionProyeccion, seccionProyeccionRentabilidad, seccionPasivosChofer]],
+  ['autos', 'Autos', [seccionIndiceSalud, seccionUtilizacion, seccionFlotaHistorica, seccionRentabilidad, seccionComparacionTipos, seccionPerdidaGanancia, seccionRoiAutos, seccionTablaComparativaAutos, seccionPlanRenovacion, seccionSiniestros, seccionVentaOptima, seccionSegmentoRentable]],
+  ['choferes', 'Choferes', [seccionSaludChoferes, seccionRankingMensual, seccionRentabilidadChofer, seccionComparativaChoferes, seccionTablaComparativaChoferes, seccionMultasChoferes, seccionSiniestrosChoferes, seccionProspectosPorCanal, seccionNps]],
+  ['gastos', 'Gastos', [seccionAlertasTendencia, seccionGastosPorCategoria, seccionGastosPorCategoriaReciente, seccionGastosFijos, seccionMantenimiento, seccionGastoRepuestos, seccionCostoTotalAuto, seccionMapaCalorGastos, seccionReclamosSeguro]],
+  ['mes', 'Mes', [seccionComparacionMensual, seccionGrafico, seccionRangoPersonalizado, seccionComparacionAnual, seccionResumenAnual]],
+];
+const pestanaReportes = k => PESTANAS_REPORTES.find(p => p[0] === k) || PESTANAS_REPORTES[0];
+export function verPestanaReportes(k) {
+  ui.repTab = pestanaReportes(k)[0];
+  window.render();
+  // En pantallas angostas las pestañas se deslizan: que la elegida quede a la vista.
+  const el = document.querySelector('#app .rep-tabs .on');
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 export function viewReportes() {
   if (!S.cars.length) return '<h1>Reportes</h1><p class="sub">Rentabilidad, comparativas y proyecciones</p><div class="card empty">Cargá autos y cobros para ver reportes acá.</div>';
+  guardarIndiceDelMes();
+  const [tab, , secciones] = pestanaReportes(ui.repTab);
   let h = '<div class="row between titulo-con-moneda"><h1>Reportes</h1>' + selectorMonedaVista() + '</div><p class="sub">Rentabilidad, comparativas y proyecciones</p>';
   if (canVerFinanzas()) h += '<div class="row" style="margin-bottom:14px"><button class="btn sec grow" onclick="descargarReporteEjecutivo()">Reporte en PDF</button><button class="btn sec grow" onclick="goMas(\'resultadomes\')">Resultado por mes</button></div>';
-  h += seccionIndiceSalud();
-  h += seccionAlertasTendencia();
-  h += seccionFlujoCajaReal();
-  h += seccionFlujoCaja();
-  h += seccionRangoPersonalizado();
-  h += seccionComparacionMensual();
-  h += seccionGrafico();
-  h += seccionFlotaHistorica();
-  h += seccionProyeccion();
-  h += seccionProyeccionRentabilidad();
-  h += seccionRentabilidad();
-  h += seccionGastosFijos();
-  h += seccionGastoRepuestos();
-  h += seccionPasivosChofer();
-  h += seccionComparacionTipos();
-  h += seccionRentabilidadChofer();
-  h += seccionPerdidaGanancia();
-  h += seccionRoiAutos();
-  h += seccionTablaComparativaAutos();
-  h += seccionResumenAnual();
-  h += seccionComparacionAnual();
-  h += seccionSaludChoferes();
-  h += seccionComparativaChoferes();
-  h += seccionTablaComparativaChoferes();
-  h += seccionGastosPorCategoria();
-  h += seccionGastosPorCategoriaReciente();
-  h += seccionReclamosSeguro();
-  h += seccionMapaCalorGastos();
-  h += seccionCostoTotalAuto();
-  h += seccionPlanRenovacion();
-  h += seccionMantenimiento();
-  h += seccionSiniestros();
-  h += seccionMultasChoferes();
-  h += seccionSiniestrosChoferes();
-  h += seccionRankingMensual();
-  h += seccionProspectosPorCanal();
-  h += seccionNps();
-  h += seccionUtilizacion();
-  h += seccionVentaOptima();
-  h += seccionSegmentoRentable();
-  return h;
+  h += '<div class="tabs venc-tabs rep-tabs" role="tablist">' + PESTANAS_REPORTES.map(([k, l]) => '<button class="tab' + (k === tab ? ' on' : '') + '" role="tab" aria-selected="' + (k === tab) + '" data-tab="' + k + '" onclick="verPestanaReportes(\'' + k + '\')">' + l + '</button>').join('') + '</div>';
+  return h + (secciones.map(f => f()).join('') || '<div class="card empty">No hay nada para mostrar en esta pestaña.</div>');
 }

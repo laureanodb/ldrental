@@ -15,7 +15,7 @@ const PESTANAS = {
   'mas/multas': 'Arriba, el total adeudado: las pendientes y las vencidas, sin las que están en descargo. Abajo, las multas agrupadas por auto con su subtotal, estado, tipo y responsable. "A cargo del chofer" muestra las que tienen un chofer asignado. Buscás por patente, acta o chofer; tildás varias y las marcás como pagadas de una vez; con Exportar bajás lo que ves. Las pendientes de hace más de un año aparecen con borde rojo. Si fue del chofer, podés descontársela de la cuenta o del depósito.',
   'mas/siniestros': 'Choques y robos: denuncia, fotos, presupuestos y quién paga. Desde acá armás la denuncia al seguro.',
   'mas/stock': 'Pañol: repuestos, insumos y herramientas. Cada uso descuenta del stock y avisa cuando hay que comprar.',
-  'mas/reportes': 'Rentabilidad por auto y por chofer, gastos por categoría y la evolución mes a mes.',
+  'mas/reportes': 'Cinco pestañas: Plata (lo que entra, lo que sale y lo que se espera), Autos, Choferes, Gastos y Mes (comparar meses, años o fechas).',
   'mas/resultadomes': 'Mes por mes: lo que entró, lo que salió en gastos de los autos, los gastos generales aparte y lo que quedó. Tocá un número para ver los cobros y gastos que lo forman. Es solo para mirar.',
   'mas/depositos': 'La plata de los choferes que tenés guardada, contrato por contrato: lo acordado, lo cobrado, lo que se aplicó a deudas o daños, lo que se devolvió y lo que queda. Tocá un número para ver los movimientos. Es solo para mirar.',
   'mas/ajustes': 'Datos de la empresa (nombre, logo, CUIT, teléfono), datos de pago, dólar y preferencias de la app. Cambiá lo que quieras y tocá "Guardar cambios" en la barra de abajo: guarda todo junto. Si te vas sin guardar, la app te pregunta.',
