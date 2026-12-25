@@ -74,6 +74,12 @@ describe('campos de fecha en pantalla', () => {
       expect(document.querySelectorAll('#modal .fecha-dma')).toHaveLength(campos.length);
     }
   });
+  it('en Registrar cobro la fecha se ve una sola vez, sin aclaración, y el valor sigue en AAAA-MM-DD', async () => {
+    payForm('af407'); await tic();
+    expect([al('p_fecha').textContent, val('p_fecha')]).toEqual(['19/12/2026', '2026-12-19']);
+    document.getElementById('p_fecha').value = '2026-10-04';
+    expect([al('p_fecha').textContent, val('p_fecha')]).toEqual(['04/10/2026', '2026-10-04']);
+  });
   it('se actualiza al elegir otra fecha, al cambiarla por código y al vaciarla', async () => {
     document.getElementById('app').innerHTML = '<label class="f"><input id="f" type="date"></label>'; await tic();
     const f = document.getElementById('f');

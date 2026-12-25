@@ -608,3 +608,41 @@ input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1
 .fila.explica>.btn{order:2;}
 .fila.explica>.explica-txt{order:3;flex-basis:100%;margin:0 0 6px;}
 .letra-vista button{min-width:0;padding:0 7px;font-weight:500;}
+
+/* Registrar cobro */
+.sheet h3.con-ayuda{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
+h3.con-ayuda>.ayuda-btn{margin-left:0;}
+.cobro-campos .two{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px;}
+.cobro-campos .two input{min-width:0;height:44px;}
+.cobro-campos label.f{margin-bottom:0;}
+/* Lo que se ve de un campo, dibujado encima y sin recibir toques: el que funciona (y guarda) es el campo de abajo. */
+label.f>.campo-vista{position:relative;display:block;margin:0;}
+.campo-ver,.campo-fecha>.fecha-dma{position:absolute;inset:1px;display:flex;align-items:center;gap:8px;margin:0;padding:0 11px;overflow:hidden;border-radius:7px;background:var(--card);color:var(--ink);font-size:16px;line-height:22px;font-weight:400;white-space:nowrap;pointer-events:none;}
+.campo-ver:empty,.campo-fecha>.fecha-dma:empty{display:none;}
+.campo-ver>.nombre{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.campo-ver>.ic{color:var(--muted);}
+.campo-monto>input,.campo-monto>.campo-ver{font-size:20px;font-weight:600;letter-spacing:-.022em;}
+.campo-monto>.campo-ver.largo{font-size:16px;}
+.campo-monto:focus-within>.campo-ver{display:none;}
+/* La fecha: día/mes/año sobre el campo. Mientras se escribe se ve el del navegador y la nuestra sube al lado del rótulo. */
+.campo-fecha>.ic{display:none;position:absolute;right:12px;top:50%;margin-top:-10px;color:var(--muted);pointer-events:none;}
+.campo-fecha:not(:focus-within)>.fecha-dma:not(:empty)~.ic{display:block;}
+.campo-fecha:focus-within>.fecha-dma{inset:-22px 0 auto auto;padding:0;background:none;color:var(--muted);font-size:12px;line-height:18px;}
+.cobro-info{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;margin-top:8px;font-size:13px;line-height:18px;color:var(--muted);}
+.cobro-info b{color:var(--ink);}
+.aviso-linea{margin:8px 2px;}
+.cobro-campos~.card,.cobro-campos~details.grupo{margin:8px 0 0;}
+.cobro-campos~.botones-pie{margin-top:12px;}
+/* Un grupo plegable en un solo renglón: el nombre y, a la derecha, qué tiene adentro. */
+details.grupo.en-linea>summary{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding-top:6px;padding-bottom:6px;}
+details.grupo.en-linea>summary>b{flex:none;}
+details.grupo.en-linea>summary>.muted{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+@media (min-width:1000px){.cobro-campos .two input{height:40px;}.campo-ver,.campo-fecha>.fecha-dma{font-size:14px;line-height:20px;}}
+/* Con la letra grande no entran dos números o dos campos lado a lado: van uno abajo del otro, sin partir montos. */
+@media (max-width:999px){
+  .letra-grande .grid.num-mes,.letra-grande .grid.num-hoy,.letra-grande .cobro-campos .two{grid-template-columns:minmax(0,1fr);}
+  .letra-grande .acciones{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .letra-grande .acciones>.btn:first-child{grid-column:1/-1;}
+  .letra-grande .chips.parejos{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .letra-grande .cobro-campos~.botones-pie>.btn{white-space:normal;}
+}

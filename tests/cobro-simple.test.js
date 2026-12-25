@@ -72,6 +72,29 @@ describe('qué queda a la vista', () => {
   });
 });
 
+describe('lo que se ve no cambia lo que se guarda', () => {
+  const visto = () => el('p_monto').nextElementSibling.textContent.replace(/\u00a0/g, ' ');
+  it('el monto se ve con signo y puntos, y el campo sigue con el número pelado', async () => {
+    payForm('a1');
+    for (const [v, t] of [['300000', '$ 300.000'], ['1500000', '$ 1.500.000'], ['1250.5', '$ 1.250,5'], ['950', '$ 950']]) { poner('p_monto', v); expect([el('p_monto').value, visto()]).toEqual([v, t]); }
+    for (const v of ['', 'abc', '300.000,50']) { poner('p_monto', v); expect([el('p_monto').value, visto()]).toEqual([v, '']); } // se ve lo escrito, tal cual
+    poner('p_monto', '100000'); expect(visto()).toBe('$ 100.000');
+    await savePay({});
+    expect(cobros()[0].monto).toBe(100000);
+  });
+  it('la cuota se ve en dólares y, si se cambia el tipo, en pesos', () => {
+    abrirFinanciado(); poner('p_monto', '250'); expect(visto()).toBe('US$ 250');
+    poner('p_tipo', 'seguro'); onPayTipo(); expect(visto()).toBe('$ 250');
+  });
+  it('el auto elegido se ve con su patente, y cambia con el select', () => {
+    payForm('a1'); poner('p_car', 'a2'); onPayCar();
+    expect([el('p_car').value, el('p_carVer').querySelector('.plate').textContent, el('p_carVer').querySelector('.nombre').textContent]).toEqual(['a2', 'BB222BB', 'Beto Ensayo']);
+  });
+  it('debajo del auto: cómo viene y cuánto paga por semana', () => {
+    payForm('a1'); expect(el('p_info').querySelector('.badge').textContent).toContain('Debe'); expect(el('p_info').textContent.replace(/\u00a0/g, ' ')).toContain('Alquiler semanal $ 100.000');
+  });
+});
+
 describe('mismos valores por defecto y eventos', () => {
   it('alquiler', () => {
     payForm('a1');

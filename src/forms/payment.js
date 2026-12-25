@@ -5,7 +5,10 @@ const APLICA = ['auto', 'multa', 'adelanto', 'cargo']; // los mismos de TIPOS_AP
 import { aplicacionDe, borrarAplicacion } from '../deposito-aplicado.js';
 import { S } from '../state.js';
 import { $, val, uid, iso, today, esc, money, moneyUSD, num1, fdate } from '../utils.js';
-import { isContract, calc, carById, driverName, metodoPreferidoChofer, montoSugeridoCobro, seguroPendiente, deudaPorTipo, textoDesglose } from '../calc.js';
+import { isContract, calc, carById, driverName, metodoPreferidoChofer, montoSugeridoCobro, seguroPendiente, deudaPorTipo, textoDesglose, plate, badge, badgeDeuda } from '../calc.js';
+import { icono } from '../iconos.js';
+import { alerta } from '../modulos.js';
+import { verMonto } from '../campo-monto.js';
 import { METODOS_PAGO } from '../constants.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save, remove } from '../data.js';
@@ -61,6 +64,7 @@ export function avisoDuplicadoCobro() {
 }
 export function avisoMontoCobro() {
   const auto = carById(val('p_car'));
+  pintarMonto();
   dolarSegunFecha();
   if (auto) pintarAnterior('p', auto, datosAnterior());
   avisoDuplicadoCobro();
@@ -71,7 +75,7 @@ export function avisoMontoCobro() {
   const tipo = val('p_tipo');
   if (c && monto && APLICA.includes(tipo)) {
     const pl = planAplicacion(c, monto, tipo);
-    el.style.display = '';
+    el.style.display = ''; el.className = 'small aviso-linea';
     el.innerHTML = pl.partes.length ? 'Se aplica a: <b>' + esc(textoPlan(pl)) + '</b>' + (pl.sobra > 0 ? '<div style="color:var(--bad)">Sobran ' + money(pl.sobra) + ': no hay más deuda de este tipo' + (tipo === 'multa' ? ' (las multas se pagan enteras)' : '') + '. Cambiá el monto o elegí Automático.</div>' : '')
       : '<span style="color:var(--bad)">' + (c.choferId ? 'No hay deuda de este tipo para aplicar.' : 'El auto no tiene chofer.') + '</span>';
     return;
@@ -85,9 +89,13 @@ export function avisoMontoCobro() {
   const ref = deuda > 0 ? deuda : semanal;
   const dif = monto - ref;
   el.style.display = '';
-  el.style.color = explicado ? 'var(--muted)' : 'var(--warn)';
-  el.textContent = (explicado ? '' : '⚠ ') + 'Corresponde ' + mon(ref) + (deuda > 0 ? ' (lo que debe)' : ' (semanal)') + ': estás cargando ' + mon(Math.abs(dif)) + (dif > 0 ? ' de más' : ' de menos') + '.' + (explicado ? '' : ' Si es a propósito, en "Más opciones" marcá "pago parcial" o "no coincide con el semanal".');
+  const corresponde = 'Corresponde ' + mon(ref) + (deuda > 0 ? ' (lo que debe)' : ' (semanal)'), diferencia = 'stás cargando ' + mon(Math.abs(dif)) + (dif > 0 ? ' de más' : ' de menos') + '.';
+  el.className = explicado ? 'small muted aviso-linea' : 'alerta';
+  if (explicado) el.textContent = corresponde + ': e' + diferencia;
+  else el.innerHTML = alerta(corresponde, 'E' + diferencia + ' Si es a propósito, en "Más opciones" marcá "pago parcial" o "no coincide con el semanal".');
 }
+const personaDelAuto = x => (x.choferId ? driverName(x.choferId) : x.vendido ? 'vendido (chofer anterior)' : 'sin chofer (chofer anterior)');
+let pintarMonto = () => {}; // vuelve a dibujar el monto con su signo (campo-monto.js)
 export function payForm(carId, comprobante) {
   if (!cobrosSeguidos.continuar) resetCobrosSeguidos();
   cobrosSeguidos.continuar = false;
@@ -102,16 +110,16 @@ export function payForm(carId, comprobante) {
   const siguiente = cobrosSeguidos.n ? cars.find(x => !cobrosSeguidos.hechos.includes(x.id) && calc(x).debt > 0) || cars.find(x => !cobrosSeguidos.hechos.includes(x.id)) : null;
   const c = cars.find(x => x.id === carId) || siguiente || cars[0];
   // Lo de todos los días va arriba; el resto sigue en el formulario, plegado, y se guarda igual aunque no se abra.
-  const h = '<h3>Registrar cobro' + (cobrosSeguidos.n ? ' <small class="muted">(' + (cobrosSeguidos.n + 1) + '°)</small>' : '') + '</h3>' +
+  const h = '<h3 class="con-ayuda"><span>Registrar cobro' + (cobrosSeguidos.n ? ' <small class="muted">(' + (cobrosSeguidos.n + 1) + '°)</small>' : '') + '</span></h3>' +
   (comprobante ? '<div class="card small" style="margin-bottom:10px">📎 Se adjunta el comprobante que subió ' + esc(driverName(comprobante.driverId) || 'el chofer') + ' el ' + fdate(comprobante.fecha) + '.<div id="p_ia" class="small muted" style="margin-top:4px"></div></div>' : '') +
-  '<label class="f"><span>Auto</span><select id="p_car" onchange="onPayCar()">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(x.choferId ? driverName(x.choferId) : x.vendido ? 'vendido (chofer anterior)' : 'sin chofer (chofer anterior)') + '</option>').join('') + '</select></label>' +
-  '<div class="small muted" id="p_info" style="margin:-4px 0 12px"></div>' +
-  '<div class="two"><label class="f"><span id="p_lblmonto">Monto</span><input id="p_monto" inputmode="decimal" oninput="avisoMontoCobro()"></label>' +
-  '<label class="f"><span>Fecha</span><input id="p_fecha" type="date" value="' + iso(today()) + '" onchange="avisoMontoCobro()"></label></div>' +
-  '<div id="p_anterior" class="card small" style="margin-bottom:10px;display:none"></div>' +
-  '<div id="p_montoAviso" class="small" style="margin:-6px 0 10px;display:none"></div>' +
-  '<div id="p_duplicado" class="small" style="margin:-6px 0 10px;color:var(--warn);display:none"></div>' +
-  '<details class="grupo" id="p_mas"><summary><b>Más opciones</b><span class="small muted">comprobante, repartir, tipo, método, km, nota</span></summary><div class="grupo-c">' +
+  '<div class="card cobro-campos"><label class="f"><span>Auto</span><span class="campo-vista"><select id="p_car" onchange="onPayCar()">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(personaDelAuto(x)) + '</option>').join('') + '</select><span class="campo-ver" id="p_carVer" aria-hidden="true"></span></span></label>' +
+  '<div class="cobro-info" id="p_info"></div>' +
+  '<div class="two"><label class="f"><span id="p_lblmonto">Monto</span><span class="campo-vista campo-monto"><input id="p_monto" inputmode="decimal" autocomplete="off" oninput="avisoMontoCobro()"><span class="campo-ver" aria-hidden="true"></span></span></label>' +
+  '<label class="f"><span>Fecha</span><span class="campo-vista campo-fecha"><input id="p_fecha" type="date" value="' + iso(today()) + '" onchange="avisoMontoCobro()">' + icono('calendario') + '</span></label></div></div>' +
+  '<div id="p_anterior" class="card small" style="display:none"></div>' +
+  '<div id="p_montoAviso" class="small aviso-linea" style="display:none"></div>' +
+  '<div id="p_duplicado" class="alerta" style="display:none"></div>' +
+  '<details class="grupo en-linea" id="p_mas"><summary><b>Más opciones</b><span class="small muted">Comprobante, método, nota…</span></summary><div class="grupo-c">' +
   (comprobante ? '' : '<label class="btn sec sm block filebtn" style="margin-bottom:4px">📷 Leer un comprobante (foto o PDF)<input id="p_compIn" type="file" accept="image/*,application/pdf" onchange="leerComprobanteCobro()"></label><div id="p_ia" class="small muted" style="margin-bottom:10px"></div>') +
   '<div class="small" style="margin:0 0 12px"><a class="tap" style="text-decoration:underline" onclick="cobroRepartidoForm(document.getElementById(\'p_car\').value)">¿Una transferencia con varias cosas? Repartila en partes (semana, depósito, adelanto, otras deudas, multas)</a></div>' +
   '<div id="p_pesosBox" class="card small" style="display:none;margin-bottom:10px">' +
@@ -127,7 +135,9 @@ export function payForm(carId, comprobante) {
   '<label class="f"><span>Nota</span><input id="p_nota" oninput="avisoDuplicadoCobro()"></label></div></details>' +
   '<div class="botones-pie"><button class="btn" onclick="savePay(this)">Guardar cobro</button><button class="btn sec" onclick="savePay(this,true)" title="Guarda este cobro y abre otro con la misma fecha y método">Guardar y cargar otro</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +
   (cobrosSeguidos.n ? '<div class="small muted" style="margin-top:8px">Llevás ' + cobrosSeguidos.n + ' cobro' + (cobrosSeguidos.n === 1 ? '' : 's') + ' cargado' + (cobrosSeguidos.n === 1 ? '' : 's') + ' seguidos: ' + esc(cobrosSeguidos.resumen.join(', ')) + '</div>' : '');
-  openModal(h); onPayCar();
+  openModal(h);
+  pintarMonto = verMonto($('#p_monto'), () => (val('p_tipo') === 'cuota' ? 'US$' : '$'));
+  onPayCar();
   if (cobrosSeguidos.fecha) { $('#p_fecha').value = cobrosSeguidos.fecha; $('#p_metodo').value = cobrosSeguidos.metodo; avisoMontoCobro(); }
   if (comprobante) leerComprobanteEnCobro(comprobante.id);
 }
@@ -283,7 +293,11 @@ export function onPayCar() {
   const optDep = [...$('#p_tipo').options].find(o => o.value === 'deposito');
   if (optDep) optDep.hidden = c.tipo !== 'alquiler';
   $('#p_lblmonto').textContent = c.tipo === 'financiado' && !ajeno ? 'Monto (en dólares)' : 'Monto';
-  $('#p_info').textContent = ajeno ? (driverName(quienSubio()) || 'El chofer') + ' ya no tiene este auto: el pago va a su contrato cerrado.' : !c.choferId ? 'Hoy no tiene chofer. El pago se imputa al saldo del chofer anterior que elijas.' : (c.tipo === 'financiado' && !c.registrarPagosEnApp ? 'Los pagos de este financiado se siguen en otra app. ' : i.debt > 0 ? 'Debe ' + mon(i.debt) + ' (' + num1(i.late) + ' semanas). ' : 'Está al día. ') + (c.tipo === 'alquiler' ? 'Alquiler semanal: ' + mon(c.monto) : esMensual(c) ? 'Cuota mensual: ' + mon(montoMensual(c)) : 'Cuota semanal: ' + mon(c.monto)) + '.';
+  $('#p_carVer').innerHTML = plate(c.patente) + '<span class="nombre">' + esc(personaDelAuto(c)) + '</span>' + icono('abajo');
+  const aviso = ajeno ? (driverName(quienSubio()) || 'El chofer') + ' ya no tiene este auto: el pago va a su contrato cerrado.' : !c.choferId ? 'Hoy no tiene chofer. El pago se imputa al saldo del chofer anterior que elijas.' : '';
+  const debe = i.debt > 0 ? badgeDeuda('Debe ' + mon(i.debt) + ' · ' + num1(i.late) + ' sem.', i.late) : badge('ok', 'Al día');
+  $('#p_info').innerHTML = aviso ? esc(aviso) : (c.tipo === 'financiado' && !c.registrarPagosEnApp ? '<span>Los pagos de este financiado se siguen en otra app.</span>' : debe) +
+    '<span>' + (c.tipo === 'alquiler' ? 'Alquiler semanal' : esMensual(c) ? 'Cuota mensual' : 'Cuota semanal') + ' <b>' + mon(esMensual(c) ? montoMensual(c) : c.monto) + '</b></span>';
   const metodoHabitual = metodoPreferidoChofer(c.choferId);
   if (metodoHabitual) $('#p_metodo').value = metodoHabitual;
   if (document.getElementById('p_pesos')) { $('#p_pesos').value = ''; monedaCobro('USD'); }
