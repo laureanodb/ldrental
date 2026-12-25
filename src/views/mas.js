@@ -118,6 +118,9 @@ export const HERRAMIENTAS_AVANZADAS = new Set([
 ]);
 // Se abren desde "Para corregir" (al pie, "Las pantallas de siempre"): no van en el menú, pero su dirección sigue andando.
 export const EN_PARA_CORREGIR = new Set(['revisarDatosView', 'goMas:saluddatos', 'datosFaltantesView', 'revisarTramosView', 'revisarDepositosView']);
+// No van en el menú, pero su función sigue y sus direcciones también: el glosario se abre desde la ayuda ("?"),
+// la práctica desde el ingreso y las novedades salen solas cuando hay una versión nueva.
+export const FUERA_DEL_MENU = new Set(['glosarioView', 'entrarPractica', 'mostrarNovedades']);
 export const PARA_ORDENAR_DATOS = new Set([
   'historialImportarView', 'reclasificarCompradoresView', 'asignarMultasView', 'inicioContratosView', 'deudasCeroView', 'corregirMontosView',
   'revisarInstalacion', 'erroresView', 'cargasBotView',
@@ -134,7 +137,7 @@ function grupo(titulo, items, plegado, aviso) {
   const visibles = [];
   items.forEach(x => {
     const f = fnDe(x[1]);
-    if (EN_PARA_CORREGIR.has(f)) { tarjeta(x[0], x[1], x[3]); return; } // solo registra su dirección
+    if (EN_PARA_CORREGIR.has(f) || FUERA_DEL_MENU.has(f)) { tarjeta(x[0], x[1], x[3]); return; } // solo registra su dirección
     if (!ordenando && PARA_ORDENAR_DATOS.has(f)) { menu.ordenar.push(x.slice(0, 4)); return; }
     if (HERRAMIENTAS_AVANZADAS.has(f) && !verHerramientasAvanzadas()) { tarjeta(x[0], x[1], x[3]); menu.ocultas++; return; } // escondida, pero su dirección sigue andando
     visibles.push(x);

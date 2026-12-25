@@ -4,8 +4,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { S, ui } from '../src/state.js';
 import { tocarDatos } from '../src/memo.js';
 import { settings } from '../src/settings.js';
-import { viewMas, PAGINAS_MAS, mostrarHerramientasAvanzadas, HERRAMIENTAS_AVANZADAS, filtrarMas } from '../src/views/mas.js';
+import { viewMas, PAGINAS_MAS, mostrarHerramientasAvanzadas, HERRAMIENTAS_AVANZADAS, filtrarMas, ejecutarAccionMas } from '../src/views/mas.js';
 import { recordarGrupo } from '../src/forms/grupos.js';
+import { ayudaPantalla, glosarioView } from '../src/ayuda.js';
+import { entrarPractica } from '../src/practica.js';
+import { mostrarNovedades } from '../src/changelog.js';
 
 const textos = html => { const d = document.createElement('div'); d.innerHTML = html; return [...d.querySelectorAll('.mas-item')].map(x => x.textContent.replace('›', '').trim()); };
 
@@ -90,11 +93,43 @@ describe('Más: menú simple', () => {
     const dentro = plegados().flatMap(g => [...g.querySelectorAll('.mas-item')]).map(x => x.getAttribute('onclick'));
     ["goMas('mantenimiento')", 'kmSemanaForm()', "goMas('siniestros')", 'importarSegurosForm()', 'autosParadosView()',
       "goMas('cruce')", 'contadorForm()', 'cargarDeudaForm()', 'arcaForm()', 'cierreMesView()', "goMas('resultadomes')", "goMas('depositos')",
-      'protocoloEmergenciaForm()', 'glosarioView()', 'entrarPractica()', 'mostrarNovedades()', 'mensajeATodosForm()', 'portalAjustesForm()',
+      'protocoloEmergenciaForm()','mensajeATodosForm()', 'portalAjustesForm()',
       'aprobacionesView()', "goMas('backup')", 'usuariosView()', 'auditoriaView()', 'papeleraView()',
       'historialImportarView()', 'corregirMontosView()', 'erroresView()'].forEach(a => expect([a, dentro.filter(x => x.endsWith(a)).length]).toEqual([a, 1]));
     expect(PAGINAS_MAS.get('cierre-de-mes')).toBe('cierreMesView()');
     expect(PAGINAS_MAS.get('gastos-generales')).toBe('gastosGeneralesView()');
+  });
+
+  it('Glosario, Modo práctica y Novedades no están en el menú, ni con todo a la vista ni buscando', () => {
+    for (const todo of [false, true]) {
+      mostrarHerramientasAvanzadas(todo); dibujar();
+      const acciones = [...document.querySelectorAll('.mas-item')].map(x => x.getAttribute('onclick'));
+      for (const f of ['glosarioView', 'entrarPractica', 'mostrarNovedades']) expect([f, acciones.filter(a => a.includes(f)).length]).toEqual([f, 0]);
+      filtrarMas('glosario');
+      expect([...document.querySelectorAll('.mas-item')].filter(x => x.style.display !== 'none')).toEqual([]);
+      filtrarMas('');
+      const pie = [...document.querySelectorAll('.mas-pie button')].find(b => b.textContent === 'Cómo usar la app');
+      expect(pie.getAttribute('onclick')).toContain('recorridoApp(true)');
+    }
+  });
+
+  it('las funciones siguen existiendo y las direcciones del glosario y las novedades abren su ventana', () => {
+    [glosarioView, entrarPractica, mostrarNovedades].forEach(f => expect(typeof f).toBe('function'));
+    const previas = { glosarioView: window.glosarioView, mostrarNovedades: window.mostrarNovedades };
+    Object.assign(window, { glosarioView, mostrarNovedades });
+    try {
+      PAGINAS_MAS.clear(); dibujar();
+      expect(ejecutarAccionMas(PAGINAS_MAS.get('glosario'))).toBe(true);
+      expect(document.querySelector('#modal h3').textContent).toContain('Glosario');
+      expect(ejecutarAccionMas(PAGINAS_MAS.get('novedades-de-la-app'))).toBe(true);
+      expect(document.querySelector('#modal h3').textContent).toContain('Novedades');
+    } finally { Object.assign(window, previas); }
+  });
+
+  it('el glosario se abre desde la ayuda ("?")', () => {
+    ayudaPantalla();
+    const b = [...document.querySelectorAll('#modal button')].find(x => x.textContent === 'Glosario');
+    expect(b.getAttribute('onclick')).toBe('glosarioView()');
   });
 
   it('con todo a la vista, cada herramienta avanzada está en un grupo plegado', () => {
