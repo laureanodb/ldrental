@@ -6,7 +6,7 @@ const KEY_FILTROS = 'ld-filtros', KEY_INICIO = 'ld-inicio';
 const FILTROS = ['filterCar', 'showVendidos', 'showInactivos', 'showProspectos', 'mantProveedor', 'mantDesde', 'mantHasta', 'mantAuto', 'mantItem', 'mantTipo', 'mantOrden',
   'ordenAutos', 'ordenChoferes', 'filtroAutoTipo', 'filtroChofer', 'filtroSinLlave', 'filtroCobrosMetodo', 'muAuto', 'muEstado', 'muOrden', 'siAuto', 'siEstado', 'siOrden',
   'stockCat', 'stockSoloBajo', 'panolTipo', 'panolUbicacion', 'panolValuacion', 'otFiltro', 'tableroOrden', 'ordenCompChoferes', 'ordenCompAutos'];
-export const PANTALLAS_INICIO = [['panel', 'Panel'], ['cobros', 'Cobros'], ['autos', 'Autos'], ['choferes', 'Choferes'], ['venc', 'Vencimientos'], ['stock', 'Pañol'], ['tablero', 'Tablero semanal']];
+export const PANTALLAS_INICIO = [['panel', 'Inicio'], ['cobros', 'Cobros'], ['autos', 'Flota'], ['choferes', 'Choferes'], ['venc', 'Vencimientos'], ['stock', 'Pañol'], ['tablero', 'Tablero semanal']];
 
 let ultimo = '';
 export function cargarPreferencias() {

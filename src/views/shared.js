@@ -98,7 +98,7 @@ export function ajustesCard() {
   '<div class="two"><label class="f"><span>Aviso urgente (días)</span><input id="a_warn" inputmode="numeric" value="' + settings.avisoWarn + '"></label>' +
   '<label class="f"><span>Aviso próximo (días)</span><input id="a_soft" inputmode="numeric" value="' + settings.avisoSoft + '"></label></div>' +
   '</div>' +
-  '<div class="card"><div class="small muted" style="margin-bottom:10px">Elegí qué indicadores mostrar arriba en el Panel.</div>' +
+  '<div class="card"><div class="small muted" style="margin-bottom:10px">Elegí qué indicadores mostrar arriba en Inicio.</div>' +
   PANEL_KPIS.map(x => '<label class="chk"><input type="checkbox" class="a_kpi" value="' + x[0] + '"' + (settings.panelKpis.includes(x[0]) ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') +
   '</div>' +
   pushCard() +
@@ -358,13 +358,14 @@ function detalleGrupo(a) {
   }).join('');
   return '<details class="small muted" onclick="event.stopPropagation()" style="margin-top:2px"><summary style="cursor:pointer">Ver ' + n + ' ' + etiqueta + '</summary>' + lineas + '</details>';
 }
-export function alertRow(a, conCasilla) {
+// `color`: el del semáforo de Vencimientos (bad, warn u ok). Sin él, el del aviso.
+export function alertRow(a, conCasilla, color) {
   const open = a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'proveedor' ? "proveedoresView('" + a.id + "')" : a.kind === 'recordatorio' ? "recordatoriosView('" + a.id + "')" : a.kind === 'repuesto' ? "repuestoForm('" + a.id + "')" : a.kind === 'sistema' ? "go('cobros')" : "driverForm('" + a.id + "')";
   const enTramite = isEnTramite(a.key);
-  const vencCls = a.d < 0 ? ' alert-vencida' : (a.d <= 7 ? ' alert-proxima' : '');
+  const vencCls = (color ? color === 'bad' : a.d < 0) ? ' alert-vencida' : (color ? color === 'warn' : a.d <= 7) ? ' alert-proxima' : '';
   const detalle = a.grupo && a.grupo.length > 1 ? detalleGrupo(a) : '';
   return '<div class="card row' + vencCls + '">' + (conCasilla ? '<input type="checkbox" class="al-sel" data-key="' + esc(a.key) + '" aria-label="Elegir este aviso" style="flex:none;margin-right:8px" onchange="contarAvisosSel()">' : '') + '<div class="grow tap" onclick="' + open + '"><div>' + esc(a.who) + '</div><div class="small muted">' + esc(a.sub) + '</div>' + detalle + '</div>' +
-  '<div class="right">' + badge(a.cls, a.t) + (enTramite ? ' ' + badge('info', 'En trámite') : '') + fechaDeAviso(a) +
+  '<div class="right">' + badge(color || a.cls, a.t) + (enTramite ? ' ' + badge('info', 'En trámite') : '') + fechaDeAviso(a) +
   '<div style="margin-top:4px;display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">' +
   '<button class="btn sec sm" onclick="toggleEnTramite(\'' + esc(a.key) + '\')">' + (enTramite ? 'Quitar trámite' : 'En trámite') + '</button>' +
   '<button class="btn sec sm" onclick="snoozeAlert(\'' + esc(a.key) + '\')">Posponer</button></div></div></div>';

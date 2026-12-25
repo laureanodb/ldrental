@@ -164,7 +164,7 @@ export function alertasPatente() {
     const key = 'patente:' + c.id + ':' + u.fecha;
     if (isSnoozed(key)) return;
     const d = u.vencimiento ? days(today(), parse(u.vencimiento)) : 10;
-    out.push({ who: c.patente || 'Auto', sub: 'Deuda de patente', kind: 'car', id: c.id, key, d, cls: d < 0 ? 'bad' : d <= 7 ? 'warn' : 'soft', t: 'Debe ' + money(u.monto) + (u.vencimiento ? (d < 0 ? ' · venció el ' : ' · vence el ') + fdate(u.vencimiento) : ''), accion: 'consultaPatenteView()' });
+    out.push({ who: c.patente || 'Auto', sub: 'Deuda de patente', kind: 'car', id: c.id, key, d, sinFecha: !u.vencimiento, cls: d < 0 ? 'bad' : d <= 7 ? 'warn' : 'soft', t: 'Debe ' + money(u.monto) + (u.vencimiento ? (d < 0 ? ' · venció el ' : ' · vence el ') + fdate(u.vencimiento) : ''), accion: 'consultaPatenteView()' });
   });
   const p = pendientes();
   if (p.length) {

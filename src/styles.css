@@ -382,8 +382,22 @@ nav .nav-x{display:none;}
 .desliza-acc .btn{min-height:36px;}
 .desliza-mas{width:36px;padding:0 !important;font-size:18px;line-height:1;}
 @media (prefers-reduced-motion:reduce){.desliza .desliza-fila{transition:none;}}
-/* Celular: Choferes vive en Más; mientras se ve Choferes, "Más" queda marcado */
-@media (max-width:999px){nav button.on-celu{color:var(--ink);font-weight:500;}nav button.on-celu::before{content:"";position:absolute;top:-7px;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--ink);}}
+/* Barra de abajo del celular: 5 botones iguales, de 52px de alto (más que los 44 que hacen falta para el dedo).
+   Cobros y Multas viven en Más; mientras se ven, "Más" queda marcado (on-celu). */
+@media (max-width:999px){
+  nav{padding:4px calc(4px + env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) calc(4px + env(safe-area-inset-left,0px));}
+  nav button{min-width:44px;min-height:52px;padding:4px 0;justify-content:center;gap:3px;touch-action:manipulation;}
+  nav button .nl{font-size:11px;line-height:14px;font-weight:500;white-space:nowrap;letter-spacing:-.01em;}
+  nav button.on,nav button.on-celu{color:var(--accent);}
+  nav button.on .nl,nav button.on-celu .nl{font-weight:700;}
+  nav button.on::before,nav button.on-celu::before{content:"";position:absolute;top:-5px;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--accent);}
+}
+@media (max-width:350px){nav button .nl{font-size:10px;}}
+/* Pestañas de Vencimientos: con el contador y altura para el dedo */
+.venc-tabs .tab{min-height:44px;}
+.venc-tabs .n{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:9px;background:var(--subtle);color:var(--ink-2);font-size:12px;line-height:18px;text-align:center;}
+.venc-tabs .tab.on .n{background:var(--primary-ink);color:var(--primary);}
+#list>details.grupo{margin-bottom:8px;}
 /* Errores de validación debajo de cada campo */
 .err-campo{color:var(--debt);font-size:12px;line-height:16px;margin:-8px 0 10px;}
 .err-campo:empty{display:none;}
