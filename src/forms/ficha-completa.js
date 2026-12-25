@@ -52,8 +52,8 @@ export function fichaCompletaCard(L) {
   if (!faltan.length) return '';
   const porSeccion = {};
   faltan.forEach(x => { (porSeccion[x[2]] = porSeccion[x[2]] || []).push(x[0]); });
-  return '<details class="card" style="margin-bottom:10px"><summary class="row between" style="gap:10px;cursor:pointer"><span class="small">Ficha completa <b style="color:' + color(p) + '">' + p + '%</b></span>' + barra(p) +
-    '<span class="small muted">' + faltan.length + (faltan.length === 1 ? ' dato' : ' datos') + ' por cargar</span></summary>' +
+  return '<details class="card ficha-completa" style="margin-bottom:10px"><summary><div class="row between" style="gap:10px"><span class="small">Ficha completa <b style="color:' + color(p) + '">' + p + '%</b></span>' +
+    '<span class="small muted" style="white-space:nowrap">' + faltan.length + (faltan.length === 1 ? ' dato' : ' datos') + ' por cargar ›</span></div><div style="margin-top:8px">' + barra(p) + '</div></summary>' +
     Object.entries(porSeccion).map(([sec, L2]) => '<div class="small" style="margin-top:6px"><span class="muted">' + esc(sec) + ':</span> ' + L2.map(esc).join(' · ') + '</div>').join('') + '</details>';
 }
 
