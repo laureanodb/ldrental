@@ -9,6 +9,7 @@ import { calc, driverName, badge } from '../calc.js';
 import { esMensual, montoMensual, cuotasMensuales, totalPlan, cargosFinanciados, cargoVencido } from '../financiados.js';
 import { cotizacion } from '../dolar.js';
 import { compraDelAuto } from '../moneda-ui.js';
+import { camposKuotta, lineaKuotta } from '../kuotta-ui.js';
 import { INCOMPLETO } from '../../supabase/functions/_shared/rentabilidad.js';
 
 const carDe = id => de('cars', 'id', id)[0];
@@ -24,7 +25,8 @@ export function camposFinanciado(c) {
     '<label class="chk" style="margin-top:10px"><input type="checkbox" id="c_regpagos"' + (c.registrarPagosEnApp ? ' checked' : '') + ' onchange="onRegistrarPagos()"><span>Registrar pagos en esta app</span></label>' +
     '<div class="small muted" id="c_regpagos_ayuda" style="margin:-4px 0 8px">Los pagos de este financiado se siguen en otra app. Mientras esto esté apagado, acá no se calcula deuda ni atraso.</div>' +
     '<label class="f" id="c_regpagosdesde_box" style="' + (c.registrarPagosEnApp ? '' : 'display:none') + '"><span>Registrar pagos desde <small>opcional</small></span><input id="c_regpagosdesde" type="date" value="' + esc(c.registrarPagosDesde || '') + '"></label>' +
-    '<div class="small muted" id="c_regpagosdesde_ayuda" style="' + (c.registrarPagosEnApp ? '' : 'display:none') + 'margin:-4px 0 8px">Si ponés una fecha, la deuda cuenta solo las cuotas que vencen ese día o después. Los cobros ya cargados no se borran.</div></div>';
+    '<div class="small muted" id="c_regpagosdesde_ayuda" style="' + (c.registrarPagosEnApp ? '' : 'display:none') + 'margin:-4px 0 8px">Si ponés una fecha, la deuda cuenta solo las cuotas que vencen ese día o después. Los cobros ya cargados no se borran.</div>' +
+    camposKuotta(c) + '</div>';
 }
 export function onRegistrarPagos() {
   const chk = document.getElementById('c_regpagos'); if (!chk) return;
@@ -133,6 +135,6 @@ export function rankingFinanciacionesView() {
       (x.puesto ? '<div class="small muted">Pusiste ' + moneyUSD(x.puesto) + ' · vas a cobrar ' + moneyUSD(x.total) + ' · cada US$ 1 rinde US$ ' + num1(1 + x.porDolar) + '</div>' +
         (x.recuperado == null ? '' : '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;margin:6px 0"><div style="width:' + Math.min(100, Math.round(x.recuperado)) + '%;height:100%;background:' + (x.recuperado >= 100 ? 'var(--ok)' : 'var(--accent)') + '"></div></div>') +
         '<div class="small muted">' + (x.recuperado == null ? INCOMPLETO : 'Recuperado ' + Math.round(x.recuperado) + '%') + ' · plan ' + x.transcurrido + '% transcurrido' + (x.c.registrarPagosEnApp && x.deuda > 0 ? ' · debe ' + moneyUSD(x.deuda) : '') + '</div>'
-        : '<div class="small muted">Cargá en el contrato del auto cuánto pusiste en dólares.</div>') + '</div>').join('') : '<div class="card empty">No hay autos financiados.</div>') +
+        : '<div class="small muted">Cargá en el contrato del auto cuánto pusiste en dólares.</div>') + lineaKuotta(x.c) + '</div>').join('') : '<div class="card empty">No hay autos financiados.</div>') +
     '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>');
 }

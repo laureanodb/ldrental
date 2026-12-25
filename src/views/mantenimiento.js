@@ -44,10 +44,10 @@ function seccionAgendaSemana() {
   if (!rows.length) return '';
   const vencidos = rows.filter(x => x.e.cls === 'bad');
   const proximos = rows.filter(x => x.e.cls === 'warn');
-  const fila = x => '<div class="card row tap" onclick="mantenimientoForm(\'' + x.c.id + '\',null,\'' + esc(x.p.item) + '\')"><div class="grow"><div>' + esc(x.c.patente) + ' <span class="small muted">' + esc(x.p.label || x.p.item) + '</span></div></div>' + badge(x.e.cls, textoRestante(x.e)) + '</div>';
+  const fila = x => '<div class="card row tap" onclick="mantenimientoForm(\'' + x.c.id + '\',null,\'' + esc(x.p.item) + '\')"><div class="grow"><div>' + esc(x.c.patente) + ' <span class="small muted">' + esc(x.p.label || x.p.item) + '</span></div>' + (x.e.km && x.e.km.fechaEstimada ? '<div class="small muted">Por los km, tocaría cerca del ' + fdate(x.e.km.fechaEstimada) + '</div>' : '') + '</div>' + badge(x.e.cls, textoRestante(x.e)) + '</div>';
   let h = '<h2>Agenda de mantenimiento</h2><div class="small muted" style="margin-bottom:8px">Todo lo vencido o por vencer pronto en toda la flota, para coordinar con los talleres de una vez.</div>';
   if (vencidos.length) h += '<div class="sec-t">Vencido</div>' + vencidos.map(fila).join('');
-  if (proximos.length) h += '<div class="sec-t">Por vencer pronto</div>' + proximos.map(fila).join('');
+  if (proximos.length) h += '<div class="sec-t">Toca pronto</div>' + proximos.map(fila).join('');
   return h;
 }
 function seccionGastoExcesivo() {

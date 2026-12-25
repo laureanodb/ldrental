@@ -54,7 +54,8 @@ import { IMAGENES, MAX_BYTES, REGLAS, aBase64, adjuntoIA } from '../_shared/leer
 import { ARCHIVO, limpiarArchivo } from '../_shared/leer-comprobante.js';
 import { accionCobro, armarCobro, buscarCobroDuplicado, cobroDeAccion, cobrosCargados, elegirChofer, esElPagador, montoExplicito, paginaDeFilas, palabrasDeNombre } from '../_shared/cobro-foto.js';
 import { accionGasto, armarGasto, armarIdAccion, buscarDuplicado, descripcionDeTexto, diceGasto, elegirAuto, gastoDeAccion, idDeGasto, leerPeriodo, montoDeTexto, paginaDeAutos, patenteEscrita } from '../_shared/gasto-foto.js';
-import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCategoriaFija, esEstimado, esSeguroRecuperable, mesesDelGasto, textoMeses } from '../_shared/gastos-vigentes.js';
+import { analizarGastos, camposPeriodo, cargosDeSeguro, choferDelSeguro, esCategoriaFija, esEstimado, esSeguroRecuperable, gastosVigentes, mesesDelGasto, textoMeses } from '../_shared/gastos-vigentes.js';
+import { gastoFueraDeLoNormal, textoGastoRaro } from '../_shared/gasto-raro.js';
 import { MINUTOS_SESION, NOMBRE_TIPO, diceListo, esOtroComando, estadoSesion, fotosDeSesion, fotosDeTipo, hablaDeEntrega, idSesion, nombreFoto, pideSesion, pideVerFotos, rutaFoto } from '../_shared/fotos-entrega.js';
 import { desdeImpago, mensajePlantilla, textoRecordatorio } from '../_shared/recordatorio.js';
 import { leerTabla } from '../_shared/leer-tabla.js';
@@ -64,6 +65,8 @@ import { anotarEnServidor, conLimite, leerAntes } from '../_shared/historial-cam
 import { HORAS_DESHACER, diceNo, diceSi, estadoParte, idCargas, marcarDeshecha, parteDeCambio, pideDeshacer, preguntaVigente, revertir, sumarCarga, ultimaCarga } from '../_shared/deshacer-carga.js';
 import { DIAS_PAPELERA, sumarAPapelera } from '../_shared/papelera.js';
 import { mesCerradoDe } from '../_shared/mes-cerrado.js';
+import { textoKuotta, totalesKuotta } from '../_shared/kuotta.js';
+import { estadoDelPlan } from '../_shared/km-recorridos.js';
 import { INCOMPLETO, NOMBRE_CATEGORIA, compararNetos, enPeriodo, filaTablero, peorNetoPrimero, prepararRentabilidad, sumarNetos, textoPago } from '../_shared/rentabilidad.js';
 import { cotizador, esEnDolares, leerSerie, nombreCotizacion, sumarPorMoneda, textoMonedas, urlSerieDolar } from '../_shared/dolar.js';
 import { normalizarTelAR } from '../_shared/telefono.js';
@@ -447,17 +450,8 @@ function vs(f: string, hoy: string): any {
   if (d <= AVISO_SOFT) return { d, cls: 'soft' };
   return { d, cls: 'ok' };
 }
-function estadoPlanItem(c: any, p: any, hoy: string): any {
-  const km = +c.km || 0;
-  let restanteKm: number | null = null, restanteDias: number | null = null;
-  if (p.intervaloKm) restanteKm = (+p.ultimoKm || 0) + (+p.intervaloKm) - km;
-  if (p.intervaloMeses && p.ultimaFecha) restanteDias = dias(hoy, sumarMeses(p.ultimaFecha, +p.intervaloMeses));
-  let cls = 'ok';
-  if ((restanteKm != null && restanteKm <= 0) || (restanteDias != null && restanteDias <= 0)) cls = 'bad';
-  else if ((restanteKm != null && restanteKm <= 1000) || (restanteDias != null && restanteDias <= AVISO_WARN)) cls = 'warn';
-  else if ((restanteKm != null && restanteKm <= 3000) || (restanteDias != null && restanteDias <= AVISO_SOFT)) cls = 'soft';
-  return { cls, restanteKm, restanteDias };
-}
+// La misma cuenta que la app: odómetro y registro de km recorridos (_shared/km-recorridos.js).
+const estadoPlanItem = (c: any, p: any, hoy: string): any => estadoDelPlan(c, p, hoy, { warn: AVISO_WARN, soft: AVISO_SOFT });
 function textoRestante(e: any): string {
   if (e.cls === 'ok') return 'al día';
   if (e.cls === 'bad') return 'vencido';
@@ -539,6 +533,10 @@ async function cargarDolar(D: any, hoy: string): Promise<void> {
     if (s) { D.cotizar = cotizador(s.datos, cfg.dolarPrecio); D.sinDolar = false; }
   } catch (e) { console.log('No se pudo leer qué dólar usar:', String(e)); }
 }
+// Los totales de Kuotta de un financiado (cargados a mano en la app), en un renglón. Vacío si no tiene.
+function lineaKuotta(D: any, c: any): string { const t = totalesKuotta(c, D.cotizar); return t ? textoKuotta(t, dosMonedas) : ''; }
+// El dólar se pide solo si alguno de estos autos los tiene.
+async function dolarParaKuotta(D: any, L: any[], hoy: string): Promise<void> { if (L.some(c => totalesKuotta(c, null))) await cargarDolar(D, hoy); }
 function notaSinDolar(D: any, falta: boolean): string | null { return D.sinDolar && falta ? '\n💵 No pude traer el dólar de cada día: lo que falta va en pesos. Probá de nuevo en un rato.' : null; }
 // Un cobro, gasto o service nuevo guarda la cotización de su día, igual que en la app. Si no hay una segura, no guarda nada.
 async function conCotizacion(D: any, o: any, hoy: string): Promise<any> {
@@ -547,6 +545,15 @@ async function conCotizacion(D: any, o: any, hoy: string): Promise<any> {
   if (o.fecha === hoy && manual > 0) return Object.assign(o, { cotizacionDia: manual, cotizacionDiaNombre: 'Dólar fijado a mano: ' + pesos(manual) });
   const c = D.cotizar(o.fecha);
   return c && c.firme ? Object.assign(o, { cotizacionDia: c.valor, cotizacionDiaNombre: nombreCotizacion(cfg.tipoDolar || 'blue', cfg.dolarPrecio, c) }) : o;
+}
+// La advertencia de un gasto mucho más alto que lo habitual, para sumar a la confirmación ('' si no hay o no se puede
+// comparar). Misma regla que la app. Antes hay que llamar a cargarDolar.
+function avisoGastoRaro(D: any, x: any, mes: any, meses: any, hoy: string): string {
+  const g = Object.assign({}, x, camposPeriodo(x, mes, meses));
+  const manual = +(D.dolarCfg || {}).dolarManual || 0;
+  if (g.fecha === hoy && manual > 0) g.cotizacionDia = manual;
+  const r = gastoFueraDeLoNormal(gastosVigentes(D.gastos), g, D.cotizar);
+  return r ? textoGastoRaro(r, dosMonedas(r.usd, r.ars)) + ' Revisá el monto antes de registrarlo.' : '';
 }
 function lineaPesosDolares(x: { ars: number; usd: number }): string { return !x.ars && x.usd ? dolares(x.usd) : pesos(x.ars) + (x.usd ? ' + ' + dolares(x.usd) : ''); }
 // Los gastos de toda la flota en un período, con los generales. Los de un auto salen de rentabilidadAuto.
@@ -1101,7 +1108,8 @@ function financiados(D: any, hoy: string): string {
   const lineas = L.map((c: any) => {
     const i = calc(D, c, hoy); saldoTotal += i.saldo || 0;
     const pagos = c.registrarPagosEnApp ? (' · saldo ' + dolares(i.saldo || 0) + (i.debt > 0 ? ' · debe ' + dolares(i.debt) : ' · al día')) : ' · pagos en otra app';
-    return '• ' + c.patente + ' ' + nombreChofer(D, c.choferId) + ': cuota ' + Math.min(i.weeks, +c.cuotas || i.weeks) + (c.cuotas ? ' de ' + c.cuotas : '') + pagos;
+    const kuotta = lineaKuotta(D, c);
+    return '• ' + c.patente + ' ' + nombreChofer(D, c.choferId) + ': cuota ' + Math.min(i.weeks, +c.cuotas || i.weeks) + (c.cuotas ? ' de ' + c.cuotas : '') + pagos + (kuotta ? '\n   ' + kuotta : '');
   });
   return ['🤝 *Financiados* (' + L.length + ')', '', ...lineas, '', 'Saldo total a cobrar: ' + dolares(saldoTotal)].join('\n');
 }
@@ -1226,6 +1234,7 @@ function rentabilidad(D: any, c: any, hoy: string): string {
     'Este mes: ingresos ' + cobros(mes) + recuperos(mes) + ' · gastos ' + dos(mes, 'gastos') + (mes.neto == null ? '' : ' · neto ' + dos(mes, 'neto')),
     r.promedio == null ? null : 'Neto por mes: ' + dos(r, 'promedio') + ' · últimos 6 meses ' + dos(r, 'promedio6'),
     r.roi == null && U.roi == null ? null : 'Invertiste ' + dos(r, 'invertido') + ' · retorno ' + (U.roi == null ? pct(r.roi) + ' en pesos' : pct(U.roi) + ' en dólares' + (r.roi == null ? '' : ' (' + pct(r.roi) + ' en pesos)')) + (falta ? ' · falta recuperar ' + dos(r, 'falta') : ''),
+    lineaKuotta(D, c) || null,
     r.incompleto ? '*' + INCOMPLETO + '*' : 'Lo invertido: ' + textoPago(r) + '.',
     !r.incompleto && U.incompleto ? '⚠️ ' + capital(U.incompleto) + '.' : null,
     notaSinDolar(D, U.sinCotizacion > 0),
@@ -1301,7 +1310,8 @@ function autoUnicoPorTexto(D: any, t: string): any {
   return L.length === 1 ? L[0] : null;
 }
 
-function fichaAuto(D: any, c: any, hoy: string): Salida[] {
+async function fichaAuto(D: any, c: any, hoy: string): Promise<Salida[]> {
+  await dolarParaKuotta(D, [c], hoy);
   const d = chofer(D, c.choferId), mon = monedaDe(c);
   const pagos = D.payments.filter((p: any) => p.carId === c.id).sort((a: any, b: any) => String(b.fecha).localeCompare(String(a.fecha)));
   const i = calc(D, c, hoy);
@@ -1315,6 +1325,7 @@ function fichaAuto(D: any, c: any, hoy: string): Salida[] {
     'Chofer: ' + (d ? d.nombre + (d.tel ? ' (' + d.tel + ')' : '') : 'sin chofer'),
     c.tipo === 'financiado' && !c.registrarPagosEnApp ? 'Pagos: se siguen en otra app (acá no se calcula deuda)' : (esContrato(c) && c.choferId ? 'Deuda: ' + (i.debt > 0 ? mon(i.debt) + ' (' + semanas(i.late) + ')' : 'al día ✅') : ''),
     c.tipo === 'financiado' && c.cuotas ? 'Cuota ' + Math.min(i.weeks, +c.cuotas) + ' de ' + c.cuotas + (c.registrarPagosEnApp ? ' · saldo ' + dolares(i.saldo || 0) : '') : '',
+    lineaKuotta(D, c),
     pagos.length ? 'Último pago: ' + montoDe(pagos[0]) + ' el ' + fecha(pagos[0].fecha) : 'Sin pagos registrados',
     c.km ? 'Kilometraje: ' + num(+c.km) + ' km' : '',
     c.seguro || c.aseguradora ? 'Seguro: ' + (c.aseguradora || 'aseguradora sin cargar') + (c.seguro ? ', vence ' + fecha(c.seguro) + ' (' + textoDias(seguro.d) + ')' : '') : '',
@@ -1543,7 +1554,7 @@ function quitarFecha(s: string, f: { texto: string } | null): string {
   if (!f) return s;
   return s.replace(new RegExp(f.texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/manana/g, 'ma(?:ñ|n)ana').replace(/miercoles/g, 'mi(?:é|e)rcoles').replace(/sabado/g, 's(?:á|a)bado'), 'i'), ' ');
 }
-function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy: string): Salida[] {
+async function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy: string): Promise<Salida[]> {
   if (!puede(u, 'cargar')) return [txt(sinPermiso())];
   const c = buscarAuto(D, t);
   const f = leerFecha(t, hoy);
@@ -1564,11 +1575,13 @@ function prepararGasto(u: Usuario, D: any, t: string, textoOriginal: string, hoy
   desc = desc.replace(/\$?\s*\d[\d.,]*\s*(k|mil|millones?)?\b/i, ' ').replace(/^\s*(de|en|por|para)\s+/i, '');
   desc = capital(limpiarEspacios(desc.replace(/\s+(de|en|por|para|al|del)\s*$/i, '')));
   if (f && f.fecha > hoy) return [txt('La fecha del gasto no puede ser futura.')];
+  if (c) await cargarDolar(D, hoy);
+  const raro = c ? avisoGastoRaro(D, { carId: c.id, categoria, fecha: dia, costo: monto }, per && per.mes, per && per.meses, hoy) : '';
   const texto = ['¿Registro este gasto?\n',
     '🧾 ' + pesos(monto) + ' · ' + (cat ? cat[1] : 'Otro gasto'),
     desc ? '📝 ' + desc : '',
     '🚗 ' + (c ? tituloAuto(c) : 'Gasto general (sin auto)'),
-    '📅 ' + fecha(dia), per ? textoPeriodo(dia, per) : ''].filter(Boolean).join('\n');
+    '📅 ' + fecha(dia), per ? textoPeriodo(dia, per) : '', raro ? '\n⚠️ ' + raro : ''].filter(Boolean).join('\n');
   return [pedirConfirmacion(texto, { a: 'gasto', c: c ? c.id : '', m: monto, f: dia, k: categoria, n: recortar(desc, 90), i: uid(), ...(per && per.mes ? { mc: per.mes } : {}), ...(per && per.meses ? { mm: per.meses } : {}) }, 'Registrar')];
 }
 // A qué mes queda cargado un seguro o una patente. Si no lo escribió, es el de la fecha: se le dice cómo cambiarlo.
@@ -1843,7 +1856,7 @@ async function ejecutar(u: Usuario, a: any): Promise<Salida[]> {
       (kmActual && a.q - kmActual > 5000 ? '\n⚠️ Son ' + num(a.q - kmActual) + ' km más que lo último cargado. Revisá que esté bien.' : ''), [{ id: idAccion({ a: 'km', c: c.id, k: a.q }), titulo: 'Actualizar km' }])];
   }
   // Foto de un ticket sin patente: eligió el auto en la lista, o pidió ver más autos.
-  if (a.a === 'ga') return [confirmarGastoFoto(D, gastoDeAccion(a), c, a.md)];
+  if (a.a === 'ga') { await cargarDolar(D, hoy); return [confirmarGastoFoto(D, gastoDeAccion(a), c, a.md, hoy)]; }
   if (a.a === 'gl') return [listaAutosGasto(D, gastoDeAccion(a), a.md, a.o || 0)];
   if (a.a === 'km') {
     if ((+c.km || 0) >= a.k) return [txt(c.patente + ' ya tiene ' + num(+c.km) + ' km. No hice cambios.')];
@@ -2203,7 +2216,7 @@ function leerTextoGasto(t: string, caption: string, c: any, hoy: string, leido: 
 function textoGasto(g: any): string[] {
   return ['🧾 ' + pesos(g.monto) + ' · ' + (GASTO_LABEL[g.categoria] || 'Otro gasto'), g.proveedor ? '🏪 ' + g.proveedor : '', g.descripcion ? '📝 ' + g.descripcion : ''];
 }
-function confirmarGastoFoto(D: any, leido: any, c: any, mediaId: string, avisos: string[] = [], delTicket = false): Salida {
+function confirmarGastoFoto(D: any, leido: any, c: any, mediaId: string, hoy: string, avisos: string[] = [], delTicket = false): Salida {
   const id = idAccion(accionGasto('gasto', leido, c ? c.id : '', mediaId));
   // Se muestra lo que realmente va a quedar guardado (el botón pudo acortar proveedor y descripción).
   const g = gastoDeAccion(JSON.parse(id.slice(3)));
@@ -2213,6 +2226,8 @@ function confirmarGastoFoto(D: any, leido: any, c: any, mediaId: string, avisos:
   // Igual al estimado no es un duplicado: es el recibo que lo reemplaza.
   const dup = buscarDuplicado(D.gastos.filter((x: any) => !esEstimado(x)), { ...g, carId: c ? c.id : '' });
   if (dup) A.push('*Posible duplicado:* ya hay un gasto de ' + pesos(+dup.costo) + ' del ' + fecha(String(dup.fecha).slice(0, 10)) + [dup.proveedor, dup.descripcion].filter(Boolean).map((x: string) => ' · ' + recortar(x, 60)).join('') + '.');
+  const raro = c ? avisoGastoRaro(D, { carId: c.id, categoria: g.categoria, fecha: g.fecha, costo: g.monto }, (g as any).mes, (g as any).meses, hoy) : '';
+  if (raro) A.push(raro);
   const texto = ['¿Registro este gasto?\n', ...textoGasto(g),
     '🚗 ' + (c ? tituloAuto(c) : 'Gasto general (sin auto)') + (delTicket ? ' · patente leída del ticket' : ''),
     '📅 ' + fecha(g.fecha), c && esCategoriaFija(g.categoria) ? textoPeriodo(g.fecha, g) : '', g.km ? '🛣️ ' + num(g.km) + ' km' : '', '📎 Con el ticket adjunto',
@@ -2250,7 +2265,7 @@ function gastoDesdeArchivo(D: any, leido: any, t: string, caption: string, c: an
   if (e.desconocida) A.push('La patente ' + e.desconocida + ' no está en la flota.');
   if (e.origen === 'texto' && leido && leido.patente && plano(leido.patente) !== plano(c.patente)) A.push('El ticket dice patente ' + leido.patente + ': uso la que escribiste.');
   if (e.origen === 'lista' && D.cars.length) return { salidas: [listaAutosGasto(D, gasto, mediaId, 0, A)] };
-  return { salidas: [confirmarGastoFoto(D, gasto, e.auto, mediaId, A, e.origen === 'ticket')] };
+  return { salidas: [confirmarGastoFoto(D, gasto, e.auto, mediaId, hoy, A, e.origen === 'ticket')] };
 }
 
 /* ---------- Comprobantes de transferencia ---------- */
@@ -2501,6 +2516,7 @@ async function archivoSuelto(u: Usuario, D: any, m: any, caption: string, t: str
     // Dijo que es un gasto y mandó la transferencia con la que lo pagó: los datos salen de ahí.
     const p = leido && leido.comprobante;
     if (p && p.moneda === 'ARS' && !leido.esFactura) Object.assign(leido, { esFactura: true, total: leido.total || p.monto, fecha: leido.fecha || p.fecha, proveedor: leido.proveedor || p.destinatario });
+    await cargarDolar(D, hoy);
     const r = gastoDesdeArchivo(D, leido, t, caption, c, media.id, hoy, conComando);
     if (r.salidas) return r.salidas;
     if (r.fallo) nota = '\n(No pude fijarme si era un ticket. Si lo era, mandalo escrito: *gasto MONTO concepto ' + c.patente + '*)';
@@ -2703,7 +2719,7 @@ async function responder(u: Usuario, D: any, texto: string, desdeIA = false): Pr
     if (/\bmes\b/.test(t)) return [txt(cobrosPeriodo(D, hoy, 'mes'))];
     return [txt(cobrosGeneral(D, hoy))];
   }
-  if (/financiad/.test(t)) return [txt(financiados(D, hoy))];
+  if (/financiad/.test(t)) { await dolarParaKuotta(D, D.cars, hoy); return [txt(financiados(D, hoy))]; }
   if (/tablero/.test(t)) {
     if (puede(u, 'finanzas')) await cargarDolar(D, hoy);
     return conFinanzas(() => tablero(D, hoy));

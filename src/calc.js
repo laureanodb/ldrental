@@ -20,9 +20,10 @@ import { alertasPortal } from './forms/portal-pedidos.js';
 import { alertasExtra } from './alertas-extra.js';
 import { esMensual, vencidoMensual, cargosVencidos, totalCargos, totalPlan, montoMensual, cuotasMensuales, fechaMes, registraPagosEnApp, siguePagosEnApp, pagosDesdeFinanciado, vencidoDesde, cargosVencidosDesde } from './financiados.js';
 import { kmHistorialAjustado } from './km.js';
+import { clasificarVencimiento as clasificar, estadoDelPlan } from '../supabase/functions/_shared/km-recorridos.js';
 import { compararNetos, costoSalida, enPeriodo, filaTablero, netoPrincipal, prepararRentabilidad, sumarNetos } from '../supabase/functions/_shared/rentabilidad.js';
-import { esEnDolares, sumarPorMoneda, textoMonedas } from '../supabase/functions/_shared/dolar.js';
-import { claveSerieDolar, cotizar } from './dolar.js';
+import { cotizacionDe, enDosMonedas, esEnDolares, sumarPorMoneda, textoMonedas } from '../supabase/functions/_shared/dolar.js';
+import { claveSerieDolar, cotizacion, cotizar } from './dolar.js';
 import { esCategoriaFija, esSeguroRecuperable, mesesDelGasto, segurosACargoDe, textoReemplazo, vigentes, vigentesDeAuto } from './gastos-vigentes.js';
 
 export const isContract = c => c.tipo === 'alquiler' || c.tipo === 'financiado';
@@ -33,6 +34,11 @@ export const sinContratoRevisar = c => Boolean(c && !c.vendido && isContract(c) 
 export function autosEnLaCalle(lista) {
   const flota = lista || activeCars();
   return flota.filter(c => (c.tipo === 'alquiler' && c.choferId) || c.tipo === 'financiado');
+}
+// La ocupación, con los autos de cada grupo: los que están en la calle (`alquilados` y `financiados`) y los `libres`.
+export function ocupacionFlota() {
+  const flota = activeCars(), enCalle = autosEnLaCalle(flota), calle = new Set(enCalle);
+  return { flota, enCalle, alquilados: enCalle.filter(c => c.tipo === 'alquiler'), financiados: enCalle.filter(c => c.tipo !== 'alquiler'), libres: flota.filter(c => !calle.has(c)) };
 }
 // Flota activa: sin los vendidos ni los dados de baja.
 export const activeCars = () => S.cars.filter(c => !c.vendido && c.tipo !== 'baja');
@@ -265,28 +271,18 @@ export function planMantenimientoDefault(km, fecha) {
     item, label, intervaloKm: intervaloKm || null, intervaloMeses: intervaloMeses || null, ultimoKm: +km || 0, ultimaFecha: fecha,
   }));
 }
-function clasificarVencimiento(restanteKm, restanteDias) {
-  if ((restanteKm != null && restanteKm <= 0) || (restanteDias != null && restanteDias <= 0)) return 'bad';
-  if ((restanteKm != null && restanteKm <= 1000) || (restanteDias != null && restanteDias <= settings.avisoWarn)) return 'warn';
-  if ((restanteKm != null && restanteKm <= 3000) || (restanteDias != null && restanteDias <= settings.avisoSoft)) return 'soft';
-  return 'ok';
-}
+const diasDeAviso = () => ({ warn: settings.avisoWarn, soft: settings.avisoSoft });
+const clasificarVencimiento = (restanteKm, restanteDias) => clasificar(restanteKm, restanteDias, diasDeAviso());
 // Hay un service cargado de ese ítem. El plan que se arma al crear el auto pone fecha y km
 // de hoy, pero eso no es un service: sin un registro, el ítem está "Sin cargar".
 export function serviceDeItemCargado(c, item) {
   if (!c || !item) return false;
   return de('mantenimientos', 'carId', c.id).some(m => m.carId === c.id && m.item === item);
 }
+// La cuenta está en _shared/km-recorridos.js, la misma del bot. En `km` viene de dónde salen los km y la fecha estimada.
 export function estadoPlanItem(c, p) {
   if (!serviceDeItemCargado(c, p.item)) return { cls: 'mute', sinDatos: true, restanteKm: null, restanteDias: null };
-  const kmActual = +c.km || 0;
-  let restanteKm = null, restanteDias = null;
-  if (p.intervaloKm) restanteKm = (+p.ultimoKm || 0) + (+p.intervaloKm) - kmActual;
-  if (p.intervaloMeses && p.ultimaFecha) {
-    const venc = parse(p.ultimaFecha); venc.setMonth(venc.getMonth() + (+p.intervaloMeses));
-    restanteDias = days(today(), venc);
-  }
-  return { cls: clasificarVencimiento(restanteKm, restanteDias), restanteKm, restanteDias };
+  return estadoDelPlan(c, p, iso(today()), diasDeAviso());
 }
 export function estadoGeneralAuto(c) {
   const orden = { ok: 0, soft: 1, warn: 2, bad: 3 };
@@ -924,6 +920,17 @@ export function deudaPorTipo(driverId) {
   const late = Math.max(0, ...Object.values(atraso));
   return { alquiler, cuotas, multas, adelantos, seguro, otras, atraso, late, ars: alquiler + multas + adelantos + seguro + otras };
 }
+// Lo que deben hoy todos los choferes, en pesos (alquiler + multas + adelantos + seguro + otras), del que más debe al que menos.
+// Las cuotas en dólares no están sumadas.
+export function deudaDeChoferes() {
+  const deudores = S.drivers.filter(d => !d.prospecto).map(d => ({ d, t: deudaPorTipo(d.id), c: de('cars', 'choferId', d.id).find(c => c.choferId === d.id && isContract(c)) || null })).filter(x => x.t.ars > 0).sort((a, b) => b.t.ars - a.t.ars);
+  return { deudores, total: deudores.reduce((a, x) => a + x.t.ars, 0) };
+}
+// Un saldo en pesos (una deuda, un depósito guardado) al dólar de hoy, o null si no hay cotización. No sirve para movimientos.
+export function alDolarDeHoy(ars) {
+  const c = cotizacion();
+  return c ? enDosMonedas(ars, false, c.valor).usd : null;
+}
 // Deuda de alquiler (o de cuotas) de UN auto: la misma cifra que la ficha del auto ("Deuda").
 // El Panel la usa igual, y aparte muestra las otras deudas del chofer, rotuladas.
 export const deudaAlquilerAuto = c => (c && isContract(c) ? calc(c).debt : 0);
@@ -1444,6 +1451,12 @@ function pagosDelMes(offsetMeses) {
 export function cobrosDelMes(offsetMeses) {
   const cobros = pagosDelMes(offsetMeses);
   return Object.assign({ cobros }, sumarPorMoneda(cobros));
+}
+// Lo mismo, con cada cobro en las dos monedas al dólar de su día. Un total queda en null si a algún cobro le falta la cotización.
+export function cobrosDelMesEnDosMonedas(offsetMeses) {
+  const filas = pagosDelMes(offsetMeses).map(p => ({ p, ...enDosMonedas(p.monto, esEnDolares(p), cotizacionDe(p, p.fecha, cotizar)) }));
+  const total = k => (filas.some(x => x[k] == null) ? null : Math.round(filas.reduce((a, x) => a + x[k], 0) * 100) / 100);
+  return { filas, ars: total('ars'), usd: total('usd') };
 }
 export function cobradoDelMes(offsetMeses) {
   return cobrosDelMes(offsetMeses).ars;

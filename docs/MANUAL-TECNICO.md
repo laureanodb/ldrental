@@ -147,12 +147,38 @@ en la base sin cambios. La regla está solo en `supabase/functions/_shared/gasto
 de gastos sale de ahí** (en la app, `src/gastos-vigentes.js`), nunca de `S.gastos`: `vigentes` para totales y `porCargo`
 para separar lo que se le cobra al chofer, porque el recibo sigue a cargo de quien tenía el estimado (`recuperaDe`).
 
+**Gasto fuera de lo normal:** la regla está en `supabase/functions/_shared/gasto-raro.js` (app y bot): más del doble de la mediana de
+los últimos 10 gastos vigentes del mismo auto y categoría, en dólares del día de cada uno, con un mínimo de 3; seguro y patente, por
+mes. Sin auto, con categoría `otro` o sin cotización no compara. En la app pregunta `src/forms/gasto-raro.js` antes de `save`; el bot
+solo suma una línea a la confirmación. Nunca impide guardar ni deja nada escrito en el gasto.
+
 **Rentabilidad por auto:** la única cuenta está en `supabase/functions/_shared/rentabilidad.js`, para la app (`rentabilidadAuto`
 en `src/calc.js`) y el bot. `neto = ingresos + recuperos − gastos`, desde la compra; `enPeriodo` da la misma cuenta entre dos
 fechas. No sumar cobros o gastos de un auto por otro lado. Lo dudoso no se corrige ni se inventa: va en `revisar`. Los financiados
 (o que lo fueron) tienen `neto: null` e `incompleto`, porque sus cobros están en Kuotta. Los gastos sin auto van en `generales`.
 Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'panol'` en el cobro de una venta del pañol, y `multaId` /
 `siniestroId` en el descuento del depósito; los registros viejos se reconocen por la nota o el monto.
+
+**Totales de Kuotta:** se cargan a mano en la ficha del financiado y van en `kuotta` del auto (`cobrado`, `falta`, `moneda`, `fecha` y
+`choferId`, el comprador al que corresponden). La regla está en `supabase/functions/_shared/kuotta.js` (app y bot) y las pantallas
+usan `src/kuotta-ui.js`. No son cobros: nunca sumarlos a cobros, deudas ni reportes. `resultadoConKuotta` da el resultado contando lo
+cobrado ahí, solo en la pestaña Plata y sin tocar `neto`; no suma las cuotas ni los anticipos cargados en LD, para no contarlos dos veces.
+
+**Seguro de los financiados:** va en dos campos del auto, `seguroFinanciado` (quién lo paga, si se cobra, inicio, titular, medio de pago,
+anulaciones) y `seguroCuotas` (una por `nro`); la aseguradora y la póliza son `aseguradora` y `polizaNumero`. La regla está en
+`supabase/functions/_shared/seguro-financiado.js` y las pantallas en `src/forms/seguro-financiado.js` (edita solo el administrador). El
+`estado` de una cuota es de la aseguradora (debitada a Laureano); `devolucion` dice si el chofer la devolvió. El chofer debe solo las
+cuotas ya debitadas y a su cargo; ese pendiente se muestra aparte y nunca se suma a `calc`, `driverDebt` ni Kuotta. En la rentabilidad
+cada cuota debitada es un gasto y cada devolución un recupero: la cuota reemplaza al estimado del mes, y si hay un recibo cargado vale el
+recibo. Guardar siempre con `sellarCuotas`, que anota de qué comprador es cada cuota. No confundir con `seguroPaga: 'recupera'`, que sí
+le suma deuda al chofer. La importación (`src/importar-seguros.js`) está explicada en `docs/FORMATO-SEGUROS.md`.
+
+**Km recorridos:** se cargan a mano y van en `kmRecorridos` del auto (`{ id, desde, hasta, km, fuente, nota, cargadoPor, cargadoEl }`;
+anular pone `anulada: true`, nunca se borra una fila). Son aparte del odómetro (`km` y `kmHistorial`): cargar una cosa no cambia la
+otra. Todas las cuentas están en `supabase/functions/_shared/km-recorridos.js` (app, bot y portal) y las pantallas en
+`src/forms/km-recorridos.js`. `estadoDelPlan` es la única cuenta de cuánto falta para un service: con una lectura del odómetro
+posterior al service manda el odómetro (más lo que el registro sume después de esa lectura); si no, el registro; si no hay ninguna fila
+desde el service, km del auto menos km del service. La fecha estimada usa el promedio de los últimos 30 días y no manda ningún aviso.
 
 **Resultado por mes:** `resultadoPorMes` (`src/calc.js`, con `porMes()` de `rentabilidad.js`) agrupa por mes los mismos movimientos de
 la rentabilidad más los gastos generales: `quedo = entro − salio − generales`. Las compras para el pañol van aparte (`panol`), porque
@@ -162,6 +188,11 @@ suma todos los cobros y los gastos cargados sin esas reglas.
 **Tocar un total:** `totalTocable` (`src/rentabilidad-ui.js`) hace tocable un número y `src/forms/detalle-total.js` muestra lo que lo
 forma. La función que calcula el número devuelve también lo que sumó (`movimientos` en `enPeriodo`, `cobros` en `cobrosDelMes`,
 `alquileres` y `cuotas` en `metaSemanal`): para abrir otro total, hacer lo mismo y nunca volver a filtrar o sumar aparte.
+
+**Los seis números del Panel:** `seisNumeros` (`src/views/panel.js`), para quien ve finanzas y tiene la sección Reportes. No suma nada:
+cobrado sale de `cobrosDelMesEnDosMonedas`, atrasado de `deudaDeChoferes`, ocupación de `ocupacionFlota` (`src/calc.js`), gastos y
+resultado de `resultadoPorMes`, y depósitos de `panelDepositos`. Lo del mes va al dólar de cada día; atrasado y depósitos son saldos
+de hoy y van con `alDolarDeHoy`. Los demás roles ven las tarjetas de siempre.
 
 **Pesos y dólares:** la regla está en `supabase/functions/_shared/dolar.js` (app y bot). Son dólares los cobros `cuota`,
 `costoCompraUSD` y lo que diga `moneda: 'USD'`; el resto, pesos. Para sumar cobros usar `sumarPorMoneda`, nunca un total único. La

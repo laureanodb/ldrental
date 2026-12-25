@@ -4,7 +4,7 @@
 // Es la única pantalla de historial: al administrador le muestra también los guardados viejos de la auditoría, que
 // no tienen detalle (antes estaban aparte, en "Ver historial completo de cambios" de la ficha del auto).
 import { S } from '../state.js';
-import { esc, money } from '../utils.js';
+import { esc, money, moneyUSD } from '../utils.js';
 import { openModal } from '../modal.js';
 import { de } from '../memo.js';
 import { isAdmin } from '../roles.js';
@@ -33,9 +33,10 @@ const NOMBRES = {
   deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV',
   costoTransferencia: 'Costo de la transferencia a nombre de LD', costoTransferenciaMoneda: 'Moneda de la transferencia', yaTransferido: 'Ya vino transferido', tituloTransferido: 'Título transferido al chofer',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
-  total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
+  seguroFinanciado: 'Seguro del financiado', seguroCuotas: 'Cuotas del seguro',
+  kuotta: 'Totales de Kuotta', total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
   factura: 'Factura', docs: 'Documentación', docsPortal: 'Documentos del portal', comprobantesPortal: 'Comprobantes del portal', cambiosPendientes: 'Datos a aprobar',
-  gastosChofer: 'Gastos del chofer', avisosAtraso: 'Avisos de atraso', turnosService: 'Turnos de service', ordenes: 'Órdenes de trabajo', kmHistorial: 'Historial de km',
+  gastosChofer: 'Gastos del chofer', avisosAtraso: 'Avisos de atraso', turnosService: 'Turnos de service', ordenes: 'Órdenes de trabajo', kmHistorial: 'Historial de km', kmRecorridos: 'Km recorridos',
   firmaRemota: 'Firma del contrato', terminosAceptados: 'Términos aceptados', devolucion: 'Devolución', reclamos: 'Reclamos', auxilios: 'Pedidos de auxilio',
 };
 export const nombreCampo = k => NOMBRES[k] || String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).toLowerCase().replace(/^./, c => c.toUpperCase());
@@ -49,13 +50,21 @@ export function valorLegible(campo, v) {
   if (v === null || v === undefined || v === '') return '—';
   if (campo === 'choferId') return nombreChofer(v);
   if (campo === 'carId') return patente(v);
+  if (campo === 'kuotta' && v.fecha) {
+    const plata = v.moneda === 'ARS' ? money : moneyUSD;
+    return [v.cobrado != null && 'cobrado ' + plata(v.cobrado), v.falta != null && 'falta cobrar ' + plata(v.falta), 'al ' + dmy(v.fecha)].filter(Boolean).join(' · ');
+  }
+  if (campo === 'seguroFinanciado' && v.paga) {
+    return ['lo paga ' + (v.paga === 'chofer' ? 'el chofer (exceptuado)' : 'Laureano'), v.paga === 'laureano' && (v.cobrar === false ? 'no se le cobra al chofer' : 'se le cobra al chofer'), v.inicio && 'desde el ' + dmy(v.inicio),
+      v.titular && 'titular ' + v.titular, v.medioPago, (v.anulaciones || []).length && 'anulaciones: ' + v.anulaciones.map(dmy).join(', ')].filter(Boolean).join(' · ');
+  }
   if (typeof v === 'boolean') return v ? 'Sí' : 'No';
   if (typeof v === 'number') return /monto|total|recargo|deuda|valor|anticipo/i.test(campo) ? money(v) : String(v);
   if (typeof v === 'string') return fechaIso(v) ? dmy(v) : v;
   if (Array.isArray(v)) {
     if (!v.length) return '(vacío)';
     const ult = v[v.length - 1];
-    const det = ult && typeof ult === 'object' ? [ult.choferId && nombreChofer(ult.choferId), ult.desde && 'desde ' + dmy(ult.desde), ult.hasta && 'hasta ' + dmy(ult.hasta), ult.concepto, ult.name, ult.monto != null && money(+ult.monto)].filter(Boolean).join(' ') : String(ult);
+    const det = ult && typeof ult === 'object' ? [ult.choferId && nombreChofer(ult.choferId), ult.desde && 'desde ' + dmy(ult.desde), ult.hasta && 'hasta ' + dmy(ult.hasta), ult.concepto, ult.name, ult.monto != null && money(+ult.monto), campo === 'seguroCuotas' && 'cuota ' + ult.nro + ' de ' + money(ult.valor) + (ult.devolucion === 'devuelto' ? ', devuelta' : ''), campo === 'kmRecorridos' && (+ult.km || 0).toLocaleString('es-AR') + ' km'].filter(Boolean).join(' ') : String(ult);
     return v.length + (v.length === 1 ? ' elemento' : ' elementos') + (det ? ' (último: ' + det + ')' : '');
   }
   if (v && v.resumen) return v.resumen;

@@ -5,6 +5,7 @@ import { isContract, calc, vs, driverName, plate, tipoBadge, badge, badgeDeuda, 
 import { VENC, MOTIVOS_REEMPLAZO, TIPOS, CUMPLIMIENTO_NORMATIVO_ITEMS } from '../constants.js';
 import { de } from '../memo.js';
 import { registrarExportable } from '../exportar.js';
+import { lineaKuotta } from '../kuotta-ui.js';
 
 // Chips de estado del listado de autos. 'deuda' y 'sinChofer' no son tipos, pero son los filtros que más se usan.
 const ESTADOS_AUTO = [['', 'Todos'], ['alquiler', 'Alquilado'], ['financiado', 'Financiado'], ['disponible', 'Disponible'], ['taller', 'En taller'], ['deuda', 'Con deuda'], ['preparacion', 'En preparación'], ['reservado', 'Reservado']];
@@ -89,7 +90,7 @@ export function listAutos() {
     return '<div class="card tap" onclick="carForm(\'' + c.id + '\')"><div class="row between"><div>' + (dotColor ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + dotColor + ';margin-right:6px" title="Estado general"></span>' : '') + '<span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoAuto(\'' + c.id + '\')">' + (c.favorito ? '★' : '☆') + '</span>' + plate(c.patente) + '</div>' + estado + '</div>' +
     '<div class="small muted" style="margin-top:6px">' + esc([c.marca, c.modelo, c.cilindrada && !String(c.modelo || '').includes(c.cilindrada) ? c.cilindrada : '', c.anio].filter(Boolean).join(' ')) + (isContract(c) ? ' · ' + esc(TIPOS[c.tipo] || '') : '') + '</div>' +
     '<div class="row between" style="margin-top:4px"><div>' + (c.choferId ? esc(driverName(c.choferId)) + (c.tipo === 'financiado' ? ' <span class="small muted">(comprador)</span>' : '') : '<span class="muted">' + sinPersonaTexto(c) + '</span>') + '</div><div class="small muted">' + (sinContratoRevisar(c) ? '' : isContract(c) && +c.monto ? mon(c.monto) + ' por semana' : +c.valorSemanal ? money(c.valorSemanal) + ' por semana' : '') + '</div></div>' +
-    b + '</div>';
+    lineaKuotta(c) + b + '</div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.autosLimite=(ui.autosLimite||30)+30;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
 }
 

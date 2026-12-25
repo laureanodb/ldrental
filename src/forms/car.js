@@ -12,6 +12,7 @@ import { seccionConsultaAuto } from './consulta-multas.js';
 import { camposOrigenCompra, datosOrigenCompra, seccionPrecioMinimo } from './compras.js';
 import { camposFinanciado, seccionCargosFinanciados, onFrecuencia, datosFinanciado } from './financiados-ui.js';
 import { registraPagosEnApp } from '../financiados.js';
+import { datosKuotta, tarjetaKuotta } from '../kuotta-ui.js';
 import { FALTA_COSTO, INCOMPLETO } from '../../supabase/functions/_shared/rentabilidad.js';
 import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { dosMonedas, dosMonedasHtml, netoHtml, resultadoVentaHtml, revisarHtml } from '../rentabilidad-ui.js';
@@ -23,6 +24,8 @@ import { renderFiles } from '../files.js';
 import { canDelete, isAdmin, canVerFinanzas } from '../roles.js';
 import { seccionSocios } from './socios.js';
 import { seccionPlata } from './plata-auto.js';
+import { avisoSeguroFinanciado, seccionSeguroFinanciado } from './seguro-financiado.js';
+import { detalleServiceKm, seccionKmRecorridos } from './km-recorridos.js';
 import { featureOculta } from '../settings.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { patenteValida, avisarUnaVez } from '../validar.js';
@@ -256,7 +259,7 @@ export function carForm(id) {
   '<label class="f"><span>Notas</span><textarea id="c_notas">' + esc(c.notas) + '</textarea></label>');
 
   /* ---- Seguro ---- */
-  let seguroTab = '<div class="sec-t">Datos del seguro</div>' +
+  let seguroTab = (ex ? seccionSeguroFinanciado(c) : '') + '<div class="sec-t">Datos del seguro</div>' +
   '<div class="two"><label class="f"><span>N° de póliza</span><input id="c_poliza" value="' + esc(c.polizaNumero) + '"></label>' +
   (() => {
     const fija = c.aseguradora && ASEGURADORAS.slice(0, -1).includes(c.aseguradora);
@@ -320,6 +323,7 @@ export function carForm(id) {
     (c.tipo !== 'financiado' ? '<div class="row" style="margin-top:8px"><button class="btn sec grow" onclick="simularAumentoForm(\'' + c.id + '\')">Simular aumento</button></div>' : '') +
     '</div>';
     }
+    contrato += tarjetaKuotta(c) + avisoSeguroFinanciado(c);
     const AJ = (c.ajustesDeuda || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha));
     if (AJ.length && (c.tipo !== 'financiado' || registraPagosEnApp(c))) contrato += '<div class="sec-t">Ajustes de deuda</div>' + AJ.map(x => '<div class="card row"><div class="grow"><div>' + (x.monto >= 0 ? '-' + mon(x.monto) : '+' + mon(-x.monto)) + ' <span class="small muted">' + fdate(x.fecha) + '</span></div>' + (x.motivo ? '<div class="small muted">' + esc(x.motivo) + '</div>' : '') + '</div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delAjuste(\'' + c.id + '\',\'' + x.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     if (c.tipo === 'financiado' && registraPagosEnApp(c) && i.saldo != null && i.saldo <= 0) {
@@ -392,8 +396,9 @@ export function carForm(id) {
       }
       mant += '<div class="row" style="margin-bottom:10px"><button class="btn sec grow" onclick="sacarDeTaller(\'' + c.id + '\')">Sacar de taller</button></div>';
     }
-    if (plan.length) mant += plan.map(p => { const e = estadoPlanItem(c, p); return '<div class="row between small" style="padding:4px 0"><span>' + esc(p.label || p.item) + '</span><span>' + badge(e.cls, textoRestante(e)) + '</span></div>'; }).join('');
+    if (plan.length) mant += plan.map(p => { const e = estadoPlanItem(c, p); return '<div class="row between small" style="padding:4px 0"><span>' + esc(p.label || p.item) + '</span><span>' + badge(e.cls, e.cls === 'warn' ? textoRestante(e).replace(/^En /, 'Toca pronto: ') : textoRestante(e)) + '</span></div>' + detalleServiceKm(e.km, p.ultimaFecha); }).join('');
     mant += '<div class="row" style="margin:8px 0"><button class="btn sec grow" onclick="mantenimientoForm(\'' + c.id + '\')">+ Registrar mantenimiento</button>' + (plan.length ? '<button class="btn sec" onclick="editarPlanMantenimiento(\'' + c.id + '\')">Editar plan</button>' : '') + '</div>';
+    mant += seccionKmRecorridos(c);
     mant += seccionOrdenes(c) + seccionTurnos(c) + seccionCodigosFalla(c);
     if (MH.length) mant += '<div class="sec-t">Historial de mantenimiento</div>' + MH.map(m => '<div class="card row"><div class="grow tap" onclick="mantenimientoForm(\'' + c.id + '\',\'' + m.id + '\')"><div>' + money(m.costo) + ' <span class="small muted">' + esc(m.label || m.item) + (m.tipo === 'correctivo' ? ' · correctivo' : '') + (m.sinFactura ? ' · sin factura' : '') + '</span></div><div class="small muted">' + fdate(m.fecha) + (m.km ? ' · ' + (+m.km).toLocaleString('es-AR') + ' km' : '') + ([m.marca, m.especificacion].filter(Boolean).length ? ' · ' + esc([m.marca, m.especificacion].filter(Boolean).join(' · ')) : '') + '</div></div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delMantenimiento(\'' + m.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     const MR = MH.filter(m => m.marca || m.especificacion);
@@ -646,6 +651,8 @@ async function guardarFichaAuto(btn, id) {
   }
   const hoy = iso(today());
   const choferId = con ? val('c_chofer') : '';
+  const kuotta = tipo === 'financiado' ? datosKuotta(choferId) : { datos: {} };
+  if (kuotta.error) { toast(kuotta.error); return; }
   // Cambiar o sacar el chofer (o pasar su alquiler a financiado) cierra el contrato que tenía.
   const cierra = Boolean(ex && ex.choferId && (choferId !== ex.choferId || (esAlquilerVigente(ex) && tipo !== 'alquiler')));
   const saldoQuePasa = cierra ? avisoSaldoAPasar(ex) : '';
@@ -688,7 +695,7 @@ async function guardarFichaAuto(btn, id) {
     total: tipo === 'financiado' ? (+val('c_total') || 0) : 0, cuotas: tipo === 'financiado' ? (+val('c_cuotas') || 0) : 0,
     anticipo: tipo === 'financiado' ? (+val('c_anticipo') || 0) : 0, notas: val('c_notas'),
     ...datosDeudaInicial(ex, con, choferId, tipo),
-    ...(tipo === 'financiado' ? datosFinanciado() : { frecuencia: '' }),
+    ...(tipo === 'financiado' ? datosFinanciado() : { frecuencia: '' }), ...kuotta.datos,
     ...datosOrigenCompra(), ...transferencia,
     tituloTransferido: document.getElementById('c_tituloTransferido') ? document.getElementById('c_tituloTransferido').checked : ((ex && ex.tituloTransferido) || false),
     tituloTransferidoFecha: document.getElementById('c_tituloTransferidoFecha') ? val('c_tituloTransferidoFecha') : ((ex && ex.tituloTransferidoFecha) || ''),
