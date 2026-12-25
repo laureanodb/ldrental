@@ -449,3 +449,11 @@ input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1
 .hoy-s.deuda-desglose{white-space:normal;}
 .hoy-d .badge{white-space:normal !important;text-overflow:clip;}
 .hoy-s{white-space:normal;}
+
+/* Pesos / dólares: dos botones juntos, el elegido resaltado. */
+.moneda-vista{display:inline-flex;border:1px solid var(--secondary-border);border-radius:var(--radius-btn);overflow:hidden;background:var(--surface);flex:none;}
+.moneda-vista button{border:0;background:transparent;color:var(--ink-2);font:inherit;font-size:13px;font-weight:600;padding:0 12px;min-height:32px;cursor:pointer;white-space:nowrap;}
+.moneda-vista button.on{background:var(--primary);color:var(--primary-ink);}
+.sec-t+.moneda-vista{margin-bottom:12px;}
+.titulo-con-moneda{gap:10px;align-items:center;}
+.titulo-con-moneda h1{margin-bottom:0;}

@@ -11,6 +11,7 @@ import { vigentes } from '../gastos-vigentes.js';
 import { FALTA_COSTO, INCOMPLETO, NOMBRE_CATEGORIA, compararNetos, sumarNetos } from '../../supabase/functions/_shared/rentabilidad.js';
 import { sumarPorMoneda, textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { dosMonedas, dosMonedasHtml, netoHtml, revisarHtml, textoPago, textoRoi, totalTocable } from '../rentabilidad-ui.js';
+import { selectorMonedaVista } from '../moneda-vista.js';
 
 function cobrosPorMes(n) {
   const t = today();
@@ -524,8 +525,8 @@ function seccionRangoPersonalizado() {
 
 export function viewReportes() {
   if (!S.cars.length) return '<h1>Reportes</h1><p class="sub">Rentabilidad, comparativas y proyecciones</p><div class="card empty">Cargá autos y cobros para ver reportes acá.</div>';
-  let h = '<h1>Reportes</h1><p class="sub">Rentabilidad, comparativas y proyecciones</p>';
-  if (canVerFinanzas()) h += '<div class="row" style="margin-bottom:14px"><button class="btn sec grow" onclick="descargarReporteEjecutivo()">Reporte ejecutivo (PDF)</button><button class="btn sec grow" onclick="goMas(\'resultadomes\')">Resultado por mes</button></div>';
+  let h = '<div class="row between titulo-con-moneda"><h1>Reportes</h1>' + selectorMonedaVista() + '</div><p class="sub">Rentabilidad, comparativas y proyecciones</p>';
+  if (canVerFinanzas()) h += '<div class="row" style="margin-bottom:14px"><button class="btn sec grow" onclick="descargarReporteEjecutivo()">Reporte en PDF</button><button class="btn sec grow" onclick="goMas(\'resultadomes\')">Resultado por mes</button></div>';
   h += seccionIndiceSalud();
   h += seccionAlertasTendencia();
   h += seccionFlujoCajaReal();

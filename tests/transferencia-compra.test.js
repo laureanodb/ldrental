@@ -15,6 +15,8 @@ import { prepararRentabilidad } from '../supabase/functions/_shared/rentabilidad
 import { cotizador, leerSerie } from '../supabase/functions/_shared/dolar.js';
 import { usarBaseFalsa } from './helpers/base-falsa.js';
 import { cargarFuncion, whatsapp } from './helpers/funciones.js';
+// Estas pruebas miran la vista en dólares; la de pesos (la de entrada) está en tests/moneda-vista.test.js.
+vi.mock('../src/moneda-vista.js', async orig => ({ ...(await orig()), monedaVista: () => 'USD', verEnDolares: () => true }));
 
 const HOY = '2026-12-22';
 const copia = x => JSON.parse(JSON.stringify(x));

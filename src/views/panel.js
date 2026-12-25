@@ -24,6 +24,7 @@ import { depositosPorCobrarTotal, panelDepositos, parteDeposito } from '../depos
 import { textoCotizacion } from '../dolar.js';
 import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
+import { selectorMonedaVista } from '../moneda-vista.js';
 
 // Los seis números del dueño: administrador y supervisor. Resultado y depósitos son pantallas de Reportes: si el administrador
 // le ocultó esa sección al supervisor, el Panel le queda como siempre.
@@ -62,7 +63,7 @@ export function viewPanel() {
     '<div class="card empty"><b>Empecemos por lo básico</b>Cargá tus choferes y tus autos. Después registrás cada cobro semanal y la app te dice quién debe y qué vence.<div style="margin-top:16px" class="row" ><button class="btn grow" onclick="altaRapidaChoferForm()">Cargar chofer</button><button class="btn grow" onclick="altaRapidaAutoForm()">Cargar auto</button></div></div>';
   }
   const morosos = infos.filter(x => x.i.debt > 0 && x.c.tipo !== 'financiado').sort((a, b) => b.i.debt - a.i.debt).slice(0, 5);
-  let h = '<h1>Inicio</h1><p class="sub">' + saludo(t0, morosos.length, urg.length) + '</p>';
+  let h = '<div class="row between titulo-con-moneda"><h1>Inicio</h1>' + (canVerFinanzas() ? selectorMonedaVista() : '') + '</div><p class="sub">' + saludo(t0, morosos.length, urg.length) + '</p>';
   // ---- Estilo "Precisión": 4 tarjetas, "Para hacer hoy", cobranza por auto y tabla de flota ----
   const ms = metaSemanal();
   const pctSem = ms.esperado > 0 ? Math.min(100, Math.round(ms.cobrado / ms.esperado * 100)) : (ms.cobrado > 0 ? 100 : 0);

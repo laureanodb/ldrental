@@ -21,6 +21,8 @@ import { resultadoConKuotta, totalesKuotta } from '../supabase/functions/_shared
 import { leerSerie } from '../supabase/functions/_shared/dolar.js';
 import { usarBaseFalsa } from './helpers/base-falsa.js';
 import { cargarFuncion, whatsapp } from './helpers/funciones.js';
+// Estas pruebas miran la vista en dólares; la de pesos (la de entrada) está en tests/moneda-vista.test.js.
+vi.mock('../src/moneda-vista.js', async orig => ({ ...(await orig()), monedaVista: () => 'USD', verEnDolares: () => true }));
 
 const HOY = '2026-12-22';
 const SERIE = [['2025-12-22', 1000], ['2026-11-10', 1250], ['2026-12-10', 1300], ['2026-12-21', 1400]].map(([fecha, venta]) => ({ casa: 'blue', moneda: 'USD', fecha, compra: venta - 20, venta }));
