@@ -9,6 +9,7 @@ export function grupo(ambito, clave, titulo, resumen, contenido, abiertoPorDefec
     '<div class="grupo-c">' + contenido + '</div></details>';
 }
 export function recordarGrupo(el) { if (el && el.dataset.grupo) abiertos[el.dataset.grupo] = el.open; }
+export const grupoAbierto = k => Boolean(abiertos[k]);
 export function abrirGrupos(ambito, abrir) {
   document.querySelectorAll('#modal details.grupo[data-grupo^="' + ambito + ':"]').forEach(d => { d.open = abrir; abiertos[d.dataset.grupo] = abrir; });
 }

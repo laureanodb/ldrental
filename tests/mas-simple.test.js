@@ -4,7 +4,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { S, ui } from '../src/state.js';
 import { tocarDatos } from '../src/memo.js';
 import { settings } from '../src/settings.js';
-import { viewMas, PAGINAS_MAS, mostrarHerramientasAvanzadas, HERRAMIENTAS_AVANZADAS } from '../src/views/mas.js';
+import { viewMas, PAGINAS_MAS, mostrarHerramientasAvanzadas, HERRAMIENTAS_AVANZADAS, filtrarMas } from '../src/views/mas.js';
+import { recordarGrupo } from '../src/forms/grupos.js';
 
 const textos = html => { const d = document.createElement('div'); d.innerHTML = html; return [...d.querySelectorAll('.mas-item')].map(x => x.textContent.replace('›', '').trim()); };
 
@@ -38,8 +39,7 @@ describe('Más: menú simple', () => {
   it('revisar y ordenar datos va en un grupo plegado', () => {
     const html = viewMas();
     const d = document.createElement('div'); d.innerHTML = html;
-    const plegado = d.querySelector('details.mas-grupo');
-    expect(plegado.querySelector('summary').textContent).toContain('Revisar y ordenar datos');
+    const plegado = [...d.querySelectorAll('details.mas-grupo')].find(g => g.querySelector('summary').textContent.includes('Revisar y ordenar datos'));
     expect(plegado.open).toBe(false);
     const dentro = [...plegado.querySelectorAll('.mas-item')].map(x => x.textContent);
     expect(dentro.some(t => t.includes('Salud de los datos'))).toBe(true);
@@ -63,5 +63,83 @@ describe('Más: menú simple', () => {
     const completo = textos(viewMas()).length;
     expect(simple).toBeLessThan(completo / 2 + 12); // contando el grupo plegado
     expect(HERRAMIENTAS_AVANZADAS.size).toBeGreaterThan(30);
+  });
+
+  const dibujar = () => { document.getElementById('app').innerHTML = viewMas(); };
+  const nombre = x => x.querySelector('span').textContent;
+  const plegados = () => [...document.querySelectorAll('details.mas-grupo')];
+  const grupoDe = titulo => plegados().find(g => g.querySelector('summary').textContent.startsWith(titulo));
+
+  it('a la vista queda solo lo de todos los días y la cuenta', () => {
+    dibujar();
+    const [diario, cuenta, ...otros] = [...document.querySelectorAll('div.mas-grupo')];
+    expect(otros).toEqual([]);
+    expect([...diario.querySelectorAll('.mas-item')].map(nombre)).toEqual(['Pagos y cobros', 'Gastos generales', 'Multas', 'Seguros de la flota', 'Reportes', 'Ajustes']);
+    // En la compu, Cobros y Multas ya están en el menú de la izquierda.
+    expect([...diario.querySelectorAll('.solo-celu')].map(nombre)).toEqual(['Pagos y cobros', 'Multas']);
+    expect(cuenta.textContent).toContain('Cerrar sesión');
+    expect(document.querySelector('.mas-pie').textContent).toContain('Cómo usar la app');
+    expect(document.getElementById('app').textContent).toContain('Tamaño de letra');
+    expect(document.querySelector('.moneda-vista')).not.toBeNull();
+  });
+
+  it('todo lo demás sigue estando, en grupos cerrados y sin repetirse', () => {
+    dibujar();
+    expect(plegados().map(g => g.querySelector('summary').textContent.split(' (')[0])).toEqual(['Flota', 'Cobros y finanzas', 'Mensajes y herramientas', 'Administración', 'Revisar y ordenar datos']);
+    expect(plegados().some(g => g.open)).toBe(false);
+    const dentro = plegados().flatMap(g => [...g.querySelectorAll('.mas-item')]).map(x => x.getAttribute('onclick'));
+    ["goMas('paracorregir')", "goMas('mantenimiento')", 'kmSemanaForm()', "goMas('siniestros')", 'importarSegurosForm()', 'autosParadosView()',
+      "goMas('cruce')", 'contadorForm()', 'cargarDeudaForm()', 'arcaForm()', 'cierreMesView()', "goMas('resultadomes')", "goMas('depositos')",
+      'protocoloEmergenciaForm()', 'glosarioView()', 'entrarPractica()', 'mostrarNovedades()', 'mensajeATodosForm()', 'portalAjustesForm()',
+      'aprobacionesView()', "goMas('backup')", 'usuariosView()', 'auditoriaView()', 'papeleraView()',
+      "goMas('saluddatos')", 'revisarDatosView()', 'erroresView()'].forEach(a => expect([a, dentro.filter(x => x.endsWith(a)).length]).toEqual([a, 1]));
+    expect(PAGINAS_MAS.get('cierre-de-mes')).toBe('cierreMesView()');
+    expect(PAGINAS_MAS.get('gastos-generales')).toBe('gastosGeneralesView()');
+  });
+
+  it('con todo a la vista, cada herramienta avanzada está en un grupo plegado', () => {
+    mostrarHerramientasAvanzadas(true); dibujar();
+    expect(document.querySelectorAll('div.mas-grupo').length).toBe(2);
+    expect(grupoDe('Mensajes y herramientas').textContent).toContain('Metas de la flota');
+    expect(grupoDe('Cobros y finanzas').textContent).toContain('Caja chica del equipo');
+  });
+
+  it('el buscador abre los grupos con coincidencias y al borrar quedan como estaban', () => {
+    dibujar();
+    const seVen = () => [...document.querySelectorAll('.mas-item')].filter(x => x.style.display !== 'none' && x.closest('.mas-grupo').style.display !== 'none').map(nombre);
+    filtrarMas('papelera');
+    expect(grupoDe('Administración').open).toBe(true);
+    expect(grupoDe('Flota').open).toBe(false);
+    expect(seVen()).toEqual(['Papelera (lo borrado en los últimos 30 días)']);
+    filtrarMas('');
+    expect(plegados().some(g => g.open)).toBe(false);
+    filtrarMas('polizas'); expect(seVen()).toEqual(['Seguros de la flota']); // palabra que ya no está en el texto
+    filtrarMas('comunicacion'); expect(seVen()).toContain('Mensaje a todos los choferes'); // nombre del grupo de antes
+    filtrarMas('ordenar'); expect(grupoDe('Revisar y ordenar datos').open).toBe(true);
+    filtrarMas('zzz'); expect(seVen()).toEqual([]);
+    expect(document.getElementById('mas_vacio').style.display).toBe('');
+    filtrarMas('');
+  });
+
+  it('lo pendiente se avisa en el nombre del grupo cerrado', () => {
+    dibujar();
+    expect(grupoDe('Administración').querySelector('summary').textContent).not.toContain('para aprobar');
+    const previo = S.pendientes;
+    S.pendientes = { gastos: [{ id: 'g1', fecha: '2026-12-01', monto: 1000 }] };
+    S.cars = [{ id: 'c1', patente: 'AB123CD', estado: 'alquilado', km: 50000, mantenimientoPlan: [{ item: 'aceite', label: 'Aceite', intervaloKm: 10000, ultimoKm: 10000, ultimaFecha: '2025-01-01' }] }];
+    S.mantenimientos = [{ id: 'm1', carId: 'c1', item: 'aceite', km: 10000, fecha: '2025-01-01' }]; tocarDatos();
+    dibujar();
+    expect(grupoDe('Administración').querySelector('summary').textContent).toContain('1 para aprobar');
+    expect(grupoDe('Flota').querySelector('summary').textContent).toContain('1 de mantenimiento');
+    expect(grupoDe('Flota').textContent).toContain('Mantenimiento (1 vencido)');
+    S.pendientes = previo; S.cars = []; S.mantenimientos = []; tocarDatos();
+  });
+
+  it('un grupo abierto sigue abierto cuando se vuelve a dibujar el menú', () => {
+    dibujar();
+    const g = grupoDe('Flota'); g.open = true; recordarGrupo(g);
+    dibujar(); expect(grupoDe('Flota').open).toBe(true);
+    const otra = grupoDe('Flota'); otra.open = false; recordarGrupo(otra);
+    dibujar(); expect(grupoDe('Flota').open).toBe(false);
   });
 });

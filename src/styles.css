@@ -435,7 +435,7 @@ input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1
 .mas-pie{text-align:center;margin:18px 0 8px;}
 .mas-pie-botones{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
 .mas-pie-botones .btn{white-space:nowrap;}
-.mas-plegado>summary{list-style:none;display:flex;align-items:center;gap:6px;}
+.mas-plegado>summary{list-style:none;display:flex;align-items:center;gap:6px;cursor:pointer;min-height:44px;margin:4px 0;}
 .mas-plegado>summary::-webkit-details-marker{display:none;}
 .mas-plegado>summary::after{content:'›';margin-left:auto;font-weight:400;color:var(--muted);transition:transform .15s;}
 .mas-plegado[open]>summary::after{transform:rotate(90deg);}
