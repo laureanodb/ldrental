@@ -110,7 +110,7 @@ function seccionResumen() {
     '<div class="small muted" style="margin-top:6px">' + r.pendientes + (r.pendientes === 1 ? ' multa pendiente' : ' multas pendientes') + (r.pendientes ? ' · con chofer asignado ' + money(r.deChofer) + ' · sin asignar ' + money(r.sinChofer) : '') + '</div>' +
     (r.enDescargo ? '<div class="small muted">Aparte, en descargo ' + money(r.enDescargo) + '</div>' : '') + '</div>';
 }
-const botonesArriba = extra => '<div class="row" style="margin-bottom:14px;flex-wrap:wrap"><button class="btn grow" onclick="multaForm()">+ Registrar multa</button><button class="btn sec" onclick="consultaMultasView()">Consultar multas' + extra + '</button><button class="btn sec" onclick="importarMultasForm()">Importar CSV</button></div>';
+const botonesArriba = extra => '<div class="botones-pie" style="margin-bottom:14px"><button class="btn" onclick="multaForm()">+ Registrar multa</button><button class="btn sec" onclick="consultaMultasView()">Consultar multas' + extra + '</button><button class="btn sec" onclick="importarMultasForm()">Importar CSV</button></div>';
 export function viewMultas() {
   if (!S.multas.length) {
     return '<h1>Multas</h1><p class="sub">Todas las infracciones de la flota</p>' + botonesArriba('') +
@@ -121,7 +121,7 @@ export function viewMultas() {
   const conMultas = new Set(S.multas.map(m => m.carId));
   const cars = S.cars.filter(c => !c.vendido || conMultas.has(c.id)).slice().sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   let h = '<h1>Multas</h1><p class="sub">Todas las infracciones de la flota</p>' + seccionResumen() +
-    botonesArriba(activas().length && pendientes().length ? ' (' + pendientes().length + (pendientes().length === 1 ? ' consulta' : ' consultas') + ')' : '');
+    botonesArriba(activas().length && pendientes().length ? ' (' + pendientes().length + ')' : '');
   h += avisosMultas() + avisoHuerfanas();
   const sinChofer = multasSinChoferAsignado();
   const sinPend = sinChofer.filter(esMultaPendiente).length;

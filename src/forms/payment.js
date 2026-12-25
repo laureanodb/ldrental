@@ -122,7 +122,7 @@ export function payForm(carId, comprobante) {
   '<label class="chk"><input type="checkbox" id="p_generaradelanto"><span>Si sobra plata después de cubrir la deuda, generar semana adelantada con el resto <small>(en alquiler, lo que sobra queda a cuenta de las próximas semanas sin tildar esto)</small></span></label>' +
   '<label class="f"><span>Km actual <small>opcional</small></span><input id="p_km" inputmode="numeric" placeholder="' + esc(c.km || '') + '"></label>' +
   '<label class="f"><span>Nota</span><input id="p_nota" oninput="avisoDuplicadoCobro()"></label>' +
-  '<div class="row"><button class="btn grow" onclick="savePay(this)">Guardar cobro</button><button class="btn sec" onclick="savePay(this,true)" title="Guarda este cobro y abre otro con la misma fecha y método">Guardar y cargar otro</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +
+  '<div class="botones-pie"><button class="btn" onclick="savePay(this)">Guardar cobro</button><button class="btn sec" onclick="savePay(this,true)" title="Guarda este cobro y abre otro con la misma fecha y método">Guardar y cargar otro</button><button class="btn sec" onclick="closeModal()">Cancelar</button></div>' +
   (cobrosSeguidos.n ? '<div class="small muted" style="margin-top:8px">Llevás ' + cobrosSeguidos.n + ' cobro' + (cobrosSeguidos.n === 1 ? '' : 's') + ' cargado' + (cobrosSeguidos.n === 1 ? '' : 's') + ' seguidos: ' + esc(cobrosSeguidos.resumen.join(', ')) + '</div>' : '');
   openModal(h); onPayCar();
   if (cobrosSeguidos.fecha) { $('#p_fecha').value = cobrosSeguidos.fecha; $('#p_metodo').value = cobrosSeguidos.metodo; avisoMontoCobro(); }

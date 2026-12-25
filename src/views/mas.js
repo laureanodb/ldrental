@@ -41,7 +41,13 @@ export function goMas(v) {
 }
 
 function backBar(title) {
-  return '<div class="row between" style="margin-bottom:6px"><button class="btn sec sm" onclick="goMas(\'\')">‹ Más</button><b>' + title + '</b><span style="width:1px"></span></div>';
+  return '<div class="row between" style="margin-bottom:6px"><button class="btn sec sm" onclick="goMas(\'\')">‹ Más</button>' + (title ? '<b>' + title + '</b><span style="width:1px"></span>' : '') + '</div>';
+}
+// Página de Más: el nombre va arriba una sola vez (si la página ya empieza con ese título, la barra no lo repite).
+function conBarra(title, body) {
+  const m = String(body).match(/<(h[1-3]|b)\b[^>]*>([\s\S]*?)<\/\1>/);
+  const propio = m && m[2].replace(/<[^>]+>/g, '').trim() === title;
+  return backBar(propio ? '' : title) + body;
 }
 // Acciones de Más que no abren una pantalla (no llevan dirección propia).
 const SIN_RUTA = ['entrarPractica', 'logout', 'cerrarSesionGlobal', 'pantallaOficina', 'buscarActualizacion'];
@@ -123,7 +129,7 @@ function grupo(titulo, items, plegado) {
   });
   if (!visibles.length) return '';
   const tarjetas = visibles.map(([label, action, , clase]) => tarjeta(label, action, clase)).join('');
-  if (plegado) return '<details class="mas-grupo" data-titulo="' + esc(titulo.toLowerCase()) + '"><summary class="sec-t" style="cursor:pointer">' + titulo + ' <span class="small muted" style="font-weight:400">(' + visibles.length + ')</span></summary>' + tarjetas + '</details>';
+  if (plegado) return '<details class="mas-grupo mas-plegado" data-titulo="' + esc(titulo.toLowerCase()) + '"><summary class="sec-t" style="cursor:pointer">' + titulo + ' <span class="small muted" style="font-weight:400">(' + visibles.length + ')</span></summary>' + tarjetas + '</details>';
   return '<div class="mas-grupo" data-titulo="' + esc(titulo.toLowerCase()) + '"><div class="sec-t">' + titulo + '</div>' + tarjetas + '</div>';
 }
 // Botón al final de Más para mostrar u ocultar las herramientas avanzadas (solo administrador).
@@ -136,27 +142,27 @@ export function mostrarHerramientasAvanzadas(mostrar) {
 function pieHerramientas() {
   if (menu.ocultas) return '<div class="card small muted mas-extra" style="margin-top:10px">Para que el menú sea más simple hay ' + menu.ocultas + ' herramientas avanzadas escondidas (calculadoras, pañol, GPS, metas, mensajes programados…). No se borró nada.' +
     (isAdmin() ? '<button class="btn sec sm block" style="margin-top:8px" onclick="mostrarHerramientasAvanzadas(true)">Mostrar las herramientas avanzadas</button>' : ' Un administrador puede mostrarlas.') + '</div>';
-  if (isAdmin()) return '<div class="small mas-extra" style="margin-top:10px;text-align:center"><a class="tap" style="text-decoration:underline" onclick="mostrarHerramientasAvanzadas(false)">Volver al menú simple (esconder las herramientas avanzadas)</a></div>';
+  if (isAdmin()) return '<div class="card small muted mas-extra" style="margin-top:10px">Estás viendo también las herramientas avanzadas.<button class="btn sec sm block" style="margin-top:8px" onclick="mostrarHerramientasAvanzadas(false)">Volver al menú simple</button></div>';
   return '';
 }
 
 export function viewMas() {
   const v = ui.masView;
-  if (v === 'mantenimiento') return backBar('Mantenimiento') + viewMantenimiento();
-  if (v === 'reportes') return backBar('Reportes') + viewReportes();
-  if (v === 'multas') return backBar('Multas') + viewMultas();
-  if (v === 'siniestros') return backBar('Siniestros') + viewSiniestros();
-  if (v === 'stock') return backBar('Pañol') + viewStock();
-  if (v === 'tablero') return backBar('Tablero semanal') + viewTablero();
-  if (v === 'ajustes') return backBar('Ajustes') + ajustesCard();
-  if (v === 'backup') return backBar('Copia de seguridad') + backupCard();
-  if (v === 'paracorregir') return backBar('Para corregir') + viewParaCorregir();
-  if (v === 'saluddatos') return backBar('Salud de los datos') + saludDatosCard();
-  if (v === 'google') return backBar('Google') + googleCard();
-  if (v === 'cruce' && canVerFinanzas()) return backBar('Cruce con Mercado Pago / banco') + viewCruce();
-  if (v === 'depositos' && canVerFinanzas()) return backBar('Depósitos en custodia') + viewDepositos();
-  if (v === 'resultadomes' && canVerFinanzas()) return backBar('Resultado por mes') + viewResultadoMes();
-  if (v === 'segurosflota') return backBar('Seguros de la flota') + htmlSegurosFlota();
+  if (v === 'mantenimiento') return conBarra('Mantenimiento', viewMantenimiento());
+  if (v === 'reportes') return conBarra('Reportes', viewReportes());
+  if (v === 'multas') return conBarra('Multas', viewMultas());
+  if (v === 'siniestros') return conBarra('Siniestros', viewSiniestros());
+  if (v === 'stock') return conBarra('Pañol', viewStock());
+  if (v === 'tablero') return conBarra('Tablero semanal', viewTablero());
+  if (v === 'ajustes') return conBarra('Ajustes', ajustesCard());
+  if (v === 'backup') return conBarra('Copia de seguridad', backupCard());
+  if (v === 'paracorregir') return conBarra('Para corregir', viewParaCorregir());
+  if (v === 'saluddatos') return conBarra('Salud de los datos', saludDatosCard());
+  if (v === 'google') return conBarra('Google', googleCard());
+  if (v === 'cruce' && canVerFinanzas()) return conBarra('Cruce con Mercado Pago / banco', viewCruce());
+  if (v === 'depositos' && canVerFinanzas()) return conBarra('Depósitos en custodia', viewDepositos());
+  if (v === 'resultadomes' && canVerFinanzas()) return conBarra('Resultado por mes', viewResultadoMes());
+  if (v === 'segurosflota') return conBarra('Seguros de la flota', htmlSegurosFlota());
 
   menu = { ocultas: 0, ordenar: [] };
   let h = '<h1>Más</h1>';
@@ -259,6 +265,8 @@ export function viewMas() {
   h += '</div>';
   h += grupo('Cuenta', [['Cambiar mi contraseña', 'cambiarMiContrasenaForm()'], ['Cerrar mi sesión en todos los dispositivos', 'cerrarSesionGlobal()'], ['Cerrar sesión (' + esc(S.user && S.user.email || '') + ')', 'logout()']]);
   const ver = typeof __VERSION__ !== 'undefined' ? __VERSION__ : '';
-  h += '<div class="small muted" style="text-align:center;margin:18px 0 6px">' + (ver ? 'Versión del ' + esc(ver.slice(8, 10) + '/' + ver.slice(5, 7) + ' ' + ver.slice(11)) + ' · ' : '') + '<a class="tap" style="text-decoration:underline" onclick="buscarActualizacion()">Buscar actualización</a> · <a class="tap" style="text-decoration:underline" onclick="go(\'panel\');setTimeout(()=>recorridoApp(true),300)">Ver cómo usar la app</a></div>';
+  h += '<div class="mas-pie"><div class="small muted">' + (ver ? 'Versión del ' + esc(ver.slice(8, 10) + '/' + ver.slice(5, 7) + ' ' + ver.slice(11)) : 'Versión actual') + '</div>' +
+    '<div class="mas-pie-botones"><button class="btn sec sm" onclick="buscarActualizacion()">Buscar actualización</button>' +
+    '<button class="btn sec sm" onclick="go(\'panel\');setTimeout(()=>recorridoApp(true),300)">Cómo usar la app</button></div></div>';
   return h;
 }
