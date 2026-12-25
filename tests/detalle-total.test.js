@@ -115,9 +115,9 @@ describe('Rentabilidad por auto', () => {
 describe('Panel', () => {
   it('cobrado del mes: todos los cobros del mes, con el auto y cada uno en su moneda', () => {
     ui.tab = 'panel'; ui.masView = ''; pantalla(viewPanel());
-    const C = cobrosDelMes(0), numero = tocar('mes', '0');
+    const C = cobrosDelMes(0), numero = tocar('panel', 'cobrado'); // sin cotizaciones: cada parte en su moneda
     expect(C).toMatchObject({ ars: 810000, usd: 120 });
-    expect(numero).toBe('$ 810.000+ US$ 120');
+    expect(numero).toBe('US$ 120 y $ 810.000');
     expect(sumaDeFilas()).toEqual({ ars: C.ars, usd: C.usd }); expect(pie()).toBe('TotalUS$ 120 y $ 810.000');
     expect(modal().querySelectorAll('[data-mov]')).toHaveLength(C.cobros.length);
     const t = limpio(modal().textContent);

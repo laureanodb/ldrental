@@ -43,9 +43,10 @@ function montoMovimiento(x, { resta, enSuMoneda }) {
   return dosMonedasHtml(x.usd == null ? null : s * x.usd, x.monto ? s * x.monto : null);
 }
 // `auto`: la patente, para las listas con movimientos de varios autos. `x.nombre`: cuando no va el de la categoría.
+// `x.fecha` en null: no es un movimiento con fecha (lo que debe hoy un chofer).
 export function filaMovimiento(x, opciones = {}) {
   const categoria = x.nombre || NOMBRE_CATEGORIA[x.cat] || NOMBRE_CATEGORIA.otro;
-  const detalle = [conFecha(x) ? fdate(x.fecha) : 'sin fecha', opciones.auto, x.texto === categoria ? '' : x.texto, x.choferId ? driverName(x.choferId) : '', esCobroConDeposito(x.pago) ? NOMBRE_METODO_DEPOSITO : '',
+  const detalle = [x.fecha == null ? '' : conFecha(x) ? fdate(x.fecha) : 'sin fecha', opciones.auto, x.texto === categoria ? '' : x.texto, x.choferId ? driverName(x.choferId) : '', esCobroConDeposito(x.pago) ? NOMBRE_METODO_DEPOSITO : '',
     x.clase !== 'usd' && !x.monto ? 'sin cotización de ese día: no está sumado en los pesos' : ''].filter(Boolean);
   return '<div class="row between small" data-mov="' + x.clase + '" style="padding:6px 0;gap:10px;border-top:1px solid var(--border)"><div class="grow" style="min-width:0;overflow-wrap:anywhere">' + esc(categoria) +
     '<div class="muted">' + detalle.map(esc).join(' · ') + '</div></div><span style="text-align:right">' + montoMovimiento(x, opciones) + '</span></div>';

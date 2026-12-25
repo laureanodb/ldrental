@@ -168,6 +168,11 @@ suma todos los cobros y los gastos cargados sin esas reglas.
 forma. La función que calcula el número devuelve también lo que sumó (`movimientos` en `enPeriodo`, `cobros` en `cobrosDelMes`,
 `alquileres` y `cuotas` en `metaSemanal`): para abrir otro total, hacer lo mismo y nunca volver a filtrar o sumar aparte.
 
+**Los seis números del Panel:** `seisNumeros` (`src/views/panel.js`), para quien ve finanzas y tiene la sección Reportes. No suma nada:
+cobrado sale de `cobrosDelMesEnDosMonedas`, atrasado de `deudaDeChoferes`, ocupación de `ocupacionFlota` (`src/calc.js`), gastos y
+resultado de `resultadoPorMes`, y depósitos de `panelDepositos`. Lo del mes va al dólar de cada día; atrasado y depósitos son saldos
+de hoy y van con `alDolarDeHoy`. Los demás roles ven las tarjetas de siempre.
+
 **Pesos y dólares:** la regla está en `supabase/functions/_shared/dolar.js` (app y bot). Son dólares los cobros `cuota`,
 `costoCompraUSD` y lo que diga `moneda: 'USD'`; el resto, pesos. Para sumar cobros usar `sumarPorMoneda`, nunca un total único. La
 rentabilidad trae los pesos arriba y los dólares en `enUSD`, con `enUSD.incompleto` si falta alguna cotización (ahí `neto` y `roi`

@@ -294,6 +294,11 @@ nav .nav-x{display:none;}
 .tb-pag{color:var(--ink);font-weight:500;}
 /* Panel */
 .grid.kpis4{grid-template-columns:1fr;gap:12px;}
+/* Los seis números: dos por fila en el celular y tres en la compu, con los pesos abajo de los dólares. */
+.grid.seis>.kpi{padding:12px;min-width:0;overflow-wrap:anywhere;}
+.grid.seis .l{margin:0 0 6px;}
+.grid.seis .n{font-size:20px;}
+.grid.seis .n .small{display:block;text-align:left;letter-spacing:0;}
 .kpi-principal .datos-chicos{grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);}
 .dc-n{font-size:15px;line-height:20px;font-weight:600;letter-spacing:-.01em;}
 .dc-l{font-size:12px;line-height:16px;color:var(--muted);font-weight:500;}
@@ -356,6 +361,10 @@ nav .nav-x{display:none;}
   #modal.pagina .sheet{left:240px;padding:28px max(28px,calc((100vw - 240px - 880px)/2));}
   .ajbar{left:276px;}
   .grid.kpis4{grid-template-columns:repeat(4,1fr);}
+  .grid.kpis4.kpis2{grid-template-columns:repeat(2,1fr);}
+  .grid.seis{grid-template-columns:repeat(3,1fr);gap:12px;}
+  .grid.seis>.kpi{padding:18px 20px;}
+  .grid.seis .n{font-size:26px;}
   .kpi-principal .datos-chicos{display:none !important;}
   .dos-col{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;}
 }

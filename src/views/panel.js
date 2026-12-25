@@ -2,7 +2,7 @@ import { S, ui } from '../state.js';
 import { money, moneyUSD, today, esc, num1, iso, fdate } from '../utils.js';
 import { sinPersonaTexto } from '../personas.js';
 import { resumenParaCorregir } from '../forms/para-corregir-ui.js';
-import { isContract, calc, urgent, driverName, plate, activeCars, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, autosEnLaCalle, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
+import { isContract, calc, urgent, driverName, plate, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, cobrosDelMesEnDosMonedas, deudaDeChoferes, ocupacionFlota, resultadoPorMes, alDolarDeHoy, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
 import { nombreMetodo, TIPOS } from '../constants.js';
 import { settings, verHerramientasAvanzadas } from '../settings.js';
 import { alertRow } from './shared.js';
@@ -16,12 +16,19 @@ import { cobroEnFecha } from '../forms/agenda.js';
 import { avatarChofer } from '../avatar.js';
 import { linkRecordatorio } from '../recordatorio-wa.js';
 import { de } from '../memo.js';
-import { canVerFinanzas } from '../roles.js';
-import { totalTocable } from '../rentabilidad-ui.js';
-import { depositosPorCobrarTotal } from '../depositos-contrato.js';
+import { canVerFinanzas, puedeVer } from '../roles.js';
+import { dosMonedasHtml, netoHtml, totalTocable } from '../rentabilidad-ui.js';
+import { depositosPorCobrarTotal, panelDepositos, parteDeposito } from '../depositos-contrato.js';
+import { textoCotizacion } from '../dolar.js';
+import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
+import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
+
+// Los seis números del dueño: administrador y supervisor. Resultado y depósitos son pantallas de Reportes: si el administrador
+// le ocultó esa sección al supervisor, el Panel le queda como siempre.
+const veSeisNumeros = () => canVerFinanzas() && puedeVer('reportes');
 
 export function viewPanel() {
-  const flota = activeCars();
+  const O = ocupacionFlota(), { flota, enCalle } = O;
   const act = flota.filter(c => isContract(c) && c.choferId);
   const t0 = today();
   const cobMes = cobradoDelMes(0);
@@ -32,15 +39,13 @@ export function viewPanel() {
   const esperadoUSD = act.filter(c => c.tipo === 'financiado').reduce((a, c) => a + (+c.monto || 0), 0);
   const infos = act.map(c => ({ c, i: calc(c) }));
   // Deuda de choferes: el total de cada uno (alquiler + multas + adelantos + seguro + otras), en pesos.
-  const deudores = S.drivers.filter(d => !d.prospecto).map(d => ({ d, t: deudaPorTipo(d.id), c: de('cars', 'choferId', d.id).find(c => c.choferId === d.id && isContract(c)) || null })).filter(x => x.t.ars > 0).sort((a, b) => b.t.ars - a.t.ars);
+  const { deudores, total: deuda } = deudaDeChoferes();
   const totDeuda = ['alquiler', 'multas', 'adelantos', 'seguro', 'otras'].reduce((o, k) => { o[k] = deudores.reduce((a, x) => a + x.t[k], 0); return o; }, { cuotas: 0 });
-  const deuda = deudores.reduce((a, x) => a + x.t.ars, 0);
   const depPorCobrar = depositosPorCobrarTotal();
   const saldoFin = flota.filter(c => c.tipo === 'financiado' && calc(c).saldo != null).reduce((a, c) => a + (calc(c).saldo || 0), 0);
   const disponibles = flota.filter(c => c.tipo === 'disponible').length;
   // En la calle: alquilados con chofer y todos los financiados activos (el auto lo tiene quien lo compra en cuotas).
-  const enCalle = autosEnLaCalle(flota);
-  const nAlq = enCalle.filter(c => c.tipo === 'alquiler').length, nFin = enCalle.length - nAlq;
+  const nAlq = O.alquilados.length, nFin = O.financiados.length;
   const urg = urgent();
   if (!S.cars.length && !S.drivers.length) {
     return '<h1>Panel</h1><p class="sub">Autos, choferes, cobros y vencimientos en un solo lugar.</p>' +
@@ -52,23 +57,29 @@ export function viewPanel() {
   const ms = metaSemanal();
   const pctSem = ms.esperado > 0 ? Math.min(100, Math.round(ms.cobrado / ms.esperado * 100)) : (ms.cobrado > 0 ? 100 : 0);
   const nDeudores = deudores.length;
+  const detalleDeuda = '<div class="small muted" style="margin-top:6px">' + (nDeudores ? nDeudores + (nDeudores === 1 ? ' chofer debe' : ' choferes deben') : 'Nadie debe') + '</div>' + (deuda > 0 ? '<div class="small muted" style="margin-top:2px">' + esc(textoDesglose(totDeuda)) + '</div>' : '') + (depPorCobrar > 0 ? '<div class="small muted" style="margin-top:2px">Depósitos por cobrar ' + money(depPorCobrar) + '</div>' : '');
+  const detalleCalle = '<div class="small muted" style="margin-top:6px">' + nAlq + (nAlq === 1 ? ' alquilado' : ' alquilados') + ' · ' + nFin + (nFin === 1 ? ' financiado' : ' financiados') + ' · ' + disponibles + (disponibles === 1 ? ' disponible' : ' disponibles') + (flota.length - enCalle.length ? ' · <a class="tap" onclick="event.stopPropagation();autosParadosView()">ver parados</a>' : '') + '</div>';
+  const deltaHtml = deltaMes != null ? ' <span style="color:' + (deltaMes >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (deltaMes >= 0 ? '▲' : '▼') + Math.abs(deltaMes) + '%</span>' : '';
+  // Con los seis números arriba, la deuda, los autos en la calle y lo cobrado en el mes no se repiten abajo.
+  const seis = veSeisNumeros();
+  if (seis) h += seisNumeros({ O, deuda, detalleDeuda, detalleCalle, deltaHtml }) + (ui.showDesgloseCobrado ? cobradoPorMetodo() : '');
   const cardCobrado = '<div class="kpi kpi-principal"><div class="l" style="margin:0 0 6px">Cobrado esta semana</div><div class="n">' + totalTocable(money(ms.cobrado), 'semana', '', ms.cobrado || ms.cobradoUSD) + '</div>' +
     '<div class="progreso" style="margin:10px 0 6px"><i style="width:' + pctSem + '%"></i></div><div class="small muted">' + pctSem + '% de ' + money(ms.esperado) + ' esperado' + (ms.esperadoUSD ? ' · cuotas ' + moneyUSD(ms.cobradoUSD) + ' de ' + moneyUSD(ms.esperadoUSD) : '') + '</div>' +
-    '<div class="datos-chicos solo-celu-grid">' +
+    (seis ? '' : '<div class="datos-chicos solo-celu-grid">' +
       '<div class="tap" onclick="go(\'cobros\')"><div class="dc-n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="dc-l">Deuda</div></div>' +
       '<div class="tap" onclick="go(\'autos\')"><div class="dc-n">' + enCalle.length + '/' + flota.length + '</div><div class="dc-l">En la calle</div></div>' +
       '<div class="tap" onclick="go(\'venc\')"><div class="dc-n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="dc-l">Vencimientos</div></div>' +
-    '</div></div>';
-  h += '<div class="grid kpis4">' + cardCobrado +
-    '<div class="kpi tap solo-compu-block" onclick="go(\'cobros\')"><div class="l" style="margin:0 0 6px">Deuda de choferes</div><div class="n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div><div class="small muted" style="margin-top:6px">' + (nDeudores ? nDeudores + (nDeudores === 1 ? ' chofer debe' : ' choferes deben') : 'Nadie debe') + '</div>' + (deuda > 0 ? '<div class="small muted" style="margin-top:2px">' + esc(textoDesglose(totDeuda)) + '</div>' : '') + (depPorCobrar > 0 ? '<div class="small muted" style="margin-top:2px">Depósitos por cobrar ' + money(depPorCobrar) + '</div>' : '') + '</div>' +
-    '<div class="kpi tap solo-compu-block" onclick="go(\'autos\')"><div class="l" style="margin:0 0 6px">Autos en la calle</div><div class="n">' + enCalle.length + ' <span class="muted" style="font-size:15px;letter-spacing:0">de ' + flota.length + '</span></div><div class="small muted" style="margin-top:6px">' + nAlq + (nAlq === 1 ? ' alquilado' : ' alquilados') + ' · ' + nFin + (nFin === 1 ? ' financiado' : ' financiados') + ' · ' + disponibles + (disponibles === 1 ? ' disponible' : ' disponibles') + (flota.length - enCalle.length ? ' · <a class="tap" onclick="event.stopPropagation();autosParadosView()">ver parados</a>' : '') + '</div></div>' +
-    '<div class="kpi tap solo-compu-block" onclick="go(\'venc\')"><div class="l" style="margin:0 0 6px">Vencimientos</div><div class="n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="small muted" style="margin-top:6px">' + (urg.length ? 'urgentes para atender' : 'nada urgente') + '</div></div>' +
+    '</div>') + '</div>';
+  h += '<div class="grid kpis4' + (seis ? ' kpis2' : '') + '">' + cardCobrado + (seis ? '' :
+    '<div class="kpi tap solo-compu-block" onclick="go(\'cobros\')"><div class="l" style="margin:0 0 6px">Deuda de choferes</div><div class="n" style="color:' + (deuda > 0 ? 'var(--debt)' : 'inherit') + '">' + money(deuda) + '</div>' + detalleDeuda + '</div>' +
+    '<div class="kpi tap solo-compu-block" onclick="go(\'autos\')"><div class="l" style="margin:0 0 6px">Autos en la calle</div><div class="n">' + enCalle.length + ' <span class="muted" style="font-size:15px;letter-spacing:0">de ' + flota.length + '</span></div>' + detalleCalle + '</div>') +
+    '<div class="kpi tap' + (seis ? '' : ' solo-compu-block') + '" onclick="go(\'venc\')"><div class="l" style="margin:0 0 6px">Vencimientos</div><div class="n" style="color:' + (urg.length ? 'var(--warn)' : 'inherit') + '">' + urg.length + '</div><div class="small muted" style="margin-top:6px">' + (urg.length ? 'urgentes para atender' : 'nada urgente') + '</div></div>' +
   '</div>';
   // En el celular, el cobro va como botón a lo ancho (en la compu está arriba a la derecha).
   h += '<div class="solo-celu-block" style="margin:10px 0 14px"><button class="btn block" onclick="payForm()">+ Registrar cobro</button>' +
     '<div class="grid" style="grid-template-columns:1fr 1fr;margin-top:8px"><button class="btn sec sm" onclick="payFormACuenta()">A cuenta</button><button class="btn sec sm" onclick="gastoGeneralForm()">Gasto</button></div></div>';
   const kpis = {
-    cobrado: '<div class="kpi tap" onclick="ui.showDesgloseCobrado=!ui.showDesgloseCobrado;render()"><div class="n">' + totalTocable(money(cobMes) + (cobMesUSD ? '<div class="small">+ ' + moneyUSD(cobMesUSD) + '</div>' : ''), 'mes', '0', cobMes || cobMesUSD) + '</div><div class="l">Cobrado este mes' + (deltaMes != null ? ' <span style="color:' + (deltaMes >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + (deltaMes >= 0 ? '▲' : '▼') + Math.abs(deltaMes) + '%</span>' : '') + '</div></div>',
+    cobrado: '<div class="kpi tap" onclick="ui.showDesgloseCobrado=!ui.showDesgloseCobrado;render()"><div class="n">' + totalTocable(money(cobMes) + (cobMesUSD ? '<div class="small">+ ' + moneyUSD(cobMesUSD) + '</div>' : ''), 'mes', '0', cobMes || cobMesUSD) + '</div><div class="l">Cobrado este mes' + deltaHtml + '</div></div>',
     esperado: '<div class="kpi"><div class="n">' + money(esperado) + (esperadoUSD ? '<div class="small">+ ' + moneyUSD(esperadoUSD) + '</div>' : '') + '</div><div class="l">Esperado por semana</div></div>',
     deuda: '<div class="kpi ' + (deuda > 0 ? 'bad' : '') + '"><div class="n">' + money(deuda) + '</div><div class="l">Deuda de choferes</div></div>',
     saldoFin: '<div class="kpi"><div class="n">' + moneyUSD(saldoFin) + '</div><div class="l">Falta cobrar de financiados</div></div>',
@@ -79,16 +90,11 @@ export function viewPanel() {
   };
   // Los demás indicadores elegidos en Ajustes van en una línea aparte, más chica.
   const principales = ['deuda', 'autosCalle', 'vencUrgentes', 'autosDisponibles'];
-  const extras = ((settings.panelKpis && settings.panelKpis.length) ? settings.panelKpis : Object.keys(kpis)).filter(k => kpis[k] && !principales.includes(k));
+  const extras = ((settings.panelKpis && settings.panelKpis.length) ? settings.panelKpis : Object.keys(kpis)).filter(k => kpis[k] && !principales.includes(k) && !(seis && k === 'cobrado'));
   const avanzadas = verHerramientasAvanzadas();
   const filaExtras = cls => avanzadas && extras.length ? '<div class="kpis-extra ' + cls + '">' + extras.map(k => kpis[k]).join('') + '</div>' : '';
   h += filaExtras('solo-compu-flex');
-  if (ui.showDesgloseCobrado) {
-    const porMetodo = cobradoDelMesPorMetodo(0);
-    const metodoLabel = m => m === 'sin_especificar' ? 'Sin especificar' : nombreMetodo(m) || m;
-    h += '<div class="card" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:6px">Cobrado este mes por método de pago</div>' +
-    (Object.keys(porMetodo).length ? Object.entries(porMetodo).sort((a, b) => b[1] - a[1]).map(([m, monto]) => '<div class="row between small" style="padding:2px 0"><span>' + esc(metodoLabel(m)) + '</span><b>' + money(monto) + '</b></div>').join('') : '<div class="small muted">Sin cobros este mes.</div>') + '</div>';
-  }
+  if (ui.showDesgloseCobrado && !seis) h += cobradoPorMetodo();
   h += '<div class="dos-col">' + paraHacerHoy(deudores, urg) + cobranzaPorAuto(act) + '</div>';
   h += filaExtras('solo-celu-flex');
   h += tablaFlota(flota);
@@ -116,6 +122,34 @@ export function viewPanel() {
     h += '<h2>Pagadas, falta transferir titularidad</h2>' + finSinTransferir.map(c => '<div class="card tap row between" onclick="carForm(\'' + c.id + '\')"><div><div>' + plate(c.patente) + '</div><div class="small muted">' + esc(driverName(c.choferId)) + '</div></div>' + badge('warn', 'Pendiente') + '</div>').join('');
   }
   return h;
+}
+/* Los seis números al abrir. Acá no se suma nada: salen de las mismas cuentas que Reportes, Resultado por mes y Depósitos en
+   custodia, y cada uno abre la lista que lo forma (src/forms/detalle-total.js). Lo del mes va al dólar de cada día; lo atrasado
+   y los depósitos, que son saldos de hoy, al dólar de hoy. */
+function seisNumeros({ O, deuda, detalleDeuda, detalleCalle, deltaHtml }) {
+  const mes = iso(today()).slice(0, 7), R = resultadoPorMes().meses.get(mes), D = panelDepositos().total, C = cobrosDelMesEnDosMonedas(0);
+  const cobrado = C.usd == null || C.ars == null ? textoMonedas({ ars: cobradoDelMes(0), usd: cobradoDelMesUSD(0) }, money, moneyUSD) : dosMonedasHtml(C.usd, C.ars);
+  const custodia = D.custodia < 0 ? textoSaldoDeposito(D, money) : dosMonedasHtml(alDolarDeHoy(D.custodia), D.custodia);
+  const de2 = k => dosMonedasHtml(R[k].usd, R[k].ars), cero = dosMonedasHtml(0, 0), dolarHoy = textoCotizacion();
+  const nota = t => '<div class="small muted" style="margin-top:6px">' + t + '</div>';
+  const tarjeta = (clave, titulo, numero, detalle, ir) => '<div class="kpi' + (ir ? ' tap" onclick="go(\'' + ir + '\')' : '') + '" data-numero="' + clave + '"><div class="l">' + titulo + '</div><div class="n">' + numero + '</div>' + detalle + '</div>';
+  return '<div class="grid seis">' +
+    tarjeta('cobrado', 'Cobrado este mes' + deltaHtml, totalTocable(cobrado, 'panel', 'cobrado', C.filas.length), nota('<a class="tap" onclick="ui.showDesgloseCobrado=!ui.showDesgloseCobrado;render()">por método de pago</a>')) +
+    tarjeta('atrasado', 'Atrasado', '<span' + (deuda > 0 ? ' style="color:var(--debt)"' : '') + '>' + totalTocable(dosMonedasHtml(alDolarDeHoy(deuda), deuda), 'panel', 'atrasado', deuda) + '</span>', detalleDeuda, 'cobros') +
+    tarjeta('ocupacion', 'Ocupación', totalTocable(O.enCalle.length + ' <span class="muted" style="font-size:15px;letter-spacing:0">de ' + O.flota.length + '</span>', 'panel', 'ocupacion', O.flota.length), detalleCalle, 'autos') +
+    tarjeta('gastos', 'Gastos del mes', R ? totalTocable(dosMonedasHtml(R.quedo.enUSD.gastos, R.quedo.gastos), 'resultado-gastos', mes, R.salio.movimientos.length + R.generales.movimientos.length) : cero,
+      R ? nota('De autos: ' + de2('salio')) + '<div class="small muted">Generales: ' + de2('generales') + '</div>' : nota('Sin gastos cargados')) +
+    tarjeta('resultado', 'Resultado del mes', R ? totalTocable(netoHtml(R.quedo), 'resultado-quedo', mes, R.quedo.movimientos.length) : cero,
+      (R ? nota('Entró ' + de2('entro') + ', menos los gastos') : nota('Sin movimientos')) + (R && R.sinPesos ? '<div class="small" style="color:var(--warn)">Pesos incompletos: ' + R.sinPesos + ' sin cotización</div>' : '')) +
+    tarjeta('depositos', 'Depósitos en custodia', totalTocable(custodia, 'panel', 'depositos', D.movimientos.some(m => parteDeposito(m, 'custodia'))), nota('Es plata de los choferes')) +
+    '</div><div class="small muted" style="margin:6px 2px 12px">' + (dolarHoy ? 'Atrasado y depósitos, al valor de hoy (' + esc(dolarHoy) + '). ' : '') +
+    'Lo que entró puede no ser igual a lo cobrado: la semana adelantada, los adelantos devueltos, el seguro a cargo del chofer y las ventas del pañol no son ingreso.</div>';
+}
+function cobradoPorMetodo() {
+  const porMetodo = cobradoDelMesPorMetodo(0);
+  const metodoLabel = m => m === 'sin_especificar' ? 'Sin especificar' : nombreMetodo(m) || m;
+  return '<div class="card" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:6px">Cobrado este mes por método de pago</div>' +
+    (Object.keys(porMetodo).length ? Object.entries(porMetodo).sort((a, b) => b[1] - a[1]).map(([m, monto]) => '<div class="row between small" style="padding:2px 0"><span>' + esc(metodoLabel(m)) + '</span><b>' + money(monto) + '</b></div>').join('') : '<div class="small muted">Sin cobros este mes.</div>') + '</div>';
 }
 function saludo(t0, cantMorosos, cantUrg) {
   // t0 es today(), que viene a las 00:00; la hora real sale de un Date nuevo.
