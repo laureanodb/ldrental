@@ -64,7 +64,7 @@ export function viewPanel() {
   }
   let h = '<div class="titulo"><h1>Inicio</h1>' + (canVerFinanzas() ? selectorMonedaVista() : '') + '</div><p class="sub">' + fechaDeHoy(t0) + '</p>';
   // En el celular, lo que más se usa va arriba de todo (en la compu estos botones están en el encabezado).
-  h += '<div class="acciones solo-celu-grid"><button class="btn" onclick="payForm()">+ Registrar cobro</button><button class="btn sec" onclick="payFormACuenta()">A cuenta</button><button class="btn sec" onclick="gastoGeneralForm()">Gasto</button></div>';
+  h += '<div class="acciones solo-celu-grid"><button class="btn" onclick="payForm()">+ Registrar cobro</button><button class="btn sec" onclick="payFormACuenta()">A cuenta</button><button class="btn sec" onclick="gastoRapidoForm()">Gasto</button></div>';
   const ms = metaSemanal();
   const pctSem = ms.esperado > 0 ? Math.min(100, Math.round(ms.cobrado / ms.esperado * 100)) : (ms.cobrado > 0 ? 100 : 0);
   const nDeudores = deudores.length;

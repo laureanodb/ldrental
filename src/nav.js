@@ -109,7 +109,7 @@ function topBar() {
 }
 const FAB_CATALOG = {
   buscar: ['Buscar', 'searchView()', '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'],
-  gasto: ['Gasto rápido', 'gastoGeneralForm()', '<path d="M12 5v14M5 12h14"/>'],
+  gasto: ['Gasto rápido', 'gastoRapidoForm()', '<path d="M12 5v14M5 12h14"/>'],
   cobro: ['Cobro rápido', 'payForm()', '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>'],
   chofer: ['Buscar chofer', "ui.tab='choferes';render();window.scrollTo(0,0)", '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'],
 };

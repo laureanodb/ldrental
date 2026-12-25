@@ -10,13 +10,14 @@ import { de } from '../memo.js';
 import { esEstimado, segurosACargoDe, vigentes } from '../gastos-vigentes.js';
 import { datosDelRecibo, onPeriodoGasto, periodoGastoHtml } from './periodo-gasto.js';
 import { confirmarGastoRaro } from './gasto-raro.js';
+import { selectorAutoGasto } from './gasto-rapido.js';
 
-export function gastoForm(carId) {
+export function gastoForm(carId, elegirAuto) {
   const c = carById(carId);
   if (!c) { toast('Auto no encontrado'); return; }
   const FRECUENTES = ['combustible', 'service', 'patente', 'seguro'];
   facturaGasto = null; facturaDatos = null;
-  const h = '<h3>Nuevo gasto — ' + esc(c.patente) + '</h3>' +
+  const h = '<h3>Nuevo gasto — ' + esc(c.patente) + '</h3>' + (elegirAuto ? selectorAutoGasto(c.id) : '') +
   '<label class="btn sec sm block filebtn" style="margin-bottom:4px">📷 Leer la factura o el ticket (foto o PDF)<input id="g_factIn" type="file" accept="image/*,application/pdf" onchange="leerFacturaGasto(\'' + c.id + '\')"></label>' +
   '<div id="g_ia" class="small muted" style="margin-bottom:10px"></div>' +
   '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">' + FRECUENTES.map(k => {
