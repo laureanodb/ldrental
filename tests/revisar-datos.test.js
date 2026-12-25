@@ -4,7 +4,7 @@ import { S, setSb, ui } from '../src/state.js';
 import { tocarDatos } from '../src/memo.js';
 import { revisarDatos, fechaValida, fechaInvertida } from '../src/revisar-datos.js';
 import { revisarDatosView } from '../src/forms/revisar-datos-ui.js';
-import { viewMas } from '../src/views/mas.js';
+import { viewParaCorregir } from '../src/forms/para-corregir-ui.js';
 import { asignacionesDeAuto } from '../src/asignaciones.js';
 import { estadoDepositoTramo, textoEstadoDeposito } from '../src/depositos-contrato.js';
 import { esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
@@ -227,8 +227,8 @@ describe('pantalla (solo lectura)', () => {
     poner({ cars: [{ id: '1', patente: '<img src=x>', tipo: 'financiado', choferId: '' }] }); revisarDatosView();
     expect(modal().querySelector('img')).toBeNull();
   });
-  it('en Más la ven administrador y operador, no supervisor ni solo lectura', () => {
-    const ve = rol => { conRol(rol); modal().innerHTML = ''; revisarDatosView(); const abre = modal().textContent.includes('Revisar datos'); expect(viewMas().includes('revisarDatosView()')).toBe(abre); return abre; };
+  it('en Para corregir la ven administrador y operador, no supervisor ni solo lectura', () => {
+    const ve = rol => { conRol(rol); modal().innerHTML = ''; revisarDatosView(); const abre = modal().textContent.includes('Revisar datos'); expect(viewParaCorregir().includes('revisarDatosView()')).toBe(abre); return abre; };
     expect(['admin', 'empleado', 'supervisor', 'lectura'].map(ve)).toEqual([true, true, false, false]);
   });
 });

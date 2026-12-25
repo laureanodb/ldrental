@@ -101,13 +101,13 @@ export function viewParaCorregir() {
   return h + pantallasDeSiempre();
 }
 
-// La fila de "Para completar" del Panel: cuántos avisos hay, sin contar los datos sueltos que faltan en las fichas
-// (casi siempre falta alguno: si es lo único, no hay fila, igual que antes).
+// La fila de "Para completar" del Panel y el número de "Para corregir" en Más: cuántos avisos hay, sin contar los
+// datos sueltos que faltan en las fichas (casi siempre falta alguno: si es lo único, no hay fila, igual que antes).
 export function resumenParaCorregir() {
   const L = listaParaCorregir(), { corregir: n, plata } = contarAvisos(L);
   if (!n) return null;
   const revision = conRevision() ? leerRevision() : null, nuevos = avisosNuevos(L, revision).size;
-  return { titulo: n + (n === 1 ? ' dato para corregir' : ' datos para corregir'),
+  return { n, titulo: n + (n === 1 ? ' dato para corregir' : ' datos para corregir'),
     detalle: (plata ? cambian(plata) : 'Ninguno cambia las cuentas de plata') + (revision ? ' · ' + (revision.fecha === iso(today()) ? 'revisado hoy' : 'última revisión: ' + fdate(revision.fecha)) : ''),
     nuevos: nuevos ? nNuevos(nuevos) + ' desde el ' + fdate(revision.anterior) : '' };
 }

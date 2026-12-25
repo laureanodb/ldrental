@@ -42,7 +42,7 @@ describe('Más: menú simple', () => {
     const plegado = [...d.querySelectorAll('details.mas-grupo')].find(g => g.querySelector('summary').textContent.includes('Revisar y ordenar datos'));
     expect(plegado.open).toBe(false);
     const dentro = [...plegado.querySelectorAll('.mas-item')].map(x => x.textContent);
-    expect(dentro.some(t => t.includes('Salud de los datos'))).toBe(true);
+    expect(dentro.some(t => t.includes('Historial de choferes'))).toBe(true);
     expect(dentro.some(t => t.includes('Corregir montos'))).toBe(true);
   });
 
@@ -74,7 +74,7 @@ describe('Más: menú simple', () => {
     dibujar();
     const [diario, cuenta, ...otros] = [...document.querySelectorAll('div.mas-grupo')];
     expect(otros).toEqual([]);
-    expect([...diario.querySelectorAll('.mas-item')].map(nombre)).toEqual(['Pagos y cobros', 'Gastos generales', 'Multas', 'Seguros de la flota', 'Reportes', 'Ajustes']);
+    expect([...diario.querySelectorAll('.mas-item')].map(nombre)).toEqual(['Pagos y cobros', 'Gastos generales', 'Multas', 'Seguros de la flota', 'Para corregir', 'Reportes', 'Ajustes']);
     // En la compu, Cobros y Multas ya están en el menú de la izquierda.
     expect([...diario.querySelectorAll('.solo-celu')].map(nombre)).toEqual(['Pagos y cobros', 'Multas']);
     expect(cuenta.textContent).toContain('Cerrar sesión');
@@ -88,11 +88,11 @@ describe('Más: menú simple', () => {
     expect(plegados().map(g => g.querySelector('summary').textContent.split(' (')[0])).toEqual(['Flota', 'Cobros y finanzas', 'Mensajes y herramientas', 'Administración', 'Revisar y ordenar datos']);
     expect(plegados().some(g => g.open)).toBe(false);
     const dentro = plegados().flatMap(g => [...g.querySelectorAll('.mas-item')]).map(x => x.getAttribute('onclick'));
-    ["goMas('paracorregir')", "goMas('mantenimiento')", 'kmSemanaForm()', "goMas('siniestros')", 'importarSegurosForm()', 'autosParadosView()',
+    ["goMas('mantenimiento')", 'kmSemanaForm()', "goMas('siniestros')", 'importarSegurosForm()', 'autosParadosView()',
       "goMas('cruce')", 'contadorForm()', 'cargarDeudaForm()', 'arcaForm()', 'cierreMesView()', "goMas('resultadomes')", "goMas('depositos')",
       'protocoloEmergenciaForm()', 'glosarioView()', 'entrarPractica()', 'mostrarNovedades()', 'mensajeATodosForm()', 'portalAjustesForm()',
       'aprobacionesView()', "goMas('backup')", 'usuariosView()', 'auditoriaView()', 'papeleraView()',
-      "goMas('saluddatos')", 'revisarDatosView()', 'erroresView()'].forEach(a => expect([a, dentro.filter(x => x.endsWith(a)).length]).toEqual([a, 1]));
+      'historialImportarView()', 'corregirMontosView()', 'erroresView()'].forEach(a => expect([a, dentro.filter(x => x.endsWith(a)).length]).toEqual([a, 1]));
     expect(PAGINAS_MAS.get('cierre-de-mes')).toBe('cierreMesView()');
     expect(PAGINAS_MAS.get('gastos-generales')).toBe('gastosGeneralesView()');
   });

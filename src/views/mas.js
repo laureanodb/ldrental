@@ -29,7 +29,7 @@ import { TAMANOS_LETRA, tamanoLetra } from '../preferencias.js';
 import { anotarPantalla } from '../rutas.js';
 import { multasPendientesCount, mantenimientoVencidosCount } from '../calc.js';
 import { htmlSegurosFlota } from '../forms/seguros.js';
-import { viewParaCorregir } from '../forms/para-corregir-ui.js';
+import { viewParaCorregir, resumenParaCorregir } from '../forms/para-corregir-ui.js';
 import { puedeCargarKm } from '../forms/km-recorridos.js';
 import { selectorMonedaVista } from '../moneda-vista.js';
 import { grupoAbierto } from '../forms/grupos.js';
@@ -116,9 +116,10 @@ export const HERRAMIENTAS_AVANZADAS = new Set([
   // Administración
   'goMas:google', 'bitacoraView', 'modeloContratoForm',
 ]);
+// Se abren desde "Para corregir" (al pie, "Las pantallas de siempre"): no van en el menú, pero su dirección sigue andando.
+export const EN_PARA_CORREGIR = new Set(['revisarDatosView', 'goMas:saluddatos', 'datosFaltantesView', 'revisarTramosView', 'revisarDepositosView']);
 export const PARA_ORDENAR_DATOS = new Set([
-  'revisarDatosView', 'goMas:saluddatos', 'datosFaltantesView', 'revisarTramosView', 'revisarDepositosView', 'historialImportarView',
-  'reclasificarCompradoresView', 'asignarMultasView', 'inicioContratosView', 'deudasCeroView', 'corregirMontosView',
+  'historialImportarView', 'reclasificarCompradoresView', 'asignarMultasView', 'inicioContratosView', 'deudasCeroView', 'corregirMontosView',
   'revisarInstalacion', 'erroresView', 'cargasBotView',
 ]);
 export { verHerramientasAvanzadas };
@@ -133,6 +134,7 @@ function grupo(titulo, items, plegado, aviso) {
   const visibles = [];
   items.forEach(x => {
     const f = fnDe(x[1]);
+    if (EN_PARA_CORREGIR.has(f)) { tarjeta(x[0], x[1], x[3]); return; } // solo registra su dirección
     if (!ordenando && PARA_ORDENAR_DATOS.has(f)) { menu.ordenar.push(x.slice(0, 4)); return; }
     if (HERRAMIENTAS_AVANZADAS.has(f) && !verHerramientasAvanzadas()) { tarjeta(x[0], x[1], x[3]); menu.ocultas++; return; } // escondida, pero su dirección sigue andando
     visibles.push(x);
@@ -187,17 +189,18 @@ export function viewMas() {
   // [texto, acción, sección para los permisos por rol (opcional), clase (opcional), palabras para el buscador (opcional)]
   // Flota, Choferes y Vencimientos ya están siempre en la barra. Cobros y Multas no entran en la del celular:
   // van acá con solo-celu, porque en la compu están en el menú de la izquierda.
-  const nMultas = multasPendientesCount(), nMant = mantenimientoVencidosCount(), nPend = cantidadPendientes();
+  const nMultas = multasPendientesCount(), nMant = mantenimientoVencidosCount(), nPend = cantidadPendientes(), corregir = resumenParaCorregir();
   h += grupo('Todos los días', [
     ['Pagos y cobros', "go('cobros')", 'cobros', 'solo-celu'],
     ['Gastos generales', 'gastosGeneralesView()', 'gastos', '', 'finanzas'],
     ['Multas' + (nMultas ? ' (' + nMultas + ' sin pagar)' : ''), "goMas('multas')", 'multas', 'solo-celu'],
     ['Seguros de la flota', "goMas('segurosflota')", '', '', 'vencimientos, pólizas, cobertura para apps'],
+    // Con los nombres de las pantallas que se abren desde ahí, para que el buscador la encuentre.
+    ['Para corregir' + (corregir ? ' (' + corregir.n + ')' : ''), "goMas('paracorregir')", '', '', 'flota, datos que faltan cargar o no cierran, revisar datos, revisar tramos del historial, revisar depósitos, salud de los datos, ficha completa'],
     ['Reportes', "goMas('reportes')", 'reportes', '', 'análisis'],
     ['Ajustes', "goMas('ajustes')"],
   ]);
   h += grupo('Flota', [
-    ['Para corregir (datos que faltan o no cierran)', "goMas('paracorregir')"],
     ...(isAdmin() ? [['Marcar compradores de autos financiados (vista previa antes de cambiar)', 'reclasificarCompradoresView()']] : []),
     ...(isAdmin() ? [['Historial de choferes: preparar asignaciones e importar planillas', 'historialImportarView()'], ['Revisar tramos del historial', 'revisarTramosView()'], ['Revisar depósitos', 'revisarDepositosView()']] : []),
     ...(puedeRevisarDatos() ? [['Revisar datos', 'revisarDatosView()']] : []),

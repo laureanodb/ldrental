@@ -14,7 +14,7 @@ import { viewParaCorregir, listaParaCorregir, resumenParaCorregir } from '../src
 import { revisarDatosView } from '../src/forms/revisar-datos-ui.js';
 import { revisarTramosView } from '../src/forms/revisar-tramos-ui.js';
 import { revisarDepositosView } from '../src/forms/depositos-contrato-ui.js';
-import { viewMas, goMas } from '../src/views/mas.js';
+import { viewMas, goMas, filtrarMas, ejecutarAccionMas, PAGINAS_MAS } from '../src/views/mas.js';
 import { viewPanel } from '../src/views/panel.js';
 import { aplicarRuta, rutaDePantalla } from '../src/rutas.js';
 import { usarBaseFalsa } from './helpers/base-falsa.js';
@@ -205,15 +205,55 @@ describe('pantalla', () => {
 });
 
 describe('cómo se llega', () => {
-  it('desde Más y con su dirección propia; Salud de los datos y las demás siguen en el menú', () => {
+  const item = d => [...d.querySelectorAll('.mas-item')].filter(x => x.getAttribute('onclick').endsWith("goMas('paracorregir')"));
+  it('desde Más, a la vista y con su dirección propia; las cinco de siempre ya no están en el menú', () => {
     ui.tab = 'mas';
-    const menu = viewMas();
-    ["goMas('paracorregir')", "goMas('saluddatos')", 'revisarDatosView()', 'datosFaltantesView()', 'revisarTramosView()', 'revisarDepositosView()'].forEach(a => expect(menu).toContain(a));
+    const menu = viewMas(), L = item(dom(menu));
+    ["goMas('saluddatos')", 'revisarDatosView()', 'datosFaltantesView()', 'revisarTramosView()', 'revisarDepositosView()'].forEach(a => expect(menu).not.toContain(a));
+    expect(L).toHaveLength(1);
+    expect(L[0].closest('details')).toBeNull();
+    expect(L[0].closest('.mas-grupo').querySelector('.sec-t').textContent).toBe('Todos los días');
     goMas('paracorregir');
     expect(rutaDePantalla()).toBe('/mas/para-corregir');
     expect(viewMas()).toContain('Las pantallas de siempre');
     ui.masView = ''; history.replaceState(null, '', '/mas/para-corregir'); aplicarRuta();
     expect([ui.tab, ui.masView]).toEqual(['mas', 'paracorregir']);
+  });
+  it('en Más muestra al lado cuántos hay, igual que el Panel y sin cambiar datos; si no hay nada, va sin número', () => {
+    const texto = () => item(dom(viewMas()))[0].querySelector('span').textContent;
+    ui.tab = 'mas'; poner({}); expect(texto()).toBe('Para corregir');
+    poner(flota());
+    const datos = () => JSON.stringify(COLECCIONES.map(k => S[k])), antes = datos();
+    const n = listaParaCorregir().filter(x => x.tipo !== 'fichas').length;
+    expect(texto()).toBe('Para corregir (' + n + ')');
+    expect(resumenParaCorregir().titulo).toBe(n + ' datos para corregir');
+    expect(datos()).toBe(antes);
+  });
+  it('el buscador de Más la encuentra por el nombre de las pantallas que salieron del menú', () => {
+    ui.tab = 'mas'; document.body.insertAdjacentHTML('beforeend', '<div id="menu_prueba">' + viewMas() + '</div>');
+    ['revisar datos', 'datos que faltan cargar', 'revisar tramos', 'revisar depósitos', 'salud de los datos'].forEach(q => {
+      filtrarMas(q); expect([q, item(document)[0].style.display]).toEqual([q, '']);
+    });
+    filtrarMas('zzz'); expect(item(document)[0].style.display).toBe('none');
+    filtrarMas(''); document.getElementById('menu_prueba').remove();
+  });
+  it('las direcciones /mas/… de las cinco siguen andando', () => {
+    poner(flota());
+    const nuevas = { PAGINAS_MAS, ejecutarAccionMas, render: () => { viewMas(); }, closeModal: () => {}, revisarDatosView, revisarTramosView, revisarDepositosView, datosFaltantesView };
+    const previo = Object.fromEntries(Object.keys(nuevas).map(k => [k, window[k]]));
+    Object.assign(window, nuevas);
+    try {
+      // Como al abrir la app con el enlace: las ventanas se registran recién al dibujar el menú.
+      PAGINAS_MAS.clear();
+      Object.entries({ 'revisar-datos': 'Revisar datos', 'datos-que-faltan-cargar': 'Datos que faltan cargar', 'revisar-tramos-del-historial': 'Revisar tramos del historial', 'revisar-depositos': 'Revisar depósitos' }).forEach(([slug, titulo]) => {
+        modal().innerHTML = ''; history.replaceState(null, '', '/mas/' + slug); aplicarRuta();
+        expect(location.pathname).toBe('/mas/' + slug);
+        expect(modal().querySelector('h3').firstChild.textContent).toBe(titulo);
+      });
+      history.replaceState(null, '', '/mas/salud-de-los-datos'); aplicarRuta();
+      expect(ui.masView).toBe('saluddatos');
+      expect(viewMas()).toContain('Tocá cada uno para corregirlo.');
+    } finally { Object.assign(window, previo); ui.masView = ''; history.replaceState(null, '', '/'); }
   });
   it('desde la fila "Para completar" del Panel, con la misma cantidad que la lista', () => {
     poner(flota());
@@ -248,6 +288,19 @@ describe('permisos', () => {
       expect(L.find(x => x.id === 'c' && x.tipo === 'faltaplata').detalle).toContain('Chofer');
       // El supervisor ve las finanzas y edita autos: además puede abrir la carga guiada.
       acciones(d).forEach(a => expect(a).toMatch(rol === 'supervisor' ? /^(carForm|driverForm|datosFaltantesView|cargaGuiadaForm)\(/ : /^(carForm|driverForm|datosFaltantesView)\(/));
+    });
+  });
+  it('al pie, cada rol tiene las pantallas que puede abrir, y ninguna está en el menú', () => {
+    poner(flota());
+    const pie = rol => [...ve(rol).d.lastElementChild.querySelectorAll('button')].map(b => b.textContent);
+    expect(pie('admin')).toEqual(['Revisar datos', 'Salud de los datos', 'Revisar tramos', 'Revisar depósitos', 'Datos que faltan cargar']);
+    expect(pie('empleado')).toEqual(['Revisar datos', 'Datos que faltan cargar']);
+    ['supervisor', 'lectura'].forEach(rol => expect(pie(rol)).toEqual(['Datos que faltan cargar']));
+    ui.tab = 'mas';
+    ['admin', 'empleado', 'supervisor', 'lectura'].forEach(rol => {
+      conRol(rol); ui.masView = ''; const menu = viewMas();
+      expect(menu).toContain("goMas('paracorregir')");
+      expect(menu).not.toMatch(/revisarDatosView|datosFaltantesView|revisarTramosView|revisarDepositosView|saluddatos/);
     });
   });
   it('al cambiar de rol no queda guardada la lista del anterior', () => {
