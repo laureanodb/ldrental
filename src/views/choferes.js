@@ -1,3 +1,4 @@
+import { icono } from '../iconos.js';
 import { rachaSinAtraso } from '../forms/choferes-extra.js';
 import { conExplicacion } from '../explicacion.js';
 import { S, ui } from '../state.js';
@@ -70,7 +71,7 @@ export function viewChoferes() {
   pestanasTipoPersona() +
   chipsFiltro(ESTADOS_CHOFER, f, "ui.filtroChofer='%';ui.choferesLimite=30;render()", k => S.drivers.filter(d => pasaTipoPersona(d, ui.tipoPersona || 'todos') && pasaEstadoChofer(d, k)).length) +
   (f === 'prospectos' ? embudoResumen() : '') +
-  '<div class="bar"><input type="search" placeholder="Buscar por nombre, DNI o teléfono" value="' + esc(ui.qDrivers) + '" oninput="ui.qDrivers=this.value;ui.choferesLimite=30;renderList()"><button class="btn sec exp" onclick="exportarListaForm(\'choferes\')" title="Bajar este listado en Excel o CSV" aria-label="Exportar">⤓<span class="t"> Exportar</span></button><button class="btn" onclick="altaRapidaChoferForm()">Agregar</button></div>' +
+  '<div class="bar"><input type="search" placeholder="Buscar por nombre, DNI o teléfono" value="' + esc(ui.qDrivers) + '" oninput="ui.qDrivers=this.value;ui.choferesLimite=30;renderList()"><button class="btn sec exp" onclick="exportarListaForm(\'choferes\')" title="Bajar este listado en Excel o CSV" aria-label="Exportar">' + icono('bajar') + '<span class="t">Exportar</span></button><button class="btn" onclick="altaRapidaChoferForm()">Agregar</button></div>' +
   '<label class="f" style="margin-bottom:10px"><span>Ordenar por</span><select onchange="ui.ordenChoferes=this.value;renderList()">' +
   '<option value="nombre"' + (ui.ordenChoferes === 'nombre' ? ' selected' : '') + '>Nombre (A-Z)</option>' +
   '<option value="deuda"' + (ui.ordenChoferes === 'deuda' ? ' selected' : '') + '>Deuda (mayor primero)</option>' +

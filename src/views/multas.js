@@ -1,3 +1,4 @@
+import { icono } from '../iconos.js';
 import { S, ui } from '../state.js';
 import { conExplicacion } from '../explicacion.js';
 import { esc, money, fdate, iso, today } from '../utils.js';
@@ -133,7 +134,7 @@ export function viewMultas() {
     h += '<div class="card vieja row between" style="margin-bottom:12px;align-items:center"><span><b>' + nViejas + (nViejas === 1 ? ' multa sigue pendiente' : ' multas siguen pendientes') + '</b> <span class="small muted">con más de un año desde la infracción</span></span>' +
       '<button class="btn sec sm" onclick="ui.muVieja=!ui.muVieja;render()">' + (ui.muVieja ? 'Ver todas' : 'Ver solo esas') + '</button></div>';
   }
-  h += '<div class="bar"><input type="search" placeholder="Buscar patente, N° de acta o chofer" value="' + esc(ui.muQ || '') + '" oninput="ui.muQ=this.value;ui.multasLimite=50;renderList()"><button class="btn sec exp" onclick="exportarListaForm(\'multas\')" title="Bajar este listado en Excel o CSV" aria-label="Exportar">⤓<span class="t"> Exportar</span></button></div>';
+  h += '<div class="bar"><input type="search" placeholder="Buscar patente, N° de acta o chofer" value="' + esc(ui.muQ || '') + '" oninput="ui.muQ=this.value;ui.multasLimite=50;renderList()"><button class="btn sec exp" onclick="exportarListaForm(\'multas\')" title="Bajar este listado en Excel o CSV" aria-label="Exportar">' + icono('bajar') + '<span class="t">Exportar</span></button></div>';
   h += '<div class="two" style="margin:10px 0"><label class="f"><span>Auto</span><select onchange="ui.muAuto=this.value;render()"><option value="">Todos los autos</option>' + cars.map(c => '<option value="' + c.id + '"' + (ui.muAuto === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Estado</span><select onchange="ui.muEstado=this.value;render()"><option value="">Todos</option>' + FILTROS_MULTA.map(x => '<option value="' + x[0] + '"' + (ui.muEstado === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>';
   h += '<label class="f" style="margin-bottom:10px"><span>Ordenar por</span><select onchange="ui.muOrden=this.value;render()"><option value="fecha"' + (ui.muOrden === 'fecha' ? ' selected' : '') + '>Fecha (más reciente primero)</option><option value="monto"' + (ui.muOrden === 'monto' ? ' selected' : '') + '>Monto (mayor primero)</option></select></label>';

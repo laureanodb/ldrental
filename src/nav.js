@@ -24,16 +24,8 @@ import { puedeVer, nombreRol } from './roles.js';
 import { programarRecorrido } from './recorrido.js';
 import { anotarPantalla } from './rutas.js';
 import { pestanaValida, urgentesVenc } from './vencimientos.js';
+import { ICONS } from './iconos.js';
 
-const ICONS = {
-  panel: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
-  autos: '<path d="M5 16v-4l2-5h10l2 5v4M3 16h18M7 19v-3M17 19v-3M7.5 12h9"/>',
-  choferes: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
-  cobros: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
-  venc: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M12 13v3l2 1"/>',
-  multas: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
-  mas: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
-};
 // Botones que no entran en la barra del celular: ahí se llega desde Más → Todos los días.
 export const NAV_SOLO_COMPU = ['cobros', 'multas'];
 export function renderNav() {
