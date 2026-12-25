@@ -48,7 +48,8 @@ const rol = r => { S.profilesEnabled = true; S.profile = { id: 'u', rol: r, acti
 const poner = (o = {}) => { Object.assign(S, DATOS(), o); tocarDatos(); };
 const pantalla = () => { app().innerHTML = viewPanel(); };
 const conSerie = () => { localStorage.setItem('flota-dolar-hist-blue', JSON.stringify({ dia: HOY, datos: leerSerie(SERIE) })); releerSerieDolar(); };
-const NUMEROS = ['cobrado', 'atrasado', 'ocupacion', 'gastos', 'resultado', 'depositos'];
+const NUMEROS = ['cobrado', 'gastos', 'resultado', 'atrasado', 'ocupacion', 'depositos'];
+const seccion = t => [...app().querySelectorAll('.seccion')].find(s => s.querySelector('h2') && s.querySelector('h2').textContent === t);
 const tarjeta = k => app().querySelector('[data-numero="' + k + '"]');
 const numero = k => limpio(tarjeta(k).querySelector('.n').textContent);
 // Lo que hace el navegador al tocar el número. Devuelve lo que decía.
@@ -86,10 +87,12 @@ afterEach(() => {
 });
 
 describe('los seis números', () => {
-  it.each(['admin', 'supervisor'])('%s los ve juntos y arriba, antes de lo que ya estaba', r => {
+  it.each(['admin', 'supervisor'])('%s los ve arriba, por sección y antes de lo que ya estaba', r => {
     rol(r); pantalla();
     expect([...app().querySelectorAll('[data-numero]')].map(x => x.dataset.numero)).toEqual(NUMEROS);
-    const h = app().innerHTML; expect(h.indexOf('data-numero="depositos"')).toBeLessThan(h.indexOf('Cobrado esta semana'));
+    expect([...app().querySelectorAll('.seccion h2')].slice(0, 4).map(x => x.textContent)).toEqual(['Este mes', 'Al día de hoy', 'Esta semana', 'Para hacer hoy']);
+    ['cobrado', 'gastos', 'resultado'].forEach(k => expect(seccion('Este mes').contains(tarjeta(k)), k).toBe(true));
+    ['atrasado', 'ocupacion', 'depositos'].forEach(k => expect(seccion('Al día de hoy').contains(tarjeta(k)), k).toBe(true));
     NUMEROS.forEach(k => expect(tarjeta(k).querySelector('.ver-total'), k).toBeTruthy());
   });
   it('cobrado: todo lo del mes, cada cobro al dólar de su día, y la lista suma lo mismo', () => {
@@ -110,7 +113,7 @@ describe('los seis números', () => {
   });
   it('gastos: los de autos y los generales, cada parte aparte', () => {
     pantalla(); expect(tocar('gastos')).toBe('US$ 70 $ 96.000');
-    expect(sumaDeFilas()).toEqual({ ars: 96000, usd: 70 }); expect(limpio(tarjeta('gastos').textContent)).toContain('De autos: US$ 20 $ 26.000Generales: US$ 50 $ 70.000');
+    expect(sumaDeFilas()).toEqual({ ars: 96000, usd: 70 }); expect(limpio(tarjeta('gastos').textContent)).toContain('De autosUS$ 20 $ 26.000GeneralesUS$ 50 $ 70.000');
     const t = limpio(modal().textContent);
     expect(t).toContain('Gasto general'); expect(t).toContain('Gastos de autosUS$ 20 $ 26.000'); expect(t).toContain('Gastos generalesUS$ 50 $ 70.000'); expect(pie()).toBe('TotalUS$ 70 $ 96.000');
   });
@@ -137,7 +140,7 @@ describe('ocupación', () => {
   it('alquilados con chofer y financiados sobre los activos: es la cuenta que ya usaban el Panel y Reportes', () => {
     const O = ocupacionFlota();
     expect([O.enCalle.length, O.alquilados.length, O.financiados.length, O.libres.length, O.flota.length]).toEqual([3, 2, 1, 3, 6]); expect(O.enCalle).toEqual(autosEnLaCalle());
-    pantalla(); expect(numero('ocupacion')).toBe('3 de 6'); expect(limpio(tarjeta('ocupacion').textContent)).toContain('2 alquilados · 1 financiado · 1 disponible');
+    pantalla(); expect(numero('ocupacion')).toBe('3 de 6'); expect(limpio(tarjeta('ocupacion').textContent)).toContain('Alquilados2Financiado1');
   });
   it('al tocarla se ve qué autos están alquilados y cuáles no; los vendidos y los de baja no aparecen', () => {
     pantalla(); tocar('ocupacion');
@@ -150,8 +153,19 @@ describe('ocupación', () => {
 describe('lo que ya estaba', () => {
   it('sigue todo, y la deuda, los autos en la calle y lo cobrado en el mes no se repiten', () => {
     settings.featuresMostradas = ['herramientasAvanzadas']; pantalla(); const t = app().textContent;
-    ['Cobrado esta semana', '+ Registrar cobro', 'Para hacer hoy', 'Quién debe', 'Vencimientos', 'Cobranza por auto', 'ver parados', 'Esperado por semana', 'Tablero semanal por auto', 'Agenda de hoy'].forEach(x => expect(t, x).toContain(x));
-    expect(t).not.toContain('Deuda de choferes'); expect(t).not.toContain('Autos en la calle'); expect(t.split('Cobrado este mes')).toHaveLength(2);
+    expect(seccion('Esta semana').textContent).toContain('Cobrado');
+    ['Esta semana', '+ Registrar cobro', 'A cuenta', 'Para hacer hoy', 'Quién debe', 'Vencimientos', 'Cobranza por auto', 'Parados', 'Esperado por semana', 'Tablero semanal por auto', 'Agenda de hoy'].forEach(x => expect(t, x).toContain(x));
+    expect(t).not.toContain('Deuda de choferes'); expect(t).not.toContain('Autos en la calle'); expect(t).not.toContain('Cobrado este mes'); expect(app().querySelectorAll('[data-numero="cobrado"]')).toHaveLength(1);
+  });
+  it('Atrasado y Ocupación conservan sus dos destinos: el número abre la lista y la tarjeta lleva a Cobros o a Flota', () => {
+    pantalla();
+    expect(tarjeta('atrasado').getAttribute('onclick')).toBe("go('cobros')"); expect(tarjeta('ocupacion').getAttribute('onclick')).toBe("go('autos')");
+    ['atrasado', 'ocupacion'].forEach(k => { expect(tarjeta(k).classList.contains('entera')).toBe(false); tocar(k); closeModal(true); });
+    ['cobrado', 'gastos', 'resultado', 'depositos'].forEach(k => { expect(tarjeta(k).classList.contains('entera'), k).toBe(true); expect(tarjeta(k).getAttribute('onclick')).toBeNull(); });
+  });
+  it('si faltan cotizaciones, lo dice en un renglón aparte del número', () => {
+    localStorage.clear(); releerSerieDolar(); pantalla();
+    expect(tarjeta('resultado').textContent).not.toContain('incompleto'); expect(seccion('Este mes').querySelector('.nota-pto').textContent).toMatch(/^Resultado en US\$ incompleto: \d+ sin cotización$/);
   });
   it('lo cobrado por método de pago se sigue abriendo, una sola vez', () => {
     ui.showDesgloseCobrado = true; pantalla(); expect(app().textContent.split('Cobrado este mes por método de pago')).toHaveLength(2);
