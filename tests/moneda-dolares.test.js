@@ -188,7 +188,7 @@ describe('un auto que pasó de alquilado a financiado', () => {
   });
   it('la ficha muestra los dos totales', () => {
     conSerie(); carForm('a1');
-    expect(modal()).toContain('Total cobrado en este auto (alquiler, cuotas y anticipos): US$ 60 y $ 250.000');
+    expect(modal()).toContain('Total cobrado en este auto (alquiler, cuotas y anticipos): $ 250.000 y US$ 60');
   });
   it('mejor y peor mes: en dólares si se puede, en pesos si no', () => {
     expect(mejorPeorMesAuto(uno('a2'))).toMatchObject({ moneda: 'ARS', mejor: ['2026-06', 1200000] });

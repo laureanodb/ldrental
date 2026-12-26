@@ -95,8 +95,8 @@ describe('Rentabilidad por auto', () => {
   });
   it('un financiado: las cuotas en dólares y los pesos quedan separados, y el resultado no se abre', () => {
     conSerie(); pantalla(viewReportes());
-    expect(tocar('auto-ingresos', 'a3')).toBe('Ingresos US$ 120 y $ 250.000');
-    expect(pie()).toBe('TotalUS$ 120 y $ 250.000');
+    expect(tocar('auto-ingresos', 'a3')).toBe('Ingresos $ 250.000 y US$ 120');
+    expect(pie()).toBe('Total$ 250.000 y US$ 120');
     expect(sumaDeFilas()).toEqual({ ars: 250000, usd: 120 });
     expect(boton('auto-neto', 'a3')).toBeUndefined();
   });
@@ -119,8 +119,8 @@ describe('Panel', () => {
     ui.tab = 'panel'; ui.masView = ''; pantalla(viewPanel());
     const C = cobrosDelMes(0), numero = tocar('panel', 'cobrado'); // sin cotizaciones: cada parte en su moneda
     expect(C).toMatchObject({ ars: 810000, usd: 120 });
-    expect(numero).toBe('US$ 120 y $ 810.000');
-    expect(sumaDeFilas()).toEqual({ ars: C.ars, usd: C.usd }); expect(pie()).toBe('TotalUS$ 120 y $ 810.000');
+    expect(numero).toBe('$ 810.000 y US$ 120');
+    expect(sumaDeFilas()).toEqual({ ars: C.ars, usd: C.usd }); expect(pie()).toBe('Total$ 810.000 y US$ 120');
     expect(modal().querySelectorAll('[data-mov]')).toHaveLength(C.cobros.length);
     const t = limpio(modal().textContent);
     expect(t).toContain('Cobrado en diciembre'); expect(t).toContain('BB222BB'); expect(t).toContain('Beto <i>Prueba</i>');
@@ -129,7 +129,7 @@ describe('Panel', () => {
     ui.tab = 'panel'; ui.masView = ''; pantalla(viewPanel());
     const m = metaSemanal();
     expect(tocar('semana', '')).toBe('$ 420.000');
-    expect(sumaDeFilas()).toEqual({ ars: m.cobrado, usd: m.cobradoUSD }); expect(pie()).toBe('TotalUS$ 60 y $ 420.000');
+    expect(sumaDeFilas()).toEqual({ ars: m.cobrado, usd: m.cobradoUSD }); expect(pie()).toBe('Total$ 420.000 y US$ 60');
   });
   it('el mes anterior, desde Reportes', () => {
     pantalla(viewReportes()); expect(tocar('mes', '1')).toBe('$ 1.500.000');

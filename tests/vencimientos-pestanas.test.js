@@ -113,7 +113,7 @@ describe('Pagos: cuotas y alquileres', () => {
     cargar({ drivers, cars: [{ id: 'c1', patente: 'AA111AA', choferId: 'd1', registrarPagosEnApp: true, ...fin }, { id: 'c2', patente: 'BB222BB', choferId: 'd2', ...fin }] });
     const L = pagosDeContratos();
     expect(L.map(a => a.id)).toEqual(['c1']);
-    expect(L[0].t).toMatch(/US\$ 200 \(\$ 200\.000\)/);
+    expect(L[0].t).toMatch(/\$ 200\.000 \(US\$ 200\)/);
     expect(L[0].d).toBe(-13);
   });
   it('quien no ve Cobros no ve los montos de los contratos', () => {

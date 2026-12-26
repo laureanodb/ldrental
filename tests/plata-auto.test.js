@@ -117,7 +117,7 @@ describe('lo que muestra', () => {
     const r = abrir({ cars: [auto({ tipo: 'financiado', monto: 60, cuotas: 100 })], payments: [cobro('p1', 60, { tipo: 'cuota' }), cobro('p2', 250000, { fecha: '2026-06-10' })] });
     expect(r.neto).toBeNull();
     const t = texto();
-    expect(t).toContain('Resultado' + INCOMPLETO); expect(t).toContain('CobradoUS$ 60 y $ 250.000');
+    expect(t).toContain('Resultado' + INCOMPLETO); expect(t).toContain('Cobrado$ 250.000 y US$ 60');
     expect(limpio(grupoDe('cobros').querySelector('[data-mov="usd"]').textContent)).toMatch(/US\$ 60$/);
     expect(t).not.toMatch(/undefined|NaN|null/);
   });

@@ -120,7 +120,7 @@ describe('la app', () => {
   it('uno mucho más alto pregunta; "Guardar igual" lo guarda como siempre', async () => {
     const fin = cargar(900000); await espera();
     expect(pregunta()).toContain('Vas a cargar $ 900.000.');
-    expect(pregunta()).toContain('Este gasto es mucho más alto que los anteriores de este auto en esta categoría (normalmente alrededor de US$ 50 ($ 70.000)). ¿Guardarlo igual?');
+    expect(pregunta()).toContain('Este gasto es mucho más alto que los anteriores de este auto en esta categoría (normalmente alrededor de $ 70.000 (US$ 50)). ¿Guardarlo igual?');
     expect(nuevos()).toEqual([]);
     el('gr_si').click(); await fin;
     expect(nuevos()).toHaveLength(1);

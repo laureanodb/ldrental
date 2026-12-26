@@ -102,7 +102,7 @@ describe('los seis números', () => {
   });
   it('cobrado, si falta una cotización: cada parte en su moneda, sin inventar', () => {
     localStorage.clear(); releerSerieDolar(); pantalla();
-    expect(tocar('cobrado')).toBe('US$ 60 y $ 428.000'); expect(sumaDeFilas()).toEqual({ ars: 428000, usd: 60 }); expect(pie()).toBe('TotalUS$ 60 y $ 428.000');
+    expect(tocar('cobrado')).toBe('$ 428.000 y US$ 60'); expect(sumaDeFilas()).toEqual({ ars: 428000, usd: 60 }); expect(pie()).toBe('Total$ 428.000 y US$ 60');
   });
   it('atrasado: lo que debe cada chofer, al dólar de hoy, con el que más debe arriba', () => {
     settings.dolarManual = 1000; pantalla(); const total = ['ana', 'beto', 'caro'].reduce((a, id) => a + deudaPorTipo(id).ars, 0), n = tocar('atrasado');

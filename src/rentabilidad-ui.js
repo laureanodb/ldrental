@@ -9,7 +9,9 @@ const color = n => 'color:' + (n >= 0 ? 'var(--ok)' : 'var(--bad)');
 const enDolares = r => (r.enUSD && r.enUSD.neto != null ? r.enUSD.neto : null);
 const faltaDolar = r => (r.enUSD && r.enUSD.incompleto) || '';
 // "US$ 120 ($ 150.000)", o solo pesos si no se pudo convertir.
-export const dosMonedas = (usd, ars) => (usd == null ? (ars == null ? '—' : money(ars)) : moneyUSD(usd) + (ars == null ? '' : ' (' + money(ars) + ')'));
+// Pesos primero y los dólares entre paréntesis; al revés solo si se eligió ver en dólares.
+export const dosMonedas = (usd, ars) => (usd == null ? (ars == null ? '—' : money(ars)) : ars == null ? moneyUSD(usd)
+  : verEnDolares() ? moneyUSD(usd) + ' (' + money(ars) + ')' : money(ars) + ' (' + moneyUSD(usd) + ')');
 // Lo mismo para HTML: la moneda elegida para ver (pesos de entrada) va grande y la otra chica al lado.
 const chica = t => ' <span class="small muted" style="font-weight:400;white-space:nowrap">' + t + '</span>';
 export const dosMonedasHtml = (usd, ars) => (usd == null || ars == null ? dosMonedas(usd, ars) : verEnDolares() ? moneyUSD(usd) + chica(money(ars)) : money(ars) + chica(moneyUSD(usd)));
