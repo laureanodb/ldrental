@@ -7,6 +7,7 @@ import { openModal } from '../modal.js';
 import { isContract } from '../calc.js';
 import { de } from '../memo.js';
 import { tarjetaCargaGuiada } from './carga-guiada-ui.js';
+import { chipsFaltantes } from './completar-dato.js';
 
 export const tiene = v => v != null && String(v).trim() !== '' && v !== 0;
 const archivo = (x, cats) => (x.files || []).some(f => cats.includes(f.cat));
@@ -46,15 +47,16 @@ export function porcentaje(L) { return L.length ? Math.round(L.filter(x => x[1])
 const color = p => (p >= 90 ? 'var(--ok)' : p >= 60 ? 'var(--warn)' : 'var(--bad)');
 const barra = p => '<div style="background:var(--accent-track);border-radius:3px;height:6px;overflow:hidden;flex:1;min-width:60px"><div style="width:' + p + '%;height:100%;background:' + color(p) + '"></div></div>';
 
-// Para la cabecera de la ficha: solo aparece si falta algo.
-export function fichaCompletaCard(L) {
+// Para la cabecera de la ficha: solo aparece si falta algo. Con entidad e id, cada dato es un botón para cargarlo ahí.
+export function fichaCompletaCard(L, entidad, id) {
   const p = porcentaje(L), faltan = L.filter(x => !x[1]);
   if (!faltan.length) return '';
   const porSeccion = {};
   faltan.forEach(x => { (porSeccion[x[2]] = porSeccion[x[2]] || []).push(x[0]); });
   return '<details class="card ficha-completa" style="margin-bottom:10px"><summary><div class="row between" style="gap:10px"><span class="small">Ficha completa <b style="color:' + color(p) + '">' + p + '%</b></span>' +
     '<span class="small muted" style="white-space:nowrap">' + faltan.length + (faltan.length === 1 ? ' dato' : ' datos') + ' por cargar ›</span></div><div style="margin-top:8px">' + barra(p) + '</div></summary>' +
-    Object.entries(porSeccion).map(([sec, L2]) => '<div class="small" style="margin-top:6px"><span class="muted">' + esc(sec) + ':</span> ' + L2.map(esc).join(' · ') + '</div>').join('') + '</details>';
+    (id ? '<div class="small muted" style="margin-top:8px">Tocá un dato para cargarlo.</div>' : '') +
+    Object.entries(porSeccion).map(([sec, L2]) => '<div class="small" style="margin-top:6px"><span class="muted">' + esc(sec) + ':</span> ' + (id ? chipsFaltantes(entidad, id, L2, 'ficha') : L2.map(esc).join(' · ')) + '</div>').join('') + '</details>';
 }
 
 const autosActivos = () => S.cars.filter(c => !c.vendido);
@@ -63,8 +65,8 @@ let pestaña = 'autos';
 export function datosFaltantesView(p) {
   if (p) pestaña = p;
   const filas = pestaña === 'autos'
-    ? autosActivos().map(c => ({ id: c.id, nombre: c.patente || 'Auto sin patente', sub: [c.marca, c.modelo].filter(Boolean).join(' '), L: camposAuto(c), abrir: "carForm('" + c.id + "')" }))
-    : choferesActivos().map(d => ({ id: d.id, nombre: d.nombre || 'Sin nombre', sub: '', L: camposChofer(d), abrir: "driverForm('" + d.id + "')" }));
+    ? autosActivos().map(c => ({ id: c.id, entidad: 'car', nombre: c.patente || 'Auto sin patente', sub: [c.marca, c.modelo].filter(Boolean).join(' '), L: camposAuto(c), abrir: "carForm('" + c.id + "')" }))
+    : choferesActivos().map(d => ({ id: d.id, entidad: 'driver', nombre: d.nombre || 'Sin nombre', sub: '', L: camposChofer(d), abrir: "driverForm('" + d.id + "')" }));
   filas.forEach(f => { f.p = porcentaje(f.L); f.faltan = f.L.filter(x => !x[1]).map(x => x[0]); });
   filas.sort((a, b) => a.p - b.p || String(a.nombre).localeCompare(String(b.nombre)));
   const prom = filas.length ? Math.round(filas.reduce((s, f) => s + f.p, 0) / filas.length) : 100;
@@ -74,7 +76,7 @@ export function datosFaltantesView(p) {
   filas.forEach(f => f.faltan.forEach(n => { cuenta[n] = (cuenta[n] || 0) + 1; }));
   const top = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 6);
   const tab = (k, t) => '<button class="btn ' + (pestaña === k ? '' : 'sec ') + 'sm grow" onclick="datosFaltantesView(\'' + k + '\')">' + t + '</button>';
-  let h = '<h3>Datos que faltan cargar</h3>' +
+  let h = '<h3>Datos que faltan cargar</h3><div class="small muted" style="margin:-4px 0 10px">Tocá un dato para cargarlo o subir el papel ahí mismo.</div>' +
     '<div class="row" style="margin-bottom:10px">' + tab('autos', 'Autos (' + autosActivos().length + ')') + tab('choferes', 'Choferes (' + choferesActivos().length + ')') + '</div>';
   if (!filas.length) { openModal(h + '<div class="card">Todavía no hay ' + (pestaña === 'autos' ? 'autos' : 'choferes') + ' cargados.</div><button class="btn sec block" onclick="closeModal()">Cerrar</button>'); return; }
   h += '<div class="grid" style="margin-bottom:10px"><div class="kpi"><div class="n" style="color:' + color(prom) + '">' + prom + '%</div><div class="l">Completo en promedio</div></div>' +
@@ -84,7 +86,7 @@ export function datosFaltantesView(p) {
     top.map(([n, k]) => '<div class="row between small" style="padding:2px 0"><span>' + esc(n) + '</span><b>' + k + (pestaña === 'autos' ? (k === 1 ? ' auto' : ' autos') : (k === 1 ? ' chofer' : ' choferes')) + '</b></div>').join('') + '</div>';
   h += filas.map(f => '<div class="card tap" onclick="' + f.abrir + '"><div class="row between" style="gap:10px"><div style="min-width:0"><b>' + esc(f.nombre) + '</b>' + (f.sub ? ' <span class="small muted">' + esc(f.sub) + '</span>' : '') + '</div>' +
     '<b style="color:' + color(f.p) + '">' + f.p + '%</b></div><div style="margin:6px 0">' + barra(f.p) + '</div>' +
-    (f.faltan.length ? '<div class="small muted">Falta: ' + f.faltan.slice(0, 5).map(esc).join(' · ') + (f.faltan.length > 5 ? ' y ' + (f.faltan.length - 5) + ' más' : '') + '</div>' : '<div class="small" style="color:var(--ok)">✓ Completa</div>') +
+    (f.faltan.length ? '<div class="small muted">Falta: ' + chipsFaltantes(f.entidad, f.id, f.faltan.slice(0, 6), 'faltantes') + (f.faltan.length > 6 ? ' <span>y ' + (f.faltan.length - 6) + ' más (tocá la tarjeta)</span>' : '') + '</div>' : '<div class="small" style="color:var(--ok)">✓ Completa</div>') +
     '</div>').join('');
   h += '<button class="btn sec block" onclick="closeModal()">Cerrar</button>';
   openModal(h);

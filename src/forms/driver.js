@@ -78,7 +78,7 @@ export function driverForm(id) {
     const estLabel = { ok: 'Todo al día', soft: 'Todo al día', warn: 'Algo pendiente', bad: 'Requiere atención' }[estGen];
     h += '<div class="card" style="margin-bottom:10px">' + badge(estGen, estLabel) + '</div>';
   }
-  if (ex && !d.inactivo && !d.prospecto) h += fichaCompletaCard(camposChofer(d));
+  if (ex && !d.inactivo && !d.prospecto) h += fichaCompletaCard(camposChofer(d), 'driver', d.id);
   if (ex) h += seccionPedidosChofer(d);
   if (ex && !d.prospecto) {
     const uc = ultimoContacto(d);

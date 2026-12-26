@@ -73,13 +73,13 @@ export function paraCorregir({ cars = [], drivers = [], payments = [], puede = {
     const vence = pideVencimiento.has(c.id) && F.includes(SEGURO_VENCE);
     const otros = F.filter(n => !plata.includes(n) && !(vence && n === SEGURO_VENCE));
     const base = { entidad: 'car', id: c.id, titulo: c.patente || 'Auto sin patente', carId: c.id };
-    if (plata.length) out.push({ ...base, tipo: 'faltaplata', nivel: 'plata', gravedad: 'media', faltan: plata.length, detalle: 'Falta: ' + plata.join(' · ') });
-    if (vence) out.push({ ...base, tipo: 'sinseguro', nivel: 'revisar', gravedad: 'media', detalle: 'Sin la fecha no hay aviso cuando vence' });
-    if (otros.length) out.push({ ...base, tipo: 'fichas', nivel: 'completar', gravedad: 'baja', faltan: otros.length, detalle: 'Falta: ' + otros.join(' · ') });
+    if (plata.length) out.push({ ...base, tipo: 'faltaplata', nivel: 'plata', gravedad: 'media', faltan: plata.length, datos: plata, detalle: 'Falta: ' + plata.join(' · ') });
+    if (vence) out.push({ ...base, tipo: 'sinseguro', nivel: 'revisar', gravedad: 'media', datos: [SEGURO_VENCE], detalle: 'Sin la fecha no hay aviso cuando vence' });
+    if (otros.length) out.push({ ...base, tipo: 'fichas', nivel: 'completar', gravedad: 'baja', faltan: otros.length, datos: otros, detalle: 'Falta: ' + otros.join(' · ') });
   });
   drivers.filter(d => !d.inactivo && !d.prospecto).forEach(d => {
     const F = faltantes(camposChofer(d));
-    if (F.length) out.push({ tipo: 'fichas', nivel: 'completar', gravedad: 'baja', entidad: 'driver', id: d.id, titulo: d.nombre || 'Chofer sin nombre', driverId: d.id, faltan: F.length, detalle: 'Falta: ' + F.join(' · ') });
+    if (F.length) out.push({ tipo: 'fichas', nivel: 'completar', gravedad: 'baja', entidad: 'driver', id: d.id, titulo: d.nombre || 'Chofer sin nombre', driverId: d.id, faltan: F.length, datos: F, detalle: 'Falta: ' + F.join(' · ') });
   });
 
   return ordenar(sinRepetir(out));

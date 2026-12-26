@@ -191,7 +191,8 @@ describe('pantalla', () => {
     viewPanel();
     expect(foto()).toBe(previo); expect(base.pedidos()).toEqual([]);
     expect(d.querySelectorAll('input,select,textarea,form')).toHaveLength(0);
-    acciones(d).forEach(a => expect(a).toMatch(/^(carForm|driverForm|multaForm|goMas|go|revisar(Datos|Tramos|Depositos)View|datosFaltantesView|cargaGuiadaForm)\(/));
+    // completarDato abre una ventanita encima; guarda recién cuando se toca Guardar en ella.
+    acciones(d).forEach(a => expect(a).toMatch(/^(carForm|driverForm|multaForm|goMas|go|revisar(Datos|Tramos|Depositos)View|datosFaltantesView|cargaGuiadaForm|event\.stopPropagation\(\);completarDato)\(/));
   });
   it('escapa lo cargado por el usuario', () => {
     poner({ cars: [{ id: '1', patente: '<img src=x>', tipo: 'alquiler', choferId: '' }] });
@@ -287,7 +288,8 @@ describe('permisos', () => {
       // Como no ven el aviso de contrato incompleto, el dato que falta aparece con los de la ficha.
       expect(L.find(x => x.id === 'c' && x.tipo === 'faltaplata').detalle).toContain('Chofer');
       // El supervisor ve las finanzas y edita autos: además puede abrir la carga guiada.
-      acciones(d).forEach(a => expect(a).toMatch(rol === 'supervisor' ? /^(carForm|driverForm|datosFaltantesView|cargaGuiadaForm)\(/ : /^(carForm|driverForm|datosFaltantesView)\(/));
+      // Solo lectura no tiene los botones para cargar el dato ahí mismo.
+      acciones(d).forEach(a => expect(a).toMatch(rol === 'supervisor' ? /^(carForm|driverForm|datosFaltantesView|cargaGuiadaForm|event\.stopPropagation\(\);completarDato)\(/ : /^(carForm|driverForm|datosFaltantesView)\(/));
     });
   });
   it('al pie, cada rol tiene las pantallas que puede abrir, y ninguna está en el menú', () => {

@@ -10,6 +10,7 @@ import { avisosNuevos, contarAvisos, guardarRevision, leerRevision, revisadoHoy 
 import { enPractica } from '../practica.js';
 import { tarjetaCargaGuiada } from './carga-guiada-ui.js';
 import { GRAVEDAD, PANTALLAS, MAXIMO, NOTAS, datosParaRevisar, abrirAviso } from './aviso-datos.js';
+import { chipsFaltantes } from './completar-dato.js';
 
 // La lista para el usuario actual. Se rehace solo si cambian los datos, el día o el rol (el Panel la pide en cada dibujo).
 export function listaParaCorregir() {
@@ -61,9 +62,13 @@ function botones(x) {
   if (!L.length && x.entidad === 'deposito') L.push(isAdmin() ? boton(...PANTALLAS.depositos) : boton('Ir a Choferes', "go('choferes')", true));
   return L.join('');
 }
+// Lo que falta en una ficha: cada dato es un botón para cargarlo ahí mismo.
+const detalleFila = x => (x.datos && x.datos.length && x.id && (x.entidad === 'car' || x.entidad === 'driver')
+  ? (x.tipo === 'sinseguro' ? esc(x.detalle) + '<br>' : 'Falta: ') + chipsFaltantes(x.entidad, x.id, x.datos)
+  : esc(x.detalle));
 function fila(x, nuevo) {
   const [cls, txt] = GRAVEDAD[x.gravedad], B = botones(x);
-  return '<div class="small" style="padding:8px 0;border-top:1px solid var(--line)"><b>' + esc(x.titulo) + '</b>' + (x.nivel === 'completar' ? '' : ' <span class="badge ' + cls + '">' + txt + '</span>') + (nuevo ? ' <span class="badge b-warn">Nuevo</span>' : '') + '<br>' + esc(x.detalle) +
+  return '<div class="small" style="padding:8px 0;border-top:1px solid var(--line)"><b>' + esc(x.titulo) + '</b>' + (x.nivel === 'completar' ? '' : ' <span class="badge ' + cls + '">' + txt + '</span>') + (nuevo ? ' <span class="badge b-warn">Nuevo</span>' : '') + '<br>' + detalleFila(x) +
     (x.corrige && !isAdmin() ? '<br><span class="muted">Se corrige en ' + PANTALLAS[x.corrige][0] + ' (lo hace un administrador)</span>' : '') +
     (B ? '<div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap">' + B + '</div>' : '') + '</div>';
 }

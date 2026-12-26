@@ -161,7 +161,7 @@ export function carForm(id) {
     const eAceite = aceite ? estadoPlanItem(c, aceite) : null;
     h += '<div class="card" style="margin-bottom:10px">' + badge(estGen, estLabel) + (eAceite ? ' ' + badge(eAceite.cls, 'Aceite: ' + textoRestante(eAceite)) : '') + badgeAutoProblema(c) + '</div>';
   }
-  if (ex && !c.vendido) h += fichaCompletaCard(camposAuto(c));
+  if (ex && !c.vendido) h += fichaCompletaCard(camposAuto(c), 'car', c.id);
   if (ex && !c.vendido) {
     const asigActual = c.choferId ? (c.historialChoferes || []).slice().reverse().find(hh => hh.choferId === c.choferId && !hh.hasta) : null;
     const tiempoConChofer = asigActual ? days(parse(desdeReal(c, asigActual)), today()) : null;
