@@ -57,8 +57,8 @@ export function sumarPorMoneda(L) {
   (L || []).forEach(p => { t[esEnDolares(p) ? 'usd' : 'ars'] += num(p.monto); });
   return { ars: cent(t.ars), usd: cent(t.usd) };
 }
-// "US$ 60 y $ 5.000": cada parte en su moneda.
-export const textoMonedas = ({ ars, usd }, enPesos, enUSD) => [usd ? enUSD(usd) : '', ars || !usd ? enPesos(ars) : ''].filter(Boolean).join(' y ');
+// "$ 5.000 y US$ 60": cada parte en su moneda, los pesos primero.
+export const textoMonedas = ({ ars, usd }, enPesos, enUSD) => [ars || !usd ? enPesos(ars) : '', usd ? enUSD(usd) : ''].filter(Boolean).join(' y ');
 
 // La cotización que quedó guardada en el registro (0 si no tiene). Una cuota pagada en pesos vale al dólar que se acordó.
 export function cotizacionGuardada(r) {
