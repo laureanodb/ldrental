@@ -31,7 +31,7 @@ const NOMBRES = {
   tarifas: 'Tarifas', tarifasInicio: 'Inicio de las tarifas', historialChoferes: 'Historial de choferes', cargosOtros: 'Otras deudas',
   adelantos: 'Adelantos', montoHistorial: 'Historial de montos', ajustesDeuda: 'Ajustes de deuda', corteDeuda: 'Deuda en cero',
   deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV',
-  costoTransferencia: 'Costo de la transferencia a nombre de LD', costoTransferenciaMoneda: 'Moneda de la transferencia', yaTransferido: 'Ya vino transferido', tituloTransferido: 'Título transferido al chofer',
+  costosExtra: 'Otros costos de la compra', costoTransferencia: 'Costo de la transferencia a nombre de LD', costoTransferenciaMoneda: 'Moneda de la transferencia', yaTransferido: 'Ya vino transferido', tituloTransferido: 'Título transferido al chofer',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
   seguroFinanciado: 'Seguro del financiado', seguroCuotas: 'Cuotas del seguro',
   kuotta: 'Totales de Kuotta', total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
@@ -63,6 +63,7 @@ export function valorLegible(campo, v) {
   if (typeof v === 'string') return fechaIso(v) ? dmy(v) : v;
   if (Array.isArray(v)) {
     if (!v.length) return '(vacío)';
+    if (campo === 'costosExtra') return v.map(x => (x.nombre || 'Otro costo') + ' ' + (x.moneda === 'USD' ? moneyUSD : money)(+x.monto || 0)).join(' · ');
     const ult = v[v.length - 1];
     const det = ult && typeof ult === 'object' ? [ult.choferId && nombreChofer(ult.choferId), ult.desde && 'desde ' + dmy(ult.desde), ult.hasta && 'hasta ' + dmy(ult.hasta), ult.concepto, ult.name, ult.monto != null && money(+ult.monto), campo === 'seguroCuotas' && 'cuota ' + ult.nro + ' de ' + money(ult.valor) + (ult.devolucion === 'devuelto' ? ', devuelta' : ''), campo === 'kmRecorridos' && (+ult.km || 0).toLocaleString('es-AR') + ' km'].filter(Boolean).join(' ') : String(ult);
     return v.length + (v.length === 1 ? ' elemento' : ' elementos') + (det ? ' (último: ' + det + ')' : '');

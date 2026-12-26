@@ -18,6 +18,7 @@ import { FALTA_COSTO, INCOMPLETO } from '../../supabase/functions/_shared/rentab
 import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { dosMonedas, dosMonedasHtml, netoHtml, resultadoVentaHtml, revisarHtml } from '../rentabilidad-ui.js';
 import { datoMoneda, faltaMoneda, mercadoVsInvertido, notaHtml, selectorMoneda } from '../moneda-ui.js';
+import { camposCostosExtra, datosCostosExtra } from './costos-extra.js';
 import { seccionPapeles, seccionCedulas, seccionVtv, seccionBateria, seccionCubiertas, seccionValorMercado, campoSeguroApps, seccionCodigosFalla, badgeAutoProblema, completarAuto } from './auto-extra.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -207,7 +208,7 @@ export function carForm(id) {
   '<label class="f"><span>Dónde se compró</span><input id="c_dondeCompro" value="' + esc(c.dondeCompro) + '"></label></div>' +
   '<div class="two"><label class="f"><span>Gastos de patentamiento <small>opcional</small></span><input id="c_gastosPatentamiento" inputmode="decimal" value="' + esc(c.gastosPatentamiento || '') + '"></label>' +
   selectorMoneda('c_gastosPatentamientoMoneda', 'Moneda del patentamiento', c.gastosPatentamiento, c.gastosPatentamientoMoneda) + '</div>' +
-  camposTransferencia(c) +
+  camposTransferencia(c) + camposCostosExtra(c) +
   '<label class="f"><span>Titular registral <small>si no es la empresa</small></span><input id="c_titularRegistral" value="' + esc(c.titularRegistral) + '"></label>' +
   conExplicacion('<div class="sec-t">Costos mensuales</div>', 'Si cargás un monto mensual de patente, la app genera el gasto automáticamente cada mes (dejalo en 0 para no generarlo).' + (!isAdmin() ? ' Solo un administrador puede editar estos montos.' : '')) +
   '<div class="two">' +
@@ -637,6 +638,14 @@ async function guardarFichaAuto(btn, id) {
   if (faltaMoneda('c_gastosPatentamientoMoneda', +val('c_gastosPatentamiento'), ex && ex.gastosPatentamiento)) { toast('Elegí si el patentamiento está en pesos o en dólares'); return; }
   const transferencia = datosTransferencia(ex);
   if (faltaMoneda('c_costoTransferenciaMoneda', transferencia.costoTransferencia, ex && ex.costoTransferencia)) { toast('Elegí si la transferencia está en pesos o en dólares'); return; }
+  const extras = datosCostosExtra(ex);
+  if (extras.error) {
+    toast(extras.error);
+    if (window.setTabAuto) window.setTabAuto('datos');
+    const det = extras.campo.closest('details'); if (det) det.open = true;
+    extras.campo.focus();
+    return;
+  }
   let tipo = val('c_tipo'), con = tipo === 'alquiler' || tipo === 'financiado';
   // Alquilado o financiado sin chofer: no se puede cobrar a nadie. En vez de trabar el guardado,
   // avisa una vez y, si se confirma, lo guarda como Disponible con el monto como valor de referencia.
@@ -698,7 +707,7 @@ async function guardarFichaAuto(btn, id) {
     anticipo: tipo === 'financiado' ? (+val('c_anticipo') || 0) : 0, notas: val('c_notas'),
     ...datosDeudaInicial(ex, con, choferId, tipo),
     ...(tipo === 'financiado' ? datosFinanciado() : { frecuencia: '' }), ...kuotta.datos,
-    ...datosOrigenCompra(), ...transferencia,
+    ...datosOrigenCompra(), ...transferencia, ...extras.datos,
     tituloTransferido: document.getElementById('c_tituloTransferido') ? document.getElementById('c_tituloTransferido').checked : ((ex && ex.tituloTransferido) || false),
     tituloTransferidoFecha: document.getElementById('c_tituloTransferidoFecha') ? val('c_tituloTransferidoFecha') : ((ex && ex.tituloTransferidoFecha) || ''),
     numeroFlota: val('c_numflota'), combustible: val('c_combustible'), km: val('c_km'), costoCompra: +val('c_costocompra') || 0,

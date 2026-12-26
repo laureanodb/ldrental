@@ -33,6 +33,7 @@ function tarjetaCompra(c, r) {
     linea('Compra' + (c.fechaCompra ? ' · ' + esc(fdate(c.fechaCompra)) : ''), hayCompra ? monedaCompra : '', hayCompra ? dosMonedasHtml(U.compra, r.compra) : FALTA_COSTO) +
     (+c.gastosPatentamiento > 0 ? linea('Patentamiento', monedaCargada(c.gastosPatentamientoMoneda), dosMonedasHtml(U.patentamiento, r.patentamiento)) : fila('Patentamiento', 'sin cargar')) +
     (c.yaTransferido ? fila(TRANSFERENCIA, 'ya vino transferido') : +c.costoTransferencia > 0 ? linea(TRANSFERENCIA, monedaCargada(c.costoTransferenciaMoneda), dosMonedasHtml(U.transferencia, r.transferencia)) : fila(TRANSFERENCIA, 'sin cargar')) +
+    (r.costosExtra || []).map(x => linea(esc(x.nombre), monedaCargada(x.moneda), dosMonedasHtml(x.usd, x.ars))).join('') +
     (r.invertido || U.invertido ? '<div class="row between" style="margin-top:6px"><b>Total</b><b style="text-align:right">' + dosMonedasHtml(U.invertido, r.invertido) + '</b></div>' : '') + '</div>';
 }
 

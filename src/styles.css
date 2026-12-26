@@ -649,3 +649,8 @@ details.grupo.en-linea>summary>.muted{min-width:0;overflow:hidden;text-overflow:
 
 /* Cobro y gasto: la pregunta de qué auto es se lee primero. */
 label.f>span.elegir-auto{font-size:15px;font-weight:600;color:var(--ink);}
+/* Otros costos de la compra: concepto arriba; monto, moneda y Quitar abajo. */
+.costo-extra{border:1px solid var(--line);border-radius:var(--radius-btn);padding:10px 10px 0;margin-bottom:8px;}
+.ce-fila{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;}
+.ce-fila .ce-quitar{min-height:44px;margin-bottom:12px;}
+.ce-fila{grid-template-columns:minmax(0,1.4fr) minmax(88px,0.8fr) auto;}
