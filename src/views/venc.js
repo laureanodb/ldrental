@@ -74,7 +74,7 @@ export function viewVenc() {
   const choferes = S.drivers.filter(d => !d.inactivo && !d.prospecto).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const sel = (id, campo, opciones, todosTxt) => '<select id="' + id + '" aria-label="' + todosTxt + '" onchange="ui.' + campo + '=this.value;render()"><option value="">' + todosTxt + '</option>' + opciones.map(([v, l]) => '<option value="' + esc(v) + '"' + (ui[campo] === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
   if (tab === 'otros') h += '<div style="margin-bottom:6px">' + sel('vf_tipo', 'vTipo', TIPOS_AVISO, 'Todos los tipos') + '</div>';
-  h += '<div class="two" style="margin-bottom:8px">' + sel('vf_auto', 'vAuto', autos.map(c => [c.id, c.patente]), 'Todos los autos') + sel('vf_chofer', 'vChofer', choferes.map(d => [d.id, d.nombre]), 'Todos los choferes') + '</div>';
+  h += '<div class="filtros" style="margin-bottom:8px">' + sel('vf_auto', 'vAuto', autos.map(c => [c.id, c.patente]), 'Todos los autos') + sel('vf_chofer', 'vChofer', choferes.map(d => [d.id, d.nombre]), 'Todos los choferes') + '</div>';
   const A = filtrados(todos);
   const hayFiltro = (tab === 'otros' && ui.vTipo) || ui.vAuto || ui.vChofer;
   if (hayFiltro) h += '<div class="small muted" style="margin-bottom:6px">' + A.length + ' de ' + todos.length + ' avisos · <a class="tap" style="text-decoration:underline" onclick="ui.vTipo=ui.vAuto=ui.vChofer=\'\';render()">Sacar filtros</a></div>';

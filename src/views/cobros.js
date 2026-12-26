@@ -27,7 +27,7 @@ function calendarioCobros(act) {
     const items = porDia[wd], esHoy = wd === hoy;
     return '<div class="card" style="' + (esHoy ? 'border-color:var(--info)' : '') + '">' +
       '<div class="small" style="text-align:center;font-weight:' + (esHoy ? '700' : '400') + (esHoy ? ';color:var(--info)' : ';color:var(--muted)') + '">' + DIAS[wd] + '</div>' +
-      (items.length ? items.map(x => '<div class="small tap pat" style="margin-top:4px;text-align:center;' + (x.i.debt > 0 ? 'color:var(--bad)' : '') + '" onclick="payForm(\'' + x.c.id + '\')" title="' + esc(x.c.patente) + '">' + esc(String(x.c.patente || '').replace(/\s+/g, '')) + '</div>').join('') : '<div class="small muted" style="text-align:center;margin-top:4px">–</div>') +
+      (items.length ? items.map(x => '<div class="small tap pat" style="margin-top:4px;text-align:center;' + (x.i.debt > 0 ? 'color:var(--bad)' : '') + '" onclick="payForm(\'' + x.c.id + '\')" title="' + esc(x.c.patente) + '">' + esc(x.c.patente || '') + '</div>').join('') : '<div class="small muted" style="text-align:center;margin-top:4px">–</div>') +
       '</div>';
   }).join('') + '</div>';
 }
@@ -94,7 +94,7 @@ export function viewCobros() {
     '<div class="row between small muted" style="margin-top:6px"><div>' + (c.tipo === 'alquiler' ? 'Alquiler' : 'Cuota') + ' ' + mon(c.monto) + ' por semana' + (i.debt > 0 ? ' · ' + num1(i.late) + ' sem. de atraso' : '') + '</div></div>' +
     '<div class="row" style="margin-top:8px"><button class="btn sm" onclick="payForm(\'' + c.id + '\')">Cobrar</button>' + (r ? r.link.replace('class="btn sec sm"', 'class="btn sm wa"') : '') + plan + '</div></div>';
   });
-  h += '<h2>Historial</h2><div class="bar"><select onchange="ui.filterCar=this.value;render()"><option value="">Todos los autos</option>' + S.cars.map(c => '<option value="' + c.id + '"' + (ui.filterCar === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select>' +
+  h += '<h2>Historial</h2><div class="bar filtros"><select onchange="ui.filterCar=this.value;render()"><option value="">Todos los autos</option>' + S.cars.map(c => '<option value="' + c.id + '"' + (ui.filterCar === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select>' +
   '<select onchange="ui.filtroCobrosMetodo=this.value;render()"><option value="">Todos los métodos</option>' + METODOS_COBRO.map(m => '<option value="' + m[0] + '"' + (ui.filtroCobrosMetodo === m[0] ? ' selected' : '') + '>' + m[1] + '</option>').join('') + '</select></div>';
   h += botonCambiosCobros(); // historial de cambios de los cobros (admin y operador)
   const P = S.payments.filter(p => (!ui.filterCar || p.carId === ui.filterCar) && (!ui.filtroCobrosMetodo || p.metodo === ui.filtroCobrosMetodo)).sort((a, b) => (a.fecha === b.fecha ? (b.id > a.id ? 1 : b.id < a.id ? -1 : 0) : b.fecha > a.fecha ? 1 : -1));

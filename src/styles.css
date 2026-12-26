@@ -649,3 +649,19 @@ details.grupo.en-linea>summary>.muted{min-width:0;overflow:hidden;text-overflow:
 
 /* Cobro y gasto: la pregunta de qué auto es se lee primero. */
 label.f>span.elegir-auto{font-size:15px;font-weight:600;color:var(--ink);}
+/* Frases completas: nada de "Todos los chofere…". Los filtros van uno al lado del otro si entran; si no, uno abajo del otro. */
+.filtros{display:flex;flex-wrap:wrap;gap:8px 10px;}
+.filtros>select,.filtros>label{flex:1 0 auto;max-width:100%;width:auto;margin:0;}
+.filtros>label>select{width:100%;}
+/* Semana de cobros: la patente se ve entera, en dos renglones si hace falta. */
+.semana7 .pat{white-space:normal;text-overflow:clip;overflow-wrap:anywhere;}
+/* Lista de autos y "Para hacer hoy": el nombre y el modelo se ven enteros. */
+.auto-n{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;}
+.hoy-n{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;}
+/* Botones del pie: con letra grande, el texto baja de renglón en vez de cortarse. */
+.botones-pie>.btn{white-space:normal;text-overflow:clip;}
+/* Vencimientos: las tres pestañas a la vista, sin correr de costado. */
+.tabs.venc-tabs{flex-wrap:wrap;overflow-x:visible;}
+/* Barra de abajo con letra grande: los nombres no se pegan entre sí ("ChoferesVencimientos"). */
+html.letra-grande nav button{padding:6px 0;}
+html.letra-grande nav .nl{font-size:calc(12px / var(--zoom-letra,1));}
