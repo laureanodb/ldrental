@@ -29,7 +29,7 @@ export function viewSiniestros() {
   let h = '<h1>Siniestros</h1><p class="sub">Todos los siniestros de la flota</p>' +
   '<div class="row" style="margin-bottom:14px"><button class="btn grow" onclick="siniestroForm()">+ Registrar siniestro</button></div>';
   h += seccionResumen(L);
-  h += '<div class="two" style="margin:10px 0"><label class="f"><span>Auto</span><select onchange="ui.siAuto=this.value;render()"><option value="">Todos los autos</option>' + cars.map(c => '<option value="' + c.id + '"' + (ui.siAuto === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select></label>' +
+  h += '<div class="filtros" style="margin:10px 0"><label class="f"><span>Auto</span><select onchange="ui.siAuto=this.value;render()"><option value="">Todos los autos</option>' + cars.map(c => '<option value="' + c.id + '"' + (ui.siAuto === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Estado</span><select onchange="ui.siEstado=this.value;render()"><option value="">Todos</option>' + SINIESTRO_ESTADOS.map(x => '<option value="' + x[0] + '"' + (ui.siEstado === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>';
   h += '<label class="f" style="margin-bottom:10px"><span>Ordenar por</span><select onchange="ui.siOrden=this.value;render()"><option value="fecha"' + (ui.siOrden === 'fecha' ? ' selected' : '') + '>Fecha (más reciente primero)</option><option value="costo"' + (ui.siOrden === 'costo' ? ' selected' : '') + '>Costo (mayor primero)</option></select></label>';
   h += '<div id="list"></div>';
