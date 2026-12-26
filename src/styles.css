@@ -646,3 +646,6 @@ details.grupo.en-linea>summary>.muted{min-width:0;overflow:hidden;text-overflow:
   .letra-grande .chips.parejos{grid-template-columns:repeat(2,minmax(0,1fr));}
   .letra-grande .cobro-campos~.botones-pie>.btn{white-space:normal;}
 }
+
+/* Cobro y gasto: la pregunta de qué auto es se lee primero. */
+label.f>span.elegir-auto{font-size:15px;font-weight:600;color:var(--ink);}

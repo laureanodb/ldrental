@@ -7,7 +7,7 @@ import { driverName } from '../calc.js';
 
 export function selectorAutoGasto(carId) {
   const autos = S.cars.filter(c => !c.vendido).sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
-  return '<label class="f"><span>¿De qué auto es?</span><select id="ga_auto" onchange="cambiarAutoGasto(this.value)">' +
+  return '<label class="f"><span class="elegir-auto">¿De qué auto es?</span><select id="ga_auto" onchange="cambiarAutoGasto(this.value)">' +
     '<option value="">General de la flota (no es de un auto)</option>' +
     autos.map(c => '<option value="' + c.id + '"' + (c.id === carId ? ' selected' : '') + '>' + esc(c.patente) + (c.choferId ? ' · ' + esc(driverName(c.choferId)) : '') + '</option>').join('') +
     '</select></label>';
