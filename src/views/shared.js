@@ -9,6 +9,7 @@ import { settings, saveSettings, featureOculta } from '../settings.js';
 import { CASAS_DOLAR, cotizacion, textoCotizacion, cargarDolar, cargarSerieDolar } from '../dolar.js';
 import { PANEL_KPIS, FEATURES_TOGGLEABLES, FEATURES_OCULTAS_POR_DEFECTO } from '../constants.js';
 import { snooze } from '../snooze.js';
+import { accionDeAviso } from '../forms/completar-dato.js';
 import { isEnTramite, marcarEnTramite, quitarEnTramite } from '../tramite.js';
 import { toast, openModal } from '../modal.js';
 import { render, FAB_OPCIONES } from '../nav.js';
@@ -384,9 +385,11 @@ export function alertRow(a, conCasilla, color) {
   const enTramite = isEnTramite(a.key);
   const vencCls = (color ? color === 'bad' : a.d < 0) ? ' alert-vencida' : (color ? color === 'warn' : a.d <= 7) ? ' alert-proxima' : '';
   const detalle = a.grupo && a.grupo.length > 1 ? detalleGrupo(a) : '';
+  const completar = accionDeAviso(a);
   return '<div class="card row' + vencCls + '">' + (conCasilla ? '<input type="checkbox" class="al-sel" data-key="' + esc(a.key) + '" aria-label="Elegir este aviso" style="flex:none;margin-right:8px" onchange="contarAvisosSel()">' : '') + '<div class="grow tap" onclick="' + open + '"><div>' + esc(a.who) + '</div><div class="small muted">' + esc(a.sub) + '</div>' + detalle + '</div>' +
   '<div class="right">' + badge(color || a.cls, a.t) + (enTramite ? ' ' + badge('info', 'En trámite') : '') + fechaDeAviso(a) +
   '<div style="margin-top:4px;display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap">' +
+  (completar ? '<button class="btn sm" onclick="' + esc(completar.accion) + '">' + completar.texto + '</button>' : '') +
   '<button class="btn sec sm" onclick="toggleEnTramite(\'' + esc(a.key) + '\')">' + (enTramite ? 'Quitar trámite' : 'En trámite') + '</button>' +
   '<button class="btn sec sm" onclick="snoozeAlert(\'' + esc(a.key) + '\')">Posponer</button></div></div></div>';
 }

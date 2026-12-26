@@ -10,6 +10,7 @@ import { de } from '../memo.js';
 import { settings, featureOculta } from '../settings.js';
 import { leerDocumento, archivoADataUrl } from '../ia.js';
 import { badge } from '../calc.js';
+import { accionDePapel } from './completar-dato.js';
 import {
   papelesAuto, cedulasActivas, cubiertas, estadoBateria, autoProblema, POS_CUBIERTA, MINIMO_LEGAL_MM,
   ultimaActualizacionValor, valorFlota, autosValorDesactualizado,
@@ -33,8 +34,12 @@ export function seccionPapeles(c) {
   const malos = L.filter(x => x.estado === 'bad').length, flojos = L.filter(x => x.estado === 'warn').length;
   return '<details class="card" style="margin-bottom:10px"' + (malos ? ' open' : '') + '><summary class="row between"><b>Papeles</b>' +
     badge(malos ? 'bad' : flojos ? 'warn' : 'ok', [malos ? malos + (malos === 1 ? ' con problema' : ' con problemas') : '', flojos ? flojos + ' por completar' : ''].filter(Boolean).join(' · ') || 'Todo en orden') + '</summary>' +
-    L.map(x => '<div class="row between small papel-fila" style="padding:4px 0;gap:8px"><span class="papel-n"><span class="badge b-' + x.estado + '" style="min-width:22px;text-align:center">' + ICONO[x.estado] + '</span> ' + esc(x.label) + '</span><span class="muted papel-d" style="text-align:right" title="' + esc(x.detalle) + '">' + esc(x.detalle) + '</span></div>').join('') +
-    '<div class="small muted" style="margin-top:6px">Las copias se suben abajo en Archivos (Título, Cédula, Póliza…).</div></details>';
+    L.map(x => '<div class="row between small papel-fila" style="padding:4px 0;gap:8px"><span class="papel-n"><span class="badge b-' + x.estado + '" style="min-width:22px;text-align:center">' + ICONO[x.estado] + '</span> ' + esc(x.label) + '</span><span class="muted papel-d" style="text-align:right">' + esc(x.detalle) + '</span>' + botonPapel(c, x) + '</div>').join('') +
+    '<div class="small muted" style="margin-top:6px">Tocá el botón de cada papel para cargar la fecha o subir la copia ahí mismo.</div></details>';
+}
+function botonPapel(c, x) {
+  const a = accionDePapel(c, x);
+  return a ? '<button type="button" class="btn sec sm papel-b" onclick="' + esc(a.accion) + '">' + a.texto + '</button>' : '';
 }
 
 /* ---------- Cédulas de autorizado a conducir ---------- */
