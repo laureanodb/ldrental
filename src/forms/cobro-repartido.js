@@ -36,7 +36,7 @@ export function cobroRepartidoForm(carId) {
   const debe = { alquiler: c.tipo === 'alquiler' ? calc(c).debt : 0, otras: t.otras, multas: t.multas, adelanto: t.adelantos };
   openModal('<h3>Cobro repartido</h3>' +
     explicacion('Una sola transferencia repartida en partes. Cada parte se guarda en su lugar: el depósito, las otras deudas y las multas no bajan el alquiler.') +
-    '<label class="f"><span>Auto</span><select id="cr_car" onchange="cobroRepartidoForm(this.value)">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(driverName(x.choferId)) + '</option>').join('') + '</select></label>' +
+    '<label class="f"><span class="elegir-auto">¿De qué auto es?</span><select id="cr_car" onchange="cobroRepartidoForm(this.value)">' + cars.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.patente) + ' · ' + esc(driverName(x.choferId)) + '</option>').join('') + '</select></label>' +
     '<div class="two"><label class="f"><span>Fecha</span><input id="cr_fecha" type="date" value="' + iso(today()) + '" onchange="sumarCobroRepartido()"></label>' +
     '<label class="f"><span>Medio de pago</span><select id="cr_metodo">' + METODOS_PAGO.map(x => '<option value="' + x[0] + '"' + (x[0] === 'transferencia' ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' +
     PARTES_COBRO.filter(([k]) => (!['alquiler', 'deposito', 'recargo'].includes(k) || c.tipo === 'alquiler')).map(([k, l]) => {
