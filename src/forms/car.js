@@ -192,7 +192,7 @@ export function carForm(id) {
   '<label class="f"><span>Transmisión</span><select id="c_transmision"><option value="">Sin especificar</option>' + TRANSMISIONES.map(x => '<option value="' + x[0] + '"' + (c.transmision === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<div class="two"><label class="f"><span>VIN / chasis</span><input id="c_vin" value="' + esc(c.vin) + '"></label>' +
   '<label class="f"><span>Número de motor</span><input id="c_numeroMotor" value="' + esc(c.numeroMotor) + '"></label></div>' +
-  '<label class="f"><span>Etiquetas <small>separadas por coma</small></span><input id="c_tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="ej: premium, ejecutivo, nuevo"></label>' +
+  '<label class="f"><span>Etiquetas <small>separadas por coma</small></span><input id="c_tags" value="' + esc((c.tags || []).join(', ')) + '" placeholder="ej: premium, nuevo"></label>' +
   '<div class="two"><label class="f"><span>Número de flota</span><input id="c_numflota" value="' + esc(c.numeroFlota) + '"></label>' +
   '<label class="f"><span>Combustible</span><select id="c_combustible"><option value="">Sin especificar</option>' + COMBUSTIBLES.map(x => '<option value="' + x[0] + '"' + (c.combustible === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label></div>' +
   '<div class="two">' +
@@ -220,7 +220,7 @@ export function carForm(id) {
   '<div class="sec-t">Cumplimiento normativo para dar de alta</div>' + CUMPLIMIENTO_NORMATIVO_ITEMS.map(x => '<label class="chk"><input type="checkbox" id="cn_' + x[0] + '"' + (c.cumplimientoNormativo && c.cumplimientoNormativo[x[0]] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('')));
   datos += grupo('auto', 'llaves', 'Llaves y seguridad', 'copias de llave, matafuegos, baliza', ('<label class="chk"><input type="checkbox" id="c_llaveDuplicada"' + (c.llaveDuplicada ? ' checked' : '') + '><span><b>Tiene la segunda llave (copia)</b></span></label>' +
   '<div class="two"><label class="f"><span>Copias de llave <small>en total</small></span><input id="c_copiasLlave" inputmode="numeric" value="' + esc(c.copiasLlave || '') + '"></label>' +
-  '<label class="f"><span>Dónde está la copia</span><input id="c_llavesUbicacion" placeholder="ej: caja fuerte de la oficina" value="' + esc(c.llavesUbicacion) + '"></label></div>' +
+  '<label class="f"><span>Dónde está la copia</span><input id="c_llavesUbicacion" placeholder="ej: caja fuerte" value="' + esc(c.llavesUbicacion) + '"></label></div>' +
   '<div class="sec-t">Elementos de seguridad</div>' + ELEMENTOS_SEGURIDAD.map(x => '<label class="chk"><input type="checkbox" id="es_' + x[0] + '"' + (c.elementosSeguridad && c.elementosSeguridad[x[0]] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('')));
   datos += grupo('auto', 'mant', 'Mantenimiento y neumáticos', 'inspección, lavado, batería, cubiertas, GNC', ('<div class="two"><label class="f"><span>Última inspección mecánica general</span><input id="c_ultimaInspeccionGeneral" type="date" value="' + esc(c.ultimaInspeccionGeneral) + '"></label>' +
   '<label class="f"><span>Último lavado / detailing</span><input id="c_ultimoLavado" type="date" value="' + esc(c.ultimoLavado) + '"></label></div>' +
@@ -366,7 +366,7 @@ export function carForm(id) {
     'Si cambia el chofer o pasa de alquiler a financiación, poné la fecha nueva de inicio. La deuda se cuenta desde ahí.', 'campo') +
   '<div id="depwrap"' + (c.tipo === 'alquiler' ? '' : ' style="display:none"') + '><label class="f"><span>Depósito (monto acordado) <small>opcional, no es un cobro</small></span><input id="c_depositoAcordado" inputmode="decimal" value="' + esc((() => { const h = (c.historialChoferes || []).find(x => x && !x.hasta && x.choferId === c.choferId); return h ? (montoAcordadoTramo(h) || '') : ''; })()) + '"></label></div>' +
   conExplicacion('<div class="two"><label class="f"><span id="lbldeudaini">Deuda inicial <small>opcional</small></span><input id="c_deudaInicial" inputmode="decimal" placeholder="0" value="' + esc(c.deudaInicial || '') + '" data-orig="' + esc(c.deudaInicial || '') + '"></label>' +
-  '<label class="f"><span>¿De qué es? <small>opcional</small></span><input id="c_deudaInicialNota" placeholder="ej: semanas que debía antes de usar la app" value="' + esc(c.deudaInicialNota || '') + '"></label></div>', 'Lo que el chofer ya debía al empezar a usar la app (o de un contrato anterior). Se suma a la deuda y se descuenta con los cobros, como una semana más.', 'campo') +
+  '<label class="f"><span>¿De qué es? <small>opcional</small></span><input id="c_deudaInicialNota" placeholder="ej: atraso" value="' + esc(c.deudaInicialNota || '') + '"></label></div>', 'Lo que el chofer ya debía al empezar a usar la app (o de un contrato anterior). Se suma a la deuda y se descuenta con los cobros, como una semana más.', 'campo') +
   '<div id="frecwrap"' + (c.tipo === 'financiado' ? '' : ' style="display:none"') + '>' + camposFinanciado(c) + (ex && c.tipo === 'financiado' ? seccionCargosFinanciados(c) : '') + '</div>' +
   (ex && isContract(c) && c.tipo !== 'financiado' && c.inicio && c.monto ? '<button type="button" class="btn sec sm" style="margin:-4px 0 12px" onclick="sugerirAjusteInflacion(\'' + c.id + '\')">Sugerir ajuste por inflación</button>' : '') +
   '</div>';

@@ -123,7 +123,7 @@ function formMovimiento(tipo) {
     '<label class="f"><span>Fecha</span><input id="' + p + 'fecha" type="date" value="' + iso(today()) + '"' + (tipo === 'gasto' ? ' onchange="onPeriodoGasto(\'' + p + '\')"' : '') + '></label></div>';
   if (tipo === 'gasto') {
     h += '<label class="f"><span>En qué</span><input id="' + p + 'concepto" placeholder="ej: lámpara de giro, lavado"></label>' +
-      '<div class="two"><label class="f"><span>Tipo de gasto</span><select id="' + p + 'cat" onchange="onPeriodoGasto(\'' + p + '\')">' + GASTO_CATS.map(x => '<option value="' + x[0] + '"' + (x[0] === 'repuestos' ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
+      '<div><label class="f"><span>Tipo de gasto</span><select id="' + p + 'cat" onchange="onPeriodoGasto(\'' + p + '\')">' + GASTO_CATS.map(x => '<option value="' + x[0] + '"' + (x[0] === 'repuestos' ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
       '<label class="f"><span>Auto</span><select id="' + p + 'auto"><option value="">Gasto general</option>' + autos.map(c => '<option value="' + c.id + '">' + esc(c.patente) + '</option>').join('') + '</select></label></div>' + periodoGastoHtml(p) +
       '<label class="btn sec block filebtn" style="margin-bottom:8px">Foto del ticket<input id="' + p + 'foto" type="file" accept="image/*,application/pdf" onchange="document.getElementById(\'' + p + 'fotoTxt\').textContent=this.files.length?\'✓ Ticket listo\':\'\'"></label><div class="small muted" id="' + p + 'fotoTxt" style="margin:-4px 0 8px"></div>';
   } else h += '<label class="f"><span>Nota <small>opcional</small></span><input id="' + p + 'concepto"></label>';

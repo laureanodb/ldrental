@@ -8,9 +8,9 @@ export const CONFIRMA_MONEDA = 'confirmá la moneda';
 const OPCIONES = [['ARS', 'Pesos'], ['USD', 'Dólares']];
 
 /* ---------- El selector ---------- */
-// Sin moneda guardada no se elige ninguna por la persona: en un auto viejo con importe dice "Confirmá la moneda".
+// Sin moneda guardada no se elige ninguna por la persona: en un auto viejo con importe dice "Confirmala" (con el borde amarillo).
 export function selectorMoneda(id, etiqueta, monto, moneda) {
-  const sin = !OPCIONES.some(o => o[0] === moneda), vacia = +monto > 0 ? 'Confirmá la moneda' : '¿Pesos o dólares?';
+  const sin = !OPCIONES.some(o => o[0] === moneda), vacia = +monto > 0 ? 'Confirmala' : 'Elegí';
   return '<label class="f"><span>' + etiqueta + '</span><select id="' + id + '"' + (sin && +monto > 0 ? ' style="border-color:var(--warn)"' : '') + '><option value="">' + vacia + '</option>' +
     OPCIONES.map(o => '<option value="' + o[0] + '"' + (o[0] === moneda ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label>';
 }

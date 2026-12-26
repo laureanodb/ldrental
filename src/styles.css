@@ -191,8 +191,8 @@ table.tabla th.poliza,table.tabla td.poliza{min-width:96px;}
 .phototile{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--soft);}
 .phototile img{width:100%;height:100%;object-fit:cover;display:block;}
 .phototile .btn{position:absolute;right:4px;bottom:4px;padding:2px 8px;font-size:11px;border-radius:6px;}
-.monthgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:16px;}
-.daycell{aspect-ratio:1;border-radius:8px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;gap:1px;}
+.monthgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:16px;}
+.daycell{aspect-ratio:1;min-width:0;border-radius:8px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;gap:1px;}
 .daycell.hoy{border-color:var(--info);border-width:2px;}
 .daycell b{font-size:10px;line-height:1;}
 .daycell.b-bad{background:var(--bad-bg);color:var(--bad);}
@@ -620,7 +620,9 @@ h3.con-ayuda>.ayuda-btn{margin-left:0;}
 label.f>.campo-vista{position:relative;display:block;margin:0;}
 .campo-ver,.campo-fecha>.fecha-dma{position:absolute;inset:1px;display:flex;align-items:center;gap:8px;margin:0;padding:0 11px;overflow:hidden;border-radius:7px;background:var(--card);color:var(--ink);font-size:16px;line-height:22px;font-weight:400;white-space:nowrap;pointer-events:none;}
 .campo-ver:empty,.campo-fecha>.fecha-dma:empty{display:none;}
-.campo-ver>.nombre{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.campo-ver>.nombre{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.15;}
+/* Un nombre largo baja de renglón en vez de cortarse; con letra grande, un poco más chico para que entre en dos renglones. */
+.letra-grande .campo-ver>.nombre{font-size:14px;}
 .campo-ver>.ic{color:var(--muted);}
 .campo-monto>input,.campo-monto>.campo-ver{font-size:20px;font-weight:600;letter-spacing:-.022em;}
 .campo-monto>.campo-ver.largo{font-size:16px;}
@@ -637,15 +639,20 @@ label.f>.campo-vista{position:relative;display:block;margin:0;}
 /* Un grupo plegable en un solo renglón: el nombre y, a la derecha, qué tiene adentro. */
 details.grupo.en-linea>summary{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding-top:6px;padding-bottom:6px;}
 details.grupo.en-linea>summary>b{flex:none;}
-details.grupo.en-linea>summary>.muted{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+details.grupo.en-linea>summary>.muted{min-width:0;white-space:normal;text-align:right;overflow-wrap:break-word;}
 @media (min-width:1000px){.cobro-campos .two input{height:40px;}.campo-ver,.campo-fecha>.fecha-dma{font-size:14px;line-height:20px;}}
 /* Con la letra grande no entran dos números o dos campos lado a lado: van uno abajo del otro, sin partir montos. */
 @media (max-width:999px){
-  .letra-grande .grid.num-mes,.letra-grande .grid.num-hoy,.letra-grande .cobro-campos .two{grid-template-columns:minmax(0,1fr);}
+  .letra-grande .grid.num-mes,.letra-grande .grid.num-hoy,.letra-grande .cobro-campos .two,.letra-grande .two{grid-template-columns:minmax(0,1fr);}
   .letra-grande .acciones{grid-template-columns:repeat(2,minmax(0,1fr));}
   .letra-grande .acciones>.btn:first-child{grid-column:1/-1;}
   .letra-grande .chips.parejos{grid-template-columns:repeat(2,minmax(0,1fr));}
   .letra-grande .cobro-campos~.botones-pie>.btn{white-space:normal;}
+  /* El buscador ocupa todo el renglón y los botones (Exportar, Agregar) van abajo. */
+  .letra-grande .bar:has(>input[type=search]){flex-wrap:wrap;}
+  .letra-grande .bar>input[type=search]{flex:1 0 100%;}
+  .letra-grande .buscador{grid-template-columns:minmax(0,1fr);}
+  .letra-grande .buscador>.btn{justify-self:start;}
 }
 
 /* Cobro y gasto: la pregunta de qué auto es se lee primero. */
@@ -678,3 +685,8 @@ html.letra-grande nav .nl{font-size:calc(12px / var(--zoom-letra,1));}
 .chip-falta.sin{border-style:solid;border-color:var(--line);color:var(--muted);cursor:default;}
 .subir-papel{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:6px;}
 .subir-btn{cursor:pointer;flex:1 0 auto;text-align:center;}
+/* El auto elegido en Cobro: si "patente + chofer" no entra en un renglón, el campo crece en vez de cortar el nombre. */
+label.f>.campo-vista:has(>select+.campo-ver:not(:empty)){display:grid;}
+label.f>.campo-vista>select:has(+.campo-ver:not(:empty)){grid-area:1/1;height:auto;}
+label.f>.campo-vista>select+.campo-ver:not(:empty){position:relative;inset:auto;grid-area:1/1;margin:1px;padding-top:6px;padding-bottom:6px;flex-wrap:wrap;row-gap:4px;}
+label.f>.campo-vista>select+.campo-ver>.nombre{flex:1 1 9em;}

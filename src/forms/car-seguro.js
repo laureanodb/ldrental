@@ -105,7 +105,7 @@ export function renovacionSeguroHtml(c) {
     '<label class="f"><span>Monto por mes</span><input id="cq_monto" inputmode="decimal"></label></div>' +
     '<div class="two"><label class="f"><span>Cobertura</span><select id="cq_cobertura"><option value="">Sin especificar</option>' + COBERTURAS_SEGURO.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
     '<label class="f"><span>Franquicia</span><input id="cq_franquicia" inputmode="decimal"></label></div>' +
-    '<label class="f"><span>Nota <small>opcional</small></span><input id="cq_nota" placeholder="ej: productor, incluye granizo…"></label>' +
+    '<label class="f"><span>Nota <small>opcional</small></span><input id="cq_nota" placeholder="ej: con granizo"></label>' +
     '<button class="btn sec block" onclick="agregarCotizacionSeguro(\'' + c.id + '\')">Agregar cotización</button></details>';
   return h + '</div>';
 }

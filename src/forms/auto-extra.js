@@ -136,7 +136,7 @@ export function seccionCubiertas(c) {
   const L = cubiertas(c).filter(x => x.mm);
   return (L.length ? '<div class="card small" style="margin-bottom:8px">' + L.map(x => '<div class="row between" style="padding:2px 0"><span>' + esc(x.label) + '</span><span>' + badge(x.cls, String(x.mm).replace('.', ',') + ' mm') + (x.kmRestantes ? ' <span class="muted">~' + x.kmRestantes.toLocaleString('es-AR') + ' km</span>' : '') + '</span></div>').join('') +
     '<div class="muted" style="margin-top:4px">Mínimo legal: ' + String(MINIMO_LEGAL_MM).replace('.', ',') + ' mm. Cuando cargás una medición nueva queda en el historial y se calcula cuántos km le quedan.</div></div>' : '') +
-    '<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><select id="nm_ia_pos" style="flex:1">' + POS_CUBIERTA.map(([p, l]) => '<option value="' + p + '">' + l + '</option>').join('') + '</select>' +
+    '<div class="row" style="margin-bottom:12px;flex-wrap:wrap"><select id="nm_ia_pos" style="flex:1 1 12em;min-width:12em">' + POS_CUBIERTA.map(([p, l]) => '<option value="' + p + '">' + l + '</option>').join('') + '</select>' +
     '<label class="btn sec sm" style="cursor:pointer">Estimar con una foto (IA)<input type="file" id="nm_ia_file" accept="image/*" capture="environment" hidden onchange="estimarCubiertaIA()"></label></div>' +
     '<div id="nm_ia_status" class="small" style="margin:-6px 0 10px"></div>';
 }

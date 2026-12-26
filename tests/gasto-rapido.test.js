@@ -31,7 +31,7 @@ describe('gasto rápido', () => {
   it('arriba se elige el auto (sin los vendidos), o general de la flota', () => {
     gastoRapidoForm();
     const ops = [...document.querySelectorAll('#ga_auto option')].map(o => o.textContent);
-    expect(ops).toEqual(['General de la flota (no es de un auto)', 'AA111AA · Chofer Uno', 'BB222BB']);
+    expect(ops).toEqual(['General (no es de un auto)', 'AA111AA · Chofer Uno', 'BB222BB']);
   });
 
   it('al elegir un auto, lo ya escrito pasa al gasto de ese auto y se guarda en ese auto', async () => {

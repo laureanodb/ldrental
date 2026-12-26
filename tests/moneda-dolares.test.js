@@ -245,7 +245,7 @@ describe('la moneda en los formularios', () => {
   beforeEach(() => { delete uno('a2').costoCompraMoneda; uno('a2').monto = 250000; tocarDatos(); base = usarBaseFalsa(copia({ ...FLOTA, cars: S.cars })); });
   it('un auto viejo se guarda sin confirmar la moneda y no se le inventa', async () => {
     carForm('a2'); editarFichaAuto();
-    expect(document.getElementById('c_costocompraMoneda').selectedOptions[0].textContent).toBe('Confirmá la moneda');
+    expect(document.getElementById('c_costocompraMoneda').selectedOptions[0].textContent).toBe('Confirmala');
     poner('c_notas', 'una nota'); await guardarFicha();
     expect(uno('a2').notas).toBe('una nota'); expect(uno('a2')).not.toHaveProperty('costoCompraMoneda');
   });
