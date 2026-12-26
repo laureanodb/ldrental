@@ -80,7 +80,8 @@ export function enDosMonedas(monto, enUSD, valor) {
    `costoTransferenciaMoneda`: 'ARS' o 'USD'. Los autos viejos no lo tienen: se toman en pesos, `sinMoneda` dice cuáles y
    `confirmar` queda en true. Si hay costoCompraUSD, ese es el valor en dólares.
    `costoTransferencia` es ponerlo a nombre de LD; con `yaTransferido` no hubo costo. `tituloTransferido` es otra cosa: la
-   transferencia al chofer que termina de pagar un financiado. */
+   transferencia al chofer que termina de pagar un financiado.
+   `costosExtra`: renglones con nombre libre (GNC, gestoría…), cada uno en su moneda ('ARS' si no dice). Van en `extras`. */
 const MONEDAS = ['ARS', 'USD'];
 export function compraDe(c, cotizar) {
   const costo = Math.max(0, num(c.costoCompra)), fijo = Math.max(0, num(c.costoCompraUSD)), otros = Math.max(0, num(c.gastosPatentamiento));
@@ -90,8 +91,10 @@ export function compraDe(c, cotizar) {
   if (fijo && costo && !costoUSD) compra.ars = cent(costo);
   const sinMoneda = [['costo de compra', costo, c.costoCompraMoneda], ['patentamiento', otros, c.gastosPatentamientoMoneda], ['transferencia', transf, c.costoTransferenciaMoneda]]
     .filter(x => x[1] > 0 && !MONEDAS.includes(x[2])).map(x => x[0]);
+  const extras = (Array.isArray(c.costosExtra) ? c.costosExtra : []).filter(x => x && num(x.monto) > 0)
+    .map(x => ({ id: x.id || '', nombre: String(x.nombre || '').trim() || 'Otro costo', moneda: x.moneda === 'USD' ? 'USD' : 'ARS', ...enDosMonedas(num(x.monto), x.moneda === 'USD', valor) }));
   return {
-    hay: Boolean(costo || fijo), compra, patentamiento: enDosMonedas(otros, c.gastosPatentamientoMoneda === 'USD', otros ? valor : 1),
+    extras, hay: Boolean(costo || fijo), compra, patentamiento: enDosMonedas(otros, c.gastosPatentamientoMoneda === 'USD', otros ? valor : 1),
     transferencia: enDosMonedas(transf, c.costoTransferenciaMoneda === 'USD', transf ? valor : 1),
     sinMoneda, confirmar: sinMoneda.length > 0,
     distintos: Boolean(fijo && costo && costoUSD && Math.abs(fijo - costo) >= 1),

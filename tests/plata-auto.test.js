@@ -149,3 +149,14 @@ describe('solo lectura y navegación', () => {
     expect(document.getElementById('modal').classList.contains('open')).toBe(false);
   });
 });
+
+describe('otros costos de la compra', () => {
+  it('se ven en "Lo que pagaste" y suman al total', () => {
+    conSerie();
+    const r = abrir({ cars: [auto({ costosExtra: [{ id: 'x1', nombre: 'Equipo de GNC', monto: 1000000, moneda: 'ARS' }, { id: 'x2', nombre: 'Gestoría', monto: 100, moneda: 'USD' }] })] });
+    expect(r.invertido).toBe(10500000 + 1000000 + 100000);
+    expect(r.enUSD.invertido).toBe(10500 + 1000 + 100);
+    expect(texto()).toContain('Equipo de GNC');
+    expect(texto()).toContain('Gestoría');
+  });
+});

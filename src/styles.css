@@ -665,3 +665,8 @@ label.f>span.elegir-auto{font-size:15px;font-weight:600;color:var(--ink);}
 /* Barra de abajo con letra grande: los nombres no se pegan entre sí ("ChoferesVencimientos"). */
 html.letra-grande nav button{padding:6px 0;}
 html.letra-grande nav .nl{font-size:calc(12px / var(--zoom-letra,1));}
+/* Otros costos de la compra: concepto arriba; monto, moneda y Quitar abajo. */
+.costo-extra{border:1px solid var(--line);border-radius:var(--radius-btn);padding:10px 10px 0;margin-bottom:8px;}
+.ce-fila{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;}
+.ce-fila .ce-quitar{min-height:44px;margin-bottom:12px;}
+.ce-fila{grid-template-columns:minmax(0,1.4fr) minmax(88px,0.8fr) auto;}
