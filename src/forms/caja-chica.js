@@ -118,7 +118,7 @@ function formMovimiento(tipo) {
   const autos = S.cars.filter(c => !c.vendido).sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   const conocidas = [...new Set(movs().map(m => m.persona))].sort();
   let h = '<div class="card">';
-  if (tipo === 'entrega' && !persona) h += '<label class="f"><span>A quién</span><input id="' + p + 'persona" list="cc_personas" placeholder="email del usuario o nombre"><datalist id="cc_personas">' + conocidas.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist></label>';
+  if (tipo === 'entrega' && !persona) h += '<label class="f"><span>A quién</span><input id="' + p + 'persona" list="cc_personas" placeholder="Email o nombre"><datalist id="cc_personas">' + conocidas.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist></label>';
   h += '<div class="two"><label class="f"><span>' + (tipo === 'entrega' ? 'Cuánto le das' : tipo === 'gasto' ? 'Cuánto gastó' : 'Cuánto devolvió') + '</span><input id="' + p + 'monto" inputmode="decimal"></label>' +
     '<label class="f"><span>Fecha</span><input id="' + p + 'fecha" type="date" value="' + iso(today()) + '"' + (tipo === 'gasto' ? ' onchange="onPeriodoGasto(\'' + p + '\')"' : '') + '></label></div>';
   if (tipo === 'gasto') {

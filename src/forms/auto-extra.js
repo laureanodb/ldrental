@@ -180,7 +180,7 @@ export function valoresMercadoView() {
   h += L.map(c => {
     const f = ultimaActualizacionValor(c);
     return '<div class="card"><div class="row between"><div><b>' + esc(c.patente) + '</b> <span class="small muted">' + esc([c.marca, c.modelo, c.anio].filter(Boolean).join(' ')) + '</span></div>' + (desact.has(c.id) ? badge('warn', f ? 'Hace más de un mes' : 'Sin actualizar') : badge('ok', fdate(f))) + '</div>' +
-      '<div class="row" style="margin-top:6px"><input class="vm-valor grow" data-id="' + c.id + '" inputmode="decimal" placeholder="Valor actual" value="' + esc(c.valorMercado || '') + '">' +
+      '<div class="row" style="margin-top:6px;flex-wrap:wrap"><input class="vm-valor grow" style="min-width:9em" data-id="' + c.id + '" inputmode="decimal" placeholder="Valor actual" value="' + esc(c.valorMercado || '') + '">' +
       '<a class="btn sec sm" target="_blank" rel="noopener" href="' + linkMercadoLibre(c) + '">Mercado Libre</a></div>' + textoDepreciacion(c) + '</div>';
   }).join('');
   h += conExplicacion('<span class="small muted">Actualización automática</span>', 'Para que se actualice solo hace falta contratar el acceso a una guía de precios (InfoAuto o similar). Si lo contratás, avisame y lo conecto.') +

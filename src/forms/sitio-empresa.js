@@ -7,13 +7,13 @@ import { openModal, toast } from '../modal.js';
 import { settings, saveSettings } from '../settings.js';
 
 const CAMPOS = [
-  ['titulo', 'Título grande', 'ej: Autos para choferes de aplicaciones', 'input'],
+  ['titulo', 'Título grande', 'ej: Autos para apps', 'input'],
   ['bajada', 'Bajada (una o dos oraciones)', 'ej: Alquiler y financiación de autos para trabajar con Uber, DiDi y Cabify en zona sur.', 'textarea'],
   ['requisitos', 'Requisitos para manejar (uno por renglón)', 'Licencia profesional vigente\nDNI y comprobante de domicilio\nCertificado de antecedentes', 'textarea'],
   ['beneficios', 'Qué ofrecés (uno por renglón)', 'Seguro incluido\nService a cargo de la empresa\nPortal para ver tus pagos desde el celular', 'textarea'],
   ['quienes', 'Quiénes son', 'Unas líneas sobre la empresa', 'textarea'],
   ['whatsapp', 'WhatsApp para consultas', 'ej: 5491155551234', 'input'],
-  ['zona', 'Zona', 'ej: Lomas de Zamora y alrededores', 'input'],
+  ['zona', 'Zona', 'ej: Lomas de Zamora', 'input'],
   ['direccion', 'Dirección (opcional)', '', 'input'],
   ['horario', 'Horario de atención', 'ej: lunes a viernes de 9 a 18', 'input'],
   ['instagram', 'Instagram (opcional)', 'ej: @ldrental', 'input'],

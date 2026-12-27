@@ -88,7 +88,7 @@ export function mensajesProgramadosView() {
     explicacion('Dejá escrito un mensaje para un día (un aumento, un feriado, un aviso). Ese día te aparece en Vencimientos y lo mandás por WhatsApp a cada chofer con un toque, ya con su nombre.') +
     (pend.length ? pend.map(fila).join('') : '<div class="small muted" style="margin-bottom:10px">No hay mensajes programados.</div>') +
     '<div class="sec-t">Nuevo mensaje</div>' +
-    '<div class="two"><label class="f"><span>Día</span><input id="mp_fecha" type="date" value="' + hoy + '"></label>' +
+    '<div><label class="f"><span>Día</span><input id="mp_fecha" type="date" value="' + hoy + '"></label>' +
     '<label class="f"><span>Para</span><select id="mp_destino">' + DESTINOS.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label></div>' +
     '<label class="f"><span>Mensaje <small>{nombre}, {patente} y {deuda} se completan para cada chofer</small></span><textarea id="mp_texto" rows="4" placeholder="Hola {nombre}, te recordamos que el lunes es feriado y la oficina está cerrada."></textarea></label>' +
     '<button class="btn block" onclick="guardarMensajeProgramado()">Programar</button>' +
