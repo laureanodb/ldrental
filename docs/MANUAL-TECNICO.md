@@ -222,7 +222,7 @@ uno. La vista previa es `rentabilidadAuto` sobre una copia del auto con los camb
 | `importar-multas` | Carga de multas en lote por API (JSON), con las mismas reglas que Multas → Importar CSV (`supabase/functions/_shared/multas-csv.js`). Autenticación: header `x-api-key` con el secreto `MULTAS_API_TOKEN`, o la sesión de un usuario activo. `"simular": true` prueba sin guardar. | sí (se protege sola) |
 | `facturar-arca` | Facturación electrónica con ARCA (WSAA + WSFEv1). Genera la clave y el pedido de certificado; guarda clave, certificado y ticket en `arca_config` (sin acceso desde la app). Homologación por defecto. | no |
 | `push-diario`, `push-semanal` | Notificaciones. | tarea programada |
-| `backup-semanal` | Copia semanal a Storage. | tarea programada |
+| `backup-semanal` | Copia diaria a Storage y, si está configurado, a Google Drive. | tarea programada |
 | `whatsapp-resumen`, `whatsapp-webhook` | WhatsApp Business (opcional). | — |
 
 Se publican solas al cambiar en `main` (`.github/workflows/funciones.yml`) si está el
@@ -266,7 +266,29 @@ de a páginas y tira error si falla alguna.
 - Manual: Más → Ajustes → Descargar copia (JSON con todas las colecciones, los ajustes
   compartidos y la caja chica). "Restaurar copia" permite **probarla** antes sin cambiar
   nada.
-- Automática: `backup-semanal` guarda una copia por semana en Storage.
+- Automática: `backup-semanal` guarda una copia por día en Storage (bucket `backups`) y conserva
+  las últimas 35.
+- Google Drive: después de guardar en Storage, la misma función sube la copia (la diaria y la de
+  "Hacer una copia ahora") a una carpeta de Drive. Si ya hay un archivo con ese nombre no lo sube
+  de nuevo. En Drive nunca borra ni pisa nada: las 35 copias son solo para Storage. Si Drive
+  falla, la copia de Storage vale igual y la respuesta trae el motivo en `drive.aviso`.
+
+**Secretos para Google Drive** (Supabase → Edge Functions → Secrets). Si falta alguno de los tres
+primeros, Drive se saltea y la respuesta lo dice en `drive.motivo`:
+
+- `GOOGLE_DRIVE_CLIENT_ID` y `GOOGLE_DRIVE_CLIENT_SECRET`: del cliente OAuth de Google Cloud, con
+  la API de Google Drive habilitada.
+- `GOOGLE_DRIVE_REFRESH_TOKEN`: de una cuenta que pueda escribir en la carpeta, sacado con ese
+  mismo cliente. El permiso `drive.file` solo ve lo que creó la propia aplicación: para una
+  carpeta creada a mano hace falta el permiso `https://www.googleapis.com/auth/drive`. Si la
+  aplicación de Google está en modo "Prueba", el token vence a los 7 días (`invalid_grant`).
+- `GOOGLE_DRIVE_BACKUP_FOLDER_ID` (opcional): id de la carpeta. Por defecto, la de Laureano.
+
+**Subir a Drive las copias anteriores** (o las de un día en que Drive falló): con la sesión de un
+administrador, `POST /functions/v1/backup-semanal` con `Authorization: Bearer <token de la sesión>`
+y el cuerpo `{"copiarAnterioresADrive": true}`. No hace una copia nueva; sube solo las que faltan y
+devuelve `copiados`, `yaEstaban`, `fallaron` y `pendientes` (no alcanzó el tiempo: volver a
+pedirlo). Sin sesión responde 401 y sin ser administrador, 403.
 
 ## Tests
 
