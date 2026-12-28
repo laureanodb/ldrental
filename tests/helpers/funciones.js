@@ -65,15 +65,22 @@ function clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar, puedeBorrar,
    `base` es el cliente que usa la función: sirve para mirar la versión (updated_at) de un registro o guardar como si fuera otro.
    `puedeBorrar` son las tablas donde la función puede borrar (sin esto, intentarlo es un error). Lo que se anota en audit_log queda en `auditoria`.
    `pushFalla` (recibe la suscripción) devuelve el error si ese aviso no se puede mandar. En `destinos` queda a qué endpoint fue cada aviso.
+   `copias` ({ nombre: contenido }) son los archivos de la carpeta backups/ de Storage; lo que se borra ahí queda en `copiasBorradas`.
+   `drive` es la carpeta de Google Drive: { archivos: [nombres], falla(pedido) } (`falla` devuelve { status, body } o tira error).
+   Todo lo que se pide a Google queda en `pedidosDrive` ({ url, method, headers, body }). Sin `drive` es como no tener conexión.
    `usuario` ({ id, email }) es el de la sesión, y `arca` (recibe el pedido) devuelve la respuesta de ARCA. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar, puedeBorrar = [], erroresFalla, pushFalla } = {}) {
-  const auditoria = [], subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [];
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar, puedeBorrar = [], erroresFalla, pushFalla, copias = {}, drive } = {}) {
+  const auditoria = [], subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [], copiasBorradas = [], pedidosDrive = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = [], destinos = [], estados = []; let atender = null;
   const Deno = { env: { get: k => env[k] }, serve: h => { atender = h; } };
   const responderIA = async p => { pedidosIA.push(p); if (comando && p.tools) return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'comando', input: { comando: comando(p.messages[0].content) } }] }; return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(await ia(p)) }] }; };
   const mensajesIA = { create: responderIA, stream: p => ({ finalMessage: () => responderIA(p) }) };
-  const storage = { from: () => ({ createSignedUrl: async path => ({ data: { signedUrl: 'http://firmado/' + path }, error: null }), upload: async (path, bytes, o) => { if (subidaFalla) return { error: { message: 'sin espacio' } }; if (subidas.some(x => x.path === path)) return { error: { message: 'The resource already exists' } }; subidas.push({ path, size: bytes.byteLength, type: o.contentType }); return { error: null }; } }) };
+  const storage = { from: () => ({ createSignedUrl: async path => ({ data: { signedUrl: 'http://firmado/' + path }, error: null }), upload: async (path, bytes, o) => { if (subidaFalla) return { error: { message: 'sin espacio' } }; if (subidas.some(x => x.path === path)) return { error: { message: 'The resource already exists' } }; subidas.push({ path, size: bytes.byteLength ?? bytes.size, type: o.contentType }); if (path.startsWith('backups/')) copias[path.slice(8)] = await bytes.text(); return { error: null }; },
+    list: async (_, { limit = 100, offset = 0, sortBy = {} } = {}) => { const L = Object.keys(copias).sort(); if (sortBy.order === 'desc') L.reverse(); return { data: L.slice(offset, offset + limit).map(name => ({ name })), error: null }; },
+    download: async path => { const c = copias[path.replace(/^backups\//, '')]; return c == null ? { data: null, error: { message: 'Object not found' } } : { data: new Blob([c]), error: null }; },
+    remove: async L => { L.forEach(p => { copiasBorradas.push(p); delete copias[p.replace(/^backups\//, '')]; }); return { error: null }; },
+  }) };
   class ErrorIA extends Error {}
   const libreria = Object.assign(function () { this.messages = mensajesIA; this.beta = { messages: mensajesIA }; }, { AuthenticationError: class extends ErrorIA {}, RateLimitError: class extends ErrorIA {}, APIError: ErrorIA, setVapidDetails() {}, sendNotification: async (s, b) => { const mal = pushFalla && await pushFalla(s); if (mal) throw mal; destinos.push(s.endpoint); pushes.push(JSON.parse(b).body); } });
   const base = Object.assign(clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar, puedeBorrar, auditoria, erroresFalla), { storage, auth: { getUser: async () => ({ data: { user: usuario } }) } });
@@ -88,6 +95,18 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
       pedidosDolar.push({ url: String(u), conLimite: Boolean(o && o.signal) });
       if (!dolar) throw new Error('sin internet');
       return { ok: true, status: 200, json: async () => dolar(String(u)) };
+    }
+    if (/^https:\/\/[a-z0-9]+\.googleapis\.com\//.test(String(u))) {
+      const p = { url: String(u), method: (o && o.method) || 'GET', headers: (o && o.headers) || {}, body: o && o.body ? (typeof o.body === 'string' ? o.body : await o.body.text()) : '' };
+      pedidosDrive.push(p);
+      if (!drive) throw new Error('sin internet');
+      const responder = (status, b) => ({ ok: status < 300, status, json: async () => b });
+      const mal = drive.falla && await drive.falla(p);
+      if (mal) return responder(mal.status, mal.body);
+      if (p.url.startsWith('https://oauth2.')) return responder(200, { access_token: 'token-de-acceso', expires_in: 3599 });
+      if (p.url.includes('/upload/')) { drive.archivos.push(JSON.parse(p.body.split('\r\n\r\n')[1].split('\r\n')[0]).name); return responder(200, { id: 'nuevo' }); }
+      const nombre = new URL(p.url).searchParams.get('q').match(/^name='(.*?)' and /)[1];
+      return responder(200, { files: drive.archivos.filter(x => x === nombre).map(id => ({ id })) });
     }
     if (arca && /afip\.gov\.ar/.test(String(u))) return { ok: true, status: 200, text: async () => arca(o.body) };
     const medio = String(u).split('/').pop();
@@ -105,7 +124,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     estados.push(r.status);
     try { return JSON.parse(r.body); } catch (e) { return r.body; }
   };
-  return { pedir, mensajes, pushes, destinos, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, auditoria, base };
+  return { pedir, mensajes, pushes, destinos, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, auditoria, base, copias, copiasBorradas, pedidosDrive };
 }
 let n = 0;
 // Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document | audio }), o el botón "Confirmar" de una acción.

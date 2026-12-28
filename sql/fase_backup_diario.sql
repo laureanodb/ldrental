@@ -8,6 +8,10 @@
 --      última copia en Ajustes y la prueba mensual de restauración).
 --   3. Programa la copia todos los días a las 3:00 de Argentina (6:00 UTC) y saca la semanal vieja.
 --      Si ya hay una copia de hoy (fecha de Argentina), la función no hace otra.
+--
+-- Google Drive (opcional, no se configura acá): si están los secretos GOOGLE_DRIVE_CLIENT_ID,
+-- GOOGLE_DRIVE_CLIENT_SECRET y GOOGLE_DRIVE_REFRESH_TOKEN en Supabase → Edge Functions → Secrets, la función
+-- también sube cada copia a Drive. Ver "Copias de seguridad" en docs/MANUAL-TECNICO.md.
 
 -- 1) Espacio privado para las copias
 insert into storage.buckets (id, name, public)
