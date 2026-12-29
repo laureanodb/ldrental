@@ -37,7 +37,7 @@ export function arcaForm() {
   const c = cfg();
   openModal('<h3>Facturación electrónica (ARCA)</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Para que cada cobro pueda salir con su factura. Se configura una sola vez. Empezá en <b>modo prueba</b> (homologación): las facturas no valen, sirven para probar. Cuando ande, pasá a producción y repetí los pasos 1 y 2.</div>' +
-    '<div class="two"><label class="f"><span>Modo</span><select id="ar_modo"><option value="homologacion"' + (c.modo !== 'produccion' ? ' selected' : '') + '>Prueba (homologación)</option><option value="produccion"' + (c.modo === 'produccion' ? ' selected' : '') + '>Producción (facturas reales)</option></select></label>' +
+    '<div><label class="f"><span>Modo</span><select id="ar_modo"><option value="homologacion"' + (c.modo !== 'produccion' ? ' selected' : '') + '>Prueba (homologación)</option><option value="produccion"' + (c.modo === 'produccion' ? ' selected' : '') + '>Producción (facturas reales)</option></select></label>' +
     '<label class="f"><span>Punto de venta</span><input id="ar_pv" inputmode="numeric" value="' + esc(c.ptoVta) + '"></label></div>' +
     '<label class="f"><span>La empresa es</span><select id="ar_cond"><option value="monotributo"' + (c.condicion !== 'ri' ? ' selected' : '') + '>Monotributista (factura C)</option><option value="ri"' + (c.condicion === 'ri' ? ' selected' : '') + '>Responsable inscripto (factura A o B, con IVA 21%)</option></select></label>' +
     '<label class="f"><span>CUIT de la empresa</span><input id="ar_cuit" inputmode="numeric" value="' + esc(settings.pagoCuit || '') + '"></label>' +

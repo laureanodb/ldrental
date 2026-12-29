@@ -22,7 +22,7 @@ export function proveedoresView(editId) {
   }).join('') : '<div class="small muted" style="margin-bottom:8px">Todavía no cargaste proveedores.</div>';
   h += '<div class="sec-t">' + (ed ? 'Editar proveedor' : 'Agregar proveedor') + '</div>' +
   '<label class="f"><span>Nombre</span><input id="pr_nombre" value="' + esc(ed ? ed.nombre : '') + '"></label>' +
-  '<div class="two"><label class="f"><span>Rubro</span><input id="pr_rubro" placeholder="Taller, gomería..." value="' + esc(ed ? ed.rubro : '') + '"></label>' +
+  '<div class="two"><label class="f"><span>Rubro</span><input id="pr_rubro" placeholder="ej: gomería" value="' + esc(ed ? ed.rubro : '') + '"></label>' +
   '<label class="f"><span>Teléfono</span><input id="pr_tel" type="tel" value="' + esc(ed ? ed.tel : '') + '"></label></div>' +
   '<label class="f"><span>Calificación</span><select id="pr_rating"><option value="">Sin calificar</option>' + RATINGS.map(x => '<option value="' + x[0] + '"' + (ed && ed.rating === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="chk"><input type="checkbox" id="pr_preferido"' + (ed && ed.preferido ? ' checked' : '') + '><span>Preferido en su rubro (aparece primero al elegirlo)</span></label>' +

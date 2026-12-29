@@ -56,7 +56,7 @@ export function reportePersonalizadoForm() {
   '<div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:12px">' +
   COLUMNAS.map(x => '<label class="chk" style="width:auto"><input type="checkbox"' + (seleccion.includes(x[0]) ? ' checked' : '') + ' onchange="toggleColumnaReporte(\'' + x[0] + '\')"><span>' + x[1] + '</span></label>').join('') +
   '</div><div id="rp_resultado" style="overflow-x:auto"></div>' +
-  '<div class="two" style="margin-top:10px"><input id="rp_nombreFav" placeholder="Nombre para guardar como favorito"><button class="btn sec" onclick="guardarFavoritoReporte()">Guardar favorito</button></div>' +
+  '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><input id="rp_nombreFav" style="flex:1 1 12em;width:auto" placeholder="Nombre del favorito"><button class="btn sec" onclick="guardarFavoritoReporte()">Guardar favorito</button></div>' +
   '<div class="row" style="margin-top:14px"><button class="btn sec grow" onclick="exportarReportePersonalizado()">Exportar a Excel</button><button class="btn sec grow" onclick="exportarReportePersonalizadoPDF()">Exportar a PDF</button></div>' +
   '<div class="row" style="margin-top:8px"><button class="btn sec block" onclick="closeModal()">Cerrar</button></div>';
   openModal(h);

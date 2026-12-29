@@ -99,6 +99,7 @@ export function crearSbPractica() {
       const x = valor(f, c);
       if (tipo === 'eq') return String(x) === String(v);
       if (tipo === 'gte') return x != null && String(x) >= String(v);
+      if (tipo === 'is') return v === null ? x == null : x === v;
       if (tipo === 'like') return x != null && new RegExp('^' + String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$').test(String(x));
       return true;
     });
@@ -131,6 +132,7 @@ export function crearSbPractica() {
       delete: () => { q.op = 'delete'; return o; },
       eq: (c, v) => { q.filtros.push(['eq', c, v]); return o; },
       gte: (c, v) => { q.filtros.push(['gte', c, v]); return o; },
+      is: (c, v) => { q.filtros.push(['is', c, v]); return o; },
       like: (c, v) => { q.filtros.push(['like', c, v]); return o; },
       order: (c, opt) => { q.orden = [c, !(opt && opt.ascending === false)]; return o; },
       range: (a, b) => { q.desde = a; q.hasta = b; return o; },

@@ -26,7 +26,7 @@ export function multaForm(carId, editId) {
   '<div class="two"><label class="f"><span>N° de acta</span><input id="mu_acta" value="' + esc(ex ? ex.numeroActa : '') + '"></label>' +
   '<label class="f"><span>Fecha de la infracción</span><input id="mu_fecha" type="date" value="' + esc(fecha) + '" onchange="onMultaFecha()"></label></div>' +
   '<label class="f"><span>Link al acta <small>opcional: el PDF o la página del acta original</small></span><input id="mu_linkActa" type="url" inputmode="url" placeholder="https://…" value="' + esc(ex ? ex.linkActa || '' : '') + '"></label>' +
-  '<div class="two"><label class="f"><span>Tipo de infracción</span><select id="mu_tipo" onchange="onMultaTipo()">' + TIPOS_INFRACCION.map(x => '<option value="' + x[0] + '"' + (ex && ex.tipoInfraccion === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
+  '<div><label class="f"><span>Tipo de infracción</span><select id="mu_tipo" onchange="onMultaTipo()">' + TIPOS_INFRACCION.map(x => '<option value="' + x[0] + '"' + (ex && ex.tipoInfraccion === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Organismo / jurisdicción</span><input id="mu_organismo" value="' + esc(ex ? ex.organismo : '') + '"></label></div>' +
   '<div class="two"><label class="f"><span>Monto</span><input id="mu_monto" inputmode="decimal" value="' + esc(ex ? ex.monto : '') + '"></label>' +
   '<label class="f"><span>Fecha límite de pago</span><input id="mu_limite" type="date" value="' + esc(limiteDefault) + '"></label></div>' +

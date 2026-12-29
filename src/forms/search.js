@@ -30,7 +30,7 @@ function guardarRecienteFiltro(q, label) {
 
 export function searchView() {
   const recientes = leerRecientesFiltros();
-  const h = '<h3>Buscar</h3><input id="sr_q" type="search" placeholder="Patente, marca, chofer, DNI... o: sin service, con deuda, en taller" oninput="doSearch()">' +
+  const h = '<h3>Buscar</h3><input id="sr_q" type="search" placeholder="Patente, chofer, DNI…" aria-describedby="sr_ej" oninput="doSearch()"><div id="sr_ej" class="small muted" style="margin-top:4px">También: sin service, con deuda, en taller</div>' +
   (recientes.length ? '<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">' + recientes.map((r, i) => '<button class="btn sec sm" onclick="usarFiltroReciente(' + i + ')">' + esc(r.label) + '</button>').join('') + '</div>' : '') +
   '<div id="sr_results" style="margin-top:12px"></div>';
   openModal(h);

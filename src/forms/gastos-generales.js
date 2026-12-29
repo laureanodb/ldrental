@@ -40,7 +40,7 @@ export function gastoGeneralForm(editId, elegirAuto) {
   const rapido = Boolean(elegirAuto && !ex);
   const sugerido = ex ? null : montoSugeridoGasto(GASTO_CATS[0][0]);
   const h = '<h3>' + (ex ? 'Editar gasto general' : rapido ? 'Nuevo gasto' : 'Nuevo gasto general') + '</h3>' + (rapido ? selectorAutoGasto('') : '') +
-  '<div class="two"><label class="f"><span>Categoría</span><select id="gg_cat" onchange="onGastoGeneralCat()">' + GASTO_CATS.map(x => '<option value="' + x[0] + '"' + (ex && ex.categoria === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
+  '<div><label class="f"><span>Categoría</span><select id="gg_cat" onchange="onGastoGeneralCat()">' + GASTO_CATS.map(x => '<option value="' + x[0] + '"' + (ex && ex.categoria === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Fecha</span><input id="gg_fecha" type="date" value="' + esc(ex ? ex.fecha : iso(today())) + '"></label></div>' +
   '<label class="f"><span>Costo</span><input id="gg_costo" inputmode="decimal" value="' + esc(ex ? ex.costo : (sugerido || '')) + '" oninput="this.dataset.touched=1"></label>' +
   '<label class="f"><span>Proveedor <small>opcional</small></span><select id="gg_proveedorSel" onchange="document.getElementById(\'gg_proveedorOtroBox\').style.display=this.value===\'__otro__\'?\'\':\'none\'"><option value="">Sin especificar</option>' + proveedoresActivos().map(p => '<option value="' + esc(p.nombre) + '"' + (ex && ex.proveedor === p.nombre ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '<option value="__otro__">Otro (escribir)</option></select></label>' +
@@ -80,7 +80,7 @@ export function gastoRecurrenteForm(editId) {
   const h = '<h3>' + (ex ? 'Editar gasto recurrente' : 'Nuevo gasto recurrente') + '</h3>' +
   '<div class="small muted" style="margin-bottom:10px">Se genera solo un gasto general por mes con este monto, mientras esté activo.</div>' +
   '<label class="f"><span>Nombre</span><input id="gr_nombre" placeholder="ej: Alquiler del depósito" value="' + esc(ex ? ex.nombre : '') + '"></label>' +
-  '<div class="two"><label class="f"><span>Categoría</span><select id="gr_cat" onchange="onGastoRecurrenteCat()">' + GASTO_CATS.map(x => '<option value="' + x[0] + '"' + (ex && ex.categoria === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
+  '<div><label class="f"><span>Categoría</span><select id="gr_cat" onchange="onGastoRecurrenteCat()">' + GASTO_CATS.map(x => '<option value="' + x[0] + '"' + (ex && ex.categoria === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Monto mensual</span><input id="gr_monto" inputmode="decimal" value="' + esc(ex ? ex.montoMensual : '') + '" oninput="this.dataset.touched=1"></label></div>' +
   '<label class="chk"><input type="checkbox" id="gr_activo"' + (!ex || ex.activo !== false ? ' checked' : '') + '><span>Activo (se genera automáticamente cada mes)</span></label>' +
   '<div class="row"><button class="btn grow" onclick="saveGastoRecurrente(' + (ex ? "'" + ex.id + "'" : 'null') + ')">Guardar</button><button class="btn sec" onclick="gastosGeneralesView()">Cancelar</button></div>' +

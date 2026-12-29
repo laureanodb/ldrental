@@ -3,7 +3,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { S } from '../src/state.js';
 import { tocarDatos } from '../src/memo.js';
-import { completarDato, guardarDatoFaltante, cerrarCompletarDato, chipsFaltantes, datoDeAviso, accionDeAviso, accionDePapel, sePuedeCompletar } from '../src/forms/completar-dato.js';
+import { completarDato, guardarDatoFaltante, cerrarCompletarDato, chipsFaltantes, datoDeAviso, accionDeAviso, accionDePapel, sePuedeCompletar, especDe } from '../src/forms/completar-dato.js';
+import { carForm } from '../src/forms/car.js';
 import { camposAuto, camposChofer, fichaCompletaCard } from '../src/forms/ficha-completa.js';
 
 const auto = o => ({ id: 'c1', patente: 'AE 123 BC', marca: 'Fiat', modelo: 'Cronos', tipo: 'disponible', ...o });
@@ -28,6 +29,11 @@ describe('todo lo que falta en una ficha tiene cómo cargarse', () => {
     const vacio = { id: 'x', tipo: 'alquiler' };
     camposAuto(vacio).forEach(([n]) => expect(sePuedeCompletar('car', n), n).toBe(true));
     camposChofer({ id: 'x' }).forEach(([n]) => expect(sePuedeCompletar('driver', n), n).toBe(true));
+  });
+  it('lo que se carga en la ficha lleva a una pestaña que existe', () => {
+    carForm('c1');
+    const tabs = [...document.querySelectorAll('#modal .tabs[data-scope="auto"] .tab, #modal .tab[data-tab]')].map(b => b.dataset.tab);
+    camposAuto({ id: 'x', tipo: 'alquiler' }).map(([n]) => especDe('car', n)).filter(e => e.t === 'ficha' && e.tab).forEach(e => expect(tabs, e.tab).toContain(e.tab));
   });
   it('en la ficha, los datos que faltan son botones', () => {
     const h = fichaCompletaCard(camposAuto(S.cars[0]), 'car', 'c1');

@@ -24,7 +24,7 @@ export function gastoForm(carId, elegirAuto) {
     const cat = GASTO_CATS.find(x => x[0] === k);
     return cat ? '<button type="button" class="btn sec sm" onclick="elegirCategoriaGasto(\'' + k + '\')">' + esc(cat[1].replace(/ \(.*\)/, '')) + '</button>' : '';
   }).join('') + '</div>' +
-  '<div class="two"><label class="f"><span>Categoría</span><select id="g_cat" onchange="onPeriodoGasto(\'g_\')">' + GASTO_CATS.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
+  '<div><label class="f"><span>Categoría</span><select id="g_cat" onchange="onPeriodoGasto(\'g_\')">' + GASTO_CATS.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
   '<label class="f"><span>Fecha</span><input id="g_fecha" type="date" value="' + iso(today()) + '" onchange="onPeriodoGasto(\'g_\')"></label></div>' + periodoGastoHtml('g_') +
   '<div class="two"><label class="f"><span>Costo</span><input id="g_costo" inputmode="decimal"></label>' +
   '<label class="f"><span>Km (opcional)</span><input id="g_km" inputmode="numeric"></label></div>' +

@@ -269,8 +269,8 @@ function datosPagoCard() {
   '<label class="f"><span>CBU / CVU</span><input id="a_pagoCbu" inputmode="numeric" value="' + esc(settings.pagoCbu) + '"></label></div>' +
   '<div class="two"><label class="f"><span>Titular</span><input id="a_pagoTitular" value="' + esc(settings.pagoTitular) + '"></label>' +
   '<label class="f"><span>CUIT</span><input id="a_pagoCuit" inputmode="numeric" value="' + esc(settings.pagoCuit) + '"></label></div>' +
-  '<label class="f"><span>Banco o billetera</span><input id="a_pagoBanco" placeholder="ej: Mercado Pago, Galicia..." value="' + esc(settings.pagoBanco) + '"></label>' +
-  '<label class="f"><span>Aclaración <small>opcional</small></span><input id="a_pagoNota" placeholder="ej: poné tu patente en el concepto" value="' + esc(settings.pagoNota) + '"></label>' +
+  '<label class="f"><span>Banco o billetera</span><input id="a_pagoBanco" placeholder="ej: Mercado Pago" value="' + esc(settings.pagoBanco) + '"></label>' +
+  '<label class="f"><span>Aclaración <small>opcional</small></span><input id="a_pagoNota" placeholder="ej: la patente" value="' + esc(settings.pagoNota) + '"></label>' +
   '</div>';
 }
 function patchDatosPago() {

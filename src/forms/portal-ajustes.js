@@ -24,11 +24,11 @@ export function portalAjustesForm() {
   const t = settings.terminosPortal || {};
   openModal('<h3>Portal del chofer</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Cómo se ve y cómo funciona el portal que usan los choferes.</div>' +
-    conExplicacion('<label class="f"><span>Dirección propia del portal <small>opcional, ej: https://portal.ldrental.com.ar</small></span><input id="pa_base" placeholder="https://portal.ldrental.com.ar" value="' + esc(settings.portalBaseUrl || '') + '"></label>', 'Solo después de configurarla en Vercel y en tu DNS. Si la dejás vacía, los links usan la dirección de la app.', 'campo') +
+    conExplicacion('<label class="f"><span>Dirección propia del portal <small>opcional, ej: https://portal.ldrental.com.ar</small></span><input id="pa_base" placeholder="https://…" value="' + esc(settings.portalBaseUrl || '') + '"></label>', 'Solo después de configurarla en Vercel y en tu DNS. Si la dejás vacía, los links usan la dirección de la app.', 'campo') +
     conExplicacion('<div class="two"><label class="f"><span>Color de la marca</span><input id="pa_color" type="color" value="' + esc(/^#[0-9a-f]{6}$/i.test(settings.colorPortal || '') ? settings.colorPortal : '#222b33') + '"></label>' +
     '<label class="f"><span>Los links vencen a los <small>días (0 = nunca)</small></span><input id="pa_vig" inputmode="numeric" value="' + esc(String(settings.portalVigenciaDias || 0)) + '"></label></div>', 'Con un chofer dado de baja, su link deja de andar siempre. Si elegís días, cuando le mandes el link (bienvenida o copiar) se genera uno nuevo solo.', 'campo') +
-    '<div class="two"><label class="f"><span>Horario de atención</span><input id="pa_horario" placeholder="ej: lunes a viernes de 9 a 18" value="' + esc(settings.soporteHorario || '') + '"></label>' +
-    '<label class="f"><span>Teléfono de atención</span><input id="pa_tel" type="tel" placeholder="ej: +5491155551234" value="' + esc(settings.soporteTel || '') + '"></label></div>' +
+    '<div class="two"><label class="f"><span>Horario de atención</span><input id="pa_horario" placeholder="ej: 9 a 18 h" value="' + esc(settings.soporteHorario || '') + '"></label>' +
+    '<label class="f"><span>Teléfono de atención</span><input id="pa_tel" type="tel" placeholder="+54 9 11…" value="' + esc(settings.soporteTel || '') + '"></label></div>' +
     '<label class="f"><span>Términos de uso <small>el chofer los acepta la primera vez que entra, y otra vez si los cambiás</small></span><textarea id="pa_terminos" rows="8" placeholder="Ej: El portal es personal. No compartas tu link. Los datos que ves son informativos…">' + esc(t.texto || '') + '</textarea></label>' +
     (t.version ? '<div class="small muted" style="margin:-4px 0 10px">Versión vigente: ' + esc(t.version) + '</div>' : '') +
     '<div class="row"><button class="btn grow" onclick="guardarPortalAjustes()">Guardar</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>' +

@@ -28,7 +28,7 @@ const AUTO = {
   'Copia del título': { t: 'archivo', cat: 'titulo' }, 'Copia de la cédula': { t: 'archivo', cat: 'cedula' }, 'Copia de la póliza': { t: 'archivo', cat: 'seguro' },
   // Estos cambian cuentas o generan gastos: se cargan en la ficha, con sus avisos.
   'Monto mensual del seguro': { t: 'ficha', tab: 'seguro' }, 'Patente: monto mensual': { t: 'ficha', tab: 'datos', campo: 'c_patenteMensual' },
-  'Último service': { t: 'ficha', tab: 'mantenimiento', lectura: true },
+  'Último service': { t: 'ficha', tab: 'mant', lectura: true },
   'Chofer': { t: 'ficha', tab: 'contrato' }, 'Monto semanal': { t: 'ficha', tab: 'contrato' }, 'Inicio del contrato': { t: 'ficha', tab: 'contrato' },
 };
 // Los otros vencimientos que avisa la app (Vencimientos, Papeles del auto), con el papel que va con cada uno.
