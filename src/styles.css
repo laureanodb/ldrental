@@ -678,3 +678,13 @@ html.letra-grande nav .nl{font-size:calc(12px / var(--zoom-letra,1));}
 .chip-falta.sin{border-style:solid;border-color:var(--line);color:var(--muted);cursor:default;}
 .subir-papel{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:6px;}
 .subir-btn{cursor:pointer;flex:1 0 auto;text-align:center;}
+/* Esta semana: lo que falta cobrar y quiénes faltan. Cada renglón abre el cobro de ese auto. */
+.semana-cobro .progreso{height:8px;margin:2px 0 8px;}
+.progreso.lleno>i{background:var(--ok);}
+.lista-por-cobrar{display:flex;flex-direction:column;}
+.por-cobrar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);min-height:44px;}
+.por-cobrar .pc-q{min-width:0;flex:1;overflow-wrap:anywhere;}
+.por-cobrar .pc-q>.muted{white-space:nowrap;}
+.por-cobrar .pc-m{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.card.lista-por-cobrar{padding-top:4px;padding-bottom:4px;margin-bottom:10px;}
+.card.lista-por-cobrar>.por-cobrar:first-child{border-top:0;}

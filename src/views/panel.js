@@ -15,7 +15,7 @@ import { render } from '../nav.js';
 import { toast } from '../modal.js';
 import { tarjetaMetas } from '../forms/control.js';
 import { tarjetaMisTareas } from '../forms/recordatorio.js';
-import { tarjetaMetaSemanal, metaSemanal, diasDeLaSemana } from '../forms/meta-semanal.js';
+import { tarjetaMetaSemanal, metaSemanal, diasDeLaSemana, porCobrarSemana, filaPorCobrar } from '../forms/meta-semanal.js';
 import { cobroEnFecha } from '../forms/agenda.js';
 import { avatarChofer } from '../avatar.js';
 import { linkRecordatorio } from '../recordatorio-wa.js';
@@ -72,17 +72,32 @@ export function viewPanel() {
   const enLaCalle = [[nAlq === 1 ? 'Alquilado' : 'Alquilados', nAlq], [nFin === 1 ? 'Financiado' : 'Financiados', nFin]];
   const parados = flota.length - enCalle.length ? '<a class="enlace" onclick="event.stopPropagation();autosParadosView()">Parados</a>' : '';
   const delta = deltaMes != null ? '<span class="' + (deltaMes >= 0 ? 'bien' : 'malo') + '">' + (deltaMes >= 0 ? '▲' : '▼') + ' ' + Math.abs(deltaMes) + '%</span>' : '';
-  const semana = titulo => tarjetaNumero({ titulo, der: pctSem + '%', numero: totalTocable(money(ms.cobrado), 'semana', '', ms.cobrado || ms.cobradoUSD), clase: 'kpi-principal entera',
-    pie: '<div class="progreso"><i style="width:' + pctSem + '%"></i></div>' + desglose([['Esperado', money(ms.esperado)]].concat(ms.esperadoUSD ? [['Cuotas', moneyUSD(ms.cobradoUSD) + ' de ' + moneyUSD(ms.esperadoUSD)]] : []), 'junto') });
+  // Esta semana: lo que falta cobrar (chofer por chofer), la barra de lo ya cobrado y quiénes faltan. Toda la tarjeta abre el detalle.
+  const semana = () => {
+    const pc = porCobrarSemana(), a = pc.ars, u = pc.usd;
+    if (!a.esperado && !u.esperado) return tarjetaNumero({ titulo: 'Cobrado esta semana', der: pctSem + '%', numero: totalTocable(money(ms.cobrado), 'semana', '', ms.cobrado || ms.cobradoUSD), clase: 'kpi-principal entera',
+      pie: '<div class="small muted">Esta semana no vence ningún alquiler.</div>' });
+    const p = a.esperado ? Math.min(100, Math.round(a.pagado / a.esperado * 100)) : 100;
+    const faltan = pc.filas.filter(x => x.falta), MAX = 4;
+    const listo = !a.falta && !u.falta;
+    return '<div class="kpi num-t kpi-principal entera semana-cobro tap" onclick="metaSemanalView()" role="button" aria-label="Ver la cobranza de la semana">' +
+      '<div class="l"><span>' + (listo ? 'Semana cobrada' : 'Falta cobrar esta semana') + '</span><span class="der">' + p + '% cobrado</span></div>' +
+      '<div class="n' + (listo ? ' bien' : '') + '">' + (a.esperado ? (a.falta ? money(a.falta) : '✓ ' + money(a.esperado)) : moneyUSD(u.falta)) + '</div>' +
+      '<div class="progreso' + (listo ? ' lleno' : '') + '"><i style="width:' + p + '%"></i></div>' +
+      desglose([['Ya pagaron', money(a.pagado) + ' de ' + money(a.esperado)]].concat(a.extra ? [['De deudas anteriores', money(a.extra)]] : []).concat(u.esperado ? [['Cuotas', (u.falta ? 'falta ' + moneyUSD(u.falta) + ' de ' : '✓ ') + moneyUSD(u.esperado)]] : []), 'junto') +
+      (faltan.length ? '<div class="small muted" style="margin:10px 0 2px">Faltan pagar (' + faltan.length + ')</div><div class="lista-por-cobrar">' + faltan.slice(0, MAX).map(filaPorCobrar).join('') + '</div>' +
+        (faltan.length > MAX ? '<div class="small" style="margin-top:6px;color:var(--accent)">Ver los ' + faltan.length + ' ›</div>' : '') : '') +
+      '</div>';
+  };
   // Con los números agrupados, la deuda, los autos en la calle y lo cobrado en el mes no se repiten abajo.
   const seis = veSeisNumeros();
-  if (seis) h += seisNumeros({ O, deuda, nDeudores, partesDeuda, enLaCalle, parados, delta, urg }) + seccion('Esta semana', semana('Cobrado'));
+  if (seis) h += seisNumeros({ O, deuda, nDeudores, partesDeuda, enLaCalle, parados, delta, urg }) + seccion('Esta semana', semana());
   else {
     const multas = renglonMultas();
-    h += '<section class="seccion"><div class="grid kpis4">' + semana('Cobrado esta semana').replace(/<\/div>$/, '<div class="datos-chicos solo-celu-grid">' +
-      '<div class="tap" onclick="go(\'cobros\')"><div class="dc-n' + (deuda > 0 ? ' malo' : '') + '">' + money(deuda) + '</div><div class="dc-l">Deuda</div></div>' +
-      '<div class="tap" onclick="go(\'autos\')"><div class="dc-n">' + enCalle.length + '/' + flota.length + '</div><div class="dc-l">En la calle</div></div>' +
-      '<div class="tap" onclick="go(\'venc\')"><div class="dc-n' + (urg.length ? ' ojo' : '') + '">' + urg.length + '</div><div class="dc-l">Vencimientos</div></div>' +
+    h += '<section class="seccion"><div class="grid kpis4">' + semana().replace(/<\/div>$/, '<div class="datos-chicos solo-celu-grid">' +
+      '<div class="tap" onclick="event.stopPropagation();go(\'cobros\')"><div class="dc-n' + (deuda > 0 ? ' malo' : '') + '">' + money(deuda) + '</div><div class="dc-l">Deuda</div></div>' +
+      '<div class="tap" onclick="event.stopPropagation();go(\'autos\')"><div class="dc-n">' + enCalle.length + '/' + flota.length + '</div><div class="dc-l">En la calle</div></div>' +
+      '<div class="tap" onclick="event.stopPropagation();go(\'venc\')"><div class="dc-n' + (urg.length ? ' ojo' : '') + '">' + urg.length + '</div><div class="dc-l">Vencimientos</div></div>' +
     '</div></div>') +
     tarjetaNumero({ titulo: 'Deuda de choferes', der: textoDeudores(nDeudores), numero: money(deuda), color: deuda > 0 ? 'malo' : '', pie: desglose(partesDeuda), clase: 'solo-compu-block', ir: 'cobros' }) +
     tarjetaNumero({ titulo: 'Autos en la calle', der: parados, numero: enCalle.length + ' <span class="de">de ' + flota.length + '</span>', pie: desglose(enLaCalle), clase: 'solo-compu-block', ir: 'autos' }) +

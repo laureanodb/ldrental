@@ -6,7 +6,7 @@ import { tocarDatos } from '../src/memo.js';
 import { closeModal } from '../src/modal.js';
 import { releerSerieDolar } from '../src/dolar.js';
 import { cobrosDelMes, rentabilidadAuto, tableroSemanal, totalesTablero } from '../src/calc.js';
-import { metaSemanal } from '../src/forms/meta-semanal.js';
+import { metaSemanal, metaSemanalView } from '../src/forms/meta-semanal.js';
 import { detalleTotal, verDetalleTotal } from '../src/forms/detalle-total.js';
 import { fichaActual, instalarRutas } from '../src/rutas.js';
 import { viewPanel } from '../src/views/panel.js';
@@ -128,7 +128,12 @@ describe('Panel', () => {
   it('cobrado esta semana: solo alquileres y cuotas', () => {
     ui.tab = 'panel'; ui.masView = ''; pantalla(viewPanel());
     const m = metaSemanal();
-    expect(tocar('semana', '')).toBe('$ 420.000');
+    // Se llega desde la tarjeta de la semana del Panel → "Ver los cobros de la semana".
+    expect(document.querySelector('#app .semana-cobro').getAttribute('onclick')).toBe('metaSemanalView()');
+    metaSemanalView();
+    const boton = [...modal().querySelectorAll('button')].find(b => b.textContent === 'Ver los cobros de la semana');
+    expect(boton.getAttribute('onclick')).toBe("verDetalleTotal('semana','')");
+    verDetalleTotal('semana', '');
     expect(sumaDeFilas()).toEqual({ ars: m.cobrado, usd: m.cobradoUSD }); expect(pie()).toBe('Total$ 420.000 y US$ 60');
   });
   it('el mes anterior, desde Reportes', () => {
