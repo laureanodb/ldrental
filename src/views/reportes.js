@@ -345,7 +345,8 @@ function seccionUtilizacion() {
   const peores = U.filter(x => x.pct < 80).slice(0, 5);
   return '<h2>Utilización de la flota</h2><div class="card">' +
   '<div class="row between"><span class="muted">En la calle</span><b style="color:' + (pct >= 80 ? 'var(--ok)' : pct >= 50 ? 'var(--warn)' : 'var(--bad)') + '">' + calle.length + ' de ' + flota.length + ' (' + pct + '%)</b></div>' +
-  '<div class="small muted" style="margin-top:4px">La misma cuenta que el Panel: alquilados con chofer y financiados.</div></div>' +
+  '<div class="small muted" style="margin-top:4px">La misma cuenta que el Panel: alquilados con chofer y financiados.</div>' +
+  '<button class="btn sec block" style="margin-top:12px" onclick="diasParadosView()">Días trabajados y parados por mes</button></div>' +
   (peores.length ? '<div class="small muted" style="margin:8px 2px">Días con chofer en los últimos 90 días, los que estuvieron más libres:</div>' +
   peores.map(x => '<div class="card row between tap" onclick="carForm(\'' + x.c.id + '\')"><span>' + plate(x.c.patente) + '</span><b style="color:' + (x.pct < 50 ? 'var(--bad)' : 'var(--warn)') + '">' + x.pct + '%</b></div>').join('') : '');
 }
