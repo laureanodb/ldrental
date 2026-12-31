@@ -61,7 +61,8 @@ export function estadoCampo(c, valor) {
   return c.sumo.some(esta) ? 'pendiente' : 'hecha';
 }
 export function estadoParte(p, actual) {
-  if (p.nuevo) return !actual ? 'hecha' : diferencias(p.nuevo, actual).length ? 'cambiada' : 'pendiente';
+  // El número de recibo lo agrega la base sola al guardar un cobro: no es un cambio de otra persona.
+  if (p.nuevo) return !actual ? 'hecha' : diferencias(p.nuevo, actual).some(x => x.campo !== 'reciboNumero' || x.anterior) ? 'cambiada' : 'pendiente';
   if (!actual) return 'cambiada';
   const E = p.campos.map(c => estadoCampo(c, actual[c.k]));
   if (E.includes('cambiada')) return 'cambiada';

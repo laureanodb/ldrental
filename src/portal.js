@@ -4,6 +4,7 @@ import { esc, money, moneyUSD, fdate, today, parse, days } from './utils.js';
 import { brandH1, settings } from './settings.js';
 import { esCorteDeConexion } from '../supabase/functions/_shared/aviso-errores.js';
 import { bannersPortal, avisoAtrasoHtml, seccionesFinalesPortal, conectarExtra } from './portal-extra.js';
+import { dibujarRecibo } from './recibo-pdf.js';
 
 const TEMA_KEY = 'portal-tema';
 function temaGuardado() { try { return localStorage.getItem(TEMA_KEY) || ''; } catch (e) { return ''; } }
@@ -467,24 +468,19 @@ function comprimirImagen(file) {
   });
 }
 
-async function descargarReciboPortal(j, p) {
+// El mismo recibo que genera la app, con los datos que manda la función portal-chofer. El número es el guardado en el
+// cobro: si no tiene, el recibo sale sin número (acá nunca se inventa ni se guarda uno).
+export async function descargarReciboPortal(j, p) {
   const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({ unit: 'mm', format: 'a5' });
-  let y = 18;
-  doc.setFontSize(16); doc.text(settings.companyName || 'LD Rental', 12, y); y += 8;
-  doc.setFontSize(11); doc.text('Recibo de cobro', 12, y); y += 10;
-  doc.setFontSize(10);
-  const linea = (label, val) => { doc.text(label, 12, y); doc.text(String(val), 60, y); y += 7; };
-  linea('Fecha:', fdate(p.fecha));
-  if (p.patente) linea('Auto:', p.patente);
-  linea('Chofer:', j.nombre || '—');
-  linea('Concepto:', p.tipo === 'alquiler' ? 'Alquiler semanal' : p.tipo === 'cuota' ? 'Cuota de financiación' : p.tipo === 'seguro' ? 'Seguro del auto' : 'Otro');
-  if (p.metodoLabel) linea('Método de pago:', p.metodoLabel);
-  y += 4;
-  doc.setFontSize(13); doc.text('Monto: ' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(p.monto)), 12, y);
-  y += 14;
-  doc.setFontSize(8); doc.setTextColor(140); doc.text('Comprobante generado por ' + (settings.companyName || 'LD Rental'), 12, y);
-  doc.save('recibo-' + (p.patente || 'auto') + '-' + p.fecha + '.pdf');
+  const dato = k => j[k] || settings[k] || '';
+  const empresa = {
+    companyName: dato('companyName'), companyLogo: dato('companyLogo'), companyPhone: dato('companyPhone'),
+    pagoCuit: (j.pago && j.pago.cuit) || '', sitioEmpresa: { direccion: j.companyDireccion || '' }, colorPortal: j.color || '',
+  };
+  const { doc, filename } = dibujarRecibo(jsPDF, Object.assign({}, p, {
+    numero: p.reciboNumero || '', patente: p.patenteRecibo || p.patente || '', chofer: j.nombre, metodo: p.metodoLabel,
+  }), empresa);
+  doc.save(filename);
 }
 
 /* ---------- Partes nuevas del portal ---------- */

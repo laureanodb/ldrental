@@ -38,7 +38,7 @@ import { mandarPush, prepararPush } from '../_shared/push.js';
 import { sinDatosSensibles } from '../_shared/fallos-bot.js';
 import { avisarError, enSegundoPlano } from '../_shared/aviso-errores.js';
 
-const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', otro: 'Otro', [METODO_DEPOSITO]: NOMBRE_METODO_DEPOSITO };
+const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', credito: 'Tarjeta de crédito', otro: 'Otro', [METODO_DEPOSITO]: NOMBRE_METODO_DEPOSITO };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
 const BUCKET = Deno.env.get('DOCUMENTOS_BUCKET') || 'documentos';
 const MAX_FOTO_BYTES = 8 * 1024 * 1024;
@@ -648,10 +648,22 @@ async function atender(req: Request, p: Pedido): Promise<Response> {
     const docsPorAuto = await Promise.all(cars.map((c: any) => docsSeguroDe(sb, c).catch(() => [])));
     autos.forEach((a: any, i: number) => { a.docsSeguro = docsPorAuto[i]; });
 
+    // Lo que lleva el recibo de cada cobro, para que el portal arme el mismo PDF que la app. `partes`: las de un cobro
+    // repartido. El número es el que ya está guardado (en este cobro o en otra parte del mismo): acá no se asigna ninguno.
+    const parteRecibo = (p: any) => ({ tipo: p.tipo, monto: +p.monto || 0, saldoContrato: Boolean(p.imputadoACargo) && (p.imputadoACargo.tipoAntes || 'alquiler') === 'alquiler', multas: (p.multaIds || []).length });
+    const datosRecibo = (p: any) => {
+      const grupo = p.grupoCobro ? payments.filter((x: any) => x.grupoCobro === p.grupoCobro) : [p];
+      const auto = (carsRaw || []).find((r: any) => r.id === p.carId);
+      return {
+        id: p.id, grupoCobro: p.grupoCobro || '', reciboNumero: p.reciboNumero || grupo.map((x: any) => x.reciboNumero).filter(Boolean).sort()[0] || '',
+        patenteRecibo: (auto && auto.data && auto.data.patente) || '', saldoContrato: parteRecibo(p).saldoContrato, parcial: Boolean(p.parcial), nota: p.nota || '',
+        pesos: +p.pesos || 0, cotizacion: +p.cotizacion || 0, partes: grupo.length > 1 ? grupo.map(parteRecibo) : [],
+      };
+    };
     const pagos = payments.filter((p: any) => p.fecha).sort((a: any, b: any) => b.fecha.localeCompare(a.fecha)).slice(0, 100)
       .map((p: any) => {
         const c = cars.find((x: any) => x.id === p.carId);
-        return { fecha: p.fecha, monto: +p.monto || 0, tipo: p.tipo, metodoLabel: METODOS[p.metodo] || '', patente: c ? c.patente : '' };
+        return { fecha: p.fecha, monto: +p.monto || 0, tipo: p.tipo, metodoLabel: METODOS[p.metodo] || '', patente: c ? c.patente : '', ...datosRecibo(p) };
       });
 
     // Cuenta corriente resumida y plan de pagos (mismas cuentas que la app).
@@ -725,7 +737,7 @@ async function atender(req: Request, p: Pedido): Promise<Response> {
       seguroPendiente: Math.max(0, seguroCargado - seguroPagado), seguroACargo: seguroCargado > 0,
       dolar: { tipo: cfg.tipoDolar || 'blue', precio: cfg.dolarPrecio === 'compra' ? 'compra' : 'venta', manual: +cfg.dolarManual || 0 },
       pago: { alias: cfg.pagoAlias || '', cbu: cfg.pagoCbu || '', titular: cfg.pagoTitular || '', cuit: cfg.pagoCuit || '', banco: cfg.pagoBanco || '', nota: cfg.pagoNota || '' },
-      companyName: cfg.companyName || '', companyLogo: cfg.companyLogo || '', companyPhone: cfg.companyPhone || '',
+      companyName: cfg.companyName || '', companyLogo: cfg.companyLogo || '', companyPhone: cfg.companyPhone || '', companyDireccion: (cfg.sitioEmpresa && cfg.sitioEmpresa.direccion) || '',
       telefonoEmergencia: cfg.telefonoEmergencia || '', protocoloEmergencia: cfg.protocoloEmergencia || '', anuncios: cfg.anuncios || [],
       guias: (Array.isArray(cfg.guiasChofer) ? cfg.guiasChofer : []).slice(0, 20).map((g: any) => ({ titulo: txt(g.titulo, 120), texto: txt(g.texto, 4000) })),
       version: VERSION,

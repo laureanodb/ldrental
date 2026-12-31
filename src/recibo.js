@@ -1,54 +1,70 @@
-import { S } from './state.js';
+import { S, sb } from './state.js';
 import { carById, driverName, calc, isContract, saldoAdelantos, seguroPendiente } from './calc.js';
 import { money, moneyUSD, fdate, iso, today } from './utils.js';
 import { settings } from './settings.js';
 import { toast } from './modal.js';
 import { nombreMetodo } from './constants.js';
 import { de } from './memo.js';
-import { save } from './data.js';
+import { save, putLocal } from './data.js';
 import { pagaSaldoAlquiler } from './imputacion-cierre.js';
 import { membrete, pies, proximoNumero } from './membrete.js';
+import { dibujarRecibo } from './recibo-pdf.js';
 
-const conceptoCobro = (t, p) => pagaSaldoAlquiler(p) ? 'Alquiler (saldo del contrato)' : ({ alquiler: 'Alquiler semanal', cuota: 'Cuota de financiación', seguro: 'Seguro del auto', multa: 'Multas', adelanto: 'Devolución de adelanto', cargo: 'Otras deudas' })[t] || 'Otro';
-const metodoLabel = nombreMetodo;
+const ESPERA_BASE = 3000; // con mala señal no se demora el recibo: sale como sin conexión
+
+// El número que tiene la base para ese cobro, o '' si no tiene o no se pudo leer (ver sql/fase_recibos_numeracion.sql).
+async function numeroEnLaBase(id) {
+  if (!sb || navigator.onLine === false) return '';
+  let reloj;
+  try {
+    const r = await Promise.race([
+      sb.from('payments').select('id,data').eq('id', id).maybeSingle(),
+      new Promise(ok => { reloj = setTimeout(() => ok(null), ESPERA_BASE); }),
+    ]);
+    return (r && !r.error && r.data && r.data.data && r.data.data.reciboNumero) || '';
+  } catch (e) { return ''; } finally { clearTimeout(reloj); }
+}
+// Lo anota solo en este celular: en la base ya está.
+function anotarEnEsteCelular(id, numero) {
+  const p = de('payments', 'id', id)[0];
+  if (p && p.reciboNumero !== numero) putLocal('payments', Object.assign({}, p, { reciboNumero: numero }));
+}
+/* El número del recibo: el guardado en el cobro; si no está, el que asignó la base; y si tampoco (falta aplicar la
+   migración, no hay conexión o el cobro todavía no subió), el del contador de los ajustes, que después hay que guardar. */
+async function numeroDelRecibo(p) {
+  if (p.reciboNumero) return { numero: p.reciboNumero };
+  const numero = await numeroEnLaBase(p.id);
+  if (numero) { anotarEnEsteCelular(p.id, numero); return { numero }; }
+  return { numero: proximoNumero('recibo'), guardar: true };
+}
 
 async function construirRecibo(paymentId) {
   const p = de('payments', 'id', paymentId)[0];
   if (!p) { toast('Cobro no encontrado'); return null; }
   const c = carById(p.carId);
-  const chofer = driverName(p.choferId);
   const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({ unit: 'mm', format: 'a5' });
-  const numero = p.reciboNumero || proximoNumero('recibo');
-  let y = membrete(doc, { titulo: 'Recibo de cobro', numero, fecha: p.fecha });
-  const linea = (label, val) => { doc.text(label, 12, y); doc.text(String(val), 60, y); y += 7; };
-  linea('Fecha:', fdate(p.fecha));
-  linea('Auto:', c ? c.patente : '—');
-  linea('Chofer:', chofer || '—');
-  // Un cobro repartido (multas, adelanto, otras deudas…) sale en un solo recibo con el desglose.
-  const grupo = p.grupoCobro ? S.payments.filter(x => x.grupoCobro === p.grupoCobro) : [p];
-  if (grupo.length > 1) {
-    linea('Concepto:', 'Cobro aplicado a:');
-    grupo.forEach(x => linea('   ' + conceptoCobro(x.tipo, x) + (x.multaIds && x.multaIds.length ? ' (' + x.multaIds.length + ')' : ''), money(x.monto)));
-  } else linea('Concepto:', conceptoCobro(p.tipo, p));
-  if (metodoLabel(p.metodo)) linea('Método de pago:', metodoLabel(p.metodo));
-  if (p.parcial) linea('Tipo:', 'Pago parcial');
-  if (p.nota) linea('Nota:', p.nota);
-  if (p.pesos) linea('Pagado en pesos:', money(p.pesos) + (p.cotizacion ? ' (dólar a ' + money(p.cotizacion) + ')' : ''));
-  y += 4;
-  const totalGrupo = grupo.reduce((a, x) => a + (+x.monto || 0), 0);
-  doc.setFontSize(13); doc.text('Monto: ' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(grupo.length > 1 ? totalGrupo : p.monto)), 12, y);
-  y += 14;
-  pies(doc, numero);
-  const filename = 'recibo-' + numero + '-' + (c ? c.patente : 'auto').replace(/\s/g, '') + '.pdf';
-  return { doc, filename, numero, p };
+  const { numero, guardar } = await numeroDelRecibo(p);
+  const parte = x => ({ tipo: x.tipo, monto: x.monto, saldoContrato: pagaSaldoAlquiler(x), multas: (x.multaIds || []).length });
+  const { doc, filename } = dibujarRecibo(jsPDF, Object.assign(parte(p), {
+    numero, fecha: p.fecha, patente: c ? c.patente : '', chofer: driverName(p.choferId), metodo: nombreMetodo(p.metodo),
+    parcial: p.parcial, nota: p.nota, pesos: p.pesos, cotizacion: p.cotizacion,
+    partes: p.grupoCobro ? S.payments.filter(x => x.grupoCobro === p.grupoCobro).map(parte) : [],
+  }));
+  return { doc, filename, numero, guardar, p };
 }
 
 // El número queda guardado en el cobro, así el mismo recibo sale siempre con el mismo número.
 async function recordarNumero(r) {
-  if (!r || !r.p || r.p.reciboNumero) return;
+  if (!r || !r.p || !r.guardar) return;
   if ((settings.mesesCerrados || []).includes(String(r.p.fecha || '').slice(0, 7))) return;
-  try { await save('payments', Object.assign({}, r.p, { reciboNumero: r.numero })); } catch (e) { /* sin número guardado: no pasa nada */ }
+  try {
+    if (!(await save('payments', Object.assign({}, r.p, { reciboNumero: r.numero })))) return;
+    // Si la base le puso otro (el recibo salió sin poder leerla), vale el de la base.
+    const numero = await numeroEnLaBase(r.p.id);
+    if (!numero || numero === r.numero) return;
+    anotarEnEsteCelular(r.p.id, numero);
+    toast('El recibo quedó con el número ' + numero + ': volvé a generarlo antes de entregarlo.', 'error');
+  } catch (e) { /* sin número guardado: no pasa nada */ }
 }
 export async function reciboPDF(paymentId) {
   try {

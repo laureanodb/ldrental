@@ -46,6 +46,7 @@ En Vercel, `buildCommand` es `npm test && npm run build`: si un test falla, no s
 | `src/forms/` | Formularios y pantallas de cada tema (auto, chofer, cobro, acta, etc.). |
 | `src/views/` | Pestañas principales (panel, autos, choferes, cobros, más…). |
 | `src/membrete.js` | Encabezado, numeración correlativa y pie de todos los PDF. |
+| `src/recibo-pdf.js` | Dibujo del recibo de cobro, el mismo para la app y el portal. El número lo asigna la base (`sql/fase_recibos_numeracion.sql`); sin esa migración, el contador de los ajustes. |
 | `src/validar.js` | DNI, CUIT, CBU, patente y teléfono. |
 | `src/conflictos.js` | Junta cambios cuando dos personas editan lo mismo. |
 | `src/errores.js` | Registro de errores en la tabla `app_errores`. |
