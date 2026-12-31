@@ -5,6 +5,7 @@ import { brandH1, settings } from './settings.js';
 import { esCorteDeConexion } from '../supabase/functions/_shared/aviso-errores.js';
 import { bannersPortal, avisoAtrasoHtml, seccionesFinalesPortal, conectarExtra } from './portal-extra.js';
 import { dibujarRecibo } from './recibo-pdf.js';
+import { actasPendientesHtml, misActasHtml, conectarActas } from './portal-actas.js';
 
 const TEMA_KEY = 'portal-tema';
 function temaGuardado() { try { return localStorage.getItem(TEMA_KEY) || ''; } catch (e) { return ''; } }
@@ -194,6 +195,7 @@ function renderPortal(app, j) {
       '<button class="btn block" style="margin-top:8px" id="fc_btn_' + i + '">Firmar contrato</button>' +
       '<div class="small muted" id="fc_status_' + i + '" style="margin-top:6px"></div></div>';
   });
+  h += actasPendientesHtml(j);
   h += tarjetaComoPagar(j);
   h += avisoAtrasoHtml(j);
   const anuncios = (j.anuncios && j.anuncios.length ? j.anuncios : (settings.anuncios || [])).slice().sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 5);
@@ -344,6 +346,7 @@ function renderPortal(app, j) {
         '<button class="btn block doc_btn" style="margin-top:8px">Enviar</button><div class="small muted doc_status" style="margin-top:6px"></div></details></div>';
     }).join('');
   }
+  h += misActasHtml(j);
   h += seccionesFinalesPortal(j);
   h += '<div class="sec-t">Actualizar mis datos</div><div class="card">' +
   (j.cambiosPendientes ? '<div class="small" style="color:var(--warn);margin-bottom:8px">Ya mandaste cambios el ' + fdate(j.cambiosPendientes.fecha) + ' y la empresa los está revisando.</div>' : '') +
@@ -393,6 +396,7 @@ function renderPortal(app, j) {
       else { st.textContent = r.error || 'No se pudo enviar, probá de nuevo.'; btn.disabled = false; }
     });
   });
+  conectarActas(wrap, j, postPortal, padFirma);
   conectarNuevos(wrap, j);
   conectarExtra(wrap, postPortal, comprimirImagen);
   const adBtn = wrap.querySelector('#ad_btn');

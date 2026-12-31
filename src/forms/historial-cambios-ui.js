@@ -38,7 +38,7 @@ const NOMBRES = {
   kuotta: 'Totales de Kuotta', total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
   factura: 'Factura', docs: 'Documentación', docsPortal: 'Documentos del portal', comprobantesPortal: 'Comprobantes del portal', cambiosPendientes: 'Datos a aprobar',
   gastosChofer: 'Gastos del chofer', avisosAtraso: 'Avisos de atraso', turnosService: 'Turnos de service', ordenes: 'Órdenes de trabajo', kmHistorial: 'Historial de km', kmRecorridos: 'Km recorridos',
-  firmaRemota: 'Firma del contrato', terminosAceptados: 'Términos aceptados', devolucion: 'Devolución', reclamos: 'Reclamos', auxilios: 'Pedidos de auxilio',
+  actas: 'Actas de entrega y devolución', firmasActas: 'Actas firmadas desde el portal', firmaRemota: 'Firma del contrato', terminosAceptados: 'Términos aceptados', devolucion: 'Devolución', reclamos: 'Reclamos', auxilios: 'Pedidos de auxilio',
 };
 export const nombreCampo = k => NOMBRES[k] || String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).toLowerCase().replace(/^./, c => c.toUpperCase());
 
@@ -60,6 +60,7 @@ export function valorLegible(campo, v) {
       v.titular && 'titular ' + v.titular, v.medioPago, (v.anulaciones || []).length && 'anulaciones: ' + v.anulaciones.map(dmy).join(', ')].filter(Boolean).join(' · ');
   }
   if (campo === 'carpetaLegal') return DOCS_LEGALES.filter(([k]) => v[k] && v[k].original).map(([k, l]) => l + ': ' + v[k].original).join(' · ') || '—';
+  if (campo === 'firmasActas') return Object.values(v).map(f => (f.nombreFirmante || 'Chofer') + ' el ' + horaArgentina(f.firmadoEn)).join(' · ') || '—';
   if (typeof v === 'boolean') return v ? 'Sí' : 'No';
   if (typeof v === 'number') return /monto|total|recargo|deuda|valor|anticipo/i.test(campo) ? money(v) : String(v);
   if (typeof v === 'string') return fechaIso(v) ? dmy(v) : v;

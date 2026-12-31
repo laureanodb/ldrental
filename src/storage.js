@@ -16,6 +16,14 @@ export function makeStorage() {
   };
 }
 
+// Baja un archivo guardado. Si ya no existe, tira un error con `borrado: true` (para no confundirlo con un corte de internet).
+export async function bajarArchivo(path) {
+  const r = await sb.storage.from(BUCKET).download(path);
+  if (r.data && !r.error) return r.data;
+  const msg = (r.error && r.error.message) || '';
+  throw Object.assign(new Error(msg || 'no se pudo bajar el archivo'), { borrado: /not.?found/i.test(msg) });
+}
+
 export function hydrateThumbs(root) {
   root.querySelectorAll('img[data-path]').forEach(async img => {
     try { const r = await sb.storage.from(BUCKET).createSignedUrl(img.dataset.path, 3600); if (r.data && r.data.signedUrl) img.src = r.data.signedUrl; } catch (e) {}

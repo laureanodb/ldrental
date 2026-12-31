@@ -14,6 +14,8 @@
 // - auxilio: manda la ubicación del chofer para que lo vayan a buscar.
 // - opinion: el chofer dice si un arreglo quedó bien o sigue fallando.
 // - encuesta, foto, comprobante, documento, firmar_contrato: como antes.
+// - firmar_acta: firma un acta de entrega o devolución donde él es el chofer. El GET le manda las que esperan su firma
+//   (actasPendientes) y las suyas ya hechas, con el link para bajar el PDF (actas).
 // - reclamo: reclamo o sugerencia del chofer.
 // - gasto: algo del auto que pagó el chofer (con foto del ticket) para que se lo descuenten.
 // - aviso_atraso: avisa que se atrasa con el pago y qué día paga.
@@ -37,6 +39,7 @@ import { analizarGastos, cargosDeSeguro } from '../_shared/gastos-vigentes.js';
 import { mandarPush, prepararPush } from '../_shared/push.js';
 import { sinDatosSensibles } from '../_shared/fallos-bot.js';
 import { avisarError, enSegundoPlano } from '../_shared/aviso-errores.js';
+import { actasDelChofer, impedimentoFirmaActa, nombreTipoActa } from '../_shared/actas.js';
 
 const METODOS: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', mercadopago: 'MercadoPago', credito: 'Tarjeta de crédito', otro: 'Otro', [METODO_DEPOSITO]: NOMBRE_METODO_DEPOSITO };
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' };
@@ -62,6 +65,24 @@ async function docsSeguroDe(sb: any, c: any) {
     if (url) out.push({ cat, label, url, fecha: f.fecha || '', tipo: f.type || '' });
   }
   return out;
+}
+// Actas de entrega y devolución donde él es el chofer: las que esperan su firma (con el texto y las fotos) y las hechas,
+// con un link temporal al PDF guardado. De una pendiente nunca se manda un PDF.
+const MAX_ACTAS = 20;
+async function actasPara(sb: any, cars: any[], driverId: string) {
+  const link = async (path: string) => {
+    if (!path) return '';
+    const { data } = await sb.storage.from(BUCKET).createSignedUrl(path, 3600);
+    return (data && data.signedUrl) || '';
+  };
+  const mias = actasDelChofer(cars, driverId);
+  const datos = ({ c, a }: any) => ({ id: a.id, carId: c.id, patente: c.patente || '', tipo: a.tipo, fecha: a.fecha || '', numero: a.numero || '' });
+  const actasPendientes = await Promise.all(mias.filter((x: any) => x.estado === 'pendiente').map(async (x: any) => ({
+    ...datos(x), contenido: x.a.contenido || [],
+    fotos: await Promise.all((x.a.fotos || []).map(async (f: any) => ({ lado: f.lado || '', url: await link(f.id) }))),
+  })));
+  const actas = await Promise.all(mias.filter((x: any) => x.estado !== 'pendiente').slice(0, MAX_ACTAS).map(async (x: any) => ({ ...datos(x), firmada: x.estado === 'firmada', url: await link(x.a.archivo) })));
+  return { actasPendientes, actas };
 }
 // Documentos del chofer con vencimiento que puede renovar desde el portal.
 const DOCS_CHOFER: Record<string, { label: string; campo: string; archivo: string }> = {
@@ -151,7 +172,7 @@ async function motivoLinkCerrado(sb: any, d: any): Promise<string> {
   return '';
 }
 // Freno a los abusos: cuántas veces por día se puede hacer cada cosa desde el portal.
-const LIMITE_DIA: Record<string, number> = { reclamo: 5, gasto: 10, aviso_atraso: 3, comprobante: 10, documento: 6, problema: 5, auxilio: 5, service: 3, foto: 20, km: 10, tablero: 20, encuesta: 3, opinion: 10, actualizar_datos: 3, devolucion: 3, firmar_contrato: 5, error_pantalla: 5 };
+const LIMITE_DIA: Record<string, number> = { reclamo: 5, gasto: 10, aviso_atraso: 3, comprobante: 10, documento: 6, problema: 5, auxilio: 5, service: 3, foto: 20, km: 10, tablero: 20, encuesta: 3, opinion: 10, actualizar_datos: 3, devolucion: 3, firmar_contrato: 5, firmar_acta: 10, error_pantalla: 5 };
 const LIMITE_TOTAL_DIA = 80;
 function excedeLimite(d: any, accion: string): string {
   if (accion === 'aceptar_terminos') return '';
@@ -507,6 +528,28 @@ async function atender(req: Request, p: Pedido): Promise<Response> {
         if (no) return json({ ok: false, error: no.error }, no.status);
         if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
         await avisarPush(sb, 'Contrato firmado por ' + (d.nombre || 'un chofer'), (carRow.data.patente ? 'Auto ' + carRow.data.patente + '. ' : '') + 'Descargalo desde la solapa Contrato del auto.');
+      } else if (accion === 'firmar_acta') {
+        // Igual que el contrato: se valida al empezar y otra vez al guardar, sobre lo último que haya. No hace falta que
+        // el auto siga siendo suyo (en una devolución ya no lo es): tiene que ser el chofer del acta.
+        const carId = String(body.carId || ''), actaId = String(body.actaId || '');
+        const nombre = txt(body.nombre, 120), dni = String(body.dni || '').replace(/\D/g, '').slice(0, 12);
+        const m = String(body.firma || '').match(/^data:image\/png;base64,(.+)$/);
+        if (!carId || !actaId || !m || nombre.length < 3 || dni.length < 6 || !body.acepto) return json({ ok: false, error: 'Faltan datos para firmar' }, 400);
+        const { data: carRow } = await sb.from('cars').select('id,data').eq('id', carId).maybeSingle();
+        let no: { error: string; status: number } | null = impedimentoFirmaActa(carRow && carRow.data, actaId, driverId);
+        if (no) return json({ ok: false, error: no.error }, no.status);
+        const bytes = Uint8Array.from(atob(m[1]), c => c.charCodeAt(0));
+        if (bytes.byteLength > 600 * 1024) return json({ ok: false, error: 'La firma es muy pesada' }, 400);
+        const path = new Date().getFullYear() + '/firma-acta-' + crypto.randomUUID() + '.png';
+        const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: 'image/png', upsert: false });
+        if (up.error) return json({ ok: false, error: 'No se pudo guardar la firma: ' + up.error.message }, 500);
+        const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 60);
+        const firma = { firmadoEn: new Date().toISOString(), firmaPath: path, nombreFirmante: nombre, dniFirmante: dni, ip, userAgent: (req.headers.get('user-agent') || '').slice(0, 200) };
+        const err = await guardarAuto(sb, d, carRow, (x: any) => { no = impedimentoFirmaActa(x, actaId, driverId); return no ? null : { firmasActas: Object.assign({}, x.firmasActas, { [actaId]: firma }) }; });
+        if (no) return json({ ok: false, error: no.error }, no.status);
+        if (err) return json({ ok: false, error: 'No se pudo guardar: ' + err }, 500);
+        const acta = carRow.data.actas.find((a: any) => a.id === actaId);
+        await avisarPush(sb, 'Acta de ' + nombreTipoActa(acta.tipo) + ' firmada por ' + (d.nombre || 'un chofer'), (carRow.data.patente ? 'Auto ' + carRow.data.patente + '. ' : '') + 'Generá el PDF desde la ficha del auto, en Actas de entrega y devolución.');
       } else {
         return json({ ok: false, error: 'Acción inválida' }, 400);
       }
@@ -648,6 +691,10 @@ async function atender(req: Request, p: Pedido): Promise<Response> {
     const docsPorAuto = await Promise.all(cars.map((c: any) => docsSeguroDe(sb, c).catch(() => [])));
     autos.forEach((a: any, i: number) => { a.docsSeguro = docsPorAuto[i]; });
 
+    // Si algo falla acá, el portal se ve igual, sin las actas.
+    const misActas = await actasPara(sb, (carsRaw || []).map((r: any) => Object.assign({ id: r.id }, r.data)), driverId)
+      .catch((e: any) => { console.log('No se pudieron armar las actas:', String(e)); return { actasPendientes: [], actas: [] }; });
+
     // Lo que lleva el recibo de cada cobro, para que el portal arme el mismo PDF que la app. `partes`: las de un cobro
     // repartido. El número es el que ya está guardado (en este cobro o en otra parte del mismo): acá no se asigna ninguno.
     const parteRecibo = (p: any) => ({ tipo: p.tipo, monto: +p.monto || 0, saldoContrato: Boolean(p.imputadoACargo) && (p.imputadoACargo.tipoAntes || 'alquiler') === 'alquiler', multas: (p.multaIds || []).length });
@@ -726,7 +773,7 @@ async function atender(req: Request, p: Pedido): Promise<Response> {
       devolucion: d.devolucion ? { fechaDevolucion: d.devolucion.fechaDevolucion, estado: d.devolucion.estado } : null,
       reclamos: (d.reclamos || []).slice(-5).reverse().map((x: any) => ({ fecha: x.fecha, detalle: x.detalle, estado: x.estado, resolucion: x.resolucion || '' })),
       cambiosPendientes: d.cambiosPendientes || null,
-      cuenta: { deudaARS, deudaUSD, adelantos, desglose: { alquiler: alquilerARS, multas: multasTotal, adelantos: Math.max(0, adelantos), seguro: seguroPend, otras }, atraso }, plan, contratosPendientes,
+      cuenta: { deudaARS, deudaUSD, adelantos, desglose: { alquiler: alquilerARS, multas: multasTotal, adelantos: Math.max(0, adelantos), seguro: seguroPend, otras }, atraso }, plan, contratosPendientes, ...misActas,
       documentos: Object.entries(DOCS_CHOFER).map(([tipo, x]) => {
         const vence = d[x.campo] || '';
         const enRevision = (d.docsPortal || []).some((p: any) => p.tipo === tipo && !p.revisado && !p.rechazado);
