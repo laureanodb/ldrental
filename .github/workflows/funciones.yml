@@ -20,7 +20,7 @@ jobs:
       SUPABASE_PROJECT_REF: hnwibidwnqzmxixaivkw
       # El bot de WhatsApp (whatsapp-webhook) no se publica desde acá: se publica a mano con whatsapp.yml.
       # whatsapp-resumen tampoco se publica desde acá (ni con whatsapp.yml).
-      FUNCIONES: portal-chofer leer-documento postulacion usuarios-admin facturar-arca importar-multas gps-webhook push-diario push-semanal backup-semanal
+      FUNCIONES: portal-chofer leer-documento postulacion usuarios-admin facturar-arca kuotta-autos importar-multas gps-webhook push-diario push-semanal backup-semanal
     steps:
       - uses: actions/checkout@v7
       - name: Revisar la clave

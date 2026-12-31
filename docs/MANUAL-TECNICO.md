@@ -244,7 +244,7 @@ campo `kuotta` y no entra en ninguna cuenta; una patente puede venir en dos mone
   espera 30 segundos y 1 minuto, respectivamente. Kuotta admite 60 pedidos por minuto y se le espera hasta 10 segundos.
 - **Si Kuotta falla:** devuelve la última respuesta buena con `viejo: true` y el motivo en `aviso`; si no tiene ninguna, 502.
 - **Respaldo manual:** los totales cargados a mano se siguen viendo y editando igual, ande o no la conexión.
-- **Publicación:** no se publica sola (ver "Funciones de Supabase"). Si falta, la app avisa que falta publicar `kuotta-autos`.
+- **Publicación:** se publica sola, como las demás de la lista (ver "Funciones de Supabase"). Si falta, la app avisa que falta publicar `kuotta-autos`.
 
 **Seguro de los financiados:** va en dos campos del auto, `seguroFinanciado` (quién lo paga, si se cobra, inicio, titular, medio de pago,
 anulaciones) y `seguroCuotas` (una por `nro`); la aseguradora y la póliza son `aseguradora` y `polizaNumero`. La regla está en
@@ -381,18 +381,12 @@ año muestra la pérdida del período, y si falta un dato dice cuál. Está en l
 
 | Funciones | Cómo se publican |
 |---|---|
-| `portal-chofer`, `leer-documento`, `postulacion`, `usuarios-admin`, `facturar-arca`, `importar-multas`, `gps-webhook`, `push-diario`, `push-semanal`, `backup-semanal` | Solas, al llegar a `main` un cambio en `supabase/functions/` o `supabase/config.toml` (`.github/workflows/funciones.yml`). También a mano: Actions → "Funciones de Supabase" → Run workflow. Necesita el secreto `SUPABASE_ACCESS_TOKEN` en GitHub; sin él avisa y no publica. |
+| `portal-chofer`, `leer-documento`, `postulacion`, `usuarios-admin`, `facturar-arca`, `kuotta-autos`, `importar-multas`, `gps-webhook`, `push-diario`, `push-semanal`, `backup-semanal` | Solas, al llegar a `main` un cambio en `supabase/functions/` o `supabase/config.toml` (`.github/workflows/funciones.yml`). También a mano: Actions → "Funciones de Supabase" → Run workflow. Necesita el secreto `SUPABASE_ACCESS_TOKEN` en GitHub; sin él avisa y no publica. |
 | `whatsapp-webhook` | A mano: Actions → "Publicar bot de WhatsApp" → Run workflow (`.github/workflows/whatsapp.yml`). |
-| `kuotta-autos`, `whatsapp-resumen` | **Ningún workflow las publica.** Hay que hacerlo con la CLI de Supabase. |
+| `whatsapp-resumen` | **Ningún workflow la publica.** Hay que hacerlo con la CLI de Supabase. |
 
-El publicador tiene la lista escrita (`FUNCIONES`): una función que no está ahí no se publica, ni con Run workflow. Para publicar
-`kuotta-autos`, desde la raíz del repo y con la sesión iniciada en la CLI:
-
-```bash
-supabase functions deploy kuotta-autos --project-ref hnwibidwnqzmxixaivkw
-```
-
-Hay que repetirlo cada vez que cambie su código o algo que use de `_shared`. Para que salga sola, sumarla a `FUNCIONES`.
+El publicador tiene la lista escrita (`FUNCIONES`): una función que no está ahí no se publica, ni con Run workflow. Si se crea
+una función nueva, sumarla a `FUNCIONES` y poner su `verify_jwt` en `supabase/config.toml`.
 
 **Leer una tabla entera:** Supabase corta cada pedido en 1000 filas sin avisar, también con
 `limit(5000)`. Usar siempre `leerTabla` (`supabase/functions/_shared/leer-tabla.js`), que lee
@@ -459,8 +453,8 @@ Abrir el pull request a `main`. Al aceptarlo, Vercel publica. Si lo que se revie
 `git revert -m 1 <commit>`. No usar `reset` ni `push --force` en `main`: borran historia. Si se volvió atrás en Vercel, revisar
 en el panel que el despliegue nuevo haya quedado en producción.
 
-**3. Las funciones.** Las de la lista se vuelven a publicar solas con el revert, si toca `supabase/functions/`. `kuotta-autos` y las
-de WhatsApp hay que publicarlas a mano desde el código revertido.
+**3. Las funciones.** Las de la lista se vuelven a publicar solas con el revert, si toca `supabase/functions/`. Las de
+WhatsApp hay que publicarlas a mano desde el código revertido.
 
 **4. La base no vuelve sola.** Revertir el código no deshace un SQL ya corrido ni los datos cargados desde entonces.
 
