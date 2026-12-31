@@ -201,6 +201,11 @@ portal y bot). El cobro queda con tipo `cargo` e `imputadoACargo` (el saldo se c
 y con `fueraDeContrato: true`, que hace que nunca cuente para el contrato actual del auto. Los contratos viejos cerrados
 sin deuda anotada se calculan en `src/deuda-cierre-viejo.js` y se anotan a mano desde "Revisar tramos".
 
+**Editar un cobro:** `src/cobro-editar.js` decide qué se puede cambiar y arma los cambios; `src/forms/editar-cobro.js` es el
+formulario. Guarda solo los campos cambiados (`save` con `soloCambios` y `alChocar`) y lo que va atado: las partes del
+`grupoCobro`, `fechaPago` de las multas y la devolución de adelanto. El permiso (`puedeModificarCobro`) lo controla la app: la
+base deja modificar cobros a cualquiera que pueda cargar.
+
 **Cobros duplicados:** la única regla está en `supabase/functions/_shared/cobro-duplicado.js` (Registrar cobro, comprobante del
 portal, cobro repartido, importación, cruce con el banco y bot). Mismo número de operación (`comprobanteRef` o el que diga la
 nota) o mismo archivo es la misma transferencia: la app pide confirmar. Mismo monto, fecha y chofer solo avisa. Se compara contra

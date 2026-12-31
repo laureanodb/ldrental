@@ -1,7 +1,7 @@
 import { S, sb } from './state.js';
 import { toast } from './modal.js';
 import { settings } from './settings.js';
-import { isAdmin } from './consulta.js';
+import { isAdmin, modoConsultaActivo } from './consulta.js';
 import { days, parse, today } from './utils.js';
 
 export async function loadOwnProfile() {
@@ -38,6 +38,8 @@ export function puedeEditarCobro(p) {
   if (!p.fecha) return true;
   return days(parse(p.fecha), today()) <= settings.cobroEdicionDias;
 }
+// "Editar" un cobro, en el botón y al guardar: los mismos permisos que Borrar, y nunca en modo consulta.
+export const puedeModificarCobro = p => Boolean(p) && !modoConsultaActivo() && canDelete() && puedeEditarCobro(p);
 
 // Qué secciones ve cada rol (lo elige el administrador en Usuarios → Qué ve cada rol).
 // Es para ordenar el trabajo de cada uno: oculta pantallas, no reemplaza los permisos de la base.
