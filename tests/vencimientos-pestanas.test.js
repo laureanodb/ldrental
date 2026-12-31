@@ -39,7 +39,7 @@ afterEach(() => { Object.assign(settings, antes); S.user = null; S.ready = false
 
 describe('en qué pestaña va cada aviso', () => {
   it.each([
-    ...['vtv', 'seguro', 'impuesto', 'cedula', 'gncOblea', 'gncHidraulica', 'habilitacion', 'contrato', 'cedulafalta', 'cedulabaja:x', 'seguroapps', 'vtvturno:2026-12-22'].map(k => ['car:c1:' + k, 'docs']),
+    ...['vtv', 'seguro', 'impuesto', 'cedula', 'gncOblea', 'gncHidraulica', 'habilitacion', 'contrato', 'cedulafalta', 'cedulabaja:x', 'cedulavence:x', 'seguroapps', 'vtvturno:2026-12-22'].map(k => ['car:c1:' + k, 'docs']),
     ['driver:d1:lic', 'docs'], ['driver:d1:antecedentes', 'docs'], ['patente:c1:2026-12-01', 'docs'], ['flota:sinseguro', 'docs'],
     ['pago:c1:debe', 'pagos'], ['driver:d1:seguro', 'pagos'], ['driver:d1:plan', 'pagos'], ['driver:d1:atrasoinc:a1', 'pagos'], ['proveedor:p1:deuda', 'pagos'],
     ['multa:m1', 'multas'], ['grupo:multas:c1|2026-12-01', 'multas'], ['driver:d1:multaumbral', 'multas'], ['sistema:consultamultas:2026-12:2', 'multas'],

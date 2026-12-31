@@ -4,6 +4,7 @@ import { S } from './state.js';
 import { today, iso, parse, days, fdate } from './utils.js';
 import { isSnoozed } from './snooze.js';
 import { de, enPasada } from './memo.js';
+import { vs } from './calc.js';
 
 const hoyIso = () => iso(today());
 const diasHasta = f => (f ? days(today(), parse(f)) : null);
@@ -48,8 +49,8 @@ export function papelesAuto(c) {
   });
   if (c.impuesto) { const e = estadoFecha(c.impuesto); add('Impuesto automotor', e, e === 'bad' ? 'vencido' : 'vence ' + fdate(c.impuesto)); }
   if (c.choferId && esContrato(c)) {
-    const ok = cedulaActiva(c, c.choferId);
-    add('Cédula de autorizado', ok ? 'ok' : 'warn', ok ? nombreChofer(c.choferId) : 'falta la de ' + nombreChofer(c.choferId));
+    const x = cedulaDe(c, c.choferId), v = x && vencimientoCedula(x);
+    add('Cédula de autorizado', !x ? 'warn' : v ? v[0] : 'ok', !x ? 'falta la de ' + nombreChofer(c.choferId) : nombreChofer(c.choferId) + (v ? ' · ' + v[1].toLowerCase() : ''));
   }
   return L;
 }
@@ -60,7 +61,25 @@ export function papelesResumen(c) {
 
 /* ---------- Cédulas de autorizado a conducir ---------- */
 export const cedulasActivas = c => (c.cedulasAutorizado || []).filter(x => !x.baja);
-export const cedulaActiva = (c, choferId) => cedulasActivas(c).some(x => x.choferId === choferId);
+export const cedulaDe = (c, choferId) => cedulasActivas(c).find(x => x.choferId === choferId);
+export const cedulaActiva = (c, choferId) => Boolean(cedulaDe(c, choferId));
+// [color, texto] si la fecha de la cédula necesita atención (vencida, o vence en 30 días o menos); si no, null.
+export function vencimientoCedula(x) {
+  const s = vs(x.vence);
+  if (!s) return null;
+  return s.dudosa ? ['warn', 'Fecha dudosa'] : s.d < 0 ? ['bad', 'Vencida'] : s.d <= 30 ? ['warn', 'Por vencer'] : null;
+}
+// Cómo está una cédula, en etiquetas [color, texto]. Puede tener más de una (vencida y de alguien que ya no maneja el auto).
+export function estadosCedula(c, x) {
+  if (x.baja) return [['mute', 'Dada de baja']];
+  const L = [vencimientoCedula(x), x.choferId && x.choferId !== c.choferId ? ['warn', 'Ya no maneja'] : null].filter(Boolean);
+  return L.length ? L : [['ok', 'Activa']];
+}
+// Las cédulas de un chofer en todos los autos: primero las activas y, dentro de cada grupo, la más nueva.
+export function cedulasDeChofer(driverId) {
+  return S.cars.flatMap(c => (c.cedulasAutorizado || []).filter(x => x.choferId === driverId).map(cedula => ({ car: c, cedula })))
+    .sort((a, b) => (a.cedula.baja ? 1 : 0) - (b.cedula.baja ? 1 : 0) || String(b.cedula.alta || '').localeCompare(String(a.cedula.alta || '')));
+}
 function desdeAsignacion(c) {
   const h = (c.historialChoferes || []).slice().reverse().find(x => x.choferId === c.choferId && !x.hasta);
   return h ? h.desde : c.inicio;
@@ -147,6 +166,9 @@ export function alertasAuto() {
     // Cédula de autorizado
     cedulasActivas(c).forEach(x => {
       if (x.choferId && x.choferId !== c.choferId) push(c, 'car:' + c.id + ':cedulabaja:' + x.id, 'Dar de baja la cédula de autorizado', 'warn', nombreChofer(x.choferId) + ' ya no maneja este auto', 5);
+      // Vencimiento: los mismos días de aviso y colores que los demás papeles. Sin fecha cargada no avisa.
+      const v = vs(x.vence), key = 'car:' + c.id + ':cedulavence:' + x.id;
+      if (v && !isSnoozed(key)) out.push(Object.assign({ who: c.patente || 'Auto sin patente', sub: 'Cédula de autorizado · ' + (x.choferId ? nombreChofer(x.choferId) : x.nombre || 'Sin nombre'), kind: 'car', id: c.id, key }, v));
     });
     if (c.choferId && esContrato(c) && !cedulaActiva(c, c.choferId)) {
       const desde = desdeAsignacion(c);

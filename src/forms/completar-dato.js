@@ -13,6 +13,7 @@ import { selectorMoneda } from '../moneda-ui.js';
 import { normalizarTelAR, dniValido, mismoDni, mismoTel, patenteValida } from '../validar.js';
 import { leerMonto } from './costos-extra.js';
 import { esSoloLectura } from '../roles.js';
+import { cedulaDe } from '../calc-auto.js';
 
 /* ---------- Qué es cada dato ----------
    t: texto | numero | plata (pesos) | compra (monto + moneda) | fecha | elegir | archivo | contacto | ficha
@@ -80,6 +81,8 @@ export function accionDeAviso(a) {
   if (!a || esSoloLectura() || (a.grupo && a.grupo.length > 1)) return null;
   const m = /^car:([^:]+):cedulafalta$/.exec(String(a.key || ''));
   if (m) return { texto: 'Cargar cédula', accion: "event.stopPropagation();cedulaForm('" + js(m[1]) + "')" };
+  const v = /^car:([^:]+):cedulavence:(.+)$/.exec(String(a.key || ''));
+  if (v) return { texto: 'Fecha nueva', accion: "event.stopPropagation();editarCedulaForm('" + js(v[1]) + "','" + js(v[2]) + "')" };
   const x = datoDeAviso(a.key);
   if (!x || !registro(x.entidad, x.id)) return null;
   return { texto: registro(x.entidad, x.id)[especDe(x.entidad, x.nombre).k] ? 'Fecha nueva' : 'Cargar fecha', accion: accionCompletar(x.entidad, x.id, x.nombre) };
@@ -95,6 +98,8 @@ export function accionDePapel(c, p) {
     'VTV': 'Vencimiento de la VTV', 'Oblea de GNC': 'Vencimiento de la oblea de GNC', 'Prueba hidráulica de GNC': 'Vencimiento de la prueba hidráulica',
     'Impuesto automotor': 'Vencimiento del impuesto automotor',
   }[p.label];
+  const ced = p.label === 'Cédula de autorizado' && cedulaDe(c, c.choferId);
+  if (ced) return { texto: 'Fecha nueva', accion: "event.stopPropagation();editarCedulaForm('" + js(c.id) + "','" + js(ced.id) + "')" };
   if (p.label === 'Cédula de autorizado') return { texto: 'Cargar', accion: "event.stopPropagation();cedulaForm('" + js(c.id) + "')" };
   if (!nombre) return null;
   const e = especDe('car', nombre);

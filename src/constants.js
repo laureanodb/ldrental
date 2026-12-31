@@ -40,6 +40,7 @@ export const CHANGELOG = [
     'Ficha del chofer: si las encuestas están ocultas en Ajustes, tampoco aparecen en la pestaña Historial. No se borró ninguna: si las volvés a mostrar, aparecen de nuevo.',
     'Ficha del chofer más corta: los datos adicionales, el contacto de emergencia y los otros teléfonos están juntos en "Más datos". Si el chofer ya tiene algo cargado ahí, aparece abierto. No se sacó nada.',
     'Autos a GNC: en Papeles de la ficha del auto ahora ves también la prueba hidráulica, al lado de la oblea, con el botón para cargar la fecha. Los certificados tienen su propia categoría en los archivos del auto, y si a un auto le falta alguna de las dos fechas aparece en Más → Para corregir, que te dice cuál. No le manda nada a nadie.',
+    'Cédulas de autorizado a conducir: ahora podés guardar la foto o el PDF y la fecha de vencimiento de cada una, también en las que ya estaban cargadas (ficha del auto → Papeles y vencimientos). Cuando una está por vencer o vencida te avisa en Vencimientos → Documentación, y en la ficha del chofer ves todas sus cédulas con el auto, las fechas y el estado. No le manda nada a nadie.',
   ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',

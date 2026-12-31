@@ -2,7 +2,7 @@
 // batería, cubiertas (con estimación por foto), valor de mercado y códigos de falla.
 import { textoDepreciacion, depreciacionFlota } from './compras.js';
 import { conExplicacion, explicacion } from '../explicacion.js';
-import { S } from '../state.js';
+import { S, as } from '../state.js';
 import { esc, val, uid, iso, today, fdate, money, num1 } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -11,8 +11,11 @@ import { settings, featureOculta } from '../settings.js';
 import { leerDocumento, archivoADataUrl } from '../ia.js';
 import { badge } from '../calc.js';
 import { accionDePapel } from './completar-dato.js';
+import { subirArchivoSuelto } from '../files.js';
+import { esSoloLectura } from '../roles.js';
+import { modoConsultaActivo } from '../consulta.js';
 import {
-  papelesAuto, cedulasActivas, cubiertas, estadoBateria, autoProblema, POS_CUBIERTA, MINIMO_LEGAL_MM,
+  papelesAuto, cedulaActiva, cedulasDeChofer, estadosCedula, cubiertas, estadoBateria, autoProblema, POS_CUBIERTA, MINIMO_LEGAL_MM,
   ultimaActualizacionValor, valorFlota, autosValorDesactualizado,
 } from '../calc-auto.js';
 import { describirCodigo, codigoValido, leerCodigosOBD, obdDisponible } from '../obd.js';
@@ -43,31 +46,88 @@ function botonPapel(c, x) {
 }
 
 /* ---------- Cédulas de autorizado a conducir ---------- */
+const verFotoCedula = (c, x) => {
+  if (!x.foto || !x.foto.id) return '';
+  const nombre = 'cedula-' + String(c.patente || 'auto').replace(/\W/g, '') + '.' + (x.foto.id.split('.').pop() || 'jpg');
+  return '<button type="button" class="btn sec sm" onclick="viewFile(\'' + esc(x.foto.id) + '\',\'' + esc(nombre) + '\')">Ver foto</button>';
+};
+const etiquetasCedula = L => L.map(([cls, t]) => badge(cls, t)).join(' ');
+const fechasCedula = x => (x.alta ? 'Alta ' + fdate(x.alta) : 'Sin fecha de alta') + (x.vence ? ' · vence ' + fdate(x.vence) : '') + (x.baja ? ' · baja ' + fdate(x.baja) : '');
 export function seccionCedulas(c) {
   const L = (c.cedulasAutorizado || []).slice().sort((a, b) => (a.baja ? 1 : 0) - (b.baja ? 1 : 0) || (b.alta || '').localeCompare(a.alta || ''));
   return '<div class="sec-t">Cédulas de autorizado a conducir</div>' +
-    (L.length ? L.map(x => '<div class="card row between"><div><div>' + esc(nombreChofer(x.choferId) || x.nombre || 'Sin nombre') + (x.numero ? ' <span class="small muted">n° ' + esc(x.numero) + '</span>' : '') + '</div>' +
-      '<div class="small muted">Alta ' + fdate(x.alta) + (x.baja ? ' · baja ' + fdate(x.baja) : '') + '</div></div>' +
-      (x.baja ? badge('mute', 'Dada de baja') : (x.choferId && x.choferId !== c.choferId ? badge('warn', 'Ya no maneja') + ' ' : '') + '<button class="btn sec sm" onclick="bajaCedula(\'' + c.id + '\',\'' + x.id + '\')">Dar de baja</button>') + '</div>').join('')
+    (L.length ? L.map(x => '<div class="card"><div class="row between"><div><div>' + esc(nombreChofer(x.choferId) || x.nombre || 'Sin nombre') + (x.numero ? ' <span class="small muted">n° ' + esc(x.numero) + '</span>' : '') + '</div>' +
+      '<div class="small muted">' + fechasCedula(x) + '</div></div><div class="right">' + etiquetasCedula(estadosCedula(c, x).filter(e => e[1] !== 'Activa')) + '</div></div>' +
+      '<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">' + verFotoCedula(c, x) +
+      (esSoloLectura() ? '' : '<button type="button" class="btn sec sm" onclick="editarCedulaForm(\'' + c.id + '\',\'' + x.id + '\')">' + (x.foto ? 'Editar' : 'Editar o agregar foto') + '</button>') +
+      (x.baja ? '' : '<button class="btn sec sm" onclick="bajaCedula(\'' + c.id + '\',\'' + x.id + '\')">Dar de baja</button>') + '</div></div>').join('')
       : '<div class="small muted" style="margin-bottom:8px">No hay cédulas cargadas.</div>') +
     '<button class="btn sec block" style="margin:6px 0 14px" onclick="cedulaForm(\'' + c.id + '\')">+ Cargar cédula</button>';
 }
+// En la ficha del chofer: sus cédulas en todos los autos, solo para mirar (se cargan y se cambian en la ficha del auto).
+export function cedulasDeChoferHtml(driverId) {
+  const L = cedulasDeChofer(driverId);
+  return '<div class="sec-t">Cédulas de autorizado a conducir</div>' + (L.length ? L.map(({ car, cedula: x }) =>
+    '<div class="card row between cedula-chofer"><div class="grow tap" onclick="carForm(\'' + car.id + '\')"><div>' + esc(car.patente || 'Auto sin patente') + (x.numero ? ' <span class="small muted">n° ' + esc(x.numero) + '</span>' : '') + '</div>' +
+    '<div class="small muted">' + fechasCedula(x) + '</div></div><div class="right">' + etiquetasCedula(estadosCedula(car, x)) + (x.foto ? '<div style="margin-top:4px">' + verFotoCedula(car, x) + '</div>' : '') + '</div></div>').join('')
+    : '<div class="small muted" style="margin-bottom:8px">No tiene cédulas cargadas. Se cargan en la ficha del auto, en "Papeles y vencimientos".</div>');
+}
+const campoVence = x => '<label class="f"><span>Vencimiento <small>opcional</small></span><input id="ca_vence" type="date" value="' + esc((x && x.vence) || '') + '"></label>';
+const campoFoto = x => '<label class="btn sec block filebtn" style="margin-bottom:6px">' + (x && x.foto ? 'Cambiar la foto o PDF' : 'Foto o PDF de la cédula (opcional)') +
+  '<input id="ca_foto" type="file" accept="image/*,application/pdf" onchange="document.getElementById(\'ca_fotoTxt\').textContent=this.files.length?\'✓ Archivo listo: se sube al guardar\':\'\'"></label><div id="ca_fotoTxt" class="small muted" style="margin-bottom:8px"></div>';
 export function cedulaForm(carId) {
   const c = carDe(carId); if (!c) return;
   const choferes = S.drivers.filter(d => !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   openModal('<h3>Cédula de autorizado · ' + esc(c.patente) + '</h3>' +
     '<label class="f"><span>Chofer</span><select id="ca_chofer">' + choferes.map(d => '<option value="' + d.id + '"' + (d.id === c.choferId ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
-    '<div class="two"><label class="f"><span>Fecha de alta</span><input id="ca_alta" type="date" value="' + iso(today()) + '"></label>' +
-    '<label class="f"><span>Número <small>opcional</small></span><input id="ca_numero"></label></div>' +
-    '<div class="row"><button class="btn grow" onclick="guardarCedula(\'' + c.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
+    '<div class="two"><label class="f"><span>Fecha de alta</span><input id="ca_alta" type="date" value="' + iso(today()) + '"></label>' + campoVence() + '</div>' +
+    '<label class="f"><span>Número <small>opcional</small></span><input id="ca_numero"></label>' + campoFoto() +
+    '<div class="row"><button class="btn grow" id="ca_btn" onclick="guardarCedula(\'' + c.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
+}
+export function editarCedulaForm(carId, cid) {
+  const c = carDe(carId), x = c && (c.cedulasAutorizado || []).find(y => y.id === cid); if (!x) return;
+  openModal('<h3>Cédula de autorizado · ' + esc(c.patente) + '</h3>' +
+    '<div class="card"><div>' + esc(nombreChofer(x.choferId) || x.nombre || 'Sin nombre') + '</div><div class="small muted">' + fechasCedula(x) + '</div>' + (x.foto ? '<div style="margin-top:6px">' + verFotoCedula(c, x) + '</div>' : '') + '</div>' +
+    '<div class="two">' + campoVence(x) + '<label class="f"><span>Número <small>opcional</small></span><input id="ca_numero" value="' + esc(x.numero || '') + '"></label></div>' + campoFoto(x) +
+    '<div class="row"><button class="btn grow" id="ca_btn" onclick="guardarEdicionCedula(\'' + c.id + '\',\'' + x.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
+}
+// Sube la foto elegida (si hay) y guarda la lista que arma `armar(auto, foto)`, siempre sobre el auto como está después de subir.
+// Si la foto no se sube, lo demás se guarda igual y se avisa. Si lo que no se guarda es la cédula, la foto recién subida se borra.
+async function guardarConFoto(carId, armar, msg) {
+  const btn = document.getElementById('ca_btn'); if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    const inp = document.getElementById('ca_foto'), f = inp && inp.files && inp.files[0];
+    // En modo consulta no se sube nada: save() avisa y no guarda.
+    const r = f && !modoConsultaActivo() ? await subirArchivoSuelto(f) : null;
+    const c = carDe(carId), lista = c && armar(c, r ? { id: r.id, type: r.type, size: r.size, fecha: iso(today()) } : null);
+    const ok = Boolean(lista) && await guardarYVolver(c, { cedulasAutorizado: lista }, null, f && !r ? '' : msg);
+    if (!ok) { if (r && as) { try { await as.delete(r.id); } catch (e) {} } return; }
+    if (f && !r) toast(msg + ', pero la foto no se pudo subir. Agregala después con "Editar" en la cédula.', 'error');
+  } finally { if (btn) btn.disabled = false; }
 }
 export async function guardarCedula(carId) {
   const c = carDe(carId); if (!c) return;
   const choferId = val('ca_chofer');
   if (!choferId) { toast('Elegí el chofer'); return; }
-  if (cedulasActivas(c).some(x => x.choferId === choferId)) { toast('Ese chofer ya tiene una cédula activa en este auto', 'error'); return; }
+  const repetida = x => { const ya = cedulaActiva(x, choferId); if (ya) toast('Ese chofer ya tiene una cédula activa en este auto', 'error'); return ya; };
+  if (repetida(c)) return;
   const nueva = { id: uid(), choferId, alta: val('ca_alta') || iso(today()), numero: val('ca_numero') };
-  await guardarYVolver(c, { cedulasAutorizado: (c.cedulasAutorizado || []).concat([nueva]) }, null, 'Cédula cargada');
+  if (val('ca_vence')) nueva.vence = val('ca_vence');
+  await guardarConFoto(carId, (auto, foto) => (repetida(auto) ? null : (auto.cedulasAutorizado || []).concat([foto ? Object.assign(nueva, { foto }) : nueva])), 'Cédula cargada');
+}
+export async function guardarEdicionCedula(carId, cid) {
+  const vence = val('ca_vence'), numero = val('ca_numero');
+  await guardarConFoto(carId, (auto, foto) => {
+    const L = auto.cedulasAutorizado || [];
+    if (!L.some(x => x.id === cid)) { toast('No se encontró la cédula', 'error'); return null; }
+    return L.map(x => {
+      if (x.id !== cid) return x;
+      const o = Object.assign({}, x, { numero }, foto ? { foto } : {});
+      if (vence) o.vence = vence; else delete o.vence;
+      return o;
+    });
+  }, 'Cédula actualizada');
 }
 export async function bajaCedula(carId, cid) {
   const c = carDe(carId); if (!c) return;

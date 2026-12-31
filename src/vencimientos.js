@@ -20,10 +20,10 @@ export const DIAS_AMARILLO = 30;
 
 const PAPELES = VENC.map(v => v[0]).join('|');
 const RE_MULTAS = /^multa:|^grupo:multas|^driver:[^:]+:multaumbral$|^sistema:consultamultas/;
-const RE_DOCS = new RegExp('^car:[^:]+:(' + PAPELES + '|contrato|cedulafalta|cedulabaja|seguroapps|vtvturno)(:|$)|^driver:[^:]+:(lic|antecedentes)$|^patente:|^flota:sinseguro$');
+const RE_DOCS = new RegExp('^car:[^:]+:(' + PAPELES + '|contrato|cedulafalta|cedulabaja|cedulavence|seguroapps|vtvturno)(:|$)|^driver:[^:]+:(lic|antecedentes)$|^patente:|^flota:sinseguro$');
 const RE_PAGOS = /^pago:|^proveedor:[^:]+:deuda$|^driver:[^:]+:(seguro|plan|comprobantes|atraso|atrasoinc)(:|$)/;
 // Avisos cuyo "d" son los días que faltan para una fecha de verdad (en los demás es solo un orden).
-const RE_FECHA = new RegExp('^car:[^:]+:(' + PAPELES + '|contrato|vtvturno)(:|$)|^driver:[^:]+:(lic|antecedentes|atraso|devolucion)(:|$)|^patente:|^pago:|^proveedor:|^recordatorio:|^repuesto:[^:]+:vence:');
+const RE_FECHA = new RegExp('^car:[^:]+:(' + PAPELES + '|contrato|vtvturno|cedulavence)(:|$)|^driver:[^:]+:(lic|antecedentes|atraso|devolucion)(:|$)|^patente:|^pago:|^proveedor:|^recordatorio:|^repuesto:[^:]+:vence:');
 
 export function pestanaDeAviso(a) {
   const k = String(a.key || '');
