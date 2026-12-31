@@ -10,20 +10,21 @@ import { save } from '../data.js';
 import { attach } from '../files.js';
 import { COMBUSTIBLES, VENC } from '../constants.js';
 import { selectorMoneda } from '../moneda-ui.js';
+import { campoDolar, conValorDeHoy } from '../valor-mercado.js';
 import { normalizarTelAR, dniValido, mismoDni, mismoTel, patenteValida } from '../validar.js';
 import { leerMonto } from './costos-extra.js';
 import { esSoloLectura } from '../roles.js';
 import { cedulaDe } from '../calc-auto.js';
 
 /* ---------- Qué es cada dato ----------
-   t: texto | numero | plata (pesos) | compra (monto + moneda) | fecha | elegir | archivo | contacto | ficha
+   t: texto | numero | plata (pesos) | mercado (pesos + el dólar de hoy, con historial) | compra (monto + moneda) | fecha | elegir | archivo | contacto | ficha
    k: el campo · cat: la categoría del archivo · tab: dónde se carga en la ficha (t: 'ficha') */
 const AUTO = {
   'Patente': { t: 'texto', k: 'patente', mayus: true, unico: true }, 'Marca': { t: 'texto', k: 'marca' }, 'Modelo': { t: 'texto', k: 'modelo' },
   'Año': { t: 'numero', k: 'anio', ej: '2022' }, 'Cilindrada': { t: 'texto', k: 'cilindrada', ej: '1.6' }, 'Color': { t: 'texto', k: 'color' },
   'Chasis (VIN)': { t: 'texto', k: 'vin', mayus: true, unico: true }, 'Número de motor': { t: 'texto', k: 'numeroMotor', mayus: true },
   'Kilometraje': { t: 'numero', k: 'km', ej: '85000' }, 'Combustible': { t: 'elegir', k: 'combustible', opciones: COMBUSTIBLES },
-  'Costo de compra': { t: 'compra' }, 'Fecha de compra': { t: 'fecha', k: 'fechaCompra' }, 'Valor de mercado': { t: 'plata', k: 'valorMercado', nota: 'en pesos' },
+  'Costo de compra': { t: 'compra' }, 'Fecha de compra': { t: 'fecha', k: 'fechaCompra' }, 'Valor de mercado': { t: 'mercado', k: 'valorMercado', nota: 'en pesos' },
   'Aseguradora': { t: 'texto', k: 'aseguradora' }, 'Vencimiento del seguro': { t: 'fecha', k: 'seguro', papel: 'seguro' },
   'Vencimiento de la VTV': { t: 'fecha', k: 'vtv', papel: 'vtv' },
   'Copia del título': { t: 'archivo', cat: 'titulo' }, 'Copia de la cédula': { t: 'archivo', cat: 'cedula' }, 'Copia de la póliza': { t: 'archivo', cat: 'seguro' },
@@ -124,6 +125,7 @@ function cuerpo(e, r, nombre) {
     case 'tel': return '<label class="f"><span>' + esc(nombre) + ' <small>se guarda como +549…</small></span><input id="cd_v" type="tel" value="' + esc(v || '') + '"></label>';
     case 'dni': return '<label class="f"><span>' + esc(nombre) + ' <small>solo números</small></span><input id="cd_v" inputmode="numeric" value="' + esc(v || '') + '"></label>';
     case 'numero': return '<label class="f"><span>' + esc(nombre) + '</span><input id="cd_v" inputmode="numeric" value="' + esc(v || '') + '"' + (e.ej ? ' placeholder="Ej.: ' + esc(e.ej) + '"' : '') + '></label>';
+    case 'mercado': return cuerpo(Object.assign({}, e, { t: 'plata' }), r, nombre) + campoDolar('cd_dolar', r);
     case 'plata': return '<label class="f"><span>' + esc(nombre) + (e.nota ? ' <small>' + e.nota + '</small>' : '') + '</span><input id="cd_v" inputmode="decimal" value="' + esc(v || '') + '"></label>';
     case 'compra': return '<label class="f"><span>Costo de compra</span><input id="cd_v" inputmode="decimal" value="' + esc(r.costoCompra || '') + '"></label>' + selectorMoneda('cd_moneda', 'Moneda', r.costoCompra, r.costoCompraMoneda) +
       '<div class="small muted" style="margin:-4px 0 8px">Se pasa de una moneda a la otra con el dólar de la fecha de compra' + (r.fechaCompra ? ' (' + fdate(r.fechaCompra) + ')' : '') + '.</div>';
@@ -197,6 +199,11 @@ function cambios(e, r) {
       return { [e.k]: e.k === 'anio' ? String(n) : n };
     }
     case 'plata': { const n = leerMonto(txt); return n > 0 ? { [e.k]: n } : error('Poné el monto (solo números).'); }
+    case 'mercado': {
+      const n = leerMonto(txt), dolar = document.getElementById('cd_dolar') ? leerMonto(val('cd_dolar')) : 0;
+      if (!(n > 0)) return error('Poné el monto (solo números).');
+      return Number.isNaN(dolar) ? error('El dólar de hoy tiene que ser un número. Si no lo sabés, dejalo vacío.') : conValorDeHoy(r, n, dolar) || {};
+    }
     case 'compra': {
       const n = leerMonto(txt), moneda = val('cd_moneda');
       if (!(n > 0)) return error('Poné el monto (solo números).');

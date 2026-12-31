@@ -19,7 +19,7 @@ import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { dosMonedas, dosMonedasHtml, netoHtml, resultadoVentaHtml, revisarHtml } from '../rentabilidad-ui.js';
 import { datoMoneda, faltaMoneda, mercadoVsInvertido, notaHtml, selectorMoneda } from '../moneda-ui.js';
 import { camposCostosExtra, datosCostosExtra } from './costos-extra.js';
-import { seccionPapeles, seccionCedulas, seccionVtv, seccionBateria, seccionCubiertas, seccionValorMercado, campoSeguroApps, seccionCodigosFalla, badgeAutoProblema, completarAuto } from './auto-extra.js';
+import { seccionPapeles, seccionCedulas, seccionVtv, seccionBateria, seccionCubiertas, seccionValorMercado, campoSeguroApps, seccionCodigosFalla, badgeAutoProblema, completarAuto, leerDolar, DOLAR_MAL } from './auto-extra.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { renderFiles } from '../files.js';
@@ -44,6 +44,7 @@ import { tarjetaFirmaRemota } from '../contrato.js';
 import { grupo, botonesGrupos } from './grupos.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
+import { campoDolar } from '../valor-mercado.js';
 import { de } from '../memo.js';
 import { mesesDelGasto, textoMeses, textoReemplazo, vigentesDeAuto } from '../gastos-vigentes.js';
 import { rolDeAuto, rolDeAutoMin, sinPersonaTexto, esComprador } from '../personas.js';
@@ -206,7 +207,7 @@ export function carForm(id) {
   selectorMoneda('c_costocompraMoneda', 'Moneda del costo', c.costoCompra, c.costoCompraMoneda) + '</div>' +
   '<div class="small muted" style="margin:-4px 0 8px">Se pasa de una moneda a la otra con el dólar de la fecha de compra.</div>' +
   camposOrigenCompra(c) +
-  '<label class="f"><span>Valor de mercado actual <small>en pesos</small></span><input id="c_valormercado" inputmode="decimal" value="' + esc(c.valorMercado || '') + '"></label>' + (ex ? seccionValorMercado(c) : '') +
+  '<label class="f"><span>Valor de mercado actual <small>en pesos</small></span><input id="c_valormercado" inputmode="decimal" value="' + esc(c.valorMercado || '') + '"></label>' + campoDolar('c_dolarMercado', c) + (ex ? seccionValorMercado(c) : '') +
   '<div class="two"><label class="f"><span>Fecha de compra</span><input id="c_fechaCompra" type="date" value="' + esc(c.fechaCompra) + '"></label>' +
   '<label class="f"><span>Dónde se compró</span><input id="c_dondeCompro" value="' + esc(c.dondeCompro) + '"></label></div>' +
   '<div class="two"><label class="f"><span>Gastos de patentamiento <small>opcional</small></span><input id="c_gastosPatentamiento" inputmode="decimal" value="' + esc(c.gastosPatentamiento || '') + '"></label>' +
@@ -641,6 +642,7 @@ async function guardarFichaAuto(btn, id) {
   const ex = de('cars', 'id', id)[0];
   if (faltaMoneda('c_costocompraMoneda', +val('c_costocompra'), ex && ex.costoCompra)) { toast('Elegí si el costo de compra está en pesos o en dólares'); return; }
   if (faltaMoneda('c_gastosPatentamientoMoneda', +val('c_gastosPatentamiento'), ex && ex.gastosPatentamiento)) { toast('Elegí si el patentamiento está en pesos o en dólares'); return; }
+  if (Number.isNaN(leerDolar('c_dolarMercado'))) { toast(DOLAR_MAL); return; }
   const transferencia = datosTransferencia(ex);
   if (faltaMoneda('c_costoTransferenciaMoneda', transferencia.costoTransferencia, ex && ex.costoTransferencia)) { toast('Elegí si la transferencia está en pesos o en dólares'); return; }
   const extras = datosCostosExtra(ex);
