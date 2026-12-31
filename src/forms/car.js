@@ -28,6 +28,7 @@ import { seccionSocios } from './socios.js';
 import { seccionPlata } from './plata-auto.js';
 import { avisoSeguroFinanciado, seccionSeguroFinanciado } from './seguro-financiado.js';
 import { detalleServiceKm, seccionKmRecorridos } from './km-recorridos.js';
+import { seccionRepuestosAuto } from './repuestos-auto.js';
 import { featureOculta } from '../settings.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { patenteValida, avisarUnaVez } from '../validar.js';
@@ -406,6 +407,7 @@ export function carForm(id) {
     mant += '<div class="row" style="margin:8px 0"><button class="btn sec grow" onclick="mantenimientoForm(\'' + c.id + '\')">+ Registrar mantenimiento</button>' + (plan.length ? '<button class="btn sec" onclick="editarPlanMantenimiento(\'' + c.id + '\')">Editar plan</button>' : '') + '</div>';
     mant += seccionKmRecorridos(c);
     mant += seccionOrdenes(c) + seccionTurnos(c) + seccionCodigosFalla(c);
+    mant += seccionRepuestosAuto(c);
     if (MH.length) mant += '<div class="sec-t">Historial de mantenimiento</div>' + MH.map(m => '<div class="card row"><div class="grow tap" onclick="mantenimientoForm(\'' + c.id + '\',\'' + m.id + '\')"><div>' + money(m.costo) + ' <span class="small muted">' + esc(m.label || m.item) + (m.tipo === 'correctivo' ? ' · correctivo' : '') + (m.sinFactura ? ' · sin factura' : '') + '</span></div><div class="small muted">' + fdate(m.fecha) + (m.km ? ' · ' + (+m.km).toLocaleString('es-AR') + ' km' : '') + ([m.marca, m.especificacion].filter(Boolean).length ? ' · ' + esc([m.marca, m.especificacion].filter(Boolean).join(' · ')) : '') + '</div></div>' + (canDelete() ? '<button class="btn danger sm" onclick="confirmDel(this,()=>delMantenimiento(\'' + m.id + '\'))">Borrar</button>' : '') + '</div>').join('');
     const MR = MH.filter(m => m.marca || m.especificacion);
     if (MR.length) mant += '<div class="sec-t">Historial de repuestos</div>' + MR.map(m => '<div class="row between small" style="padding:4px 0"><span>' + esc(m.label || m.item) + ': ' + esc([m.marca, m.especificacion].filter(Boolean).join(' · ')) + '</span><span class="muted">' + fdate(m.fecha) + '</span></div>').join('');
