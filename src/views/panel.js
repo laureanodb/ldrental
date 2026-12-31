@@ -27,6 +27,8 @@ import { textoCotizacion } from '../dolar.js';
 import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
 import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { selectorMonedaVista } from '../moneda-vista.js';
+import { selectorVistaInicio, vistaInicio } from '../inicio-vista.js';
+import { cajaTotal, choferesAtrasados, choferesQueSeFueron, gananciaPorAuto } from '../cinco-numeros.js';
 
 // Los seis números del dueño: administrador y supervisor. Resultado y depósitos son pantallas de Reportes: si el administrador
 // le ocultó esa sección al supervisor, el Panel le queda como siempre.
@@ -75,8 +77,8 @@ export function viewPanel() {
   const semana = titulo => tarjetaNumero({ titulo, der: pctSem + '%', numero: totalTocable(money(ms.cobrado), 'semana', '', ms.cobrado || ms.cobradoUSD), clase: 'kpi-principal entera',
     pie: '<div class="progreso"><i style="width:' + pctSem + '%"></i></div>' + desglose([['Esperado', money(ms.esperado)]].concat(ms.esperadoUSD ? [['Cuotas', moneyUSD(ms.cobradoUSD) + ' de ' + moneyUSD(ms.esperadoUSD)]] : []), 'junto') });
   // Con los números agrupados, la deuda, los autos en la calle y lo cobrado en el mes no se repiten abajo.
-  const seis = veSeisNumeros();
-  if (seis) h += seisNumeros({ O, deuda, nDeudores, partesDeuda, enLaCalle, parados, delta, urg }) + seccion('Esta semana', semana('Cobrado'));
+  const seis = veSeisNumeros(), enLinea = seis && vistaInicio() === 'cinco'; // `enLinea`: en lugar de los seis, cinco en una línea
+  if (seis) h += selectorVistaInicio() + (enLinea ? cincoNumeros(O) : seisNumeros({ O, deuda, nDeudores, partesDeuda, enLaCalle, parados, delta, urg })) + seccion('Esta semana', semana('Cobrado'));
   else {
     const multas = renglonMultas();
     h += '<section class="seccion"><div class="grid kpis4">' + semana('Cobrado esta semana').replace(/<\/div>$/, '<div class="datos-chicos solo-celu-grid">' +
@@ -101,11 +103,11 @@ export function viewPanel() {
   };
   // Los demás indicadores elegidos en Ajustes van en una línea aparte, más chica.
   const principales = ['deuda', 'autosCalle', 'vencUrgentes', 'autosDisponibles'];
-  const extras = ((settings.panelKpis && settings.panelKpis.length) ? settings.panelKpis : Object.keys(kpis)).filter(k => kpis[k] && !principales.includes(k) && !(seis && k === 'cobrado'));
+  const extras = ((settings.panelKpis && settings.panelKpis.length) ? settings.panelKpis : Object.keys(kpis)).filter(k => kpis[k] && !principales.includes(k) && !(seis && !enLinea && k === 'cobrado'));
   const avanzadas = verHerramientasAvanzadas();
   const filaExtras = cls => avanzadas && extras.length ? '<div class="kpis-extra ' + cls + '">' + extras.map(k => kpis[k]).join('') + '</div>' : '';
   h += filaExtras('solo-compu-flex');
-  if (ui.showDesgloseCobrado && !seis) h += '<div class="seccion">' + cobradoPorMetodo() + '</div>';
+  if (ui.showDesgloseCobrado && (!seis || enLinea)) h += '<div class="seccion">' + cobradoPorMetodo() + '</div>';
   h += '<div class="dos-col">' + paraHacerHoy(deudores, urg) + cobranzaPorAuto(act) + '</div>';
   h += filaExtras('solo-celu-flex');
   h += tablaFlota(flota);
@@ -172,6 +174,20 @@ function seisNumeros({ O, deuda, nDeudores, partesDeuda, enLaCalle, parados, del
         renglon({ ico: 'deposito', titulo: 'Depósitos en custodia', chico: 'Es plata de los choferes', attrs: 'data-numero="depositos"', clase: seToca(custodia) ? 'entera tap' : '', der: '<span class="v n">' + custodia + '</span>' + (abre(custodia) || '<span class="hueco"></span>') }) +
         multas + renglon({ ico: 'venc', titulo: 'Vencimientos', chico: urg.length ? 'Urgentes' : 'Nada urgente', der: '<span class="v' + (urg.length ? ' ojo' : '') + '">' + urg.length + '</span>', accion: "go('venc')" }) +
       '</div></div>', { der: dolarHoy ? '<span class="der">' + esc(dolarHoy) + '</span>' : '' });
+}
+/* Los cinco números clave, en una línea (en el celular se desliza de costado). Las cuentas están en src/cinco-numeros.js; toda la
+   tarjeta abre de dónde sale el número, con su definición. */
+function cincoNumeros(O) {
+  const A = choferesAtrasados(), G = gananciaPorAuto(), B = choferesQueSeFueron(), C = cajaTotal();
+  const pesos = ars => dosMonedasHtml(alDolarDeHoy(ars), ars);
+  const tarjeta = (clave, titulo, numero, pie, color) => tarjetaNumero({ clave, clase: 'entera', titulo, color, numero: totalTocable(numero, 'panel', clave), pie: '<div class="small muted">' + pie + '</div>' });
+  return seccion('Números clave', '<div class="num-linea">' +
+    tarjeta('ocupacion', 'Ocupación', O.enCalle.length + ' <span class="de">de ' + O.flota.length + '</span>', 'autos en la calle') +
+    tarjeta('atrasados', 'Atrasados', A.pct == null ? '—' : A.pct + '%', A.pct == null ? 'Sin choferes con auto' : A.atrasados.length + ' de ' + A.activos.length + ' choferes con auto', A.atrasados.length ? 'malo' : '') +
+    tarjeta('promedio', 'Ganancia por auto', G.promedio ? netoHtml(G.promedio, true) : '—', G.promedio ? 'Promedio del mes, ' + G.autos + (G.autos === 1 ? ' auto' : ' autos') + (G.R && G.R.sinPesos ? '. <span class="ojo">Pesos incompletos</span>' : '') : 'Sin autos activos') +
+    tarjeta('bajas', 'Se fueron', String(B.delMes.length), 'choferes este mes' + (B.sinFecha.length ? '. ' + B.sinFecha.length + ' sin fecha de baja' : '')) +
+    tarjeta('caja', 'Caja', C.total == null ? 'Sin cargar' : pesos(C.total), (C.total == null ? 'Falta la plata disponible. Caja chica: ' + money(C.chica) : 'Disponible + caja chica') + (C.leida ? '' : '. <span class="ojo">Falta leer la caja chica</span>')) +
+    '</div>', { ayuda: 'Tocá cada número para ver cómo se calcula y de dónde sale.' });
 }
 // Si faltan cotizaciones no hay resultado en dólares: cuántos movimientos faltan, en un renglón.
 function notaDolares(enUSD, nota) {

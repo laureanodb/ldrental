@@ -20,25 +20,27 @@ import { leerTabla } from '../../supabase/functions/_shared/leer-tabla.js';
 // Los movimientos van en su propia tabla (cajachica) si ya está creada en Supabase;
 // si no, siguen en los ajustes como antes. Al encontrar la tabla, se pasan solos.
 let tabla = null; // null: no se sabe todavía · false: no existe · array: filas de la tabla
+let fallo = false; // la tabla está, pero no se pudo leer
 const movs = () => (Array.isArray(tabla) ? tabla : settings.cajaChica || []);
 export async function cargarCajaChica() {
   if (!sb) return;
   if (tablaFalta('cajachica')) { tabla = false; return; }
   let leidas;
-  try { leidas = await leerTabla(sb, 'cajachica'); } catch (e) { tabla = false; if (esTablaFaltante(e)) marcarTabla('cajachica', true); return; }
+  fallo = false;
+  try { leidas = await leerTabla(sb, 'cajachica'); } catch (e) { tabla = false; if (esTablaFaltante(e)) marcarTabla('cajachica', true); else fallo = true; return; }
   marcarTabla('cajachica', false);
   const filas = leidas.map(x => Object.assign({ id: x.id }, x.data || {}));
   const viejos = (settings.cajaChica || []).filter(m => m && m.id && !filas.some(f => f.id === m.id));
   if (viejos.length) {
     const up = await sb.from('cajachica').upsert(viejos.map(m => ({ id: m.id, data: m, updated_at: new Date().toISOString() })));
-    if (up.error) { tabla = false; return; }
+    if (up.error) { tabla = false; fallo = true; return; }
     filas.push(...viejos);
     saveSettings({ cajaChica: [] });
   }
   tabla = filas;
 }
 const yo = () => ((S.user && S.user.email) || '').toLowerCase();
-const nombre = p => (String(p).includes('@') ? String(p).split('@')[0] : String(p));
+export const nombre = p => (String(p).includes('@') ? String(p).split('@')[0] : String(p));
 const TIPOS = { entrega: 'Le diste', gasto: 'Gastó', devolucion: 'Devolvió' };
 const veTodo = () => isAdmin() || isSupervisor();
 
@@ -52,6 +54,11 @@ export function saldos() {
   });
   return Object.values(S2).map(x => Object.assign(x, { saldo: x.entregado - x.gastado - x.devuelto })).sort((a, b) => b.saldo - a.saldo);
 }
+// Lo que hay hoy en la caja chica: lo que tiene cada persona, sin restar los saldos en contra. Lo suman Patrimonio e Inicio.
+export const saldosAFavor = () => saldos().filter(x => x.saldo > 0);
+export const totalCajaChica = () => saldosAFavor().reduce((s, x) => s + x.saldo, 0);
+// false mientras no se leyeron los movimientos, o si no se pudieron leer: el total puede estar incompleto.
+export const cajaChicaLeida = () => !sb || (tabla !== null && !fallo);
 // Agrega un movimiento sobre la lista más nueva que haya (por si otro cargó algo recién).
 async function agregar(m) {
   if (Array.isArray(tabla)) {

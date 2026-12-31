@@ -9,7 +9,7 @@ import { isContract, calc, totalDepositosFlota } from '../calc.js';
 import { settings, saveSettings } from '../settings.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { CONFIRMA_MONEDA, costoHoy } from '../moneda-ui.js';
-import { saldos as saldosCajaChica } from './caja-chica.js';
+import { totalCajaChica } from './caja-chica.js';
 
 export function patrimonio() {
   const autos = S.cars.filter(c => !c.vendido);
@@ -30,7 +30,7 @@ export function patrimonio() {
   const saldoFinUSD = financiadosUSD.reduce((s, x) => s + x, 0);
   const saldoFin = cotizacion() ? enPesos(saldoFinUSD) : 0;
   const caja = +settings.patrimonioCaja || 0;
-  const cajaChica = saldosCajaChica().reduce((s, x) => s + Math.max(0, x.saldo), 0);
+  const cajaChica = totalCajaChica();
   const garantias = totalDepositosFlota();
   const patentes = autos.filter(c => c.consultaPatente && c.consultaPatente.resultado === 'debe').reduce((s, c) => s + (+c.consultaPatente.monto || 0), 0);
   const otrasDeudas = +settings.patrimonioDeudas || 0;
