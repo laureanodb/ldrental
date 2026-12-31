@@ -49,6 +49,7 @@ export const CHANGELOG = [
     'Tareas: cuando alguien del equipo te asigna una tarea, te aparece un aviso arriba de todo en Inicio; desde ahí la abrís o lo marcás como visto. Y al cerrar una tarea podés dejar una foto o un comentario, desde el Panel, la Agenda, Vencimientos o la lista de tareas; si no querés, la cerrás con "Hecha" como siempre. Si la reabrís, no se pierden. Es solo dentro de la app: no le manda nada a nadie.',
     'Agenda semanal: una vista nueva de lunes a domingo, igual para todo el equipo, con las entregas, las devoluciones, los services y los turnos de VTV, cada uno con su hora y su responsable. Está en Más → Mensajes y herramientas, y también dentro de la Agenda. Si falta la hora o el responsable, lo cargás ahí mismo (los usuarios de solo lectura solo miran). No muestra plata y no le manda nada a nadie.',
     'Repuestos usados en cada auto: en la ficha del auto → Mantenimiento ahora ves juntos los repuestos que se le pusieron, del más nuevo al más viejo, con la cantidad, la fecha, si fue en un service o en el taller, y el costo. Si uno está anotado en dos lugares aparece una sola vez, y si no tiene costo te lo dice. Los costos los ven el administrador y el supervisor. Es solo para mirar: no cambia el stock ni los gastos.',
+    'Autos parados: ahora cada auto dice por qué está parado (taller, sin chofer, papeles, choque u otro). La app lo sugiere con lo que ya está cargado, y vos lo podés cambiar y agregarle una nota; vale hasta que el auto vuelva a trabajar. Además, en Reportes → Autos hay un informe por mes con los días trabajados y los días parado de cada auto, repartidos por motivo, y el total de la flota. Si de un auto no se puede saber, dice "Sin datos".',
   ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',
@@ -388,6 +389,8 @@ export const MULTA_ESTADOS = [['pendiente', 'Pendiente de pago'], ['pagada', 'Pa
 export const PUNTOS_INFRACCION_DEFAULT = { velocidad: 5, estacionamiento: 1, semaforo: 7, documentacion: 3, carril: 2, telefono: 4, otro: 2 };
 export const RESULTADO_DESCARGO = [['', 'Sin resolver'], ['rechazado', 'Rechazado (se debe pagar)'], ['aceptado', 'Aceptado (se anula)']];
 
+// Por qué está parado un auto (ver paradas.js).
+export const MOTIVOS_PARADA = [['taller', 'Taller'], ['sin_chofer', 'Sin chofer'], ['papeles', 'Papeles'], ['choque', 'Choque'], ['otro', 'Otro']];
 export const TIPOS_SINIESTRO = [['choque', 'Choque'], ['robo', 'Robo'], ['incendio', 'Incendio'], ['granizo', 'Granizo'], ['vandalismo', 'Vandalismo'], ['otro', 'Otro']];
 export const SINIESTRO_ESTADOS = [['abierto', 'Abierto'], ['tramite', 'En trámite con el seguro'], ['cerrado', 'Cerrado']];
 export const RESPONSABLE_SINIESTRO = [['', 'Sin determinar'], ['chofer', 'Chofer'], ['tercero', 'Tercero'], ['compartida', 'Responsabilidad compartida']];
