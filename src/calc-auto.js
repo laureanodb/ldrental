@@ -240,13 +240,15 @@ export const historialVtv = c => (c.vtvHistorial || []).slice().reverse().sort((
 // El historial con el turno actual agregado. Si no hay turno, queda como estaba.
 export function historialConTurno(c, extra) {
   const t = c.vtvTurno, H = c.vtvHistorial || [];
-  return t && t.fecha ? H.concat([Object.assign({ id: uid(), fecha: t.fecha, hora: t.hora || '', lugar: t.lugar || '' }, extra)]) : H;
+  return t && t.fecha ? H.concat([Object.assign({ id: uid(), fecha: t.fecha, hora: t.hora || '', lugar: t.lugar || '' }, t.responsable ? { responsable: t.responsable } : {}, extra)]) : H;
 }
 // Qué cambia en el auto al poner otro turno. Si el que había es de hoy o de antes y cambia la fecha, pasa al historial;
-// con la misma fecha es una corrección de la hora o el lugar del mismo turno.
+// con la misma fecha es una corrección de la hora o el lugar del mismo turno. Si sigue siendo el mismo turno (corregido
+// o corrido de día antes de que pase), conserva el responsable que se cargó en la agenda semanal.
 export function cambioDeTurnoVtv(c, turno) {
   const t = c.vtvTurno, pasa = t && t.fecha && t.fecha <= hoyIso() && t.fecha !== turno.fecha;
-  return pasa ? { vtvTurno: turno, vtvHistorial: historialConTurno(c) } : { vtvTurno: turno };
+  if (pasa) return { vtvTurno: turno, vtvHistorial: historialConTurno(c) };
+  return { vtvTurno: t && t.responsable ? Object.assign({ responsable: t.responsable }, turno) : turno };
 }
 // Borrar nunca pierde el turno: pasa al historial, como cancelado si todavía no había pasado.
 export const borradoDeTurnoVtv = c => ({ vtvTurno: null, vtvHistorial: historialConTurno(c, c.vtvTurno && c.vtvTurno.fecha >= hoyIso() ? { cancelado: true } : {}) });

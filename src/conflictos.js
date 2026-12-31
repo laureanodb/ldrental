@@ -26,7 +26,7 @@ export function combinar(servidor, mio, base) {
 const NOMBRES = {
   monto: 'monto', inicio: 'inicio del contrato', choferId: 'chofer', tipo: 'estado', km: 'kilometraje', kmHistorial: 'historial de km', kmRecorridos: 'km recorridos', ajustesDeuda: 'ajustes de deuda',
   files: 'archivos', notas: 'notas', fecha: 'fecha', costo: 'costo', estado: 'estado', tel: 'teléfono', nombre: 'nombre', danos: 'daños', ordenes: 'órdenes de taller',
-  turnosService: 'turnos de service', mantenimientoPlan: 'plan de mantenimiento', valorSemanal: 'valor semanal', seguro: 'vencimiento del seguro', vtv: 'vencimiento de la VTV', vtvTurno: 'turno de VTV', vtvHistorial: 'historial de la VTV', carpetaLegal: 'carpeta legal', actas: 'actas de entrega y devolución', firmasActas: 'firmas de actas',
+  turnosService: 'turnos de service', mantenimientoPlan: 'plan de mantenimiento', valorSemanal: 'valor semanal', seguro: 'vencimiento del seguro', vtv: 'vencimiento de la VTV', vtvTurno: 'turno de VTV', vtvHistorial: 'historial de la VTV', agendaSemanal: 'hora y responsable de entregas y devoluciones', carpetaLegal: 'carpeta legal', actas: 'actas de entrega y devolución', firmasActas: 'firmas de actas',
   hecho: 'si está hecha', hechoPor: 'quién la hizo', hechoEl: 'cuándo se hizo', asignadoA: 'para quién es', cierres: 'comentario o foto al cerrarla', aviso: 'aviso de tarea asignada', avisoVisto: 'aviso visto',
   kuotta: 'totales de Kuotta', seguroFinanciado: 'seguro del financiado', seguroCuotas: 'cuotas del seguro', mesCorresponde: 'mes al que corresponde', mesesCubre: 'meses que cubre',
 };

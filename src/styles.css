@@ -165,6 +165,15 @@ h3>.ayuda-btn{margin-left:8px;vertical-align:2px;}
 .syncdot.bad{background:var(--bad);}
 .loading{padding:60px 0;text-align:center;color:var(--muted);}
 .scroll-x{overflow-x:auto;}
+/* Agenda semanal: en el celular, un día abajo del otro; en la compu, el día a la izquierda y sus eventos al lado. */
+.agsem-dia>.sec-t{margin-top:16px;}
+.card.row.agsem-ev{flex-wrap:nowrap;align-items:flex-start;}
+.card.row.agsem-ev>.grow{flex:1 1 0;overflow-wrap:anywhere;}
+.agsem-h{flex:0 0 62px;font-size:14px;line-height:22px;}
+@media (min-width:1000px){
+  .agsem-dia{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);}
+  .agsem-dia>.sec-t{margin:0;}
+}
 /* Cobros: la semana y la proyección entran en el ancho del celular, sin scroll horizontal. */
 .semana7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:8px;}
 .semana7>.card{margin:0;padding:6px 1px;min-width:0;overflow:hidden;}

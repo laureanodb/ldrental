@@ -78,7 +78,8 @@ export function agendaView(r) {
   // Lo atrasado que sigue abierto: tareas vencidas mías.
   const atrasadas = S.recordatorios.filter(x => !x.hecho && x.fecha && x.fecha < hoy && esMia(x));
   const tab = (n, t) => '<button class="btn ' + (rango === n ? '' : 'sec ') + 'sm grow" onclick="agendaView(' + n + ')">' + t + '</button>';
-  let h = '<h3>Agenda</h3><div class="row" style="margin-bottom:10px">' + tab(2, 'Hoy y mañana') + tab(7, 'Próximos 7 días') + '</div>';
+  let h = '<h3>Agenda</h3><div class="row" style="margin-bottom:10px">' + tab(2, 'Hoy y mañana') + tab(7, 'Próximos 7 días') + '</div>' +
+    '<button class="btn sec block" style="margin-bottom:10px" onclick="agendaSemanalView()">Ver la agenda semanal del equipo</button>';
   if (atrasadas.length) h += '<div class="card" style="border-color:var(--bad)"><b>Tareas atrasadas</b>' + atrasadas.map(r2 => '<div class="row between small" style="padding:4px 0;gap:8px"><span>' + esc(r2.texto) + (puedeCerrarTarea(r2) ? '<br>' + linkCerrarTarea(r2.id, 'agenda') : '') + '</span><button class="btn sec sm" onclick="toggleHechoRecordatorio(\'' + r2.id + '\',\'agenda\')">Hecha</button></div>').join('') + '</div>';
   for (let i = 0; i < rango; i++) {
     const d = today(); d.setDate(d.getDate() + i);

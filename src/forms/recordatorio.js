@@ -17,7 +17,7 @@ import { canDelete, isAdmin, isSupervisor } from '../roles.js';
 import { de } from '../memo.js';
 
 const yo = () => ((S.user && S.user.email) || '').toLowerCase();
-const nombreUsuario = email => String(email || '').split('@')[0];
+export const nombreUsuario = email => String(email || '').split('@')[0];
 export const esMia = r => (r.asignadoA ? r.asignadoA.toLowerCase() === yo() : !r.creadoPor || r.creadoPor.toLowerCase() === yo());
 const veTodo = () => isAdmin() || isSupervisor();
 // Cierra (y comenta) una tarea quien la puede ver: el que la tiene, o administrador y supervisor. Solo lectura, no.
@@ -119,7 +119,7 @@ export async function cerrarTarea(id) {
 
 // Usuarios del equipo para asignar. Si no se pueden leer (permisos), quedan los que ya aparecen en tareas.
 let usuarios = null;
-async function cargarUsuarios() {
+export async function cargarUsuarios() {
   if (usuarios) return usuarios;
   const set = new Set([yo()].concat(S.recordatorios.flatMap(r => [r.asignadoA, r.creadoPor])).filter(Boolean).map(x => x.toLowerCase()));
   try {
