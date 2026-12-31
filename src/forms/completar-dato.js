@@ -13,6 +13,7 @@ import { selectorMoneda } from '../moneda-ui.js';
 import { normalizarTelAR, dniValido, mismoDni, mismoTel, patenteValida } from '../validar.js';
 import { leerMonto } from './costos-extra.js';
 import { esSoloLectura } from '../roles.js';
+import { cedulaDe } from '../calc-auto.js';
 
 /* ---------- Qué es cada dato ----------
    t: texto | numero | plata (pesos) | compra (monto + moneda) | fecha | elegir | archivo | contacto | ficha
@@ -32,8 +33,8 @@ const AUTO = {
   'Chofer': { t: 'ficha', tab: 'contrato' }, 'Monto semanal': { t: 'ficha', tab: 'contrato' }, 'Inicio del contrato': { t: 'ficha', tab: 'contrato' },
 };
 // Los otros vencimientos que avisa la app (Vencimientos, Papeles del auto), con el papel que va con cada uno.
-const OTROS_VENC = { impuesto: ['Vencimiento del impuesto automotor', 'patente'], cedula: ['Vencimiento de la cédula', 'cedula'], gncOblea: ['Vencimiento de la oblea de GNC', 'otro'],
-  gncHidraulica: ['Vencimiento de la prueba hidráulica', 'otro'], habilitacion: ['Vencimiento de la habilitación', 'otro'] };
+const OTROS_VENC = { impuesto: ['Vencimiento del impuesto automotor', 'patente'], cedula: ['Vencimiento de la cédula', 'cedula'], gncOblea: ['Vencimiento de la oblea de GNC', 'gnc'],
+  gncHidraulica: ['Vencimiento de la prueba hidráulica', 'gnc'], habilitacion: ['Vencimiento de la habilitación', 'otro'] };
 Object.entries(OTROS_VENC).forEach(([k, [l, papel]]) => { AUTO[l] = { t: 'fecha', k, papel }; });
 
 const CHOFER = {
@@ -42,7 +43,7 @@ const CHOFER = {
   'Vencimiento de la licencia': { t: 'fecha', k: 'licVenc', papel: 'lic' }, 'Tipo de licencia': { t: 'texto', k: 'tipoLicencia', ej: 'B1, profesional…' },
   'Vencimiento de antecedentes': { t: 'fecha', k: 'antecedentesVenc', papel: 'ant' }, 'Contacto de emergencia': { t: 'contacto' },
   'Garante': { t: 'texto', k: 'garanteNombre', ej: 'Nombre y apellido' }, 'Desde cuándo trabaja con vos': { t: 'fecha', k: 'fechaIngreso' },
-  'DNI (copia)': { t: 'archivo', cat: 'dni' }, 'Licencia (copia)': { t: 'archivo', cat: 'lic' }, 'Comprobante de domicilio': { t: 'archivo', cat: 'dom' },
+  'DNI (copia)': { t: 'archivo', cat: 'dni' }, 'Licencia (copia)': { t: 'archivo', cat: 'lic' }, 'Foto de la licencia': { t: 'archivo', cat: 'lic' }, 'Comprobante de domicilio': { t: 'archivo', cat: 'dom' },
   'Certificado de antecedentes': { t: 'archivo', cat: 'ant' }, 'Contrato firmado': { t: 'archivo', cat: 'contrato' },
   'Link del portal': { t: 'ficha' },
 };
@@ -80,6 +81,8 @@ export function accionDeAviso(a) {
   if (!a || esSoloLectura() || (a.grupo && a.grupo.length > 1)) return null;
   const m = /^car:([^:]+):cedulafalta$/.exec(String(a.key || ''));
   if (m) return { texto: 'Cargar cédula', accion: "event.stopPropagation();cedulaForm('" + js(m[1]) + "')" };
+  const v = /^car:([^:]+):cedulavence:(.+)$/.exec(String(a.key || ''));
+  if (v) return { texto: 'Fecha nueva', accion: "event.stopPropagation();editarCedulaForm('" + js(v[1]) + "','" + js(v[2]) + "')" };
   const x = datoDeAviso(a.key);
   if (!x || !registro(x.entidad, x.id)) return null;
   return { texto: registro(x.entidad, x.id)[especDe(x.entidad, x.nombre).k] ? 'Fecha nueva' : 'Cargar fecha', accion: accionCompletar(x.entidad, x.id, x.nombre) };
@@ -92,8 +95,11 @@ export function accionDePapel(c, p) {
     'Título': 'Copia del título',
     'Cédula verde': sinFecha ? 'Vencimiento de la cédula' : falta ? 'Copia de la cédula' : '',
     'Seguro': sinFecha ? 'Vencimiento del seguro' : falta ? 'Copia de la póliza' : '',
-    'VTV': 'Vencimiento de la VTV', 'Oblea de GNC': 'Vencimiento de la oblea de GNC', 'Impuesto automotor': 'Vencimiento del impuesto automotor',
+    'VTV': 'Vencimiento de la VTV', 'Oblea de GNC': 'Vencimiento de la oblea de GNC', 'Prueba hidráulica de GNC': 'Vencimiento de la prueba hidráulica',
+    'Impuesto automotor': 'Vencimiento del impuesto automotor',
   }[p.label];
+  const ced = p.label === 'Cédula de autorizado' && cedulaDe(c, c.choferId);
+  if (ced) return { texto: 'Fecha nueva', accion: "event.stopPropagation();editarCedulaForm('" + js(c.id) + "','" + js(ced.id) + "')" };
   if (p.label === 'Cédula de autorizado') return { texto: 'Cargar', accion: "event.stopPropagation();cedulaForm('" + js(c.id) + "')" };
   if (!nombre) return null;
   const e = especDe('car', nombre);

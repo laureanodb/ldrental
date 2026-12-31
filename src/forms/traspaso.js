@@ -7,6 +7,7 @@ import { kuottaAlTraspasar } from '../kuotta-ui.js';
 import { seguroAlTraspasar } from '../../supabase/functions/_shared/seguro-financiado.js';
 import { carById, driverName, isContract } from '../calc.js';
 import { asignarChoferForm } from './asignacion.js';
+import { cajaLicencia } from './aviso-licencia.js';
 import { carForm, actualizarKm, actualizarHistorialChoferes } from './car.js';
 
 export function traspasoForm(carId) {
@@ -18,8 +19,9 @@ export function traspasoForm(carId) {
   const h = '<h3>Traspaso — ' + esc(c.patente) + '</h3>' +
   '<div class="small muted" style="margin-bottom:10px">Un solo checklist para la recepción del chofer saliente y la entrega al entrante.</div>' +
   '<div class="two"><label class="f"><span>Chofer saliente</span><input value="' + esc(salienteNombre) + '" disabled></label>' +
-  '<label class="f"><span>Chofer entrante</span><select id="tr_entrante"><option value="">Elegir chofer</option>' +
+  '<label class="f"><span>Chofer entrante</span><select id="tr_entrante" onchange="avisarLicencia(this)"><option value="">Elegir chofer</option>' +
   S.drivers.filter(d => d.id !== c.choferId && !d.inactivo).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '">' + esc(d.nombre) + '</option>').join('') + '</select></label></div>' +
+  cajaLicencia('tr_entrante') +
   '<div class="two"><label class="f"><span>Fecha</span><input id="tr_fecha" type="date" value="' + iso(today()) + '"></label>' +
   '<label class="f"><span>Kilometraje</span><input id="tr_km" inputmode="numeric" value="' + esc(c.km) + '"></label></div>' +
   '<label class="f"><span>Combustible</span><select id="tr_combustible"><option value="lleno">Lleno</option><option value="3/4">3/4</option><option value="1/2">1/2</option><option value="1/4">1/4</option><option value="reserva">Reserva</option></select></label>' +

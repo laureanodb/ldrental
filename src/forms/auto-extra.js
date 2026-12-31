@@ -2,7 +2,7 @@
 // batería, cubiertas (con estimación por foto), valor de mercado y códigos de falla.
 import { textoDepreciacion, depreciacionFlota } from './compras.js';
 import { conExplicacion, explicacion } from '../explicacion.js';
-import { S } from '../state.js';
+import { S, as } from '../state.js';
 import { esc, val, uid, iso, today, fdate, money, num1 } from '../utils.js';
 import { openModal, closeModal, toast } from '../modal.js';
 import { save } from '../data.js';
@@ -11,9 +11,13 @@ import { settings, featureOculta } from '../settings.js';
 import { leerDocumento, archivoADataUrl } from '../ia.js';
 import { badge } from '../calc.js';
 import { accionDePapel } from './completar-dato.js';
+import { subirArchivoSuelto } from '../files.js';
+import { esSoloLectura } from '../roles.js';
+import { modoConsultaActivo } from '../consulta.js';
 import {
-  papelesAuto, cedulasActivas, cubiertas, estadoBateria, autoProblema, POS_CUBIERTA, MINIMO_LEGAL_MM,
+  papelesAuto, cedulaActiva, cedulasDeChofer, estadosCedula, cubiertas, estadoBateria, autoProblema, POS_CUBIERTA, MINIMO_LEGAL_MM,
   ultimaActualizacionValor, valorFlota, autosValorDesactualizado,
+  RESULTADOS_VTV, estadoVtv, historialVtv, historialConTurno, cambioDeTurnoVtv, borradoDeTurnoVtv, anotarResultadoVtv,
 } from '../calc-auto.js';
 import { describirCodigo, codigoValido, leerCodigosOBD, obdDisponible } from '../obd.js';
 
@@ -43,38 +47,99 @@ function botonPapel(c, x) {
 }
 
 /* ---------- Cédulas de autorizado a conducir ---------- */
+const verAdjunto = (c, foto, que, texto) => {
+  if (!foto || !foto.id) return '';
+  const nombre = que + '-' + String(c.patente || 'auto').replace(/\W/g, '') + '.' + (foto.id.split('.').pop() || 'jpg');
+  return '<button type="button" class="btn sec sm" onclick="viewFile(\'' + esc(foto.id) + '\',\'' + esc(nombre) + '\')">' + texto + '</button>';
+};
+const verFotoCedula = (c, x) => verAdjunto(c, x.foto, 'cedula', 'Ver foto');
+const etiquetasCedula = L => L.map(([cls, t]) => badge(cls, t)).join(' ');
+const fechasCedula = x => (x.alta ? 'Alta ' + fdate(x.alta) : 'Sin fecha de alta') + (x.vence ? ' · vence ' + fdate(x.vence) : '') + (x.baja ? ' · baja ' + fdate(x.baja) : '');
 export function seccionCedulas(c) {
   const L = (c.cedulasAutorizado || []).slice().sort((a, b) => (a.baja ? 1 : 0) - (b.baja ? 1 : 0) || (b.alta || '').localeCompare(a.alta || ''));
   return '<div class="sec-t">Cédulas de autorizado a conducir</div>' +
-    (L.length ? L.map(x => '<div class="card row between"><div><div>' + esc(nombreChofer(x.choferId) || x.nombre || 'Sin nombre') + (x.numero ? ' <span class="small muted">n° ' + esc(x.numero) + '</span>' : '') + '</div>' +
-      '<div class="small muted">Alta ' + fdate(x.alta) + (x.baja ? ' · baja ' + fdate(x.baja) : '') + '</div></div>' +
-      (x.baja ? badge('mute', 'Dada de baja') : (x.choferId && x.choferId !== c.choferId ? badge('warn', 'Ya no maneja') + ' ' : '') + '<button class="btn sec sm" onclick="bajaCedula(\'' + c.id + '\',\'' + x.id + '\')">Dar de baja</button>') + '</div>').join('')
+    (L.length ? L.map(x => '<div class="card"><div class="row between"><div><div>' + esc(nombreChofer(x.choferId) || x.nombre || 'Sin nombre') + (x.numero ? ' <span class="small muted">n° ' + esc(x.numero) + '</span>' : '') + '</div>' +
+      '<div class="small muted">' + fechasCedula(x) + '</div></div><div class="right">' + etiquetasCedula(estadosCedula(c, x).filter(e => e[1] !== 'Activa')) + '</div></div>' +
+      '<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap">' + verFotoCedula(c, x) +
+      (esSoloLectura() ? '' : '<button type="button" class="btn sec sm" onclick="editarCedulaForm(\'' + c.id + '\',\'' + x.id + '\')">' + (x.foto ? 'Editar' : 'Editar o agregar foto') + '</button>') +
+      (x.baja ? '' : '<button class="btn sec sm" onclick="bajaCedula(\'' + c.id + '\',\'' + x.id + '\')">Dar de baja</button>') + '</div></div>').join('')
       : '<div class="small muted" style="margin-bottom:8px">No hay cédulas cargadas.</div>') +
     '<button class="btn sec block" style="margin:6px 0 14px" onclick="cedulaForm(\'' + c.id + '\')">+ Cargar cédula</button>';
 }
+// En la ficha del chofer: sus cédulas en todos los autos, solo para mirar (se cargan y se cambian en la ficha del auto).
+export function cedulasDeChoferHtml(driverId) {
+  const L = cedulasDeChofer(driverId);
+  return '<div class="sec-t">Cédulas de autorizado a conducir</div>' + (L.length ? L.map(({ car, cedula: x }) =>
+    '<div class="card row between cedula-chofer"><div class="grow tap" onclick="carForm(\'' + car.id + '\')"><div>' + esc(car.patente || 'Auto sin patente') + (x.numero ? ' <span class="small muted">n° ' + esc(x.numero) + '</span>' : '') + '</div>' +
+    '<div class="small muted">' + fechasCedula(x) + '</div></div><div class="right">' + etiquetasCedula(estadosCedula(car, x)) + (x.foto ? '<div style="margin-top:4px">' + verFotoCedula(car, x) + '</div>' : '') + '</div></div>').join('')
+    : '<div class="small muted" style="margin-bottom:8px">No tiene cédulas cargadas. Se cargan en la ficha del auto, en "Papeles y vencimientos".</div>');
+}
+const campoVence = x => '<label class="f"><span>Vencimiento <small>opcional</small></span><input id="ca_vence" type="date" value="' + esc((x && x.vence) || '') + '"></label>';
+const campoAdjunto = (id, texto) => '<label class="btn sec block filebtn" style="margin-bottom:6px">' + texto +
+  '<input id="' + id + '" type="file" accept="image/*,application/pdf" onchange="document.getElementById(\'' + id + 'Txt\').textContent=this.files.length?\'✓ Archivo listo: se sube al guardar\':\'\'"></label><div id="' + id + 'Txt" class="small muted" style="margin-bottom:8px"></div>';
+const campoFoto = x => campoAdjunto('ca_foto', x && x.foto ? 'Cambiar la foto o PDF' : 'Foto o PDF de la cédula (opcional)');
 export function cedulaForm(carId) {
   const c = carDe(carId); if (!c) return;
   const choferes = S.drivers.filter(d => !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   openModal('<h3>Cédula de autorizado · ' + esc(c.patente) + '</h3>' +
     '<label class="f"><span>Chofer</span><select id="ca_chofer">' + choferes.map(d => '<option value="' + d.id + '"' + (d.id === c.choferId ? ' selected' : '') + '>' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
-    '<div class="two"><label class="f"><span>Fecha de alta</span><input id="ca_alta" type="date" value="' + iso(today()) + '"></label>' +
-    '<label class="f"><span>Número <small>opcional</small></span><input id="ca_numero"></label></div>' +
-    '<div class="row"><button class="btn grow" onclick="guardarCedula(\'' + c.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
+    '<div class="two"><label class="f"><span>Fecha de alta</span><input id="ca_alta" type="date" value="' + iso(today()) + '"></label>' + campoVence() + '</div>' +
+    '<label class="f"><span>Número <small>opcional</small></span><input id="ca_numero"></label>' + campoFoto() +
+    '<div class="row"><button class="btn grow" id="ca_btn" onclick="guardarCedula(\'' + c.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
 }
+export function editarCedulaForm(carId, cid) {
+  const c = carDe(carId), x = c && (c.cedulasAutorizado || []).find(y => y.id === cid); if (!x) return;
+  openModal('<h3>Cédula de autorizado · ' + esc(c.patente) + '</h3>' +
+    '<div class="card"><div>' + esc(nombreChofer(x.choferId) || x.nombre || 'Sin nombre') + '</div><div class="small muted">' + fechasCedula(x) + '</div>' + (x.foto ? '<div style="margin-top:6px">' + verFotoCedula(c, x) + '</div>' : '') + '</div>' +
+    '<div class="two">' + campoVence(x) + '<label class="f"><span>Número <small>opcional</small></span><input id="ca_numero" value="' + esc(x.numero || '') + '"></label></div>' + campoFoto(x) +
+    '<div class="row"><button class="btn grow" id="ca_btn" onclick="guardarEdicionCedula(\'' + c.id + '\',\'' + x.id + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
+}
+// Sube el archivo elegido en `pre`_foto (si hay) y guarda los cambios que arma `armar(auto, foto)`, siempre sobre el auto como está
+// después de subir. Si el archivo no se sube, lo demás se guarda igual y se avisa con `sinFoto`. Si no se puede guardar, el recién subido se borra.
+async function guardarConFoto(pre, carId, armar, msg, sinFoto) {
+  const btn = document.getElementById(pre + '_btn'); if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    const inp = document.getElementById(pre + '_foto'), f = inp && inp.files && inp.files[0];
+    // En modo consulta no se sube nada: save() avisa y no guarda.
+    const r = f && !modoConsultaActivo() ? await subirArchivoSuelto(f) : null;
+    const c = carDe(carId), patch = c && armar(c, r ? { id: r.id, type: r.type, size: r.size, fecha: iso(today()) } : null);
+    const ok = Boolean(patch) && await guardarYVolver(c, patch, null, f && !r ? '' : msg);
+    if (!ok) { if (r && as) { try { await as.delete(r.id); } catch (e) {} } return; }
+    if (f && !r) toast(msg + sinFoto, 'error');
+  } finally { if (btn) btn.disabled = false; }
+}
+const guardarCedulas = (carId, armar, msg) => guardarConFoto('ca', carId, (auto, foto) => { const lista = armar(auto, foto); return lista && { cedulasAutorizado: lista }; }, msg,
+  ', pero la foto no se pudo subir. Agregala después con "Editar" en la cédula.');
 export async function guardarCedula(carId) {
   const c = carDe(carId); if (!c) return;
   const choferId = val('ca_chofer');
   if (!choferId) { toast('Elegí el chofer'); return; }
-  if (cedulasActivas(c).some(x => x.choferId === choferId)) { toast('Ese chofer ya tiene una cédula activa en este auto', 'error'); return; }
+  const repetida = x => { const ya = cedulaActiva(x, choferId); if (ya) toast('Ese chofer ya tiene una cédula activa en este auto', 'error'); return ya; };
+  if (repetida(c)) return;
   const nueva = { id: uid(), choferId, alta: val('ca_alta') || iso(today()), numero: val('ca_numero') };
-  await guardarYVolver(c, { cedulasAutorizado: (c.cedulasAutorizado || []).concat([nueva]) }, null, 'Cédula cargada');
+  if (val('ca_vence')) nueva.vence = val('ca_vence');
+  await guardarCedulas(carId, (auto, foto) => (repetida(auto) ? null : (auto.cedulasAutorizado || []).concat([foto ? Object.assign(nueva, { foto }) : nueva])), 'Cédula cargada');
+}
+export async function guardarEdicionCedula(carId, cid) {
+  const vence = val('ca_vence'), numero = val('ca_numero');
+  await guardarCedulas(carId, (auto, foto) => {
+    const L = auto.cedulasAutorizado || [];
+    if (!L.some(x => x.id === cid)) { toast('No se encontró la cédula', 'error'); return null; }
+    return L.map(x => {
+      if (x.id !== cid) return x;
+      const o = Object.assign({}, x, { numero }, foto ? { foto } : {});
+      if (vence) o.vence = vence; else delete o.vence;
+      return o;
+    });
+  }, 'Cédula actualizada');
 }
 export async function bajaCedula(carId, cid) {
   const c = carDe(carId); if (!c) return;
   await guardarYVolver(c, { cedulasAutorizado: (c.cedulasAutorizado || []).map(x => (x.id === cid ? Object.assign({}, x, { baja: iso(today()) }) : x)) }, null, 'Cédula dada de baja');
 }
 
-/* ---------- Turno de VTV ---------- */
+/* ---------- Turno de VTV, resultado e historial ---------- */
 const LINKS_VTV = [['Provincia de Bs. As.', 'https://www.google.com/search?q=sacar+turno+VTV+provincia+de+buenos+aires'], ['CABA', 'https://www.google.com/search?q=sacar+turno+VTV+CABA']];
 export function seccionVtv(c) {
   const t = c.vtvTurno;
@@ -82,7 +147,15 @@ export function seccionVtv(c) {
   return '<div class="card" style="margin-bottom:12px"><div class="row between"><b>Turno de VTV</b>' + (t && t.fecha ? badge(t.fecha >= iso(today()) ? 'info' : 'mute', fdate(t.fecha) + (t.hora ? ' ' + t.hora : '')) : '<span class="small muted">sin turno</span>') + '</div>' +
     (t && t.lugar ? '<div class="small muted">' + esc(t.lugar) + '</div>' : '') +
     '<div class="row" style="margin-top:8px;flex-wrap:wrap">' + links.map(([l, u]) => '<a class="btn sec sm" target="_blank" rel="noopener" href="' + esc(u) + '">' + esc(l) + '</a>').join('') +
-    '<button class="btn sec sm" onclick="vtvTurnoForm(\'' + c.id + '\')">' + (t && t.fecha ? 'Cambiar turno' : 'Anotar turno') + '</button></div></div>';
+    '<button class="btn sec sm" onclick="vtvTurnoForm(\'' + c.id + '\')">' + (t && t.fecha ? 'Cambiar turno' : 'Anotar turno') + '</button>' +
+    (esSoloLectura() ? '' : '<button type="button" class="btn sec sm" onclick="vtvResultadoForm(\'' + c.id + '\')">Anotar resultado</button>') + '</div>' + historialVtvHtml(c) + '</div>';
+}
+function historialVtvHtml(c) {
+  const L = historialVtv(c);
+  return L.length ? '<div class="small" style="margin-top:10px"><b>Historial</b></div>' + L.map(x => '<div class="vtv-hist" style="padding:6px 0"><div class="row between"><span>' + fdate(x.fecha) + (x.hora ? ' ' + esc(x.hora) : '') + '</span>' + badge(...estadoVtv(x)) + '</div>' +
+    [x.lugar, x.fechaResultado && x.fechaResultado !== x.fecha ? 'Resultado del ' + fdate(x.fechaResultado) : '', x.nota].filter(Boolean).map(y => '<div class="small muted" style="overflow-wrap:anywhere">' + esc(y) + '</div>').join('') +
+    '<div class="row" style="margin-top:4px;gap:6px;flex-wrap:wrap">' + verAdjunto(c, x.comprobante, 'vtv', 'Ver comprobante') +
+    (esSoloLectura() ? '' : '<button type="button" class="btn sec sm" onclick="vtvResultadoForm(\'' + c.id + '\',\'' + x.id + '\')">' + (!x.resultado ? 'Anotar resultado' : x.comprobante ? 'Editar' : 'Editar o agregar comprobante') + '</button>') + '</div></div>').join('') : '';
 }
 export function vtvTurnoForm(carId) {
   const c = carDe(carId); if (!c) return;
@@ -98,9 +171,39 @@ export async function guardarVtvTurno(carId) {
   const c = carDe(carId); if (!c) return;
   const fecha = val('vt_fecha');
   if (!fecha) { toast('Poné la fecha del turno'); return; }
-  await guardarYVolver(c, { vtvTurno: { fecha, hora: val('vt_hora'), lugar: val('vt_lugar') } }, null, 'Turno anotado');
+  const patch = cambioDeTurnoVtv(c, { fecha, hora: val('vt_hora'), lugar: val('vt_lugar') });
+  await guardarYVolver(c, patch, null, patch.vtvHistorial ? 'Turno anotado. El anterior quedó en el historial' : 'Turno anotado');
 }
-export async function borrarVtvTurno(carId) { const c = carDe(carId); if (c) await guardarYVolver(c, { vtvTurno: null }, null, 'Turno borrado'); }
+export async function borrarVtvTurno(carId) { const c = carDe(carId); if (c) await guardarYVolver(c, borradoDeTurnoVtv(c), null, 'Turno borrado. Queda en el historial'); }
+// Sin `hid`: el resultado del turno actual o de una revisión sin turno. Con `hid`: completar o corregir un renglón del historial.
+export function vtvResultadoForm(carId, hid) {
+  const c = carDe(carId); if (!c) return;
+  const x = hid ? (c.vtvHistorial || []).find(y => y.id === hid) : {}; if (!x) return;
+  const hoy = iso(today()), t = hid ? x : c.vtvTurno, pasado = t && t.fecha && t.fecha <= hoy;
+  openModal('<h3>Resultado de la VTV · ' + esc(c.patente) + '</h3>' +
+    '<div class="small muted" style="margin-bottom:10px">' + (pasado ? 'Turno del ' + fdate(t.fecha) + (t.hora ? ' ' + esc(t.hora) : '') + (t.lugar ? ' · ' + esc(t.lugar) : '') + '. ' : !hid && t && t.fecha ? 'El turno del ' + fdate(t.fecha) + ' todavía no pasó y queda como está: esto se anota como otra revisión. ' : '') + 'Queda en el historial de la ficha del auto.</div>' +
+    '<div class="two"><label class="f"><span>Resultado</span><select id="vr_resultado" onchange="document.getElementById(\'vr_aprobada\').style.display=this.value===\'aprobada\'?\'\':\'none\'"><option value="">Elegí…</option>' +
+    RESULTADOS_VTV.map(([k, l]) => '<option value="' + k + '"' + (x.resultado === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+    '<label class="f"><span>Fecha de la revisión</span><input id="vr_fecha" type="date" max="' + hoy + '" value="' + esc(x.fechaResultado || (pasado ? t.fecha : hoy)) + '"></label></div>' +
+    '<div id="vr_aprobada"' + (x.resultado === 'aprobada' ? '' : ' style="display:none"') + '><label class="f"><span>Nuevo vencimiento de la VTV <small>opcional</small></span><input id="vr_vence" type="date"></label>' +
+    '<div class="small muted" style="margin:-6px 0 10px">' + (c.vtv ? 'Hoy figura que vence el ' + fdate(c.vtv) + '.' : 'No hay vencimiento cargado.') + ' Si lo dejás vacío, no cambia.</div></div>' +
+    '<label class="f"><span>Nota <small>opcional</small></span><input id="vr_nota" value="' + esc(x.nota || '') + '" placeholder="ej: hay que cambiar una óptica y volver"></label>' +
+    (x.comprobante ? '<div style="margin-bottom:6px">' + verAdjunto(c, x.comprobante, 'vtv', 'Ver comprobante') + '</div>' : '') + campoAdjunto('vr_foto', x.comprobante ? 'Cambiar el comprobante' : 'Foto o PDF del comprobante u oblea (opcional)') +
+    '<div class="row"><button class="btn grow" id="vr_btn" onclick="guardarVtvResultado(\'' + c.id + '\',\'' + esc(hid || '') + '\')">Guardar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>');
+}
+export async function guardarVtvResultado(carId, hid) {
+  const resultado = val('vr_resultado'), fechaResultado = val('vr_fecha'), vence = resultado === 'aprobada' ? val('vr_vence') : '';
+  if (!resultado) { toast('Elegí el resultado', 'error'); return; }
+  if (!fechaResultado) { toast('Poné la fecha de la revisión', 'error'); return; }
+  if (fechaResultado > iso(today())) { toast('La fecha de la revisión no puede ser futura', 'error'); return; }
+  if (vence && vence <= fechaResultado) { toast('El nuevo vencimiento tiene que ser posterior a la revisión', 'error'); return; }
+  const datos = { resultado, fechaResultado, nota: val('vr_nota') };
+  await guardarConFoto('vr', carId, (auto, foto) => {
+    const patch = anotarResultadoVtv(auto, hid, foto ? Object.assign({}, datos, { comprobante: foto }) : datos, vence);
+    if (!patch) toast('No se encontró ese turno en el historial', 'error');
+    return patch;
+  }, vence ? 'Resultado anotado y vencimiento actualizado' : 'Resultado anotado', ', pero el comprobante no se pudo subir. Agregalo después desde el historial de la VTV.');
+}
 
 /* ---------- Batería ---------- */
 export function seccionBateria(c) {
@@ -305,7 +408,7 @@ export function completarAuto(ex, o) {
     const ult = H[H.length - 1];
     o.valorMercadoHist = ult && ult.fecha === hoy ? H.slice(0, -1).concat([{ fecha: hoy, valor: vAhora }]) : H.concat([{ fecha: hoy, valor: vAhora }]);
   }
-  // Si se renovó la VTV, el turno ya pasó
-  if (ex && o.vtv && o.vtv !== ex.vtv && o.vtvTurno && o.vtvTurno.fecha && o.vtvTurno.fecha <= hoy) o.vtvTurno = null;
+  // Si se renovó la VTV, el turno ya pasó: queda en el historial
+  if (ex && o.vtv && o.vtv !== ex.vtv && o.vtvTurno && o.vtvTurno.fecha && o.vtvTurno.fecha <= hoy) { o.vtvHistorial = historialConTurno(o); o.vtvTurno = null; }
   return o;
 }

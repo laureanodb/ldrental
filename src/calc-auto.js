@@ -1,9 +1,10 @@
 // Cálculos de la ficha del auto: papeles, cédulas de autorizado, cubiertas,
 // batería, turno de VTV, valor de mercado y "auto problema". Sin DOM.
 import { S } from './state.js';
-import { today, iso, parse, days, fdate } from './utils.js';
+import { today, iso, parse, days, fdate, uid } from './utils.js';
 import { isSnoozed } from './snooze.js';
 import { de, enPasada } from './memo.js';
+import { vs } from './calc.js';
 
 const hoyIso = () => iso(today());
 const diasHasta = f => (f ? days(today(), parse(f)) : null);
@@ -20,6 +21,11 @@ function estadoFecha(f) {
   if (d == null) return null;
   return d < 0 ? 'bad' : d <= 30 ? 'warn' : 'ok';
 }
+// Los dos papeles de un auto a GNC: [campo, nombre en "Papeles", nombre del dato para cargarlo (ver completar-dato.js)].
+const PAPELES_GNC = [['gncOblea', 'Oblea de GNC', 'Vencimiento de la oblea de GNC'], ['gncHidraulica', 'Prueba hidráulica de GNC', 'Vencimiento de la prueba hidráulica']];
+const esGnc = c => c.combustible === 'gnc';
+// Qué fechas de GNC le faltan a un auto (vacío si no es a GNC o si tiene las dos).
+export const gncSinFecha = c => (esGnc(c) ? PAPELES_GNC.filter(([k]) => !c[k]).map(x => x[2]) : []);
 export function papelesAuto(c) {
   const L = [];
   const add = (label, estado, detalle) => L.push({ label, estado, detalle });
@@ -37,14 +43,14 @@ export function papelesAuto(c) {
     const e = estadoFecha(c.vtv);
     add('VTV', !c.vtv ? 'warn' : e, !c.vtv ? 'sin vencimiento cargado' : e === 'bad' ? 'vencida' : 'vence ' + fdate(c.vtv) + (c.vtvTurno && c.vtvTurno.fecha ? ' · turno ' + fdate(c.vtvTurno.fecha) : ''));
   }
-  if (c.combustible === 'gnc') {
-    const e = estadoFecha(c.gncOblea);
-    add('Oblea de GNC', !c.gncOblea ? 'warn' : e, !c.gncOblea ? 'sin vencimiento cargado' : e === 'bad' ? 'vencida' : 'vence ' + fdate(c.gncOblea));
-  }
+  if (esGnc(c)) PAPELES_GNC.forEach(([k, label]) => {
+    const e = estadoFecha(c[k]);
+    add(label, !c[k] ? 'warn' : e, !c[k] ? 'sin vencimiento cargado' : e === 'bad' ? 'vencida' : 'vence ' + fdate(c[k]));
+  });
   if (c.impuesto) { const e = estadoFecha(c.impuesto); add('Impuesto automotor', e, e === 'bad' ? 'vencido' : 'vence ' + fdate(c.impuesto)); }
   if (c.choferId && esContrato(c)) {
-    const ok = cedulaActiva(c, c.choferId);
-    add('Cédula de autorizado', ok ? 'ok' : 'warn', ok ? nombreChofer(c.choferId) : 'falta la de ' + nombreChofer(c.choferId));
+    const x = cedulaDe(c, c.choferId), v = x && vencimientoCedula(x);
+    add('Cédula de autorizado', !x ? 'warn' : v ? v[0] : 'ok', !x ? 'falta la de ' + nombreChofer(c.choferId) : nombreChofer(c.choferId) + (v ? ' · ' + v[1].toLowerCase() : ''));
   }
   return L;
 }
@@ -55,7 +61,25 @@ export function papelesResumen(c) {
 
 /* ---------- Cédulas de autorizado a conducir ---------- */
 export const cedulasActivas = c => (c.cedulasAutorizado || []).filter(x => !x.baja);
-export const cedulaActiva = (c, choferId) => cedulasActivas(c).some(x => x.choferId === choferId);
+export const cedulaDe = (c, choferId) => cedulasActivas(c).find(x => x.choferId === choferId);
+export const cedulaActiva = (c, choferId) => Boolean(cedulaDe(c, choferId));
+// [color, texto] si la fecha de la cédula necesita atención (vencida, o vence en 30 días o menos); si no, null.
+export function vencimientoCedula(x) {
+  const s = vs(x.vence);
+  if (!s) return null;
+  return s.dudosa ? ['warn', 'Fecha dudosa'] : s.d < 0 ? ['bad', 'Vencida'] : s.d <= 30 ? ['warn', 'Por vencer'] : null;
+}
+// Cómo está una cédula, en etiquetas [color, texto]. Puede tener más de una (vencida y de alguien que ya no maneja el auto).
+export function estadosCedula(c, x) {
+  if (x.baja) return [['mute', 'Dada de baja']];
+  const L = [vencimientoCedula(x), x.choferId && x.choferId !== c.choferId ? ['warn', 'Ya no maneja'] : null].filter(Boolean);
+  return L.length ? L : [['ok', 'Activa']];
+}
+// Las cédulas de un chofer en todos los autos: primero las activas y, dentro de cada grupo, la más nueva.
+export function cedulasDeChofer(driverId) {
+  return S.cars.flatMap(c => (c.cedulasAutorizado || []).filter(x => x.choferId === driverId).map(cedula => ({ car: c, cedula })))
+    .sort((a, b) => (a.cedula.baja ? 1 : 0) - (b.cedula.baja ? 1 : 0) || String(b.cedula.alta || '').localeCompare(String(a.cedula.alta || '')));
+}
 function desdeAsignacion(c) {
   const h = (c.historialChoferes || []).slice().reverse().find(x => x.choferId === c.choferId && !x.hasta);
   return h ? h.desde : c.inicio;
@@ -142,6 +166,9 @@ export function alertasAuto() {
     // Cédula de autorizado
     cedulasActivas(c).forEach(x => {
       if (x.choferId && x.choferId !== c.choferId) push(c, 'car:' + c.id + ':cedulabaja:' + x.id, 'Dar de baja la cédula de autorizado', 'warn', nombreChofer(x.choferId) + ' ya no maneja este auto', 5);
+      // Vencimiento: los mismos días de aviso y colores que los demás papeles. Sin fecha cargada no avisa.
+      const v = vs(x.vence), key = 'car:' + c.id + ':cedulavence:' + x.id;
+      if (v && !isSnoozed(key)) out.push(Object.assign({ who: c.patente || 'Auto sin patente', sub: 'Cédula de autorizado · ' + (x.choferId ? nombreChofer(x.choferId) : x.nombre || 'Sin nombre'), kind: 'car', id: c.id, key }, v));
     });
     if (c.choferId && esContrato(c) && !cedulaActiva(c, c.choferId)) {
       const desde = desdeAsignacion(c);
@@ -181,6 +208,52 @@ export function alertasAuto() {
   }
   return out;
 }
+/* ---------- Historial de la VTV (c.vtvHistorial) ---------- */
+// Cada renglón: { id, fecha, hora, lugar } del turno (sin turno: la fecha de la revisión) y, si se anotó,
+// { resultado, fechaResultado, nota, comprobante }. `cancelado`: se borró el turno antes de que pasara.
+export const RESULTADOS_VTV = [['aprobada', 'Aprobada', 'ok'], ['rechazada', 'Rechazada', 'bad'], ['condicional', 'Condicional', 'warn']];
+// Cómo quedó un renglón, como etiqueta [color, texto].
+export function estadoVtv(x) {
+  const r = RESULTADOS_VTV.find(y => y[0] === x.resultado);
+  return r ? [r[2], r[1]] : ['mute', x.cancelado ? 'Cancelado' : 'Sin resultado anotado'];
+}
+const fechaVtv = x => String(x.fechaResultado || x.fecha || '');
+// Del más nuevo al más viejo (con la misma fecha, primero lo último que se cargó).
+export const historialVtv = c => (c.vtvHistorial || []).slice().reverse().sort((a, b) => fechaVtv(b).localeCompare(fechaVtv(a)));
+// El historial con el turno actual agregado. Si no hay turno, queda como estaba.
+export function historialConTurno(c, extra) {
+  const t = c.vtvTurno, H = c.vtvHistorial || [];
+  return t && t.fecha ? H.concat([Object.assign({ id: uid(), fecha: t.fecha, hora: t.hora || '', lugar: t.lugar || '' }, extra)]) : H;
+}
+// Qué cambia en el auto al poner otro turno. Si el que había es de hoy o de antes y cambia la fecha, pasa al historial;
+// con la misma fecha es una corrección de la hora o el lugar del mismo turno.
+export function cambioDeTurnoVtv(c, turno) {
+  const t = c.vtvTurno, pasa = t && t.fecha && t.fecha <= hoyIso() && t.fecha !== turno.fecha;
+  return pasa ? { vtvTurno: turno, vtvHistorial: historialConTurno(c) } : { vtvTurno: turno };
+}
+// Borrar nunca pierde el turno: pasa al historial, como cancelado si todavía no había pasado.
+export const borradoDeTurnoVtv = c => ({ vtvTurno: null, vtvHistorial: historialConTurno(c, c.vtvTurno && c.vtvTurno.fecha >= hoyIso() ? { cancelado: true } : {}) });
+// El resultado de una revisión es del turno actual si el turno era para ese día o antes.
+const esDelTurno = (c, fecha) => Boolean(c.vtvTurno && c.vtvTurno.fecha && c.vtvTurno.fecha <= fecha);
+// Qué cambia al anotar un resultado { resultado, fechaResultado, nota, comprobante? }. Con `hid` se completa ese renglón del
+// historial (null si ya no está). Sin `hid` es del turno actual o, si no corresponde a ese turno, una revisión aparte.
+// `vence` es el nuevo vencimiento que escribió la persona: sin eso, c.vtv no se toca.
+export function anotarResultadoVtv(c, hid, datos, vence) {
+  const H = c.vtvHistorial || [], patch = {};
+  if (hid) {
+    if (!H.some(x => x.id === hid)) return null;
+    patch.vtvHistorial = H.map(x => { if (x.id !== hid) return x; const o = Object.assign({}, x, datos); delete o.cancelado; return o; });
+  } else if (esDelTurno(c, datos.fechaResultado)) {
+    patch.vtvHistorial = historialConTurno(c, datos); patch.vtvTurno = null;
+  } else patch.vtvHistorial = H.concat([Object.assign({ id: uid(), fecha: datos.fechaResultado, hora: '', lugar: '' }, datos)]);
+  if (datos.resultado === 'aprobada' && vence && vence !== c.vtv) {
+    patch.vtv = vence;
+    // Igual que en la ficha: el cambio de un vencimiento queda en su historial.
+    patch.vencHistorial = (c.vencHistorial || []).concat([{ tipo: 'vtv', fechaAnterior: c.vtv || '', fechaNueva: vence, cambiado: hoyIso() }]);
+  }
+  return patch;
+}
+
 // Texto extra para el aviso de vencimiento de la VTV.
 export function textoTurnoVtv(c) {
   const t = c.vtvTurno && c.vtvTurno.fecha;

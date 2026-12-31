@@ -4,6 +4,7 @@ import { save } from '../data.js';
 import { carById, driverName, plate } from '../calc.js';
 import { openModal, toast } from '../modal.js';
 import { carForm } from './car.js';
+import { cajaLicencia } from './aviso-licencia.js';
 
 export function reemplazoTemporalForm(carId) {
   const c = carById(carId);
@@ -13,6 +14,7 @@ export function reemplazoTemporalForm(carId) {
   if (!disponibles.length) { toast('No hay autos disponibles para asignar como reemplazo'); return; }
   const h = '<h3>Auto de reemplazo temporal</h3>' +
   '<div class="small muted" style="margin-bottom:10px">' + esc(driverName(c.choferId)) + ' va a manejar este auto mientras ' + plate(c.patente) + ' está en el taller.</div>' +
+  cajaLicencia('rt_chofer', c.choferId) +
   '<label class="f"><span>Auto disponible</span><select id="rt_auto"><option value="">Elegir auto…</option>' +
   disponibles.map(x => '<option value="' + x.id + '">' + esc(x.patente) + '</option>').join('') + '</select></label>' +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="saveReemplazoTemporal(\'' + c.id + '\')">Asignar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';

@@ -31,6 +31,7 @@ import { esComprador } from '../personas.js';
 import { autosQueTuvoHtml } from './asignaciones-ui.js';
 import { depositosPorContratoHtml } from './depositos-contrato-ui.js';
 import { selectorTipoPersona } from './personas-ui.js';
+import { cedulasDeChoferHtml } from './auto-extra.js';
 import { botonHistorialCambios } from './historial-cambios-ui.js';
 
 function telRow(t) {
@@ -151,6 +152,7 @@ export function driverForm(id) {
   '<button class="btn sec sm" style="margin-bottom:14px" onclick="addTelRow()">+ Agregar teléfono</button></div></details>' +
   grupo('chofer', 'papeles', 'Papeles y onboarding', 'papeles ' + DOCS.filter(x => d.docs && d.docs[x[0]]).length + '/' + DOCS.length + ' · onboarding ' + ONBOARDING_ITEMS.filter(x => d.onboarding && d.onboarding[x[0]]).length + '/' + ONBOARDING_ITEMS.length, ('<div class="sec-t">Documentación entregada</div>' + DOCS.map(x => '<label class="chk"><input type="checkbox" id="dc_' + x[0] + '"' + (d.docs && d.docs[x[0]] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('') +
   '<div class="sec-t">Checklist de onboarding</div>' + ONBOARDING_ITEMS.map(x => '<label class="chk"><input type="checkbox" id="ob_' + x[0] + '"' + (d.onboarding && d.onboarding[x[0]] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('')), !ex) +
+  (ex ? cedulasDeChoferHtml(d.id) : '') +
   '<div class="sec-t">Archivos</div><div id="files"></div><div id="fstatus" class="small" style="margin:-4px 0 12px;overflow-wrap:anywhere"></div>' +
   '<label class="f" style="margin-top:14px"><span>Notas</span><textarea id="d_notas">' + esc(d.notas) + '</textarea></label>';
 

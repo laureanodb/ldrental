@@ -112,7 +112,9 @@ describe('la lista junta todo, sin repetir ni perder nada', () => {
       else if (n === 'Inicio del contrato' && c.choferId) { expect(veces).toBe(0); expect(dichos(c.id)).toContain('contrato sin fecha de inicio'); }
       else expect([c.id, n, veces]).toEqual([c.id, n, 1]);
     }));
-    S.drivers.filter(d => !d.inactivo).forEach(d => expect(enFicha(d.id)).toEqual(faltan(camposChofer(d))));
+    // La licencia va en su propio tema (la copia se llama "Foto de la licencia"): entre los dos avisos está todo, una sola vez.
+    const nombre = n => (n === 'Licencia (copia)' ? 'Foto de la licencia' : n);
+    S.drivers.filter(d => !d.inactivo).forEach(d => expect(enFicha(d.id).sort()).toEqual(faltan(camposChofer(d)).map(nombre).sort()));
     expect(enFicha('ina')).toEqual([]); expect(enFicha('v')).toEqual([]);
   });
   it('trae todo lo de Revisar tramos y Revisar depósitos, también lo que Revisar datos deja afuera', () => {
@@ -263,7 +265,7 @@ describe('cómo se llega', () => {
     expect(h).toContain("goMas('paracorregir')"); expect(h).not.toContain("goMas('saluddatos')");
   });
   it('si solo faltan datos sueltos de las fichas, el Panel no muestra la fila (igual que antes)', () => {
-    poner({ drivers: [{ id: 'ana', nombre: 'Ana' }] });
+    poner({ drivers: [{ id: 'ana', nombre: 'Ana', licVenc: '2028-01-01', docs: { lic: 'lic.jpg' } }] });
     expect(listaParaCorregir()).toHaveLength(1);
     expect(resumenParaCorregir()).toBeNull();
     expect(viewPanel()).not.toContain('Para completar');
@@ -284,7 +286,7 @@ describe('permisos', () => {
     poner(flota());
     ['supervisor', 'lectura'].forEach(rol => {
       const { L, d } = ve(rol);
-      expect(new Set(L.map(x => x.tipo))).toEqual(new Set(['faltaplata', 'sinseguro', 'fichas']));
+      expect(new Set(L.map(x => x.tipo))).toEqual(new Set(['faltaplata', 'sinseguro', 'licencia', 'fichas']));
       // Como no ven el aviso de contrato incompleto, el dato que falta aparece con los de la ficha.
       expect(L.find(x => x.id === 'c' && x.tipo === 'faltaplata').detalle).toContain('Chofer');
       // El supervisor ve las finanzas y edita autos: además puede abrir la carga guiada.

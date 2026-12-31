@@ -12,6 +12,7 @@ import { completarDato, cerrarCompletarDato, guardarDatoFaltante, subirPapelFalt
 import { recordarGrupo, abrirGrupos } from './forms/grupos.js';
 import { marcarAjustesCambiados } from './ajustes-cambios.js';
 import { toggleDesliza } from './desliza.js';
+import { avisarLicencia } from './forms/aviso-licencia.js';
 import { nuevoChoferDesde, crearChoferRapido, cerrarChoferRapido } from './forms/chofer-rapido.js';
 import { cerrarYAsignarForm, confirmarCerrarYAsignar } from './forms/asignaciones-ui.js';
 import { historialCambiosView } from './forms/historial-cambios-ui.js';
@@ -20,7 +21,7 @@ import { historialImportarView, confirmarPrepararAsignaciones, bajarPlantillaHis
 import { revisarTramosView, corregirTramoForm, confirmarRevisionTramo } from './forms/revisar-tramos-ui.js';
 import { editarDepositoAcordadoForm, guardarDepositoAcordado, imputarDepositoForm, previewImputarDeposito, confirmarImputarDeposito, deshacerImputarDeposito, revisarDepositosView, confirmarRevisionDeposito } from './forms/depositos-contrato-ui.js';
 import { cambiarTipoPersona, mostrarCasillaComprador, reclasificarCompradoresView, aplicarReclasificacionCompradores } from './forms/personas-ui.js';
-import { cedulaForm, guardarCedula, bajaCedula, vtvTurnoForm, guardarVtvTurno, borrarVtvTurno, medicionBateriaForm, guardarMedicionBateria, estimarCubiertaIA, valoresMercadoView, guardarValoresMercado, codigoFallaForm, onCodigoFalla, guardarCodigoFalla, resolverCodigoFalla, leerOBD, ejecutarLecturaOBD } from './forms/auto-extra.js';
+import { cedulaForm, guardarCedula, editarCedulaForm, guardarEdicionCedula, bajaCedula, vtvTurnoForm, guardarVtvTurno, borrarVtvTurno, vtvResultadoForm, guardarVtvResultado, medicionBateriaForm, guardarMedicionBateria, estimarCubiertaIA, valoresMercadoView, guardarValoresMercado, codigoFallaForm, onCodigoFalla, guardarCodigoFalla, resolverCodigoFalla, leerOBD, ejecutarLecturaOBD } from './forms/auto-extra.js';
 import { nuevaOTForm, crearOT, otForm, guardarDatosOT, agregarTareaOT, sumarChecklistOT, toggleTareaOT, agregarRepuestoOT, quitarRepuestoOT, agregarHorasOT, quitarHorasOT, valorHoraForm, guardarValorHora, subirFotoOT, cerrarOTForm, cerrarOT, cancelarOT, ordenesView, atenderOpinionOT, reabrirOT, borrarOT } from './forms/ordenes.js';
 import { onChecklistOT, checklistsTrabajoView, agregarChecklistTrabajo, guardarChecklistsTrabajo } from './forms/checklists.js';
 import { aprobacionesView, guardarUmbralAprobacion, aprobarPendiente, rechazarPendiente, bitacoraView, decisionForm, guardarDecision, borrarDecision, metasForm, guardarMetas } from './forms/control.js';
@@ -136,9 +137,9 @@ Object.assign(window, { cargaGuiadaForm, previsualizarCarga, guardarCargaGuiada,
   ui, go, verPestanaReportes, render, renderList, sincronizarAhora: flushQueue,
   doLogin, logout, activarBiometria, desactivarBiometria, loginConBiometria,
   valorSemanalForm, guardarValorSemanal, volverDeValorSemanal, actualizarTarifaForm, guardarTarifa, quitarTarifa,
-  completarDato, cerrarCompletarDato, guardarDatoFaltante, subirPapelFaltante, agregarCostoExtra, quitarCostoExtra,
+  avisarLicencia, completarDato, cerrarCompletarDato, guardarDatoFaltante, subirPapelFaltante, agregarCostoExtra, quitarCostoExtra,
   carForm, onTipo, autoCuota, saveCar, delCar, toggleVendido, sugerirAjusteInflacion, sacarDeTaller, setTabAuto, venderAutoForm, confirmarVenta, cronogramaCuotasForm, accesorioForm, saveAccesorio, delAccesorio, qrAutoForm, toggleFavoritoAuto, simularAumentoForm, calcularSimulacionAumento,
-  cedulaForm, guardarCedula, bajaCedula, vtvTurnoForm, guardarVtvTurno, borrarVtvTurno, medicionBateriaForm, guardarMedicionBateria, estimarCubiertaIA, valoresMercadoView, guardarValoresMercado, codigoFallaForm, onCodigoFalla, guardarCodigoFalla, resolverCodigoFalla, leerOBD, ejecutarLecturaOBD,
+  cedulaForm, guardarCedula, editarCedulaForm, guardarEdicionCedula, bajaCedula, vtvTurnoForm, guardarVtvTurno, borrarVtvTurno, vtvResultadoForm, guardarVtvResultado, medicionBateriaForm, guardarMedicionBateria, estimarCubiertaIA, valoresMercadoView, guardarValoresMercado, codigoFallaForm, onCodigoFalla, guardarCodigoFalla, resolverCodigoFalla, leerOBD, ejecutarLecturaOBD,
   nuevaOTForm, crearOT, otForm, guardarDatosOT, agregarTareaOT, sumarChecklistOT, onChecklistOT, checklistsTrabajoView, agregarChecklistTrabajo, guardarChecklistsTrabajo, toggleTareaOT, agregarRepuestoOT, quitarRepuestoOT, agregarHorasOT, quitarHorasOT, valorHoraForm, guardarValorHora, subirFotoOT, cerrarOTForm, cerrarOT, cancelarOT, ordenesView, marcarEnTaller,
   aprobacionesView, guardarUmbralAprobacion, aprobarPendiente, rechazarPendiente, bitacoraView, decisionForm, guardarDecision, borrarDecision, metasForm, guardarMetas,
   turnoServiceForm, responderTurno, auxilioView, atenderAuxilio, aprobarCambiosDatos, rechazarCambiosDatos, atenderOpinionOT, reabrirOT, borrarOT,

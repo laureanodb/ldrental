@@ -31,7 +31,7 @@ function datosEjemplo() {
   ];
   const auto = (id, patente, marca, modelo, anio, color, tipo, choferId, monto, inicioDias, km, extra) => Object.assign({
     id, patente, marca, modelo, anio, color, tipo, choferId: choferId || '', monto: monto || 0, inicio: choferId ? haceDias(inicioDias) : '', km,
-    vtv: enDias(120), seguro: enDias(40), impuesto: enDias(75), cedula: enDias(700), gncOblea: enDias(150), gncHidraulica: enDias(500), habilitacion: enDias(300), combustible: 'GNC',
+    vtv: enDias(120), seguro: enDias(40), impuesto: enDias(75), cedula: enDias(700), gncOblea: enDias(150), gncHidraulica: enDias(500), habilitacion: enDias(300), combustible: 'gnc',
   }, extra || {});
   const cars = [
     auto('pc1', 'AE 123 BC', 'Fiat', 'Cronos', 2022, 'Blanco', 'alquiler', 'pd1', 300000, 63, 84500),

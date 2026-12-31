@@ -12,6 +12,7 @@ import { cerrarYGuardar, textoSaldoPasado, unaALaVez } from '../cierre.js';
 import { abrirContratoAlquiler, errorInicioNuevo } from '../../supabase/functions/_shared/cierre-contrato.js';
 import { OPCION_NUEVO_CHOFER } from './chofer-rapido.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
+import { cajaLicencia } from './aviso-licencia.js';
 import { htmlDepositoTramo } from './depositos-contrato-ui.js';
 import { estadoDepositoTramo, textoEstadoDeposito } from '../depositos-contrato.js';
 
@@ -77,7 +78,8 @@ export function cerrarYAsignarForm(carId) {
     (s.alquiler > 0 ? '<label class="chk"><input type="checkbox" id="cya_pasar" checked><span>Pasar el alquiler adeudado (' + money(s.alquiler) + ') a "Cuotas / otras deudas" del chofer, para que no se pierda al cerrar el contrato</span></label>' : '') +
     '<label class="f"><span>Fecha de fin de ' + esc(driverName(c.choferId)) + '</span><input id="cya_fin" type="date" value="' + hoy + '"></label>' +
     '<div class="sec-t">Chofer nuevo</div>' +
-    '<label class="f"><span>Chofer</span><select id="cya_chofer" data-prev="" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value"><option value="">Sin chofer (queda Disponible)</option>' + OPCION_NUEVO_CHOFER + choferes.map(d => '<option value="' + d.id + '">' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
+    '<label class="f"><span>Chofer</span><select id="cya_chofer" data-prev="" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;avisarLicencia(this)"><option value="">Sin chofer (queda Disponible)</option>' + OPCION_NUEVO_CHOFER + choferes.map(d => '<option value="' + d.id + '">' + esc(d.nombre) + '</option>').join('') + '</select></label>' +
+    cajaLicencia('cya_chofer') +
     '<div class="two"><label class="f"><span>Inicio</span><input id="cya_inicio" type="date" value="' + hoy + '"></label>' +
     '<label class="f"><span>Tarifa semanal ($)</span><input id="cya_tarifa" inputmode="decimal" value="' + esc(c.monto || c.valorSemanal || '') + '"></label></div>' +
     '<div class="two"><label class="f"><span>Depósito acordado <small>opcional</small></span><input id="cya_deposito_acordado" inputmode="decimal" placeholder="0"></label>' +
