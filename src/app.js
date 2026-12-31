@@ -12,6 +12,7 @@ import { completarDato, cerrarCompletarDato, guardarDatoFaltante, subirPapelFalt
 import { recordarGrupo, abrirGrupos } from './forms/grupos.js';
 import { marcarAjustesCambiados } from './ajustes-cambios.js';
 import { toggleDesliza } from './desliza.js';
+import { avisarLicencia } from './forms/aviso-licencia.js';
 import { nuevoChoferDesde, crearChoferRapido, cerrarChoferRapido } from './forms/chofer-rapido.js';
 import { cerrarYAsignarForm, confirmarCerrarYAsignar } from './forms/asignaciones-ui.js';
 import { historialCambiosView } from './forms/historial-cambios-ui.js';
@@ -136,7 +137,7 @@ Object.assign(window, { cargaGuiadaForm, previsualizarCarga, guardarCargaGuiada,
   ui, go, verPestanaReportes, render, renderList, sincronizarAhora: flushQueue,
   doLogin, logout, activarBiometria, desactivarBiometria, loginConBiometria,
   valorSemanalForm, guardarValorSemanal, volverDeValorSemanal, actualizarTarifaForm, guardarTarifa, quitarTarifa,
-  completarDato, cerrarCompletarDato, guardarDatoFaltante, subirPapelFaltante, agregarCostoExtra, quitarCostoExtra,
+  avisarLicencia, completarDato, cerrarCompletarDato, guardarDatoFaltante, subirPapelFaltante, agregarCostoExtra, quitarCostoExtra,
   carForm, onTipo, autoCuota, saveCar, delCar, toggleVendido, sugerirAjusteInflacion, sacarDeTaller, setTabAuto, venderAutoForm, confirmarVenta, cronogramaCuotasForm, accesorioForm, saveAccesorio, delAccesorio, qrAutoForm, toggleFavoritoAuto, simularAumentoForm, calcularSimulacionAumento,
   cedulaForm, guardarCedula, editarCedulaForm, guardarEdicionCedula, bajaCedula, vtvTurnoForm, guardarVtvTurno, borrarVtvTurno, vtvResultadoForm, guardarVtvResultado, medicionBateriaForm, guardarMedicionBateria, estimarCubiertaIA, valoresMercadoView, guardarValoresMercado, codigoFallaForm, onCodigoFalla, guardarCodigoFalla, resolverCodigoFalla, leerOBD, ejecutarLecturaOBD,
   nuevaOTForm, crearOT, otForm, guardarDatosOT, agregarTareaOT, sumarChecklistOT, onChecklistOT, checklistsTrabajoView, agregarChecklistTrabajo, guardarChecklistsTrabajo, toggleTareaOT, agregarRepuestoOT, quitarRepuestoOT, agregarHorasOT, quitarHorasOT, valorHoraForm, guardarValorHora, subirFotoOT, cerrarOTForm, cerrarOT, cancelarOT, ordenesView, marcarEnTaller,

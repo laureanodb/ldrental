@@ -54,6 +54,7 @@ import { historialChoferesHtml } from './asignaciones-ui.js';
 import { aplicarDepositoAcordadoActivo, montoAcordadoTramo } from '../depositos-contrato.js';
 import { desgloseCobradoPorChofer } from '../asignaciones.js';
 import { historialConCambio, desdeReal, reanclarTarifas } from '../tramos.js';
+import { cajaLicencia } from './aviso-licencia.js';
 import { cerrarYGuardar, avisoSaldoAPasar, textoSaldoPasado, unaALaVez } from '../cierre.js';
 import { abrirTramo, errorInicioNuevo, esAlquilerVigente, sinContratoAnterior } from '../../supabase/functions/_shared/cierre-contrato.js';
 import { camposPorMontoEditado } from '../../supabase/functions/_shared/tarifas.js';
@@ -357,7 +358,7 @@ export function carForm(id) {
       '<div class="row between small" style="margin-top:2px"><span class="muted">Peor: ' + esc(mesLabel(mp.peor[0])) + '</span><b style="color:' + (mp.peor[1] >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + plata(mp.peor[1]) + '</b></div></div>';
     }
   }
-  contrato += '<div id="contrato"><label class="f"><span id="lblpersona">' + rolDeAuto(c) + '</span><select id="c_chofer" data-prev="' + esc(c.choferId || '') + '"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '"' : '') + ' onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;' + (c.choferId ? 'if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'' : '') + '"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + S.drivers.filter(d => (!d.inactivo && !d.prospecto) || d.id === c.choferId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' + casillaComprador('c', c.tipo) +
+  contrato += '<div id="contrato"><label class="f"><span id="lblpersona">' + rolDeAuto(c) + '</span><select id="c_chofer" data-prev="' + esc(c.choferId || '') + '"' + (c.choferId ? ' data-orig="' + esc(c.choferId) + '"' : '') + ' onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;avisarLicencia(this);' + (c.choferId ? 'if(this.value&&this.value!==this.dataset.orig)document.getElementById(\'c_inicio\').value=\'' + iso(today()) + '\'' : '') + '"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + S.drivers.filter(d => (!d.inactivo && !d.prospecto) || d.id === c.choferId).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' + cajaLicencia('c_chofer') + casillaComprador('c', c.tipo) +
   '<div id="finbox" class="two"><label class="f"><span id="lbltotal">Total a pagar en cuotas</span><input id="c_total" inputmode="decimal" value="' + esc(c.total || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Cantidad de cuotas</span><input id="c_cuotas" inputmode="numeric" value="' + esc(c.cuotas || '') + '" oninput="autoCuota()"></label>' +
   '<label class="f"><span>Anticipo pagado <small>opcional</small></span><input id="c_anticipo" inputmode="decimal" value="' + esc(c.anticipo || '') + '"></label></div>' +

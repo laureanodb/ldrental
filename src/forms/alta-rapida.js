@@ -10,6 +10,7 @@ import { carForm } from './car.js';
 import { driverForm } from './driver.js';
 import { patenteValida, avisarUnaVez } from '../validar.js';
 import { OPCION_NUEVO_CHOFER, validarChoferNuevo } from './chofer-rapido.js';
+import { cajaLicencia } from './aviso-licencia.js';
 import { botonTituloAuto, adjuntarTituloPendiente, descartarTituloPendiente, datosTituloPendiente, normalizarCilindrada } from './titulo-auto.js';
 
 // Errores de validación: en rojo debajo del campo, con el foco en ese campo (y también el aviso en rojo).
@@ -36,7 +37,7 @@ export function altaRapidaAutoForm() {
   '<label class="chk" style="border:0;padding:0 0 8px;margin-top:-6px"><input type="checkbox" id="nr_sinCilindrada" onchange="document.getElementById(\'nr_cilindrada\').disabled=this.checked"><span class="small">No la sé</span></label></div></div>' +
   '<label class="f"><span>Estado</span><select id="nr_tipo" onchange="onAltaRapidaAutoTipo()">' + Object.keys(TIPOS).map(k => '<option value="' + k + '">' + TIPOS[k] + '</option>').join('') + '</select></label>' +
   '<div id="nr_choferBox" style="display:none">' +
-    '<label class="f"><span>Chofer' + ob + '</span><select id="nr_chofer" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;this.classList.remove(\'campo-error\')"><option value="">Elegir chofer</option>' + OPCION_NUEVO_CHOFER + drivers.map(d => '<option value="' + d.id + '">' + esc(d.nombre) + '</option>').join('') + '</select></label>' + errDiv('nr_chofer') +
+    '<label class="f"><span>Chofer' + ob + '</span><select id="nr_chofer" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;avisarLicencia(this);this.classList.remove(\'campo-error\')"><option value="">Elegir chofer</option>' + OPCION_NUEVO_CHOFER + drivers.map(d => '<option value="' + d.id + '">' + esc(d.nombre) + '</option>').join('') + '</select></label>' + errDiv('nr_chofer') + cajaLicencia('nr_chofer') +
     '<div class="two"><div><label class="f"><span id="nr_lblMonto">Monto semanal' + ob + '</span><input id="nr_monto" inputmode="decimal" oninput="this.classList.remove(\'campo-error\')"></label>' + errDiv('nr_monto') + '</div>' +
     '<div><label class="f"><span>Inicio del contrato' + ob + '</span><input id="nr_inicio" type="date" value="' + iso(today()) + '"></label>' + errDiv('nr_inicio') + '</div></div>' +
     '<div class="small muted" style="margin:-4px 0 10px">Si todavía no tiene chofer, dejalo como <b>Disponible</b> y lo asignás después.</div>' +

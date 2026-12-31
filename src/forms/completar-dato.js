@@ -43,7 +43,7 @@ const CHOFER = {
   'Vencimiento de la licencia': { t: 'fecha', k: 'licVenc', papel: 'lic' }, 'Tipo de licencia': { t: 'texto', k: 'tipoLicencia', ej: 'B1, profesional…' },
   'Vencimiento de antecedentes': { t: 'fecha', k: 'antecedentesVenc', papel: 'ant' }, 'Contacto de emergencia': { t: 'contacto' },
   'Garante': { t: 'texto', k: 'garanteNombre', ej: 'Nombre y apellido' }, 'Desde cuándo trabaja con vos': { t: 'fecha', k: 'fechaIngreso' },
-  'DNI (copia)': { t: 'archivo', cat: 'dni' }, 'Licencia (copia)': { t: 'archivo', cat: 'lic' }, 'Comprobante de domicilio': { t: 'archivo', cat: 'dom' },
+  'DNI (copia)': { t: 'archivo', cat: 'dni' }, 'Licencia (copia)': { t: 'archivo', cat: 'lic' }, 'Foto de la licencia': { t: 'archivo', cat: 'lic' }, 'Comprobante de domicilio': { t: 'archivo', cat: 'dom' },
   'Certificado de antecedentes': { t: 'archivo', cat: 'ant' }, 'Contrato firmado': { t: 'archivo', cat: 'contrato' },
   'Link del portal': { t: 'ficha' },
 };

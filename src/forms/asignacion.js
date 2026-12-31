@@ -13,6 +13,7 @@ import { driverForm } from './driver.js';
 import { de } from '../memo.js';
 import { avisoAlquilerBajo } from './corregir-montos.js';
 import { bienvenidaForm } from './bienvenida.js';
+import { cajaLicencia } from './aviso-licencia.js';
 
 function campos(prefix, tipo, c) {
   return '<label class="f"><span>Tipo</span><select id="' + prefix + '_tipo" onchange="onAsignacionTipo(\'' + prefix + '\')"><option value="alquiler"' + (tipo === 'alquiler' ? ' selected' : '') + '>Alquiler</option><option value="financiado"' + (tipo === 'financiado' ? ' selected' : '') + '>Financiado</option></select></label>' +
@@ -73,7 +74,8 @@ export function asignarChoferForm(carId) {
   const drivers = S.drivers.filter(d => !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const tipo = c.tipo === 'financiado' ? 'financiado' : 'alquiler';
   const h = '<h3>Asignar ' + rolDeAutoMin(c) + ' — ' + esc(c.patente) + '</h3>' +
-  '<label class="f"><span id="ac_lblpersona">' + rolDeAuto(tipo) + '</span><select id="ac_chofer" data-orig="' + esc(c.choferId || '') + '" data-prev="' + esc(c.choferId || '') + '" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;if(this.value!==this.dataset.orig)document.getElementById(\'ac_inicio\').value=\'' + iso(today()) + '\'"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + drivers.map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' +
+  '<label class="f"><span id="ac_lblpersona">' + rolDeAuto(tipo) + '</span><select id="ac_chofer" data-orig="' + esc(c.choferId || '') + '" data-prev="' + esc(c.choferId || '') + '" onchange="if(nuevoChoferDesde(this))return;this.dataset.prev=this.value;avisarLicencia(this);if(this.value!==this.dataset.orig)document.getElementById(\'ac_inicio\').value=\'' + iso(today()) + '\'"><option value="">Elegir persona</option>' + OPCION_NUEVO_CHOFER + drivers.map(d => '<option value="' + d.id + '"' + (c.choferId === d.id ? ' selected' : '') + '>' + esc(d.nombre) + (esComprador(d) ? ' (comprador)' : '') + '</option>').join('') + '</select></label>' +
+  cajaLicencia('ac_chofer', c.choferId) +
   campos('ac', tipo, c) +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarAsignacionChofer(\'' + c.id + '\')">Asignar</button><button class="btn sec" onclick="carForm(\'' + c.id + '\')">Cancelar</button></div>';
   openModal(h);
@@ -105,6 +107,7 @@ export function asignarAutoForm(driverId) {
   const disponibles = S.cars.filter(c => c.tipo === 'disponible' && !c.vendido).sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   if (!disponibles.length) { toast('No hay autos disponibles para asignar'); return; }
   const h = '<h3>Asignar auto — ' + esc(d.nombre) + '</h3>' +
+  cajaLicencia('aa_chofer', d.id) +
   '<label class="f"><span>Auto</span><select id="aa_auto" onchange="onAsignarAutoElegido()"><option value="">Elegir auto</option>' + disponibles.map(c => '<option value="' + c.id + '">' + esc(c.patente) + (+c.valorSemanal ? ' · ' + money(c.valorSemanal) + '/semana' : '') + '</option>').join('') + '</select></label>' +
   campos('aa', 'alquiler', null) +
   '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="guardarAsignacionAuto(\'' + d.id + '\')">Asignar</button><button class="btn sec" onclick="driverForm(\'' + d.id + '\')">Cancelar</button></div>';
