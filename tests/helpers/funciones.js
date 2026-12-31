@@ -68,9 +68,10 @@ function clienteDe(db, errorAlLeer, historialFalla, antesDeGuardar, puedeBorrar,
    `copias` ({ nombre: contenido }) son los archivos de la carpeta backups/ de Storage; lo que se borra ahí queda en `copiasBorradas`.
    `drive` es la carpeta de Google Drive: { archivos: [nombres], falla(pedido) } (`falla` devuelve { status, body } o tira error).
    Todo lo que se pide a Google queda en `pedidosDrive` ({ url, method, headers, body }). Sin `drive` es como no tener conexión.
-   `usuario` ({ id, email }) es el de la sesión, y `arca` (recibe el pedido) devuelve la respuesta de ARCA. */
-export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar, puedeBorrar = [], erroresFalla, pushFalla, copias = {}, drive } = {}) {
-  const auditoria = [], subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [], copiasBorradas = [], pedidosDrive = [];
+   `usuario` ({ id, email }) es el de la sesión, y `arca` (recibe el pedido) devuelve la respuesta de ARCA.
+   `kuotta` (recibe el pedido) devuelve { status, body } de Kuotta, o tira error; los pedidos quedan en `pedidosKuotta`. */
+export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subidaFalla = false, voz, comando, secrets = {}, envioFalla, errorAlLeer, dolar, historialFalla, usuario = null, arca, antesDeGuardar, puedeBorrar = [], erroresFalla, pushFalla, copias = {}, drive, kuotta } = {}) {
+  const auditoria = [], subidas = [], pedidosIA = [], pedidosVoz = [], pedidosDolar = [], copiasBorradas = [], pedidosDrive = [], pedidosKuotta = [];
   const env = { SUPABASE_URL: 'http://base', SUPABASE_SERVICE_ROLE_KEY: 'x', VAPID_PUBLIC_KEY: 'x', VAPID_PRIVATE_KEY: 'x', WHATSAPP_TOKEN: 'x', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TO_NUMBER: '1', WHATSAPP_OWNER_NUMBERS: '5491100000000:' + rol + ':Prueba', ...(ia || comando ? { ANTHROPIC_API_KEY: 'x' } : {}), ...(voz ? { OPENAI_API_KEY: 'clave-voz' } : {}), ...secrets };
   const mensajes = [], pushes = [], destinos = [], estados = []; let atender = null;
   const Deno = { env: { get: k => env[k] }, serve: h => { atender = h; } };
@@ -108,6 +109,13 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
       const nombre = new URL(p.url).searchParams.get('q').match(/^name='(.*?)' and /)[1];
       return responder(200, { files: drive.archivos.filter(x => x === nombre).map(id => ({ id })) });
     }
+    if (String(u).startsWith('https://app.kuotta.com.ar/')) {
+      const p = { url: String(u), method: (o && o.method) || 'GET', headers: (o && o.headers) || {} };
+      pedidosKuotta.push(p);
+      if (!kuotta) throw new Error('sin internet');
+      const { status = 200, body } = await kuotta(p);
+      return { ok: status < 300, status, json: async () => { if (body === undefined) throw new SyntaxError('no es JSON'); return JSON.parse(JSON.stringify(body)); } };
+    }
     if (arca && /afip\.gov\.ar/.test(String(u))) return { ok: true, status: 200, text: async () => arca(o.body) };
     const medio = String(u).split('/').pop();
     if (medios[medio]) return String(u).startsWith('http://archivo/') ? { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer } : { ok: true, json: async () => ({ url: 'http://archivo/' + medio, mime_type: medios[medio] }) };
@@ -124,7 +132,7 @@ export function cargarFuncion(nombre, db, { ia, medios = {}, rol = 'admin', subi
     estados.push(r.status);
     try { return JSON.parse(r.body); } catch (e) { return r.body; }
   };
-  return { pedir, mensajes, pushes, destinos, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, auditoria, base, copias, copiasBorradas, pedidosDrive };
+  return { pedir, mensajes, pushes, destinos, estados, subidas, pedidosIA, pedidosVoz, pedidosDolar, auditoria, base, copias, copiasBorradas, pedidosDrive, pedidosKuotta };
 }
 let n = 0;
 // Un mensaje de WhatsApp entrante: texto, un archivo (`foto`: { image | document | audio }), o el botón "Confirmar" de una acción.

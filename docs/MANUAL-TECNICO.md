@@ -166,6 +166,10 @@ Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'pan
 usan `src/kuotta-ui.js`. No son cobros: nunca sumarlos a cobros, deudas ni reportes. `resultadoConKuotta` da el resultado contando lo
 cobrado ahí, solo en la pestaña Plata y sin tocar `neto`; no suma las cuotas ni los anticipos cargados en LD, para no contarlos dos veces.
 
+**Kuotta en vivo:** `src/kuotta-vivo.js` pide a la función `kuotta-autos` lo que informa Kuotta y lo muestra arriba de lo cargado a
+mano, cruzado por patente (`supabase/functions/_shared/kuotta-vivo.js`). Solo administrador y supervisor. No se guarda, no pisa el
+campo `kuotta` y no entra en ninguna cuenta; una patente puede venir en dos monedas y nunca se suman.
+
 **Seguro de los financiados:** va en dos campos del auto, `seguroFinanciado` (quién lo paga, si se cobra, inicio, titular, medio de pago,
 anulaciones) y `seguroCuotas` (una por `nro`); la aseguradora y la póliza son `aseguradora` y `polizaNumero`. La regla está en
 `supabase/functions/_shared/seguro-financiado.js` y las pantallas en `src/forms/seguro-financiado.js` (edita solo el administrador). El
@@ -222,13 +226,15 @@ uno. La vista previa es `rentabilidadAuto` sobre una copia del auto con los camb
 | `usuarios-admin` | Cambiar contraseñas y crear usuarios (solo administrador). También manda el aviso de un error de la app, que puede pedir cualquier usuario activo. | no |
 | `importar-multas` | Carga de multas en lote por API (JSON), con las mismas reglas que Multas → Importar CSV (`supabase/functions/_shared/multas-csv.js`). Autenticación: header `x-api-key` con el secreto `MULTAS_API_TOKEN`, o la sesión de un usuario activo. `"simular": true` prueba sin guardar. | sí (se protege sola) |
 | `facturar-arca` | Facturación electrónica con ARCA (WSAA + WSFEv1). Genera la clave y el pedido de certificado; guarda clave, certificado y ticket en `arca_config` (sin acceso desde la app). Homologación por defecto. | no |
+| `kuotta-autos` | Totales de Kuotta en vivo, solo lectura, para administrador o supervisor activo (secreto `KUOTTA_LD_API_KEY`, que nunca se devuelve). Guarda la respuesta 3 minutos en memoria por el límite de 60 pedidos por minuto. | no |
 | `push-diario`, `push-semanal` | Notificaciones. | tarea programada |
 | `backup-semanal` | Copia diaria a Storage y, si está configurado, a Google Drive. | tarea programada |
 | `whatsapp-resumen`, `whatsapp-webhook` | WhatsApp Business (opcional). | — |
 
 Se publican solas al cambiar en `main` (`.github/workflows/funciones.yml`) si está el
 secreto `SUPABASE_ACCESS_TOKEN` en GitHub. La configuración de cada una está en
-`supabase/config.toml`.
+`supabase/config.toml`. El publicador tiene la lista escrita (`FUNCIONES`): una función nueva no se
+publica hasta sumarla ahí o publicarla a mano.
 
 **Leer una tabla entera:** Supabase corta cada pedido en 1000 filas sin avisar, también con
 `limit(5000)`. Usar siempre `leerTabla` (`supabase/functions/_shared/leer-tabla.js`), que lee

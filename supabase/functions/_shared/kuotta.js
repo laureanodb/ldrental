@@ -1,4 +1,5 @@
-// Totales de Kuotta de un auto financiado: los escribe una persona en la ficha del auto. LD no se conecta con Kuotta.
+// Totales de Kuotta de un auto financiado: los escribe una persona en la ficha del auto.
+// Lo que Kuotta informa en vivo va aparte (kuotta-vivo.js): no pisa estos totales ni entra en estas cuentas.
 // Puro: lo usan la app y el bot de WhatsApp. NO son cobros de LD: no entran en cobros, deudas, reportes ni en el neto del auto.
 //
 // Van juntos en un campo del auto: kuotta = { cobrado, falta, moneda: 'USD' | 'ARS', fecha, choferId }
