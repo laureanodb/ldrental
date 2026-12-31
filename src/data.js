@@ -183,8 +183,10 @@ export async function load(col) {
    `talCual`: para lo que se recupera de la papelera, que vuelve como estaba, sin agregarle la cotización del dólar.
    `origen`: cómo figura en el historial de cambios ('manual', 'importacion' o 'restauracion').
    `soloCambios`: para marcas chicas (ej. "visto"). Lee lo que hay ahora en el servidor y le pone solo los campos que
-   cambiaron acá, también desde la cola: nunca pisa lo demás ni vuelve a crear algo que otra persona borró. */
-export async function save(col, obj, { soloSiFalta = false, talCual = false, origen = 'manual', soloCambios = false } = {}) {
+   cambiaron acá, también desde la cola: nunca pisa lo demás ni vuelve a crear algo que otra persona borró.
+   `alChocar(antes, mio, servidor)`: con soloCambios y conexión, si en el servidor hay otra cosa que acá, decide si se
+   guarda lo mío ('mio') o queda lo de la otra persona ('suyo': no guarda y save devuelve false). */
+export async function save(col, obj, { soloSiFalta = false, talCual = false, origen = 'manual', soloCambios = false, alChocar = null } = {}) {
   if (modoConsultaActivo()) { toast(rolSoloLectura() ? 'Tu usuario es de solo lectura: no puede cargar ni cambiar datos' : 'No se puede guardar: modo solo consulta activado', 'error'); return false; }
   const base = todasDe(col).find(x => x.id === obj.id);
   if (soloSiFalta && base) return false;
@@ -202,9 +204,9 @@ export async function save(col, obj, { soloSiFalta = false, talCual = false, ori
   }
   let previo = base; // contra qué se compara para el historial
   try {
-    const r = soloSiFalta ? await insertarSiFalta(col, obj) : op.soloCambios ? await guardarSoloCambios(col, obj, base, servidor => { previo = servidor; }) : await guardarConVersion(col, obj, base, servidor => { previo = servidor; });
+    const r = soloSiFalta ? await insertarSiFalta(col, obj) : op.soloCambios ? await guardarSoloCambios(col, obj, base, servidor => { previo = servidor; }, alChocar) : await guardarConVersion(col, obj, base, servidor => { previo = servidor; });
     if (r === 'error') return false;
-    if (r === 'suyo') return !soloSiFalta;
+    if (r === 'suyo') return !soloSiFalta && !alChocar;
     if (r === 'borrado') { quitarLocal(col, obj.id); render(); toast('Otra persona ya lo había borrado'); return false; }
     obj = r;
   } catch (e) {
@@ -230,13 +232,16 @@ async function insertarSiFalta(col, obj, traer = true) {
 }
 // Pone sobre lo que hay ahora en el servidor solo los campos que cambiaron entre `antes` y `obj`.
 // Devuelve el objeto guardado, 'borrado' si ya no existe, o 'error'. `alLeer` recibe lo que había en el servidor.
-async function guardarSoloCambios(col, obj, antes, alLeer) {
+async function guardarSoloCambios(col, obj, antes, alLeer, alChocar) {
   for (let intento = 0; intento < 3; intento++) {
     const srv = await sb.from(col).select('id,data,updated_at').eq('id', obj.id).maybeSingle();
     if (srv.error) { toast('No se pudo guardar: ' + srv.error.message); return 'error'; }
     if (!srv.data) { anotarVersion(col, obj.id, null); return 'borrado'; }
     let servidor = Object.assign({ id: srv.data.id }, srv.data.data || {});
     if (col === 'cars') servidor = normCar(servidor);
+    if (alChocar && camposCambiados(antes, servidor).length && (await alChocar(antes, obj, servidor)) === 'suyo') {
+      anotarVersion(col, obj.id, srv.data.updated_at); putLocal(col, servidor); render(); return 'suyo';
+    }
     const nuevo = combinar(servidor, obj, antes);
     const row = rowOf(nuevo); anotarEco(col, obj.id, fechaMs(row.updated_at));
     const r = await sb.from(col).update({ data: row.data, updated_at: row.updated_at }).eq('id', obj.id).eq('updated_at', srv.data.updated_at).select('id,updated_at');

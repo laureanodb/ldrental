@@ -11,7 +11,7 @@ import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.j
 import { nombreMetodo } from '../constants.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
-import { canVerFinanzas } from '../roles.js';
+import { canVerFinanzas, puedeModificarCobro } from '../roles.js';
 import { settings } from '../settings.js';
 import { esImputado, pagaSaldoAlquiler, abonoOtras } from '../imputacion-cierre.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
@@ -44,7 +44,7 @@ export function movimientosCuenta(driverId) {
       M.push({ fecha: a.fecha || c.inicio, concepto: m > 0 ? 'Ajuste / descuento' : 'Ajuste', detalle: a.motivo || '', cargo: m < 0 ? -m : 0, abono: m > 0 ? m : 0, moneda });
     });
     pagosDelContrato(c).forEach(p => {
-      M.push({ fecha: p.fecha, concepto: 'Pago', detalle: [metodoLabel(p.metodo), c.patente].filter(Boolean).join(' · '), cargo: 0, abono: +p.monto || 0, moneda });
+      M.push({ fecha: p.fecha, concepto: 'Pago', detalle: [metodoLabel(p.metodo), c.patente].filter(Boolean).join(' · '), cargo: 0, abono: +p.monto || 0, moneda, pagoId: p.id });
     });
     if (i.adelantoAplicado) M.push({ fecha: iso(today()), concepto: 'Cubierto con semana adelantada', detalle: c.patente || '', cargo: 0, abono: i.adelantoAplicado, moneda });
   });
@@ -53,7 +53,7 @@ export function movimientosCuenta(driverId) {
     M.push({ fecha: g.fecha, concepto: 'Seguro', detalle: [c ? c.patente : '', textoMeses(g.mesesDeLaParte || mesesDelGasto(g)), g.generadoAuto ? 'estimado' : 'según recibo'].filter(Boolean).join(' · '), cargo: +g.costo || 0, abono: 0, moneda: 'ARS' });
   });
   de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'seguro').forEach(p => {
-    M.push({ fecha: p.fecha, concepto: 'Pago de seguro', detalle: metodoLabel(p.metodo), cargo: 0, abono: +p.monto || 0, moneda: 'ARS' });
+    M.push({ fecha: p.fecha, concepto: 'Pago de seguro', detalle: metodoLabel(p.metodo), cargo: 0, abono: +p.monto || 0, moneda: 'ARS', pagoId: p.id });
   });
   de('multas', 'choferId', driverId).filter(m => m.choferId === driverId && (m.estado === 'pendiente' || m.estado === 'vencida') && !m.descontada && !m.descontadaDeposito).forEach(m => {
     const c = de('cars', 'id', m.carId)[0];
@@ -62,10 +62,10 @@ export function movimientosCuenta(driverId) {
   const d = de('drivers', 'id', driverId)[0];
   // Otras deudas cargadas a mano y lo cobrado como "Otras deudas".
   ((d && d.cargosOtros) || []).forEach(x => M.push({ fecha: x.fecha, concepto: x.concepto || 'Otra deuda', detalle: x.nota || '', cargo: +x.monto || 0, abono: 0, moneda: 'ARS' }));
-  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').forEach(p => M.push({ fecha: p.fecha, concepto: pagaSaldoAlquiler(p) ? 'Pago de alquiler (saldo del contrato cerrado)' : 'Pago de otras deudas', detalle: [metodoLabel(p.metodo), esImputado(p) && p.imputadoACargo.excedente ? 'pagó ' + money(p.monto) + ', ' + money(p.imputadoACargo.excedente) + ' sin imputar' : ''].filter(Boolean).join(' · '), cargo: 0, abono: abonoOtras((d && d.cargosOtros) || [], p), moneda: 'ARS' }));
+  de('payments', 'choferId', driverId).filter(p => p.choferId === driverId && p.tipo === 'cargo').forEach(p => M.push({ fecha: p.fecha, concepto: pagaSaldoAlquiler(p) ? 'Pago de alquiler (saldo del contrato cerrado)' : 'Pago de otras deudas', detalle: [metodoLabel(p.metodo), esImputado(p) && p.imputadoACargo.excedente ? 'pagó ' + money(p.monto) + ', ' + money(p.imputadoACargo.excedente) + ' sin imputar' : ''].filter(Boolean).join(' · '), cargo: 0, abono: abonoOtras((d && d.cargosOtros) || [], p), moneda: 'ARS', pagoId: p.id }));
   ((d && d.adelantos) || []).forEach(a => {
     const m = +a.monto || 0; if (!m) return;
-    M.push({ fecha: a.fecha, concepto: m > 0 ? 'Adelanto' : 'Devolución de adelanto', detalle: a.motivo || '', cargo: m > 0 ? m : 0, abono: m < 0 ? -m : 0, moneda: 'ARS' });
+    M.push({ fecha: a.fecha, concepto: m > 0 ? 'Adelanto' : 'Devolución de adelanto', detalle: a.motivo || '', cargo: m > 0 ? m : 0, abono: m < 0 ? -m : 0, moneda: 'ARS', pagoId: a.paymentId });
   });
   M.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || (b.cargo - a.cargo));
   const corrido = { ARS: 0, USD: 0 };
@@ -93,6 +93,8 @@ function tarjetaPlan(d) {
 
 /* ---------- Pantalla ---------- */
 const LIMITE = 40;
+const linkEditar = (x, driverId) => (x.pagoId && puedeModificarCobro(de('payments', 'id', x.pagoId)[0])
+  ? ' · <a class="tap" style="text-decoration:underline" onclick="editarCobroForm(\'' + esc(x.pagoId) + '\',\'' + esc(driverId) + '\')">Editar</a>' : '');
 export function cuentaCorrienteView(driverId, todo) {
   const d = de('drivers', 'id', driverId)[0]; if (!d) return;
   const s = saldosCuenta(driverId);
@@ -112,7 +114,7 @@ export function cuentaCorrienteView(driverId, todo) {
     '<button class="btn sec sm grow" onclick="driverForm(\'' + d.id + '\');setTabChofer(\'financiacion\')">‹ Volver a la ficha</button></div>';
   const vis = todo ? M.slice().reverse() : M.slice(-LIMITE).reverse();
   h += '<div class="sec-t">Movimientos (del más nuevo al más viejo)</div>' + (vis.length ? vis.map(x =>
-    '<div class="row between" style="border-bottom:1px solid var(--line);padding:6px 0;gap:8px"><div class="grow" style="min-width:0"><div class="small">' + esc(x.concepto) + '</div><div class="small muted" style="overflow-wrap:anywhere">' + fdate(x.fecha) + (x.detalle ? ' · ' + esc(x.detalle) : '') + '</div></div>' +
+    '<div class="row between" style="border-bottom:1px solid var(--line);padding:6px 0;gap:8px"><div class="grow" style="min-width:0"><div class="small">' + esc(x.concepto) + '</div><div class="small muted" style="overflow-wrap:anywhere">' + fdate(x.fecha) + (x.detalle ? ' · ' + esc(x.detalle) : '') + linkEditar(x, d.id) + '</div></div>' +
     '<div style="text-align:right;white-space:nowrap"><div class="small" style="color:' + (x.cargo ? 'var(--bad)' : 'var(--ok)') + '">' + (x.cargo ? '+' + mon(x.moneda, x.cargo) : '−' + mon(x.moneda, x.abono)) + '</div><div class="small muted">' + (x.saldo < 0 ? 'a favor ' + mon(x.moneda, -x.saldo) : 'saldo ' + mon(x.moneda, x.saldo)) + '</div></div></div>').join('')
     : '<div class="card empty">Sin movimientos todavía.</div>');
   if (!todo && M.length > LIMITE) h += '<button class="btn sec block" style="margin-top:10px" onclick="cuentaCorrienteView(\'' + d.id + '\',true)">Ver los ' + M.length + ' movimientos</button>';
