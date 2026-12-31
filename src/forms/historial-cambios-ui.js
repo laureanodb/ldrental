@@ -30,7 +30,7 @@ const NOMBRES = {
   tipoInfraccion: 'Tipo de infracción', descontada: 'Descontada de la deuda', descontadaDeposito: 'Descontada del depósito', recargo: 'Recargo',
   tarifas: 'Tarifas', tarifasInicio: 'Inicio de las tarifas', historialChoferes: 'Historial de choferes', cargosOtros: 'Otras deudas',
   adelantos: 'Adelantos', montoHistorial: 'Historial de montos', ajustesDeuda: 'Ajustes de deuda', corteDeuda: 'Deuda en cero',
-  deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV',
+  deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV', vtvTurno: 'Turno de VTV', vtvHistorial: 'Historial de la VTV',
   costosExtra: 'Otros costos de la compra', costoTransferencia: 'Costo de la transferencia a nombre de LD', costoTransferenciaMoneda: 'Moneda de la transferencia', yaTransferido: 'Ya vino transferido', tituloTransferido: 'Título transferido al chofer',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
   seguroFinanciado: 'Seguro del financiado', seguroCuotas: 'Cuotas del seguro',

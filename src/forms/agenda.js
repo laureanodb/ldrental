@@ -1,5 +1,5 @@
 // Agenda del día: en una sola pantalla lo que pasa hoy y mañana (o en los próximos 7 días):
-// cobros que vencen, choferes que avisaron que pagan ese día, devoluciones, turnos de taller,
+// cobros que vencen, choferes que avisaron que pagan ese día, devoluciones, turnos de taller y de VTV,
 // tareas del equipo, vencimientos de papeles, licencias, multas y patentes, y cumpleaños.
 import { S } from '../state.js';
 import { esc, iso, today, parse, days, money, moneyUSD } from '../utils.js';
@@ -43,6 +43,8 @@ export function eventosDelDia(f) {
     (c.turnosService || []).filter(t => (t.fechaConfirmada || t.fecha) === f && t.estado !== 'cancelado').forEach(t => {
       out.push({ tipo: 'Taller', texto: c.patente + ' · ' + (t.motivo || 'Service'), sub: [(t.horaConfirmada || t.hora) ? 'a las ' + (t.horaConfirmada || t.hora) : '', t.nota || '', t.estado === 'pedido' ? 'pedido por el chofer, sin confirmar' : ''].filter(Boolean).join(' · '), accion: "carForm('" + c.id + "')", cls: 'info' });
     });
+    const v = c.vtvTurno;
+    if (v && v.fecha === f) out.push({ tipo: 'VTV', texto: c.patente + ' · Turno de VTV', sub: [v.hora ? 'a las ' + v.hora : '', v.lugar || ''].filter(Boolean).join(' · '), accion: "carForm('" + c.id + "')", cls: 'info' });
     VENC.forEach(([k, l]) => { if (c[k] === f) out.push({ tipo: 'Vence', texto: l + ' · ' + c.patente, sub: '', accion: "carForm('" + c.id + "')", cls: 'bad' }); });
     const u = c.consultaPatente;
     if (u && u.resultado === 'debe' && u.vencimiento === f) out.push({ tipo: 'Vence', texto: 'Patente · ' + c.patente, sub: 'Debe ' + money(u.monto), accion: 'consultaPatenteView()', cls: 'bad' });
@@ -65,7 +67,7 @@ export function eventosDelDia(f) {
     const c = r.carId ? S.cars.find(x => x.id === r.carId) : null;
     out.push({ tipo: 'Tarea', texto: r.texto, sub: [c ? c.patente : '', r.asignadoA && !esMia(r) ? 'para ' + r.asignadoA.split('@')[0] : ''].filter(Boolean).join(' · '), accion: "toggleHechoRecordatorio('" + r.id + "','agenda')", boton: 'Hecha', cls: 'info' });
   });
-  const orden = ['Promesa de pago', 'Devolución', 'Cobro', 'Taller', 'Tarea', 'Vence', 'Cumpleaños'];
+  const orden = ['Promesa de pago', 'Devolución', 'Cobro', 'Taller', 'VTV', 'Tarea', 'Vence', 'Cumpleaños'];
   return out.sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo));
 }
 

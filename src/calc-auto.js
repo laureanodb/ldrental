@@ -1,7 +1,7 @@
 // Cálculos de la ficha del auto: papeles, cédulas de autorizado, cubiertas,
 // batería, turno de VTV, valor de mercado y "auto problema". Sin DOM.
 import { S } from './state.js';
-import { today, iso, parse, days, fdate } from './utils.js';
+import { today, iso, parse, days, fdate, uid } from './utils.js';
 import { isSnoozed } from './snooze.js';
 import { de, enPasada } from './memo.js';
 import { vs } from './calc.js';
@@ -208,6 +208,52 @@ export function alertasAuto() {
   }
   return out;
 }
+/* ---------- Historial de la VTV (c.vtvHistorial) ---------- */
+// Cada renglón: { id, fecha, hora, lugar } del turno (sin turno: la fecha de la revisión) y, si se anotó,
+// { resultado, fechaResultado, nota, comprobante }. `cancelado`: se borró el turno antes de que pasara.
+export const RESULTADOS_VTV = [['aprobada', 'Aprobada', 'ok'], ['rechazada', 'Rechazada', 'bad'], ['condicional', 'Condicional', 'warn']];
+// Cómo quedó un renglón, como etiqueta [color, texto].
+export function estadoVtv(x) {
+  const r = RESULTADOS_VTV.find(y => y[0] === x.resultado);
+  return r ? [r[2], r[1]] : ['mute', x.cancelado ? 'Cancelado' : 'Sin resultado anotado'];
+}
+const fechaVtv = x => String(x.fechaResultado || x.fecha || '');
+// Del más nuevo al más viejo (con la misma fecha, primero lo último que se cargó).
+export const historialVtv = c => (c.vtvHistorial || []).slice().reverse().sort((a, b) => fechaVtv(b).localeCompare(fechaVtv(a)));
+// El historial con el turno actual agregado. Si no hay turno, queda como estaba.
+export function historialConTurno(c, extra) {
+  const t = c.vtvTurno, H = c.vtvHistorial || [];
+  return t && t.fecha ? H.concat([Object.assign({ id: uid(), fecha: t.fecha, hora: t.hora || '', lugar: t.lugar || '' }, extra)]) : H;
+}
+// Qué cambia en el auto al poner otro turno. Si el que había es de hoy o de antes y cambia la fecha, pasa al historial;
+// con la misma fecha es una corrección de la hora o el lugar del mismo turno.
+export function cambioDeTurnoVtv(c, turno) {
+  const t = c.vtvTurno, pasa = t && t.fecha && t.fecha <= hoyIso() && t.fecha !== turno.fecha;
+  return pasa ? { vtvTurno: turno, vtvHistorial: historialConTurno(c) } : { vtvTurno: turno };
+}
+// Borrar nunca pierde el turno: pasa al historial, como cancelado si todavía no había pasado.
+export const borradoDeTurnoVtv = c => ({ vtvTurno: null, vtvHistorial: historialConTurno(c, c.vtvTurno && c.vtvTurno.fecha >= hoyIso() ? { cancelado: true } : {}) });
+// El resultado de una revisión es del turno actual si el turno era para ese día o antes.
+const esDelTurno = (c, fecha) => Boolean(c.vtvTurno && c.vtvTurno.fecha && c.vtvTurno.fecha <= fecha);
+// Qué cambia al anotar un resultado { resultado, fechaResultado, nota, comprobante? }. Con `hid` se completa ese renglón del
+// historial (null si ya no está). Sin `hid` es del turno actual o, si no corresponde a ese turno, una revisión aparte.
+// `vence` es el nuevo vencimiento que escribió la persona: sin eso, c.vtv no se toca.
+export function anotarResultadoVtv(c, hid, datos, vence) {
+  const H = c.vtvHistorial || [], patch = {};
+  if (hid) {
+    if (!H.some(x => x.id === hid)) return null;
+    patch.vtvHistorial = H.map(x => { if (x.id !== hid) return x; const o = Object.assign({}, x, datos); delete o.cancelado; return o; });
+  } else if (esDelTurno(c, datos.fechaResultado)) {
+    patch.vtvHistorial = historialConTurno(c, datos); patch.vtvTurno = null;
+  } else patch.vtvHistorial = H.concat([Object.assign({ id: uid(), fecha: datos.fechaResultado, hora: '', lugar: '' }, datos)]);
+  if (datos.resultado === 'aprobada' && vence && vence !== c.vtv) {
+    patch.vtv = vence;
+    // Igual que en la ficha: el cambio de un vencimiento queda en su historial.
+    patch.vencHistorial = (c.vencHistorial || []).concat([{ tipo: 'vtv', fechaAnterior: c.vtv || '', fechaNueva: vence, cambiado: hoyIso() }]);
+  }
+  return patch;
+}
+
 // Texto extra para el aviso de vencimiento de la VTV.
 export function textoTurnoVtv(c) {
   const t = c.vtvTurno && c.vtvTurno.fecha;
