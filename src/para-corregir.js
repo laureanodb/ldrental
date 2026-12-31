@@ -1,12 +1,13 @@
 // "Para corregir": una sola lista con lo que antes estaba repartido en Revisar datos, Salud de los datos, Datos que
 // faltan cargar, Revisar tramos y Revisar depósitos. Solo lectura y sin DOM. No tiene chequeos propios: junta los de
 // revisarDatos (que ya trae tramos, depósitos y los estados de saludDeDatos), cierresSinDeuda, saludDeDatos y
-// camposAuto/camposChofer, saca lo repetido y ordena por importancia.
+// camposAuto/camposChofer y las fechas de GNC que faltan (gncSinFecha), saca lo repetido y ordena por importancia.
 // Cada aviso es como los de revisarDatos, más `nivel` (ver NIVELES) y `corrige` también puede ser 'salud'.
 import { iso, today, fdate, money } from './utils.js';
 import { revisarDatos, TIPOS_REVISION } from './revisar-datos.js';
 import { cierresSinDeuda } from './deuda-cierre-viejo.js';
 import { saludDeDatos } from './calc.js';
+import { gncSinFecha } from './calc-auto.js';
 import { camposAuto, camposChofer } from './forms/ficha-completa.js';
 
 export const NIVELES = [
@@ -15,11 +16,12 @@ export const NIVELES = [
   ['completar', 'Para completar'],
 ];
 // En este orden se muestran los temas de un mismo nivel (primero los que tienen algo para corregir sí o sí).
-const TEMAS = ['sindeuda', 'cierre', 'pagos', 'depositos', 'contratos', 'tramos', 'fechas', 'gastos', 'faltaplata', 'sinseguro', 'fichas', 'tipeo'];
+const TEMAS = ['sindeuda', 'cierre', 'pagos', 'depositos', 'contratos', 'tramos', 'fechas', 'gastos', 'faltaplata', 'sinseguro', 'gnc', 'fichas', 'tipeo'];
 const NOMBRES = {
   sindeuda: 'Contratos cerrados sin anotar la deuda',
   faltaplata: 'Autos sin un dato que hace falta para las cuentas',
   sinseguro: 'Autos sin fecha de vencimiento del seguro',
+  gnc: 'Autos a GNC sin la fecha de la oblea o de la prueba hidráulica',
   fichas: 'Fichas incompletas',
   tipeo: 'Posibles errores de tipeo',
 };
@@ -75,6 +77,9 @@ export function paraCorregir({ cars = [], drivers = [], payments = [], puede = {
     const base = { entidad: 'car', id: c.id, titulo: c.patente || 'Auto sin patente', carId: c.id };
     if (plata.length) out.push({ ...base, tipo: 'faltaplata', nivel: 'plata', gravedad: 'media', faltan: plata.length, datos: plata, detalle: 'Falta: ' + plata.join(' · ') });
     if (vence) out.push({ ...base, tipo: 'sinseguro', nivel: 'revisar', gravedad: 'media', datos: [SEGURO_VENCE], detalle: 'Sin la fecha no hay aviso cuando vence' });
+    // No está en camposAuto: va solo acá, como aviso propio, para que no se pierda entre los datos sueltos de la ficha.
+    const gnc = gncSinFecha(c);
+    if (gnc.length) out.push({ ...base, tipo: 'gnc', nivel: 'revisar', gravedad: 'media', faltan: gnc.length, datos: gnc, detalle: 'Falta: ' + gnc.join(' · ') });
     if (otros.length) out.push({ ...base, tipo: 'fichas', nivel: 'completar', gravedad: 'baja', faltan: otros.length, datos: otros, detalle: 'Falta: ' + otros.join(' · ') });
   });
   drivers.filter(d => !d.inactivo && !d.prospecto).forEach(d => {

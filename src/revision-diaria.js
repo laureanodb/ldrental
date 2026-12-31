@@ -17,7 +17,7 @@ export function contarAvisos(L) {
 // completar uno no hace nuevo al aviso.
 export function clavesDeAviso(x) {
   const base = [x.tipo, x.entidad, x.id].join('|') + '|';
-  if (x.tipo === 'faltaplata') return x.detalle.replace(/^Falta: /, '').split(' · ').map(d => base + d);
+  if (x.tipo === 'faltaplata' || x.tipo === 'gnc') return x.detalle.replace(/^Falta: /, '').split(' · ').map(d => base + d);
   if (x.tipo === 'gastos') return [base + x.detalle.split(':')[0]];
   return [base + x.detalle.replace(/(una multa|\d+ multas) recientes? \([^)]*\)/, 'multas').replace(/\$\s?-?[\d.,]+/g, '$')];
 }

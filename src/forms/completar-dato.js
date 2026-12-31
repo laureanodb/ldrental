@@ -32,8 +32,8 @@ const AUTO = {
   'Chofer': { t: 'ficha', tab: 'contrato' }, 'Monto semanal': { t: 'ficha', tab: 'contrato' }, 'Inicio del contrato': { t: 'ficha', tab: 'contrato' },
 };
 // Los otros vencimientos que avisa la app (Vencimientos, Papeles del auto), con el papel que va con cada uno.
-const OTROS_VENC = { impuesto: ['Vencimiento del impuesto automotor', 'patente'], cedula: ['Vencimiento de la cédula', 'cedula'], gncOblea: ['Vencimiento de la oblea de GNC', 'otro'],
-  gncHidraulica: ['Vencimiento de la prueba hidráulica', 'otro'], habilitacion: ['Vencimiento de la habilitación', 'otro'] };
+const OTROS_VENC = { impuesto: ['Vencimiento del impuesto automotor', 'patente'], cedula: ['Vencimiento de la cédula', 'cedula'], gncOblea: ['Vencimiento de la oblea de GNC', 'gnc'],
+  gncHidraulica: ['Vencimiento de la prueba hidráulica', 'gnc'], habilitacion: ['Vencimiento de la habilitación', 'otro'] };
 Object.entries(OTROS_VENC).forEach(([k, [l, papel]]) => { AUTO[l] = { t: 'fecha', k, papel }; });
 
 const CHOFER = {
@@ -92,7 +92,8 @@ export function accionDePapel(c, p) {
     'Título': 'Copia del título',
     'Cédula verde': sinFecha ? 'Vencimiento de la cédula' : falta ? 'Copia de la cédula' : '',
     'Seguro': sinFecha ? 'Vencimiento del seguro' : falta ? 'Copia de la póliza' : '',
-    'VTV': 'Vencimiento de la VTV', 'Oblea de GNC': 'Vencimiento de la oblea de GNC', 'Impuesto automotor': 'Vencimiento del impuesto automotor',
+    'VTV': 'Vencimiento de la VTV', 'Oblea de GNC': 'Vencimiento de la oblea de GNC', 'Prueba hidráulica de GNC': 'Vencimiento de la prueba hidráulica',
+    'Impuesto automotor': 'Vencimiento del impuesto automotor',
   }[p.label];
   if (p.label === 'Cédula de autorizado') return { texto: 'Cargar', accion: "event.stopPropagation();cedulaForm('" + js(c.id) + "')" };
   if (!nombre) return null;

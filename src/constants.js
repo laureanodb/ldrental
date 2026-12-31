@@ -39,6 +39,7 @@ export const CHANGELOG = [
     'Importar el seguro de los autos financiados (administrador) ahora está en Más → Revisar y ordenar datos, porque se usa una sola vez. Funciona igual que antes.',
     'Ficha del chofer: si las encuestas están ocultas en Ajustes, tampoco aparecen en la pestaña Historial. No se borró ninguna: si las volvés a mostrar, aparecen de nuevo.',
     'Ficha del chofer más corta: los datos adicionales, el contacto de emergencia y los otros teléfonos están juntos en "Más datos". Si el chofer ya tiene algo cargado ahí, aparece abierto. No se sacó nada.',
+    'Autos a GNC: en Papeles de la ficha del auto ahora ves también la prueba hidráulica, al lado de la oblea, con el botón para cargar la fecha. Los certificados tienen su propia categoría en los archivos del auto, y si a un auto le falta alguna de las dos fechas aparece en Más → Para corregir, que te dice cuál. No le manda nada a nadie.',
   ] },
   { v: '2026-12-31', items: [
     'Más → Flota → Revisar datos (administrador y operador): lista los datos que no cierran (tramos, depósitos, fechas, cobros sin chofer o sin tramo, contratos incompletos) y abre la ficha para corregirlos a mano. Solo muestra: no cambia nada.',
@@ -394,7 +395,7 @@ export function normCar(c) {
 }
 
 export const DCATS = [...DOCS.map(x => [x[0], x[1].replace(/ \(.*\)/, '')]), ['otro', 'Otro']];
-export const CCATS = [['cedula', 'Cédula / tarjeta'], ['titulo', 'Título / boleto de compra'], ['seguro', 'Póliza de seguro'], ['seguroCredencial', 'Credencial de circulación del seguro'], ['seguroCertificado', 'Certificado de cobertura del seguro'], ['vtv', 'VTV'], ['patente', 'Comprobante de impuesto automotor'], ['contrato', 'Contrato'], ['acta', 'Acta de entrega/devolución'], ['manual', 'Manual del auto'], ['fotos', 'Fotos del auto'], ['otro', 'Otro']];
+export const CCATS = [['cedula', 'Cédula / tarjeta'], ['titulo', 'Título / boleto de compra'], ['seguro', 'Póliza de seguro'], ['seguroCredencial', 'Credencial de circulación del seguro'], ['seguroCertificado', 'Certificado de cobertura del seguro'], ['vtv', 'VTV'], ['patente', 'Comprobante de impuesto automotor'], ['gnc', 'Certificado de GNC (oblea / prueba hidráulica)'], ['contrato', 'Contrato'], ['acta', 'Acta de entrega/devolución'], ['manual', 'Manual del auto'], ['fotos', 'Fotos del auto'], ['otro', 'Otro']];
 export const MCATS = [['factura', 'Factura del taller'], ['foto', 'Foto del trabajo'], ['otro', 'Otro'], ['antes', 'Foto de antes'], ['despues', 'Foto de después']];
 export const TCATS = [['acta', 'Foto del acta/infracción'], ['comprobante', 'Comprobante de pago'], ['otro', 'Otro']];
 export const ACCEPT = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];

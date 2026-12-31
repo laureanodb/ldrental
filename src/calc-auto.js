@@ -20,6 +20,11 @@ function estadoFecha(f) {
   if (d == null) return null;
   return d < 0 ? 'bad' : d <= 30 ? 'warn' : 'ok';
 }
+// Los dos papeles de un auto a GNC: [campo, nombre en "Papeles", nombre del dato para cargarlo (ver completar-dato.js)].
+const PAPELES_GNC = [['gncOblea', 'Oblea de GNC', 'Vencimiento de la oblea de GNC'], ['gncHidraulica', 'Prueba hidráulica de GNC', 'Vencimiento de la prueba hidráulica']];
+const esGnc = c => c.combustible === 'gnc';
+// Qué fechas de GNC le faltan a un auto (vacío si no es a GNC o si tiene las dos).
+export const gncSinFecha = c => (esGnc(c) ? PAPELES_GNC.filter(([k]) => !c[k]).map(x => x[2]) : []);
 export function papelesAuto(c) {
   const L = [];
   const add = (label, estado, detalle) => L.push({ label, estado, detalle });
@@ -37,10 +42,10 @@ export function papelesAuto(c) {
     const e = estadoFecha(c.vtv);
     add('VTV', !c.vtv ? 'warn' : e, !c.vtv ? 'sin vencimiento cargado' : e === 'bad' ? 'vencida' : 'vence ' + fdate(c.vtv) + (c.vtvTurno && c.vtvTurno.fecha ? ' · turno ' + fdate(c.vtvTurno.fecha) : ''));
   }
-  if (c.combustible === 'gnc') {
-    const e = estadoFecha(c.gncOblea);
-    add('Oblea de GNC', !c.gncOblea ? 'warn' : e, !c.gncOblea ? 'sin vencimiento cargado' : e === 'bad' ? 'vencida' : 'vence ' + fdate(c.gncOblea));
-  }
+  if (esGnc(c)) PAPELES_GNC.forEach(([k, label]) => {
+    const e = estadoFecha(c[k]);
+    add(label, !c[k] ? 'warn' : e, !c[k] ? 'sin vencimiento cargado' : e === 'bad' ? 'vencida' : 'vence ' + fdate(c[k]));
+  });
   if (c.impuesto) { const e = estadoFecha(c.impuesto); add('Impuesto automotor', e, e === 'bad' ? 'vencido' : 'vence ' + fdate(c.impuesto)); }
   if (c.choferId && esContrato(c)) {
     const ok = cedulaActiva(c, c.choferId);
