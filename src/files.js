@@ -67,6 +67,13 @@ export function renderFiles(col, id) {
 }
 renderFiles._tried = 0;
 renderFiles._t = 0;
+// Después de subir o quitar un archivo: la lista y, en la ficha del auto, las otras secciones que muestran los mismos archivos.
+function redibujarArchivos(col, id) {
+  renderFiles(col, id);
+  if (col !== 'cars') return;
+  if (window.renderSeguroDocs) window.renderSeguroDocs(id);
+  if (window.renderCarpetaLegal) window.renderCarpetaLegal(id);
+}
 
 let camStream = null;
 export async function liveCam(col, id) {
@@ -145,7 +152,7 @@ export async function addLink(col, id) {
   if (tick) patch.docs = { [cat]: true };
   if (!(await patchDoc(col, id, patch))) return;
   if (tick) { const cb = document.getElementById('dc_' + cat); if (cb) cb.checked = true; }
-  renderFiles(col, id); fstat('Listo: link guardado.');
+  redibujarArchivos(col, id); fstat('Listo: link guardado.');
 }
 async function shrink(f) {
   try {
@@ -165,7 +172,7 @@ function guessType(f) {
   return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf', heic: 'image/heic' }[e] || '';
 }
 export function fstat(m, bad) {
-  ['fstatus', 'segStatus'].forEach(k => {
+  ['fstatus', 'segStatus', 'clStatus'].forEach(k => {
     const el = document.getElementById(k);
     if (el) { el.textContent = m; el.style.color = bad ? 'var(--bad)' : 'var(--muted)'; }
   });
@@ -206,7 +213,7 @@ export async function attach(col, id, inputId, blobIn, catIn) {
     if (tick) patch.docs = { [cat]: true };
     if (!(await patchDoc(col, id, patch))) { try { await as.delete(r.id); } catch (x) {} fstat('El archivo se subió pero no se pudo guardar en la ficha. Probá de nuevo.', 1); return; }
     if (tick) { const cb = document.getElementById('dc_' + cat); if (cb) cb.checked = true; }
-    renderFiles(col, id); if (col === 'cars' && window.renderSeguroDocs) window.renderSeguroDocs(id); fstat('Listo: archivo adjuntado.');
+    redibujarArchivos(col, id); fstat('Listo: archivo adjuntado.');
     return files[files.length - 1];
   } catch (e) {
     fstat('Error al adjuntar: ' + ((e && (e.code || e.message)) || 'desconocido'), 1);
@@ -228,5 +235,5 @@ export async function delFile(col, id, fid) {
   const f = (e.files || []).find(x => x.id === fid);
   if (!(await patchDoc(col, id, { files: (e.files || []).filter(x => x.id !== fid) }))) return;
   if (f && !f.link && as) { try { await as.delete(fid); } catch (x) {} }
-  renderFiles(col, id); if (col === 'cars' && window.renderSeguroDocs) window.renderSeguroDocs(id); toast('Archivo quitado');
+  redibujarArchivos(col, id); toast('Archivo quitado');
 }

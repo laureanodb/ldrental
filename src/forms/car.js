@@ -37,6 +37,7 @@ import { bienvenidaForm } from './bienvenida.js';
 import { seccionDanos } from './danos.js';
 import { seccionFichaModelo } from './ficha-modelo.js';
 import { seccionActas } from './acta.js';
+import { seccionCarpetaLegal } from './carpeta-legal.js';
 import { botonTituloAuto, adjuntarTituloPendiente, descartarTituloPendiente, normalizarCilindrada } from './titulo-auto.js';
 import { tarjetaFirmaRemota } from '../contrato.js';
 import { grupo, botonesGrupos } from './grupos.js';
@@ -219,6 +220,7 @@ export function carForm(id) {
   '<label class="chk"><input type="checkbox" id="c_form08"' + (c.form08 ? ' checked' : '') + '><span>Formulario 08 firmado (para transferir el auto)</span></label>' +
   (ex ? seccionCedulas(c) : '') +
   '<div class="sec-t">Cumplimiento normativo para dar de alta</div>' + CUMPLIMIENTO_NORMATIVO_ITEMS.map(x => '<label class="chk"><input type="checkbox" id="cn_' + x[0] + '"' + (c.cumplimientoNormativo && c.cumplimientoNormativo[x[0]] ? ' checked' : '') + '><span>' + x[1] + '</span></label>').join('')));
+  if (ex) datos += grupo('auto', 'legal', 'Carpeta legal', 'título, cédula, 08, prenda e informe de dominio', seccionCarpetaLegal(c));
   datos += grupo('auto', 'llaves', 'Llaves y seguridad', 'copias de llave, matafuegos, baliza', ('<label class="chk"><input type="checkbox" id="c_llaveDuplicada"' + (c.llaveDuplicada ? ' checked' : '') + '><span><b>Tiene la segunda llave (copia)</b></span></label>' +
   '<div class="two"><label class="f"><span>Copias de llave <small>en total</small></span><input id="c_copiasLlave" inputmode="numeric" value="' + esc(c.copiasLlave || '') + '"></label>' +
   '<label class="f"><span>Dónde está la copia</span><input id="c_llavesUbicacion" placeholder="ej: caja fuerte de la oficina" value="' + esc(c.llavesUbicacion) + '"></label></div>' +

@@ -60,6 +60,7 @@ import { cerrarSesionGlobal, cerrarSesionDe } from './forms/contrasena.js';
 import { portalAjustesForm, guardarPortalAjustes } from './forms/portal-ajustes.js';
 import { instalarReporteErrores, erroresView } from './errores.js';
 import { actaForm, limpiarFirmaActa, guardarActa } from './forms/acta.js';
+import { renderCarpetaLegal, subirDocLegal, originalLegalForm, guardarOriginalLegal, cerrarOriginalLegal } from './forms/carpeta-legal.js';
 import { ayudaPantalla, glosarioView } from './ayuda.js';
 import { alternarExplicacion } from './explicacion.js';
 import { contarAvisosSel, elegirTodosAvisos, avisosEnBloque } from './views/venc.js';
@@ -156,7 +157,7 @@ Object.assign(window, { cargaGuiadaForm, previsualizarCarga, guardarCargaGuiada,
   driverForm, saveDriver, delDriver, addTelRow, toggleInactivo, aprobarProspecto, onFotoPerfil, regenerarLinkPortal, copiarLinkPortal, togglePortalDesactivado, setTabChofer, liquidacionForm, actualizarLiquidacion, addConceptoRow, confirmarLiquidacion, toggleFavoritoChofer, agregarComunicacion, borrarComunicacion,
   adelantoForm, guardarAdelanto, borrarAdelanto,
   depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger,
-  payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, avisoDuplicadoCobro, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
+  payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, avisoDuplicadoCobro, renderCarpetaLegal, subirDocLegal, originalLegalForm, guardarOriginalLegal, cerrarOriginalLegal, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
   mandarContratoAFirmar, avisoFirmaRemota, cancelarFirmaRemota, descargarContratoFirmado, copiarLinkFirma,
   cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cruceIgnorar, cruceConfirmar, ayudaSeguroPaga, corregirSeguroForm, guardarCorreccionSeguro,
   closeModal, volverDeForm, confirmDel,

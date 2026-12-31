@@ -5,6 +5,7 @@ import { today, iso, parse, days, fdate, uid } from './utils.js';
 import { isSnoozed } from './snooze.js';
 import { de, enPasada } from './memo.js';
 import { vs } from './calc.js';
+import { DOCS_LEGALES } from './constants.js';
 
 const hoyIso = () => iso(today());
 const diasHasta = f => (f ? days(today(), parse(f)) : null);
@@ -58,6 +59,22 @@ export function papelesResumen(c) {
   const L = papelesAuto(c);
   return { bad: L.filter(x => x.estado === 'bad').length, warn: L.filter(x => x.estado === 'warn').length, total: L.length };
 }
+
+/* ---------- Carpeta legal (c.files + c.carpetaLegal) ---------- */
+// Un renglón por documento, con sus archivos (el más nuevo primero) y dónde está el original. No cambia el auto.
+export function carpetaLegal(c) {
+  const guardada = c.carpetaLegal || {};
+  return DOCS_LEGALES.map(([k, label]) => ({
+    k, label,
+    archivos: (c.files || []).filter(f => f.cat === k).reverse().sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || ''))),
+    // Las fotos de las cédulas de autorizado están en cada cédula, no en los archivos del auto.
+    autorizados: k === 'cedula' ? cedulasActivas(c).filter(x => x.foto && x.foto.id) : [],
+    original: String((guardada[k] || {}).original || ''),
+    ...(k === 'form08' ? { firmado: Boolean(c.form08) } : {}),
+  }));
+}
+// La carpeta con el lugar del original de un documento cambiado; lo demás queda como estaba.
+export const conOriginal = (c, k, original) => Object.assign({}, c.carpetaLegal, { [k]: Object.assign({}, (c.carpetaLegal || {})[k], { original }) });
 
 /* ---------- Cédulas de autorizado a conducir ---------- */
 export const cedulasActivas = c => (c.cedulasAutorizado || []).filter(x => !x.baja);
