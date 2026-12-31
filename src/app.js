@@ -72,7 +72,7 @@ import { instalarBloqueo } from './bloqueo.js';
 import { permisosSeccionesForm, guardarPermisosSecciones } from './forms/permisos.js';
 import { entrarPractica, salirPractica } from './practica.js';
 import { aprobarGastoChofer, rechazarGastoChofer, cerrarAvisoAtraso, cerrarDevolucion } from './forms/pedidos-chofer.js';
-import { recordatoriosView, saveRecordatorio, toggleHechoRecordatorio, delRecordatorio } from './forms/recordatorio.js';
+import { recordatoriosView, saveRecordatorio, toggleHechoRecordatorio, delRecordatorio, tareaView, volverDeTarea, cerrarTarea, fotoTareaElegida, quitarFotoTarea, marcarTareaVista } from './forms/recordatorio.js';
 import { compararAutosForm, renderComparacionAutos } from './forms/comparar.js';
 import { reportePersonalizadoForm, toggleColumnaReporte, renderReportePersonalizado, exportarReportePersonalizado, exportarReportePersonalizadoPDF, guardarFavoritoReporte, cargarFavoritoReporte, borrarFavoritoReporte } from './forms/reporte-personalizado.js';
 import { mantAtajoFecha } from './views/mantenimiento.js';
@@ -144,7 +144,7 @@ Object.assign(window, { cargaGuiadaForm, previsualizarCarga, guardarCargaGuiada,
   nuevaOTForm, crearOT, otForm, guardarDatosOT, agregarTareaOT, sumarChecklistOT, onChecklistOT, checklistsTrabajoView, agregarChecklistTrabajo, guardarChecklistsTrabajo, toggleTareaOT, agregarRepuestoOT, quitarRepuestoOT, agregarHorasOT, quitarHorasOT, valorHoraForm, guardarValorHora, subirFotoOT, cerrarOTForm, cerrarOT, cancelarOT, ordenesView, marcarEnTaller,
   aprobacionesView, guardarUmbralAprobacion, aprobarPendiente, rechazarPendiente, bitacoraView, decisionForm, guardarDecision, borrarDecision, metasForm, guardarMetas,
   turnoServiceForm, responderTurno, auxilioView, atenderAuxilio, aprobarCambiosDatos, rechazarCambiosDatos, atenderOpinionOT, reabrirOT, borrarOT,
-  recordatoriosView, saveRecordatorio, toggleHechoRecordatorio, delRecordatorio,
+  recordatoriosView, saveRecordatorio, toggleHechoRecordatorio, delRecordatorio, tareaView, volverDeTarea, cerrarTarea, fotoTareaElegida, quitarFotoTarea, marcarTareaVista,
   compararAutosForm, renderComparacionAutos,
   reportePersonalizadoForm, toggleColumnaReporte, renderReportePersonalizado, exportarReportePersonalizado, exportarReportePersonalizadoPDF, guardarFavoritoReporte, cargarFavoritoReporte, borrarFavoritoReporte,
   goMas,
@@ -184,6 +184,7 @@ Object.assign(window,
   perezoso(() => import('./forms/detalle-total.js'), ['verDetalleTotal']),
   perezoso(() => import('./forms/cargar-deuda.js'), ['cargarDeudaForm', 'guardarDeudaCargada', 'borrarDeudaCargada', 'sugerirRecargo']),
   perezoso(() => import('./forms/asignar-multas.js'), ['asignarMultasView', 'aplicarAsignacionMultas', 'deshacerAsignacionMultas']),
+  perezoso(() => import('./forms/agenda-semanal.js'), ['agendaSemanalView', 'agendaSemanalForm', 'guardarAgendaSemanal', 'volverAgendaSemanal']),
   perezoso(() => import('./forms/autos-parados.js'), ['autosParadosView']),
   perezoso(() => import('./forms/deudas-cero.js'), ['deudasCeroView', 'aplicarDeudasCero', 'deshacerDeudasCero']),
   perezoso(() => import('./forms/inicio-contratos.js'), ['inicioContratosView', 'guardarInicioContratos']),

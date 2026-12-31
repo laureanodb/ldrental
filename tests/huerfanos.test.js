@@ -51,6 +51,7 @@ const LUGARES = {
   'fotos antes y después de una orden de trabajo': ['cars', { ordenes: [{ fotosAntes: [{ id: r('a') }], fotosDespues: [{ id: r('b') }] }] }],
   'foto de un daño': ['cars', { danos: [{ foto: r('a') }] }],
   'PDF de un acta': ['cars', { actas: [{ archivo: r('a') }] }],
+  'foto con la que se cerró una tarea': ['recordatorios', { cierres: [{ id: 'x', comentario: '', foto: { id: r('a') } }] }],
   'acta que espera la firma del chofer, y esa firma': ['cars', { actas: [{ firmaEmpresa: '2026/firma-2.png', fotos: [{ lado: 'frente', id: r('a') }] }], firmasActas: { x: { firmaPath: '2026/firma-acta-1.png' } } }],
   'contratos generados': ['cars', { contratoHistorial: [{ pdfId: '2026/c.pdf' }] }],
   'firma remota y su PDF': ['cars', { firmaRemota: { firmaPath: '2026/firma-1.png', pdfId: '2026/c.pdf' } }],

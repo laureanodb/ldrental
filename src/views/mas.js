@@ -260,6 +260,7 @@ export function viewMas() {
   ].concat(canVerFinanzas() ? [['Rendimiento de las financiaciones', 'rankingFinanciacionesView()', 'reportes']] : []);
   const herramientas = [
     ['Tareas y recordatorios (del equipo)', 'recordatoriosView()'],
+    ['Agenda semanal (entregas, devoluciones, services y VTV)', 'agendaSemanalView()'],
     ['Agenda de hoy y mañana', 'agendaView()'],
     ['Simulador de financiación', 'simuladorFinanciacionForm()', 'herramientas'],
     ['Calculadora: financiar vs. alquilar', 'calculadoraForm()', 'herramientas'],

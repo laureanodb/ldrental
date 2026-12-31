@@ -14,7 +14,7 @@ import { isSnoozed, snooze } from '../snooze.js';
 import { render } from '../nav.js';
 import { toast } from '../modal.js';
 import { tarjetaMetas } from '../forms/control.js';
-import { tarjetaMisTareas } from '../forms/recordatorio.js';
+import { tarjetaAvisosTareas, tarjetaMisTareas } from '../forms/recordatorio.js';
 import { tarjetaMetaSemanal, metaSemanal, diasDeLaSemana } from '../forms/meta-semanal.js';
 import { cobroEnFecha } from '../forms/agenda.js';
 import { avatarChofer } from '../avatar.js';
@@ -59,10 +59,10 @@ export function viewPanel() {
   const nAlq = O.alquilados.length, nFin = O.financiados.length;
   const urg = urgentesVenc();
   if (!S.cars.length && !S.drivers.length) {
-    return '<h1>Inicio</h1><p class="sub">Autos, choferes, cobros y vencimientos en un solo lugar.</p>' +
+    return '<h1>Inicio</h1><p class="sub">Autos, choferes, cobros y vencimientos en un solo lugar.</p>' + tarjetaAvisosTareas() +
     '<div class="card empty"><b>Empecemos por lo básico</b>Cargá tus choferes y tus autos. Después registrás cada cobro semanal y la app te dice quién debe y qué vence.<div style="margin-top:16px" class="row" ><button class="btn grow" onclick="altaRapidaChoferForm()">Cargar chofer</button><button class="btn grow" onclick="altaRapidaAutoForm()">Cargar auto</button></div></div>';
   }
-  let h = '<div class="titulo"><h1>Inicio</h1>' + (canVerFinanzas() ? selectorMonedaVista() : '') + '</div><p class="sub">' + fechaDeHoy(t0) + '</p>';
+  let h = '<div class="titulo"><h1>Inicio</h1>' + (canVerFinanzas() ? selectorMonedaVista() : '') + '</div><p class="sub">' + fechaDeHoy(t0) + '</p>' + tarjetaAvisosTareas();
   // En el celular, lo que más se usa va arriba de todo (en la compu estos botones están en el encabezado).
   h += '<div class="acciones solo-celu-grid"><button class="btn" onclick="payForm()">+ Registrar cobro</button><button class="btn sec" onclick="payFormACuenta()">A cuenta</button><button class="btn sec" onclick="gastoRapidoForm()">Gasto</button></div>';
   const ms = metaSemanal();
