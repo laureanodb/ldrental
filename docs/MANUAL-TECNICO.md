@@ -48,6 +48,14 @@ En Vercel, `buildCommand` es `npm test && npm run build`: si un test falla, no s
 | `src/membrete.js` | Encabezado, numeración correlativa y pie de todos los PDF. |
 | `src/recibo-pdf.js` | Dibujo del recibo de cobro, el mismo para la app y el portal. El número lo asigna la base (`sql/fase_recibos_numeracion.sql`); sin esa migración, el contador de los ajustes. |
 | `src/validar.js` | DNI, CUIT, CBU, patente y teléfono. |
+| `src/calc-auto.js` | Cuentas de los papeles de cada auto (GNC, cédulas de autorizado, VTV). |
+| `src/para-corregir.js` | Temas de la pantalla "Para corregir". |
+| `src/portal-actas.js` | Lectura y firma de actas en el portal del chofer. |
+| `src/paradas.js` | Días parado, motivo e informe mensual. |
+| `src/valor-mercado.js` | Valor de mercado con el dólar de su día y pérdida por año. |
+| `src/cinco-numeros.js`, `src/inicio-vista.js` | Los cinco números clave de Inicio y qué vista eligió cada usuario. |
+| `src/kuotta-ui.js`, `src/kuotta-vivo.js` | Totales de Kuotta: cargados a mano y en vivo. |
+| `src/backup.js`, `src/google-drive.js` | Copia manual, restauración y subida a Drive desde la app. |
 | `src/conflictos.js` | Junta cambios cuando dos personas editan lo mismo. |
 | `src/errores.js` | Registro de errores en la tabla `app_errores`. |
 | `supabase/functions/` | Funciones del servidor (ver abajo). |
@@ -65,7 +73,63 @@ id text primary key, data jsonb, updated_at timestamptz
 Colecciones (`COLS` en `src/constants.js`): cars, drivers, payments, gastos, proveedores,
 sanciones, prospectos, inspecciones, mantenimientos, multas, depositos, siniestros,
 gastosrecurrentes, recordatorios, encuestas, repuestos. Aparte: `app_settings`,
-`profiles`, `audit_log`, `cajachica`, `app_errores`, `push_subscriptions`, `arca_config` (solo la función de ARCA).
+`profiles`, `audit_log`, `historial_cambios`, `cajachica`, `app_errores`, `push_subscriptions`, `arca_config` (solo la función de ARCA).
+
+### Campos principales
+
+Lo más importante de `data` en cada tabla; no es la lista completa. Casi todos son opcionales: un registro viejo puede no
+tenerlos y tiene que seguir andando. Las fechas van como texto `AAAA-MM-DD`. `files` son los archivos: acá va solo la ficha de
+cada uno (`id`, `name`, `cat`, `type`, `size`, `fecha`); el archivo está en Storage, bucket `documentos`.
+
+**Autos (`cars`)**
+
+| Tema | Campos |
+|---|---|
+| Identificación | `patente`, `marca`, `modelo`, `anio`, `color`, `cilindrada`, `vin`, `numeroMotor`, `numeroFlota`, `combustible` |
+| Situación | `tipo` (`alquiler`, `financiado`, `disponible`, `taller`, `baja`), `vendido`, `fechaVenta`, `disponibleDesde`, `motivosParada` |
+| Contrato actual | `choferId`, `inicio`, `monto`, `tarifas`; en financiados, `total`, `cuotas`, `anticipo`, `frecuencia`; `deudaInicial`, `ajustesDeuda` |
+| Contratos anteriores | `historialChoferes`: un tramo por chofer (`id`, `choferId`, `desde`, `hasta`, `saldoFinal`…) |
+| Vencimientos | `vtv`, `seguro`, `impuesto`, `cedula`, `habilitacion`, `gncOblea`, `gncHidraulica`; los cambios, en `vencHistorial` |
+| Papeles | `cedulasAutorizado`, `vtvTurno`, `vtvHistorial`, `carpetaLegal`, `form08`, `files` |
+| Actas | `actas`, `firmasActas` |
+| Compra y valor | `fechaCompra`, `costoCompra`, `costoCompraMoneda`, `costoCompraUSD`, `gastosPatentamiento`, `costoTransferencia`, `yaTransferido`, `costosExtra`, `titularRegistral`, `valorMercado`, `valorMercadoHist` |
+| Seguro y patente | `aseguradora`, `polizaNumero`, `coberturaSeguro`, `franquiciaSeguro`, `seguroMensual`, `seguroPaga`, `seguroFinanciado`, `seguroCuotas`, `patenteMensual` |
+| Kilómetros y taller | `km`, `kmHistorial`, `kmRecorridos`, `mantenimientoPlan`, `turnosService`, `ordenes`, `historialTaller`, `danos`, `neumaticos` |
+| Otros | `kuotta` (totales cargados a mano), `agendaSemanal` (hora y responsable de entregas) |
+
+**Choferes (`drivers`)**
+
+| Tema | Campos |
+|---|---|
+| Datos | `nombre`, `dni`, `cuit`, `condicionIva`, `tel`, `domicilio`, `fechaIngreso`, `contactoEmergencia`, `garanteNombre`, `garanteTel`, `rating` |
+| Papeles | `licVenc`, `tipoLicencia`, `antecedentesVenc`, `files` |
+| Situación | `inactivo`; `prospecto: true` y `etapaProspecto` si todavía no trabaja; `tipoPersona: 'comprador'` |
+| Plata | `adelantos`, `cargosOtros` (otras deudas y saldos de contratos cerrados), `liquidacion`, `devolucion` |
+| Portal | `portalToken`, `portalDesactivado`, `comprobantesPortal` |
+
+**Las demás**
+
+| Tabla | Campos |
+|---|---|
+| `payments` (cobros) | `carId`, `choferId`, `asignacionId` (tramo), `fecha`, `monto`, `tipo` (`alquiler`, `cuota` en dólares, `seguro`, `multa`, `adelanto`, `cargo`), `metodo`, `parcial`, `nota`, `pesos`, `cotizacion`, `cotizacionDia`, `comprobanteRef`, `grupoCobro` (partes de un mismo cobro), `multaIds`, `imputadoACargo`, `fueraDeContrato`, `reciboNumero` |
+| `gastos` | `carId` (vacío = general), `categoria`, `fecha`, `costo`, `km`, `proveedor`, `descripcion`, `facturaNumero`, `mesCorresponde`, `mesesCubre`, `generadoAuto`, `recuperaDe`, `cotizacionDia`, `pendienteAprobacion` |
+| `mantenimientos` | `carId`, `item`, `tipo` (`preventivo`, `correctivo`), `fecha`, `km`, `costo`, `marca`, `especificacion`, `proveedorId`, `garantiaMeses`, `garantiaKm`, `otId` |
+| `multas` | `carId`, `choferId`, `numeroActa`, `fecha`, `tipoInfraccion`, `organismo`, `monto`, `recargo`, `fechaLimitePago`, `estado`, `fechaPago`, `pagadaPor` |
+| `depositos` | `driverId`, `carId`, `fecha`, `monto` (negativo = salida), `tipo`, `medio`, `paymentId`, `multaId`, `siniestroId`, `nota` |
+| `siniestros` | `carId`, `choferId`, `tipo`, `fecha`, `lugar`, `descripcion`, `responsable`, `franquicia`, `costoTaller`, `montoSeguro`, `numeroSiniestro`, `estado` |
+| `inspecciones` | `carId`, `driverId`, `tipo`, `fecha`, `km`, `combustible`, `items`, `fotos`, `firma`, `notas` |
+| `recordatorios` (tareas) | `texto`, `fecha`, `asignadoA`, `creadoPor`, `carId`, `hecho`, `hechoPor`, `hechoEl`, `aviso`, `avisoVisto`, `cierres` |
+| `repuestos` (pañol) | `nombre`, `tipo`, `categoria`, `unidad`, `stockActual`, `stockMinimo`, `costoUnitario`, `proveedorId`, `movimientos` |
+| `proveedores` | `nombre`, `rubro`, `tel`, `rating`, `deudaPendiente`, `fechaPago` |
+| `sanciones` | `driverId`, `fecha`, `motivo` |
+| `gastosrecurrentes` | `nombre`, `categoria`, `montoMensual`, `activo` |
+| `encuestas` | `choferId`, `rating`, `comentario`, `fecha` |
+| `prospectos` | Tabla vieja: ninguna pantalla la usa. Los prospectos de hoy son `drivers` con `prospecto: true`. |
+| `cajachica` | `tipo` (`entrega`, `gasto`, `devolucion`), `persona`, `monto`, `fecha`, `concepto`, `gastoId`, `carId` |
+| `app_settings` | La fila `main` tiene los ajustes compartidos, `papelera`, `mesesCerrados`, `docNumeros` y `patrimonioCaja`; otras filas son del bot y de los avisos. |
+| `profiles` | No usa `data`: `rol` (`admin`, `supervisor`, `empleado`, `lectura`) y `activo`. |
+
+### Reglas de cada tema
 
 **Permisos (RLS):** cualquier usuario activo lee y escribe; borrar, solo administrador o
 supervisor (`can_delete()`); auditoría y errores, solo el administrador los lee.
@@ -168,7 +232,19 @@ cobrado ahí, solo en la pestaña Plata y sin tocar `neto`; no suma las cuotas n
 
 **Kuotta en vivo:** `src/kuotta-vivo.js` pide a la función `kuotta-autos` lo que informa Kuotta y lo muestra arriba de lo cargado a
 mano, cruzado por patente (`supabase/functions/_shared/kuotta-vivo.js`). Solo administrador y supervisor. No se guarda, no pisa el
-campo `kuotta` y no entra en ninguna cuenta; una patente puede venir en dos monedas y nunca se suman.
+campo `kuotta` y no entra en ninguna cuenta; una patente puede venir en dos monedas y nunca se suman. Se ve en la ficha del auto
+(Contrato y Plata), en la lista de Autos y en el rendimiento de las financiaciones.
+
+- **Qué devuelve la función:** `{ ok, autos, consultadoEn, viejo, aviso? }`. Cada auto trae `id`, `patente`, `moneda`,
+  `totalFinanciado`, `cobrado`, `saldo`, `cuotasPagas`, `cuotasTotal`, `proximaCuota` (`fecha`, `monto`), `atrasado`, `diasAtraso` y
+  `actualizadoEn`. Un `null` quiere decir que Kuotta no lo informó: no es cero.
+- **Secreto:** `KUOTTA_LD_API_KEY`, en Supabase → Edge Functions → Secrets. Sin él responde 503 ("Falta configurar la conexión con
+  Kuotta en Supabase"). Sin sesión responde 401, y a quien no es administrador ni supervisor activo, 403.
+- **Caché:** 3 minutos en la memoria de la función (se pierde cuando se reinicia) y 2 minutos en la app. Después de una falla
+  espera 30 segundos y 1 minuto, respectivamente. Kuotta admite 60 pedidos por minuto y se le espera hasta 10 segundos.
+- **Si Kuotta falla:** devuelve la última respuesta buena con `viejo: true` y el motivo en `aviso`; si no tiene ninguna, 502.
+- **Respaldo manual:** los totales cargados a mano se siguen viendo y editando igual, ande o no la conexión.
+- **Publicación:** no se publica sola (ver "Funciones de Supabase"). Si falta, la app avisa que falta publicar `kuotta-autos`.
 
 **Seguro de los financiados:** va en dos campos del auto, `seguroFinanciado` (quién lo paga, si se cobra, inicio, titular, medio de pago,
 anulaciones) y `seguroCuotas` (una por `nro`); la aseguradora y la póliza son `aseguradora` y `polizaNumero`. La regla está en
@@ -200,6 +276,15 @@ cobrado sale de `cobrosDelMesEnDosMonedas`, atrasado de `deudaDeChoferes`, ocupa
 resultado de `resultadoPorMes`, y depósitos de `panelDepositos`. Lo del mes va al dólar de cada día; atrasado y depósitos son saldos
 de hoy y van con `alDolarDeHoy`. Los demás roles ven las tarjetas de siempre.
 
+**Los cinco números clave:** otra vista de Inicio para los mismos usuarios, que reemplaza a los seis si la eligen. La elección es de cada
+usuario en cada dispositivo (`localStorage`, `ld-inicio-vista:<usuario>`; por defecto, los seis). Las cuentas están en `src/cinco-numeros.js`:
+
+- Ocupación: autos en la calle sobre la flota (`ocupacionFlota`).
+- Atrasados: porcentaje de choferes activos con auto que deben (`deudaDeChoferes`).
+- Ganancia por auto: resultado del mes dividido los autos activos.
+- Se fueron: choferes con la liquidación final cerrada este mes. Los inactivos sin esa fecha se cuentan aparte.
+- Caja: plata disponible (`settings.patrimonioCaja`) más caja chica. "Sin cargar" si nunca se anotó la disponible.
+
 **Pesos y dólares:** la regla está en `supabase/functions/_shared/dolar.js` (app y bot). Son dólares los cobros `cuota`,
 `costoCompraUSD` y lo que diga `moneda: 'USD'`; el resto, pesos. Para sumar cobros usar `sumarPorMoneda`, nunca un total único. La
 rentabilidad trae los pesos arriba y los dólares en `enUSD`, con `enUSD.incompleto` si falta alguna cotización (ahí `neto` y `roi`
@@ -214,6 +299,67 @@ cosa: la transferencia al chofer que terminó de pagar un financiado. Los formul
 
 **Carga guiada:** `src/carga-guiada.js` dice qué datos de plata le faltan a cada auto y `src/forms/carga-guiada-ui.js` los pide de a
 uno. La vista previa es `rentabilidadAuto` sobre una copia del auto con los cambios, y solo guarda (con `save`) al confirmar.
+
+**GNC:** si `combustible` es `gnc`, la oblea (`gncOblea`) y la prueba hidráulica (`gncHidraulica`) salen en Papeles, y "Para corregir"
+lista los autos a los que les falta la fecha. Los papeles se suben con la categoría `gnc`.
+
+**Cédulas de autorizado:** `cedulasAutorizado` del auto, una por chofer (`id`, `choferId`, `alta`, `numero`, `vence`, `foto`, `baja`). Avisa en
+Vencimientos con los mismos días que los demás papeles; sin `vence` no avisa. También se ven en la ficha del chofer.
+
+**VTV:** el turno pendiente es `vtvTurno` (`fecha`, `hora`, `lugar`, `responsable`) y lo anterior queda en `vtvHistorial`, con `resultado`
+(`aprobada`, `rechazada`, `condicional`), nota y comprobante. El vencimiento (`vtv`) cambia solo si se escribe la fecha nueva: cargar un
+resultado no lo calcula.
+
+**Licencia:** `licVenc` más el archivo de la categoría `lic`. "Para corregir" lista lo que falta y al asignar un auto se avisa
+(`src/forms/aviso-licencia.js`), pero no impide seguir.
+
+**Carpeta legal:** `src/forms/carpeta-legal.js` junta título, cédula, formulario 08, prenda e informe de dominio. Los archivos son los de
+`files`, por categoría; `carpetaLegal[documento].original` dice dónde está el papel original.
+
+**Número de recibo:** lo pone la base, en `reciboNumero` del cobro (`REC-00000001`), con `sql/fase_recibos_numeracion.sql`, ya aplicada en
+producción. Qué hace esa migración:
+
+- Crea la secuencia `recibo_numero_seq`, dos índices, la función `asignar_numero_recibo()` y el trigger `payments_numero_recibo`.
+  No borra nada ni cambia permisos.
+- A los cobros sin número se lo puso por orden de fecha, siguiendo desde el más alto. Los que ya tenían lo conservaron, aunque
+  hubiera repetidos de antes.
+- Las partes de un cobro repartido (`grupoCobro`) comparten número. Una vez puesto no cambia, aunque un celular mande otro.
+- Pueden quedar números salteados: es normal.
+- Se puede volver a correr. La consulta del final tiene que dar `sin_numero` = 0.
+- Para apagarla: `drop trigger if exists payments_numero_recibo on public.payments;`. Los números ya puestos quedan.
+
+Si el cobro todavía no tiene número en el celular, `src/recibo.js` lo lee de la base (hasta 3 segundos). Sin conexión usa el contador de
+los ajustes (`docNumeros`); si después la base le puso otro, avisa que hay que volver a generar el recibo. La migración necesita
+`whatsapp-webhook` actualizado: con el bot viejo, "deshacer" toma el número como un cambio de otra persona.
+
+**Actas con firma desde el portal:** al elegir "El chofer la firma después, desde su portal", el acta queda en `actas` del auto con
+`pedidoFirma`, el contenido, las fotos y la firma de la empresa. El chofer la lee y firma en su portal: la acción `firmar_acta` de
+`portal-chofer` escribe solo `firmasActas[<id del acta>]` (fecha, firma, nombre, DNI, IP y navegador). Después, "Generar y descargar el
+acta" arma el PDF con las dos firmas y lo guarda en los archivos. Al equipo le llega una push cuando firma; al chofer la app no le manda
+nada: hay que pasarle el link del portal a mano, y tiene que estar activo. El código está en `src/forms/acta.js`,
+`supabase/functions/_shared/actas.js` y `src/portal-actas.js`.
+
+**Aviso de tareas:** al asignar una tarea a otro, queda `aviso` (`id`, `para`, `por`, `fecha`) en el recordatorio y esa persona lo ve en
+Inicio hasta marcarlo visto (`avisoVisto`). Es solo dentro de la app. Cada cierre suma a `cierres` quién, cuándo, comentario y foto. Se guarda
+con la opción `soloCambios` de `save()`: relee el servidor y pone solo los campos cambiados, también desde la cola sin conexión, y no
+vuelve a crear algo borrado.
+
+**Agenda semanal:** `src/forms/agenda-semanal.js` junta entregas, devoluciones, turnos de service y VTV. No duplica datos: los lee de
+donde ya están. La hora y el responsable van en el turno o, para las entregas, en `agendaSemanal` del auto. La ven todos los roles y no
+muestra plata.
+
+**Repuestos por auto:** `src/forms/repuestos-auto.js` junta, sin repetir, salidas del pañol, órdenes cerradas y services con marca o
+especificación. Solo lee. Usa el costo registrado ese día, nunca el de hoy, y los costos los ven administrador y supervisor.
+
+**Días parado:** `src/paradas.js`. El motivo se guarda en `motivosParada` del auto (`desde`, `motivo`, `nota`, `tramo`, `cargado`) y vale
+hasta que vuelve a trabajar. Los motivos son `taller`, `sin_chofer`, `papeles`, `choque` y `otro`. Si nadie eligió uno, la app sugiere:
+taller, siniestro abierto, papeles vencidos o sin chofer, en ese orden. El informe "Días trabajados y parados por mes" (Reportes → Autos)
+se calcula al abrirlo y no guarda nada. En taller cuenta como parado aunque tenga chofer, y los días sin información van en "sin datos".
+
+**Valor de mercado en dólares:** cada valor queda en `valorMercadoHist` con el dólar de ese día (`fecha`, `valor`, `dolar`, `dolarNombre`,
+`dolarManual`); cargar otro el mismo día corrige esa entrada. Las viejas no se modifican: si se puede, se leen con el dólar de su
+fecha. `perdidaAnual` (`src/valor-mercado.js`) compara la compra, al dólar de la compra, con el último valor, al dólar de su día. Con menos de un
+año muestra la pérdida del período, y si falta un dato dice cuál. Está en la ficha y en Más → Flota → Valores de mercado.
 
 ## Funciones de Supabase
 
@@ -231,10 +377,22 @@ uno. La vista previa es `rentabilidadAuto` sobre una copia del auto con los camb
 | `backup-semanal` | Copia diaria a Storage y, si está configurado, a Google Drive. | tarea programada |
 | `whatsapp-resumen`, `whatsapp-webhook` | WhatsApp Business (opcional). | — |
 
-Se publican solas al cambiar en `main` (`.github/workflows/funciones.yml`) si está el
-secreto `SUPABASE_ACCESS_TOKEN` en GitHub. La configuración de cada una está en
-`supabase/config.toml`. El publicador tiene la lista escrita (`FUNCIONES`): una función nueva no se
-publica hasta sumarla ahí o publicarla a mano.
+**Cómo se publica cada una.** La configuración está en `supabase/config.toml`.
+
+| Funciones | Cómo se publican |
+|---|---|
+| `portal-chofer`, `leer-documento`, `postulacion`, `usuarios-admin`, `facturar-arca`, `importar-multas`, `gps-webhook`, `push-diario`, `push-semanal`, `backup-semanal` | Solas, al llegar a `main` un cambio en `supabase/functions/` o `supabase/config.toml` (`.github/workflows/funciones.yml`). También a mano: Actions → "Funciones de Supabase" → Run workflow. Necesita el secreto `SUPABASE_ACCESS_TOKEN` en GitHub; sin él avisa y no publica. |
+| `whatsapp-webhook` | A mano: Actions → "Publicar bot de WhatsApp" → Run workflow (`.github/workflows/whatsapp.yml`). |
+| `kuotta-autos`, `whatsapp-resumen` | **Ningún workflow las publica.** Hay que hacerlo con la CLI de Supabase. |
+
+El publicador tiene la lista escrita (`FUNCIONES`): una función que no está ahí no se publica, ni con Run workflow. Para publicar
+`kuotta-autos`, desde la raíz del repo y con la sesión iniciada en la CLI:
+
+```bash
+supabase functions deploy kuotta-autos --project-ref hnwibidwnqzmxixaivkw
+```
+
+Hay que repetirlo cada vez que cambie su código o algo que use de `_shared`. Para que salga sola, sumarla a `FUNCIONES`.
 
 **Leer una tabla entera:** Supabase corta cada pedido en 1000 filas sin avisar, también con
 `limit(5000)`. Usar siempre `leerTabla` (`supabase/functions/_shared/leer-tabla.js`), que lee
@@ -268,20 +426,72 @@ de a páginas y tira error si falla alguna.
 3. Pasar a `main`: Vercel publica solo. La app se actualiza sola en los celulares (service
    worker con `autoUpdate`).
 
+Al pasar a `main` se mueven cosas distintas, cada una por su lado:
+
+| Parte | Cómo se publica |
+|---|---|
+| App y portal | Vercel, con `npm test && npm run build` (`vercel.json`). Si falla, sigue la versión anterior. |
+| Funciones de Supabase | GitHub Actions, solo las de la lista (ver "Funciones de Supabase"). |
+| Base de datos | Nada corre solo: los archivos de `sql/` se corren a mano en Supabase → SQL Editor. |
+
+`.github/workflows/tests.yml` corre los tests y el build en cada push y pull request, pero no publica.
+
+## Volver a una versión anterior
+
+**1. Lo urgente: volver al despliegue anterior en Vercel.** En el panel de Vercel, entrar al proyecto → Deployments, buscar el
+último despliegue que andaba bien y promoverlo a producción (los nombres de los botones pueden cambiar). No recompila nada.
+Esto cambia solo la app y el portal: no toca `main`, las funciones, la base ni los datos.
+
+**2. Después: revertir el cambio en el código.** Si no, el problema sigue en `main` y vuelve con la próxima publicación.
+
+```bash
+git switch main
+git pull
+git switch -c revertir-cambio
+git log --oneline          # buscar el commit que trajo el problema
+git revert <commit>        # crea un commit nuevo que lo deshace
+npm test
+npm run build
+git push -u origin revertir-cambio
+```
+
+Abrir el pull request a `main`. Al aceptarlo, Vercel publica. Si lo que se revierte es un commit de merge, va
+`git revert -m 1 <commit>`. No usar `reset` ni `push --force` en `main`: borran historia. Si se volvió atrás en Vercel, revisar
+en el panel que el despliegue nuevo haya quedado en producción.
+
+**3. Las funciones.** Las de la lista se vuelven a publicar solas con el revert, si toca `supabase/functions/`. `kuotta-autos` y las
+de WhatsApp hay que publicarlas a mano desde el código revertido.
+
+**4. La base no vuelve sola.** Revertir el código no deshace un SQL ya corrido ni los datos cargados desde entonces.
+
+- La única migración de estas tandas es la de los recibos, y no hace falta sacarla: la app anterior ya usaba `reciboNumero`. Solo
+  "deshacer" del bot necesita la versión nueva. Si igual hay que apagarla, el comando está en "Número de recibo".
+- Los demás campos nuevos van dentro de `data`. Una versión anterior no los muestra, pero los formularios parten del registro guardado y en
+  general los conservan.
+- Para una migración futura, leer su archivo en `sql/` antes de revertir: si la app anterior no funciona con ese cambio, hay que
+  deshacerlo a mano. No restaurar una copia de seguridad para volver de versión: pisa datos.
+
+**5. Comprobar.** En la app, Más → La app muestra la fecha de la versión, y "Buscar actualización" la busca en el momento. Los celulares la toman
+cuando se vuelve a abrir la app con internet.
+
 ## Copias de seguridad
 
-- Manual: Más → Ajustes → Descargar copia (JSON con todas las colecciones, los ajustes
-  compartidos y la caja chica). "Restaurar copia" permite **probarla** antes sin cambiar
-  nada.
-- Automática: `backup-semanal` guarda una copia por día en Storage (bucket `backups`) y conserva
-  las últimas 35.
+- Manual: Más → Administración → Copia de seguridad → Descargar copia. Es un JSON con todas las colecciones, los ajustes
+  compartidos y la caja chica, `copia-flota-AAAA-MM-DD.json`, y queda donde el navegador guarda las descargas. No trae los gastos y
+  mantenimientos pendientes de aprobación; la automática sí. "Restaurar copia" permite **probarla** antes sin cambiar nada.
+- Automática: `backup-semanal` guarda una copia por día (3:00 de Argentina, tarea `backup-diario-ldrental` de
+  `sql/fase_backup_diario.sql`) y conserva las últimas 35. El nombre de la función quedó de cuando era semanal: ya no hay una copia
+  semanal aparte. Está en Supabase → Storage → bucket `backups` → carpeta `backups`, como `copia-AAAA-MM-DD-<número>.json`.
+- "Backup a Drive" desde la app (Más → Administración → Google): opcional, necesita `VITE_GOOGLE_CLIENT_ID` y conectar la cuenta. Sube a la
+  carpeta "LD Rental — Backups" una copia **sin los ajustes ni la caja chica**. Es distinta de la que sigue.
 - Google Drive: después de guardar en Storage, la misma función sube la copia (la diaria y la de
   "Hacer una copia ahora") a una carpeta de Drive. Si ya hay un archivo con ese nombre no lo sube
   de nuevo. En Drive nunca borra ni pisa nada: las 35 copias son solo para Storage. Si Drive
   falla, la copia de Storage vale igual y la respuesta trae el motivo en `drive.aviso`.
 
 **Secretos para Google Drive** (Supabase → Edge Functions → Secrets). Si falta alguno de los tres
-primeros, Drive se saltea y la respuesta lo dice en `drive.motivo`:
+primeros, **la copia a Drive no se hace** (la de Storage sí) y la respuesta lo dice en `drive.motivo`. La app no muestra ese
+estado: para saber si anda, mirar que aparezca el archivo del día en la carpeta.
 
 - `GOOGLE_DRIVE_CLIENT_ID` y `GOOGLE_DRIVE_CLIENT_SECRET`: del cliente OAuth de Google Cloud, con
   la API de Google Drive habilitada.
@@ -296,6 +506,39 @@ administrador, `POST /functions/v1/backup-semanal` con `Authorization: Bearer <t
 y el cuerpo `{"copiarAnterioresADrive": true}`. No hace una copia nueva; sube solo las que faltan y
 devuelve `copiados`, `yaEstaban`, `fallaron` y `pendientes` (no alcanzó el tiempo: volver a
 pedirlo). Sin sesión responde 401 y sin ser administrador, 403.
+
+### Cómo restaurar una copia
+
+Si se borró un solo registro, probar primero la Papelera (Más → Administración → Papelera): guarda lo borrado 30 días, hasta 300
+registros, sin sus archivos. Restaurar una copia es para problemas más grandes, y lo tiene que hacer un administrador.
+
+1. Pedir que nadie cargue nada hasta terminar.
+2. Descargar una copia de cómo está todo ahora, por si hay que volver.
+3. Conseguir el archivo a restaurar. La manual ya está en la compu. La automática se baja de Supabase → Storage → `backups` →
+   `backups`, o de la carpeta de Drive: la app no tiene un botón para bajarla. Todas se restauran igual.
+4. En la app, con internet: Más → Administración → Copia de seguridad → "Restaurar copia" y elegir el JSON.
+5. Tocar "Probar la copia sin cambiar nada". Muestra por tabla cuántos registros hay en la copia, cuántos son nuevos, cuántos
+   reemplaza y cuántos están iguales, y si encontró problemas.
+6. Dejar sin tildar "Restaurar también los ajustes", salvo que el problema esté en los ajustes.
+7. Tocar "Restaurar", esperar a que termine y recargar la app.
+
+**Qué pisa y qué no:**
+
+- Un registro que está en la copia **reemplaza entero** al actual: se pierde lo que se le cambió después de esa fecha.
+- Lo cargado después de la copia no se borra. Lo borrado después de la copia vuelve a aparecer.
+- No respeta el mes cerrado: puede cambiar cobros y gastos de meses ya cerrados.
+- La caja chica se restaura siempre que venga en la copia, aunque no se tilden los ajustes. Si falla no avisa: revisarla al final.
+- Los ajustes, si se tildan, reemplazan también la papelera, los meses cerrados y los contadores de documentos.
+- El número de recibo que ya está en la base no cambia.
+- Guarda de a 200 registros. Si se corta, dice hasta dónde llegó, y lo anterior ya quedó guardado: se puede repetir con el mismo archivo.
+- Queda anotado en el historial de cambios y en la auditoría.
+
+**Qué no hay en ninguna copia:** las fotos y los PDF (bucket `documentos`), los usuarios y sus roles, la auditoría, el historial de
+cambios, los errores, la configuración de ARCA, las suscripciones a notificaciones y los secretos de Supabase.
+
+**Probar que las copias sirven:** en la misma pantalla, "Probar la última copia automática" la lee y la compara sin escribir nada. La
+app también lo hace sola cada 30 días, más o menos, en el dispositivo de un administrador. Vencimientos avisa si la prueba falló, si no
+hay copias o si la última tiene más de 36 horas.
 
 ## Tests
 
