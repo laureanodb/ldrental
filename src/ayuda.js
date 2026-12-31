@@ -24,7 +24,7 @@ const PESTANAS = {
 
 // Por título de la ventana (empieza con…). El primero que coincide gana.
 const VENTANAS = [
-  ['Acta de', 'Completala con el chofer al lado cuando le entregás o te devuelve el auto. Firman los dos en la pantalla y queda un PDF numerado en los archivos del auto. En la devolución se compara con la entrega: km hechos y daños nuevos.'],
+  ['Acta de', 'Completala con el chofer al lado cuando le entregás o te devuelve el auto. Firman los dos en la pantalla y queda un PDF numerado en los archivos del auto. En la devolución se compara con la entrega: km hechos y daños nuevos. Si el chofer no está, marcá que la firma desde su portal: cuando firme, generás el PDF desde la ficha del auto.'],
   ['Auto', 'La ficha del auto. Arriba ves si debe algo; en las pestañas, el contrato, los papeles, el seguro, el mantenimiento y los archivos. Los cambios de monto o de chofer quedan en el historial.'],
   ['Nuevo auto', 'Cargá lo básico para crear el auto. Si tenés el título, la app puede leerlo y completar los datos sola.'],
   ['Chofer', 'La ficha del chofer: datos, documentos, su link del portal, la cuenta corriente y la liquidación.'],

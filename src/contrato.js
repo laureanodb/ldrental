@@ -259,7 +259,7 @@ export async function cancelarFirmaRemota(carId) {
   if (!(await save('cars', Object.assign({}, c, { firmaRemota: null })))) return;
   toast('Pedido de firma cancelado');
 }
-function blobADataUrl(b) {
+export function blobADataUrl(b) {
   return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsDataURL(b); });
 }
 export async function descargarContratoFirmado(carId) {

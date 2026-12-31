@@ -5,6 +5,7 @@
 // no tienen detalle (antes estaban aparte, en "Ver historial completo de cambios" de la ficha del auto).
 import { S } from '../state.js';
 import { esc, money, moneyUSD } from '../utils.js';
+import { DOCS_LEGALES } from '../constants.js';
 import { openModal } from '../modal.js';
 import { de } from '../memo.js';
 import { isAdmin } from '../roles.js';
@@ -30,14 +31,14 @@ const NOMBRES = {
   tipoInfraccion: 'Tipo de infracción', descontada: 'Descontada de la deuda', descontadaDeposito: 'Descontada del depósito', recargo: 'Recargo',
   tarifas: 'Tarifas', tarifasInicio: 'Inicio de las tarifas', historialChoferes: 'Historial de choferes', cargosOtros: 'Otras deudas',
   adelantos: 'Adelantos', montoHistorial: 'Historial de montos', ajustesDeuda: 'Ajustes de deuda', corteDeuda: 'Deuda en cero',
-  deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV', vtvTurno: 'Turno de VTV', vtvHistorial: 'Historial de la VTV',
+  deudaInicial: 'Deuda inicial', valorSemanal: 'Valor semanal', km: 'Kilometraje', seguro: 'Vencimiento del seguro', vtv: 'Vencimiento de la VTV', vtvTurno: 'Turno de VTV', vtvHistorial: 'Historial de la VTV', carpetaLegal: 'Carpeta legal (dónde está el original)',
   costosExtra: 'Otros costos de la compra', costoTransferencia: 'Costo de la transferencia a nombre de LD', costoTransferenciaMoneda: 'Moneda de la transferencia', yaTransferido: 'Ya vino transferido', tituloTransferido: 'Título transferido al chofer',
   vendido: 'Vendido', files: 'Archivos', parcial: 'Pago parcial', aCuenta: 'A cuenta', depositado: 'Depositado', asignacionId: 'Asignación',
   seguroFinanciado: 'Seguro del financiado', seguroCuotas: 'Cuotas del seguro',
   kuotta: 'Totales de Kuotta', total: 'Total', cuotas: 'Cuotas', anticipo: 'Anticipo', puntos: 'Puntos', liquidacion: 'Liquidación final',
   factura: 'Factura', docs: 'Documentación', docsPortal: 'Documentos del portal', comprobantesPortal: 'Comprobantes del portal', cambiosPendientes: 'Datos a aprobar',
   gastosChofer: 'Gastos del chofer', avisosAtraso: 'Avisos de atraso', turnosService: 'Turnos de service', ordenes: 'Órdenes de trabajo', kmHistorial: 'Historial de km', kmRecorridos: 'Km recorridos',
-  firmaRemota: 'Firma del contrato', terminosAceptados: 'Términos aceptados', devolucion: 'Devolución', reclamos: 'Reclamos', auxilios: 'Pedidos de auxilio',
+  actas: 'Actas de entrega y devolución', firmasActas: 'Actas firmadas desde el portal', firmaRemota: 'Firma del contrato', terminosAceptados: 'Términos aceptados', devolucion: 'Devolución', reclamos: 'Reclamos', auxilios: 'Pedidos de auxilio',
 };
 export const nombreCampo = k => NOMBRES[k] || String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase()).toLowerCase().replace(/^./, c => c.toUpperCase());
 
@@ -58,6 +59,8 @@ export function valorLegible(campo, v) {
     return ['lo paga ' + (v.paga === 'chofer' ? 'el chofer (exceptuado)' : 'Laureano'), v.paga === 'laureano' && (v.cobrar === false ? 'no se le cobra al chofer' : 'se le cobra al chofer'), v.inicio && 'desde el ' + dmy(v.inicio),
       v.titular && 'titular ' + v.titular, v.medioPago, (v.anulaciones || []).length && 'anulaciones: ' + v.anulaciones.map(dmy).join(', ')].filter(Boolean).join(' · ');
   }
+  if (campo === 'carpetaLegal') return DOCS_LEGALES.filter(([k]) => v[k] && v[k].original).map(([k, l]) => l + ': ' + v[k].original).join(' · ') || '—';
+  if (campo === 'firmasActas') return Object.values(v).map(f => (f.nombreFirmante || 'Chofer') + ' el ' + horaArgentina(f.firmadoEn)).join(' · ') || '—';
   if (typeof v === 'boolean') return v ? 'Sí' : 'No';
   if (typeof v === 'number') return /monto|total|recargo|deuda|valor|anticipo/i.test(campo) ? money(v) : String(v);
   if (typeof v === 'string') return fechaIso(v) ? dmy(v) : v;

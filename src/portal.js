@@ -4,6 +4,8 @@ import { esc, money, moneyUSD, fdate, today, parse, days } from './utils.js';
 import { brandH1, settings } from './settings.js';
 import { esCorteDeConexion } from '../supabase/functions/_shared/aviso-errores.js';
 import { bannersPortal, avisoAtrasoHtml, seccionesFinalesPortal, conectarExtra } from './portal-extra.js';
+import { dibujarRecibo } from './recibo-pdf.js';
+import { actasPendientesHtml, misActasHtml, conectarActas } from './portal-actas.js';
 
 const TEMA_KEY = 'portal-tema';
 function temaGuardado() { try { return localStorage.getItem(TEMA_KEY) || ''; } catch (e) { return ''; } }
@@ -193,6 +195,7 @@ function renderPortal(app, j) {
       '<button class="btn block" style="margin-top:8px" id="fc_btn_' + i + '">Firmar contrato</button>' +
       '<div class="small muted" id="fc_status_' + i + '" style="margin-top:6px"></div></div>';
   });
+  h += actasPendientesHtml(j);
   h += tarjetaComoPagar(j);
   h += avisoAtrasoHtml(j);
   const anuncios = (j.anuncios && j.anuncios.length ? j.anuncios : (settings.anuncios || [])).slice().sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 5);
@@ -343,6 +346,7 @@ function renderPortal(app, j) {
         '<button class="btn block doc_btn" style="margin-top:8px">Enviar</button><div class="small muted doc_status" style="margin-top:6px"></div></details></div>';
     }).join('');
   }
+  h += misActasHtml(j);
   h += seccionesFinalesPortal(j);
   h += '<div class="sec-t">Actualizar mis datos</div><div class="card">' +
   (j.cambiosPendientes ? '<div class="small" style="color:var(--warn);margin-bottom:8px">Ya mandaste cambios el ' + fdate(j.cambiosPendientes.fecha) + ' y la empresa los está revisando.</div>' : '') +
@@ -392,6 +396,7 @@ function renderPortal(app, j) {
       else { st.textContent = r.error || 'No se pudo enviar, probá de nuevo.'; btn.disabled = false; }
     });
   });
+  conectarActas(wrap, j, postPortal, padFirma);
   conectarNuevos(wrap, j);
   conectarExtra(wrap, postPortal, comprimirImagen);
   const adBtn = wrap.querySelector('#ad_btn');
@@ -467,24 +472,19 @@ function comprimirImagen(file) {
   });
 }
 
-async function descargarReciboPortal(j, p) {
+// El mismo recibo que genera la app, con los datos que manda la función portal-chofer. El número es el guardado en el
+// cobro: si no tiene, el recibo sale sin número (acá nunca se inventa ni se guarda uno).
+export async function descargarReciboPortal(j, p) {
   const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({ unit: 'mm', format: 'a5' });
-  let y = 18;
-  doc.setFontSize(16); doc.text(settings.companyName || 'LD Rental', 12, y); y += 8;
-  doc.setFontSize(11); doc.text('Recibo de cobro', 12, y); y += 10;
-  doc.setFontSize(10);
-  const linea = (label, val) => { doc.text(label, 12, y); doc.text(String(val), 60, y); y += 7; };
-  linea('Fecha:', fdate(p.fecha));
-  if (p.patente) linea('Auto:', p.patente);
-  linea('Chofer:', j.nombre || '—');
-  linea('Concepto:', p.tipo === 'alquiler' ? 'Alquiler semanal' : p.tipo === 'cuota' ? 'Cuota de financiación' : p.tipo === 'seguro' ? 'Seguro del auto' : 'Otro');
-  if (p.metodoLabel) linea('Método de pago:', p.metodoLabel);
-  y += 4;
-  doc.setFontSize(13); doc.text('Monto: ' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(p.monto)), 12, y);
-  y += 14;
-  doc.setFontSize(8); doc.setTextColor(140); doc.text('Comprobante generado por ' + (settings.companyName || 'LD Rental'), 12, y);
-  doc.save('recibo-' + (p.patente || 'auto') + '-' + p.fecha + '.pdf');
+  const dato = k => j[k] || settings[k] || '';
+  const empresa = {
+    companyName: dato('companyName'), companyLogo: dato('companyLogo'), companyPhone: dato('companyPhone'),
+    pagoCuit: (j.pago && j.pago.cuit) || '', sitioEmpresa: { direccion: j.companyDireccion || '' }, colorPortal: j.color || '',
+  };
+  const { doc, filename } = dibujarRecibo(jsPDF, Object.assign({}, p, {
+    numero: p.reciboNumero || '', patente: p.patenteRecibo || p.patente || '', chofer: j.nombre, metodo: p.metodoLabel,
+  }), empresa);
+  doc.save(filename);
 }
 
 /* ---------- Partes nuevas del portal ---------- */
