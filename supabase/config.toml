@@ -27,6 +27,10 @@ verify_jwt = true
 [functions.usuarios-admin]
 verify_jwt = true
 
+# Totales de Kuotta en vivo: solo administrador o supervisor. Usa el secreto KUOTTA_LD_API_KEY.
+[functions.kuotta-autos]
+verify_jwt = true
+
 [functions.push-diario]
 verify_jwt = true
 

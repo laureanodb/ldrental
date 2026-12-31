@@ -1,7 +1,9 @@
 // Totales de Kuotta de un auto financiado: los campos de la ficha y cómo se muestran. La regla está en
 // supabase/functions/_shared/kuotta.js. Son datos cargados a mano: no son cobros de LD y no se suman a nada.
+// Arriba va lo que Kuotta informa en vivo (kuotta-vivo.js); lo cargado a mano queda siempre, como respaldo.
 import { cotizar } from './dolar.js';
 import { conExplicacion } from './explicacion.js';
+import { lineaKuottaVivo, tarjetaKuottaVivo } from './kuotta-vivo.js';
 import { selectorMoneda } from './moneda-ui.js';
 import { normalizarNumero } from './numeros.js';
 import { dosMonedas, dosMonedasHtml } from './rentabilidad-ui.js';
@@ -49,10 +51,10 @@ const filas = t => (t.cobrado ? fila('Cobrado en Kuotta (hasta el ' + fdate(t.fe
 const tarjeta = (t, extra) => '<div class="card" data-kuotta><div class="sec-t" style="margin-top:0">Totales de Kuotta</div>' + filas(t) +
   '<div class="small muted" style="margin-top:4px">Dato del ' + fdate(t.fecha) + ', ' + ACLARACION_KUOTTA + '. No está sumado en los cobros ni en los reportes.</div>' + extra + '</div>';
 
-// Para la ficha (Contrato). Sin totales cargados no muestra nada.
+// Para la ficha (Contrato). Sin totales cargados a mano muestra solo lo de Kuotta en vivo.
 export function tarjetaKuotta(c) {
   const t = totalesKuotta(c, cotizar);
-  return t ? tarjeta(t, '') : '';
+  return tarjetaKuottaVivo(c) + (t ? tarjeta(t, '') : '');
 }
 function resultadoHtml(R) {
   if (!R) return '';
@@ -68,10 +70,10 @@ function resultadoHtml(R) {
 // Para la pestaña Plata: además, el resultado del auto contando lo cobrado en Kuotta, aparte del de arriba.
 export function tarjetaKuottaPlata(c, r) {
   const t = totalesKuotta(c, cotizar);
-  return t ? tarjeta(t, resultadoHtml(resultadoConKuotta(c, r, cotizar))) : '';
+  return tarjetaKuottaVivo(c) + (t ? tarjeta(t, resultadoHtml(resultadoConKuotta(c, r, cotizar))) : '');
 }
-// Para las listas: un renglón, o nada.
+// Para las listas: un renglón de cada uno, o nada.
 export function lineaKuotta(c) {
   const t = totalesKuotta(c, cotizar);
-  return t ? '<div class="small muted" data-kuotta style="margin-top:4px">' + esc(textoKuotta(t, dosMonedas)) + '</div>' : '';
+  return lineaKuottaVivo(c) + (t ? '<div class="small muted" data-kuotta style="margin-top:4px">' + esc(textoKuotta(t, dosMonedas)) + '</div>' : '');
 }

@@ -555,6 +555,12 @@ input.campo-error,select.campo-error{border-color:var(--debt);box-shadow:0 0 0 1
 .acciones .btn{white-space:nowrap;}
 .num-mes>.kpi-principal,.num-mes>.metodo,.num-hoy>.lista{grid-column:1/-1;}
 .num-hoy>.lista{align-self:start;}
+/* Cinco números en una línea: entran todos en la compu; en el celular se desliza de costado y el que sigue asoma. */
+.vista-inicio{display:flex;justify-content:flex-end;margin-top:16px;}
+.vista-inicio+.seccion{margin-top:12px;}
+.num-linea{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(148px,1fr);gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding-bottom:4px;}
+.num-linea>.num-t{padding:12px;scroll-snap-align:start;}
+.num-linea>.num-t .n{font-size:18px;line-height:24px;}
 /* Para hacer hoy */
 .hoy{display:grid;grid-template-columns:28px minmax(0,1fr) 112px;column-gap:8px;align-items:center;padding:12px 16px;border-top:1px solid var(--border);}
 .hoy>.avatar{margin-right:0;}

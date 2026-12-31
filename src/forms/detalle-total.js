@@ -13,6 +13,8 @@ import { esc, fdate, money, moneyUSD, today } from '../utils.js';
 import { panelDepositos, parteDeposito } from '../depositos-contrato.js';
 import { esCobroConDeposito, nombreMovimientoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { esEnDolares, textoMonedas, textoSinCotizar } from '../../supabase/functions/_shared/dolar.js';
+import { cajaTotal, choferesAtrasados, choferesQueSeFueron, gananciaPorAuto } from '../cinco-numeros.js';
+import { nombre as nombrePersona } from './caja-chica.js';
 import { nombreMes } from './cierre-mes.js';
 import { metaSemanal } from './meta-semanal.js';
 import { filaMovimiento, textoIngresos } from './plata-auto.js';
@@ -121,11 +123,47 @@ function ocupacionPanel() {
     cuerpo: grupo('Alquilados', 'alquilados', O.alquilados) + (O.financiados.length ? grupo('Financiados', 'financiados', O.financiados) : '') + grupo('Sin alquilar', 'libres', O.libres),
     total: O.enCalle.length + ' de ' + O.flota.length };
 }
-const PANEL = { cobrado: cobradoPanel, atrasado: atrasadoPanel, ocupacion: ocupacionPanel, depositos: () => aHoy(deDepositos('custodia', 'total'), panelDepositos().total.custodia) };
+/* ---------- Los cinco números clave (la ocupación es la de arriba) ---------- */
+const filaSimple = (titulo, chico, der) => '<div class="row between small" data-fila style="padding:6px 0;gap:10px;border-top:1px solid var(--border)"><div class="grow" style="min-width:0;overflow-wrap:anywhere">' + esc(titulo) +
+  (chico ? '<div class="muted">' + esc(chico) + '</div>' : '') + '</div><span style="text-align:right">' + (der || '') + '</span></div>';
+const grupoSimple = (clave, titulo, filas) => '<div class="card" data-grupo="' + clave + '"><b>' + titulo + ' (' + filas.length + ')</b>' + (filas.join('') || '<div class="small muted">Ninguno.</div>') + '</div>';
+const nombreChofer = d => d.nombre || 'Sin nombre';
+function atrasadosPanel() {
+  const A = choferesAtrasados();
+  return { titulo: 'Choferes atrasados', filas: [], rotulo: 'Atrasados',
+    periodo: 'Choferes activos con auto que hoy deben algo, sobre todos los choferes activos con auto. Es la misma deuda que Atrasado y Cobros: las cuotas en dólares de los financiados no cuentan.' +
+      (A.otros ? ' Hay ' + A.otros + ' más que ' + (A.otros === 1 ? 'debe' : 'deben') + ', pero sin auto o inactivos: no entran en el porcentaje.' : ''),
+    cuerpo: grupoSimple('atrasados', 'Deben', A.atrasados.map(({ d, t, c }) => filaSimple(nombreChofer(d), [c ? c.patente : '', textoDesglose({ ...t, cuotas: 0 }, true)].filter(Boolean).join(' · '), money(t.ars)))) +
+      grupoSimple('aldia', 'Sin deuda en pesos', A.alDia.map(d => filaSimple(nombreChofer(d)))),
+    total: A.pct == null ? 'Sin choferes con auto' : A.atrasados.length + ' de ' + A.activos.length + ' (' + A.pct + '%)' };
+}
+function promedioPanel() {
+  const G = gananciaPorAuto(), D = delResultado('quedo', G.mes) || { filas: [], partes: [], conSigno: true };
+  return { ...D, titulo: 'Ganancia promedio por auto · ' + nombreMes(G.mes), rotulo: 'Promedio por auto', total: G.promedio ? netoHtml(G.promedio) : 'Sin autos activos',
+    periodo: 'Lo que quedó en el mes hasta hoy (lo mismo que Resultado: entró − gastos de autos − gastos generales) dividido por los autos activos de la flota. Cuentan los mismos que en Ocupación, también los parados; no cuentan los vendidos ni los dados de baja.' +
+      (G.R && G.R.sinPesos ? ' Los pesos están incompletos: ' + (G.R.sinPesos === 1 ? 'hay 1 movimiento' : 'hay ' + G.R.sinPesos + ' movimientos') + ' en dólares sin cotización.' : ''),
+    partes: D.partes.concat([['Quedó', netoHtml(G.quedo, true)], ['Autos activos', String(G.autos)]]) };
+}
+function bajasPanel() {
+  const B = choferesQueSeFueron();
+  return { titulo: 'Choferes que se fueron', filas: [], rotulo: 'Se fueron este mes', total: String(B.delMes.length),
+    periodo: 'Choferes inactivos con la liquidación final hecha este mes: esa es la fecha de baja.' + (B.sinFecha.length ? ' A los que se marcó inactivos sin liquidación no les queda fecha de baja: van aparte y no suman.' : ''),
+    cuerpo: grupoSimple('delmes', 'Este mes', B.delMes.map(x => filaSimple(nombreChofer(x.d), 'Liquidación final', fdate(x.fecha)))) +
+      (B.sinFecha.length ? grupoSimple('sinfecha', 'Sin fecha de baja', B.sinFecha.map(d => filaSimple(nombreChofer(d)))) : '') };
+}
+function cajaPanel() {
+  const C = cajaTotal(), pesos = ars => dosMonedasHtml(alDolarDeHoy(ars), ars), dolar = textoCotizacion();
+  return { titulo: 'Caja', filas: [], rotulo: 'Caja', total: C.total == null ? 'Falta cargar la plata disponible' : pesos(C.total),
+    periodo: 'Plata disponible + caja chica. La plata disponible se anota a mano en Más → Patrimonio de la empresa: vale lo último que se cargó. La caja chica es lo que tiene hoy cada persona del equipo, igual que en Patrimonio.' + (dolar ? ' En dólares, al valor de hoy (' + dolar + ').' : ''),
+    cuerpo: grupoSimple('cajachica', 'Quién tiene la caja chica', C.personas.map(x => filaSimple(nombrePersona(x.persona), '', pesos(x.saldo)))) +
+      (C.leida ? '' : '<div class="small ojo">No se pudieron leer los movimientos de la caja chica: puede faltar plata.</div>'),
+    partes: [['Plata disponible', C.disponible == null ? '<span class="ojo">Sin cargar</span>' : pesos(C.disponible)], ['Caja chica', pesos(C.chica)]] };
+}
+const PANEL = { atrasados: atrasadosPanel, promedio: promedioPanel, bajas: bajasPanel, caja: cajaPanel, cobrado: cobradoPanel, atrasado: atrasadoPanel, ocupacion: ocupacionPanel, depositos: () => aHoy(deDepositos('custodia', 'total'), panelDepositos().total.custodia) };
 
 /* ---------- La ventana ---------- */
 // { titulo, periodo, filas: [{ x: movimiento, auto }], total, partes?, conSigno?, enSuMoneda?, unidad?, ordenado?, cuerpo? }, o null si
-// ya no existe. `ordenado`: las filas ya vienen en orden. `cuerpo`: HTML en lugar de las filas, para lo que no es plata.
+// ya no existe. `rotulo`: el nombre del total, si no es una suma. `ordenado`: las filas ya vienen en orden. `cuerpo`: HTML en lugar de las filas, para lo que no es plata.
 export function detalleTotal(que, id) {
   if (que === 'panel') return PANEL[id]();
   if (que === 'mes') return delMes(+id || 0);
@@ -155,7 +193,7 @@ export function verDetalleTotal(que, id) {
       (D.enSuMoneda || D.cuerpo ? '' : ' Los importes se muestran sin centavos, pero el total los suma.') + '</div>' +
     (D.cuerpo || '<div class="card">' + (filas.map(f => filaMovimiento(f.x, { auto: f.auto, resta: D.conSigno && f.x.clase === 'gasto', enSuMoneda: D.enSuMoneda })).join('') || '<div class="small muted">Sin movimientos.</div>') + '</div>') +
     '<div class="stickysave">' + (D.partes || []).map(p => linea(p[0], p[1])).join('') +
-      '<div class="row between" id="detalle_total" style="gap:10px"><b>Total</b><b style="text-align:right">' + D.total + '</b></div>' +
+      '<div class="row between" id="detalle_total" style="gap:10px"><b>' + (D.rotulo || 'Total') + '</b><b style="text-align:right">' + D.total + '</b></div>' +
       (sinDolar && !D.conSigno ? '<div class="small muted">' + esc(textoSinCotizar(sinDolar)) + '</div>' : '') + // con signo, ya lo dice netoHtml
       '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button></div>');
   anotarLista();

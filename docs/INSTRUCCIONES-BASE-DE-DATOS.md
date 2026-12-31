@@ -526,7 +526,7 @@ Devolvele a la persona:
 
 No intentes hacer esto vos: necesita claves secretas o accesos que no tenés que pedir por chat.
 
-1. **Publicar las Edge Functions.** En GitHub (`github.com/laureanodb/ldrental` → Settings → Secrets and variables → Actions) hay que crear el secreto `SUPABASE_ACCESS_TOKEN`. Se genera en supabase.com → Account preferences → Access Tokens. Después, en la pestaña Actions, correr **"Funciones de Supabase" → Run workflow**. Eso publica las funciones: portal-chofer, postulacion, leer-documento, usuarios-admin, facturar-arca, importar-multas, gps-webhook, push-diario, push-semanal y backup-semanal.
+1. **Publicar las Edge Functions.** En GitHub (`github.com/laureanodb/ldrental` → Settings → Secrets and variables → Actions) hay que crear el secreto `SUPABASE_ACCESS_TOKEN`. Se genera en supabase.com → Account preferences → Access Tokens. Después, en la pestaña Actions, correr **"Funciones de Supabase" → Run workflow**. Eso publica las funciones: portal-chofer, postulacion, leer-documento, usuarios-admin, facturar-arca, kuotta-autos, importar-multas, gps-webhook, push-diario, push-semanal y backup-semanal.
 2. **Opcional:** el secreto `MULTAS_API_TOKEN` en Supabase → Edge Functions → Secrets, solo si se va a usar la API de multas.
 3. **Probar en la app:**
    - Más → Administración → **Revisar instalación**: todo tiene que dar en verde.

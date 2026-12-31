@@ -14,6 +14,8 @@ import { accionDePapel } from './completar-dato.js';
 import { subirArchivoSuelto } from '../files.js';
 import { esSoloLectura } from '../roles.js';
 import { modoConsultaActivo } from '../consulta.js';
+import { campoDolar, cargaHtml, conValorDeHoy, textoPerdidaAnual } from '../valor-mercado.js';
+import { leerMonto } from './costos-extra.js';
 import {
   papelesAuto, cedulaActiva, cedulasDeChofer, estadosCedula, cubiertas, estadoBateria, autoProblema, POS_CUBIERTA, MINIMO_LEGAL_MM,
   ultimaActualizacionValor, valorFlota, autosValorDesactualizado,
@@ -264,11 +266,13 @@ export async function estimarCubiertaIA() {
 /* ---------- Valor de mercado ---------- */
 export function seccionValorMercado(c) {
   const H = (c.valorMercadoHist || []).slice(-6);
-  if (!H.length) return '';
+  if (!H.length) return textoPerdidaAnual(c);
   const ant = H.length > 1 ? H[H.length - 2] : null, ult = H[H.length - 1];
   const varPct = ant && ant.valor ? Math.round((ult.valor - ant.valor) / ant.valor * 100) : null;
   return '<div class="small muted" style="margin:-6px 0 10px">Actualizado el ' + fdate(ult.fecha) + (varPct != null ? ' · ' + (varPct >= 0 ? '+' : '') + varPct + '% contra ' + fdate(ant.fecha) : '') +
-    ' · <a class="tap" style="text-decoration:underline" target="_blank" rel="noopener" href="' + linkMercadoLibre(c) + '">ver publicaciones parecidas</a></div>';
+    ' · <a class="tap" style="text-decoration:underline" target="_blank" rel="noopener" href="' + linkMercadoLibre(c) + '">ver publicaciones parecidas</a>' + textoPerdidaAnual(c) +
+    '<details style="margin-top:4px"><summary style="cursor:pointer">Últimos valores cargados (' + H.length + ')</summary>' +
+    H.slice().reverse().map(e => '<div class="row between" style="padding:2px 0;gap:10px"><span>' + fdate(e.fecha) + (e.dolarNombre ? ' · ' + esc(e.dolarNombre) : '') + '</span><span style="text-align:right">' + cargaHtml(e) + '</span></div>').join('') + '</details></div>';
 }
 export function linkMercadoLibre(c) {
   const q = [c.marca, c.modelo, c.anio].filter(Boolean).join(' ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -280,30 +284,33 @@ export function valoresMercadoView() {
   let h = '<h3>Valores de mercado</h3>' + explicacion('Una vez por mes, mirá cuánto se publica cada modelo y anotá el valor. Queda el historial de cada auto y sirve para la rentabilidad, el simulador y la decisión de vender.') +
     '<div class="kpi" style="margin-bottom:10px"><div class="n">' + money(valorFlota()) + '</div><div class="l">Valor de la flota según lo cargado</div></div>' +
     (() => { const d = depreciacionFlota(); return d.promedio != null ? '<div class="card small" style="margin-bottom:10px">En promedio, cada auto pierde <b>' + money(d.promedio) + '</b> (' + num1(d.promedioPct) + '%) de valor cada 10.000 km (' + d.autos.length + (d.autos.length === 1 ? ' auto' : ' autos') + ' con dos valores cargados o más).</div>' : '<div class="small muted" style="margin-bottom:10px">Cuando un auto tenga dos valores cargados en distintos meses (y km), vas a ver cuánto pierde cada 10.000 km.</div>'; })();
+  if (!modoConsultaActivo()) h += campoDolar('vm_dolar');
   h += L.map(c => {
     const f = ultimaActualizacionValor(c);
     return '<div class="card"><div class="row between"><div><b>' + esc(c.patente) + '</b> <span class="small muted">' + esc([c.marca, c.modelo, c.anio].filter(Boolean).join(' ')) + '</span></div>' + (desact.has(c.id) ? badge('warn', f ? 'Hace más de un mes' : 'Sin actualizar') : badge('ok', fdate(f))) + '</div>' +
       '<div class="row" style="margin-top:6px"><input class="vm-valor grow" data-id="' + c.id + '" inputmode="decimal" placeholder="Valor actual" value="' + esc(c.valorMercado || '') + '">' +
-      '<a class="btn sec sm" target="_blank" rel="noopener" href="' + linkMercadoLibre(c) + '">Mercado Libre</a></div>' + textoDepreciacion(c) + '</div>';
+      '<a class="btn sec sm" target="_blank" rel="noopener" href="' + linkMercadoLibre(c) + '">Mercado Libre</a></div>' + textoDepreciacion(c) + textoPerdidaAnual(c) + '</div>';
   }).join('');
   h += conExplicacion('<span class="small muted">Actualización automática</span>', 'Para que se actualice solo hace falta contratar el acceso a una guía de precios (InfoAuto o similar). Si lo contratás, avisame y lo conecto.') +
     '<div class="row"><button class="btn grow" onclick="guardarValoresMercado()">Guardar valores</button><button class="btn sec" onclick="closeModal()">Cerrar</button></div>';
   openModal(h);
 }
+// El dólar escrito a mano en un formulario: 0 si no está el campo o quedó vacío, NaN si no es un número.
+export const leerDolar = id => (document.getElementById(id) ? leerMonto(val(id)) : 0);
+export const DOLAR_MAL = 'Revisá el dólar de hoy: poné solo el número, o dejalo vacío';
 export async function guardarValoresMercado() {
-  const hoy = iso(today());
-  let n = 0;
+  const dolar = leerDolar('vm_dolar');
+  if (Number.isNaN(dolar)) { toast(DOLAR_MAL); return; }
+  let n = 0, sinDolar = 0;
   for (const inp of document.querySelectorAll('.vm-valor')) {
     const c = carDe(inp.dataset.id); if (!c) continue;
     const v = +String(inp.value).replace(/\./g, '').replace(',', '.') || 0;
     if (!v) continue;
-    const H = c.valorMercadoHist || [];
-    const ult = H[H.length - 1];
-    if (v === +c.valorMercado && ult && ult.fecha === hoy) continue;
-    const hist = ult && ult.fecha === hoy ? H.slice(0, -1).concat([{ fecha: hoy, valor: v }]) : H.concat([{ fecha: hoy, valor: v }]);
-    if (await save('cars', Object.assign({}, c, { valorMercado: v, valorMercadoHist: hist }))) n++;
+    const cambio = conValorDeHoy(c, v, dolar);
+    if (!cambio || !(await save('cars', Object.assign({}, c, cambio)))) continue;
+    n++; if (!cambio.valorMercadoHist.slice(-1)[0].dolar) sinDolar++;
   }
-  closeModal(); toast(n ? n + ' valor' + (n === 1 ? '' : 'es') + ' actualizado' + (n === 1 ? '' : 's') : 'No hubo cambios');
+  closeModal(); toast(n ? n + ' valor' + (n === 1 ? '' : 'es') + ' actualizado' + (n === 1 ? '' : 's') + (sinDolar ? ', sin el dólar de hoy' : '') : 'No hubo cambios');
 }
 
 /* ---------- Póliza apta para apps ---------- */
@@ -403,11 +410,9 @@ export function completarAuto(ex, o) {
   if (nuevas.length || (ex && ex.neumaticosHist)) o.neumaticosHist = hist.concat(nuevas);
   // Historial del valor de mercado
   const vAntes = +((ex && ex.valorMercado) || 0), vAhora = +o.valorMercado || 0;
-  if (vAhora && vAhora !== vAntes) {
-    const H = (ex && ex.valorMercadoHist) || [];
-    const ult = H[H.length - 1];
-    o.valorMercadoHist = ult && ult.fecha === hoy ? H.slice(0, -1).concat([{ fecha: hoy, valor: vAhora }]) : H.concat([{ fecha: hoy, valor: vAhora }]);
-  }
+  const dolar = leerDolar('c_dolarMercado') || 0;
+  // Escribir el dólar de hoy también confirma el valor de hoy. Si no cambió nada, conValorDeHoy devuelve null y no se toca.
+  if (vAhora && (vAhora !== vAntes || dolar)) Object.assign(o, conValorDeHoy(ex || {}, vAhora, dolar));
   // Si se renovó la VTV, el turno ya pasó: queda en el historial
   if (ex && o.vtv && o.vtv !== ex.vtv && o.vtvTurno && o.vtvTurno.fecha && o.vtvTurno.fecha <= hoy) { o.vtvHistorial = historialConTurno(o); o.vtvTurno = null; }
   return o;
