@@ -381,7 +381,7 @@ function detalleGrupo(a) {
 }
 // `color`: el del semáforo de Vencimientos (bad, warn u ok). Sin él, el del aviso.
 export function alertRow(a, conCasilla, color) {
-  const open = a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'proveedor' ? "proveedoresView('" + a.id + "')" : a.kind === 'recordatorio' ? "recordatoriosView('" + a.id + "')" : a.kind === 'repuesto' ? "repuestoForm('" + a.id + "')" : a.kind === 'sistema' ? "go('cobros')" : "driverForm('" + a.id + "')";
+  const open = a.accion ? a.accion : a.kind === 'car' ? "carForm('" + a.id + "')" : a.kind === 'multa' ? "multaForm('" + a.carId + "','" + a.id + "')" : a.kind === 'proveedor' ? "proveedoresView('" + a.id + "')" : a.kind === 'recordatorio' ? "tareaView('" + a.id + "')" : a.kind === 'repuesto' ? "repuestoForm('" + a.id + "')" : a.kind === 'sistema' ? "go('cobros')" : "driverForm('" + a.id + "')";
   const enTramite = isEnTramite(a.key);
   const vencCls = (color ? color === 'bad' : a.d < 0) ? ' alert-vencida' : (color ? color === 'warn' : a.d <= 7) ? ' alert-proxima' : '';
   const detalle = a.grupo && a.grupo.length > 1 ? detalleGrupo(a) : '';

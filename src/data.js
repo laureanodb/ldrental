@@ -181,8 +181,10 @@ export async function load(col) {
 /* `soloSiFalta`: para lo que la app crea sola con id fijo. Si ese registro ya existe (acá o en el servidor, porque lo
    creó otro celular) no lo toca y devuelve false: nunca pisa un importe corregido a mano, tampoco desde la cola.
    `talCual`: para lo que se recupera de la papelera, que vuelve como estaba, sin agregarle la cotización del dólar.
-   `origen`: cómo figura en el historial de cambios ('manual', 'importacion' o 'restauracion'). */
-export async function save(col, obj, { soloSiFalta = false, talCual = false, origen = 'manual' } = {}) {
+   `origen`: cómo figura en el historial de cambios ('manual', 'importacion' o 'restauracion').
+   `soloCambios`: para marcas chicas (ej. "visto"). Lee lo que hay ahora en el servidor y le pone solo los campos que
+   cambiaron acá, también desde la cola: nunca pisa lo demás ni vuelve a crear algo que otra persona borró. */
+export async function save(col, obj, { soloSiFalta = false, talCual = false, origen = 'manual', soloCambios = false } = {}) {
   if (modoConsultaActivo()) { toast(rolSoloLectura() ? 'Tu usuario es de solo lectura: no puede cargar ni cambiar datos' : 'No se puede guardar: modo solo consulta activado', 'error'); return false; }
   const base = todasDe(col).find(x => x.id === obj.id);
   if (soloSiFalta && base) return false;
@@ -193,16 +195,17 @@ export async function save(col, obj, { soloSiFalta = false, talCual = false, ori
     obj = Object.assign({}, obj, { pendienteAprobacion: true, solicitadoPor: (S.user && S.user.email) || '', solicitadoFecha: new Date().toISOString().slice(0, 10) });
     setTimeout(() => toast('Supera el monto de aprobación: queda pendiente hasta que lo apruebe un administrador'), 80);
   }
-  const op = Object.assign({ type: 'save', col, obj, antes: base || null }, soloSiFalta ? { soloSiFalta } : {});
+  const op = Object.assign({ type: 'save', col, obj, antes: base || null }, soloSiFalta ? { soloSiFalta } : {}, soloCambios && base ? { soloCambios } : {});
   if (!navigator.onLine) {
     putLocal(col, obj); render(); queueOp(op);
     toast('Guardado sin conexión, se sincroniza solo cuando vuelva internet'); return true;
   }
   let previo = base; // contra qué se compara para el historial
   try {
-    const r = soloSiFalta ? await insertarSiFalta(col, obj) : await guardarConVersion(col, obj, base, servidor => { previo = servidor; });
+    const r = soloSiFalta ? await insertarSiFalta(col, obj) : op.soloCambios ? await guardarSoloCambios(col, obj, base, servidor => { previo = servidor; }) : await guardarConVersion(col, obj, base, servidor => { previo = servidor; });
     if (r === 'error') return false;
     if (r === 'suyo') return !soloSiFalta;
+    if (r === 'borrado') { quitarLocal(col, obj.id); render(); toast('Otra persona ya lo había borrado'); return false; }
     obj = r;
   } catch (e) {
     putLocal(col, obj); render(); queueOp(op);
@@ -224,6 +227,23 @@ async function insertarSiFalta(col, obj, traer = true) {
   if (srv.error) { toast('No se pudo leer lo guardado: ' + srv.error.message); return 'error'; }
   if (srv.data) { anotarVersion(col, obj.id, srv.data.updated_at); putLocal(col, Object.assign({ id: srv.data.id }, srv.data.data || {})); render(); }
   return 'suyo';
+}
+// Pone sobre lo que hay ahora en el servidor solo los campos que cambiaron entre `antes` y `obj`.
+// Devuelve el objeto guardado, 'borrado' si ya no existe, o 'error'. `alLeer` recibe lo que había en el servidor.
+async function guardarSoloCambios(col, obj, antes, alLeer) {
+  for (let intento = 0; intento < 3; intento++) {
+    const srv = await sb.from(col).select('id,data,updated_at').eq('id', obj.id).maybeSingle();
+    if (srv.error) { toast('No se pudo guardar: ' + srv.error.message); return 'error'; }
+    if (!srv.data) { anotarVersion(col, obj.id, null); return 'borrado'; }
+    let servidor = Object.assign({ id: srv.data.id }, srv.data.data || {});
+    if (col === 'cars') servidor = normCar(servidor);
+    const nuevo = combinar(servidor, obj, antes);
+    const row = rowOf(nuevo); anotarEco(col, obj.id, fechaMs(row.updated_at));
+    const r = await sb.from(col).update({ data: row.data, updated_at: row.updated_at }).eq('id', obj.id).eq('updated_at', srv.data.updated_at).select('id,updated_at');
+    if (r.error) { toast('No se pudo guardar: ' + r.error.message); return 'error'; }
+    if (r.data && r.data.length) { anotarVersion(col, obj.id, r.data[0].updated_at); alLeer(servidor); return nuevo; }
+  }
+  toast('No se pudo guardar: muchos cambios al mismo tiempo. Probá de nuevo.'); return 'error';
 }
 // Guarda solo si nadie cambió el registro desde que lo cargamos. Devuelve el objeto guardado
 // (puede ser la combinación con lo del otro), 'suyo' si se eligió lo de la otra persona, o 'error'.
@@ -368,6 +388,12 @@ export async function flushQueue() {
         const r = await insertarSiFalta(op.col, op.obj, !sigue);
         if (r === 'error') { remaining.push(op); continue; }
         if (r !== 'suyo') { logAudit('guardado', op.col, op.obj.id); anotarCambios(op.col, null, op.obj, 'sin_conexion'); }
+      } else if (op.type === 'save' && op.soloCambios && op.antes) {
+        let previo = op.antes;
+        const r = await guardarSoloCambios(op.col, op.obj, op.antes, servidor => { previo = servidor; });
+        if (r === 'error') { remaining.push(op); continue; }
+        if (r === 'borrado') quitarLocal(op.col, op.obj.id);
+        else { putLocal(op.col, r); logAudit('guardado', op.col, op.obj.id); anotarCambios(op.col, previo, r, 'sin_conexion'); }
       } else if (op.type === 'save') {
         const r = await sb.from(op.col).upsert(rowOf(op.obj));
         if (r.error) { remaining.push(op); continue; }

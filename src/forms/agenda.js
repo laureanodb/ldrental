@@ -7,7 +7,7 @@ import { openModal } from '../modal.js';
 import { VENC } from '../constants.js';
 import { isContract, calc, driverName } from '../calc.js';
 import { esMensual, fechaMes, montoMensual } from '../financiados.js';
-import { esMia } from './recordatorio.js';
+import { esMia, linkCerrarTarea, puedeCerrarTarea } from './recordatorio.js';
 import { isAdmin, isSupervisor } from '../roles.js';
 import { descargarIcs } from '../ics.js';
 
@@ -65,7 +65,7 @@ export function eventosDelDia(f) {
   });
   S.recordatorios.filter(r => !r.hecho && r.fecha === f && (esMia(r) || veTodo)).forEach(r => {
     const c = r.carId ? S.cars.find(x => x.id === r.carId) : null;
-    out.push({ tipo: 'Tarea', texto: r.texto, sub: [c ? c.patente : '', r.asignadoA && !esMia(r) ? 'para ' + r.asignadoA.split('@')[0] : ''].filter(Boolean).join(' · '), accion: "toggleHechoRecordatorio('" + r.id + "','agenda')", boton: 'Hecha', cls: 'info' });
+    out.push({ tipo: 'Tarea', texto: r.texto, sub: [c ? c.patente : '', r.asignadoA && !esMia(r) ? 'para ' + r.asignadoA.split('@')[0] : ''].filter(Boolean).join(' · '), accion: "toggleHechoRecordatorio('" + r.id + "','agenda')", boton: 'Hecha', extra: puedeCerrarTarea(r) ? linkCerrarTarea(r.id, 'agenda') : '', cls: 'info' });
   });
   const orden = ['Promesa de pago', 'Devolución', 'Cobro', 'Taller', 'VTV', 'Tarea', 'Vence', 'Cumpleaños'];
   return out.sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo));
@@ -79,12 +79,12 @@ export function agendaView(r) {
   const atrasadas = S.recordatorios.filter(x => !x.hecho && x.fecha && x.fecha < hoy && esMia(x));
   const tab = (n, t) => '<button class="btn ' + (rango === n ? '' : 'sec ') + 'sm grow" onclick="agendaView(' + n + ')">' + t + '</button>';
   let h = '<h3>Agenda</h3><div class="row" style="margin-bottom:10px">' + tab(2, 'Hoy y mañana') + tab(7, 'Próximos 7 días') + '</div>';
-  if (atrasadas.length) h += '<div class="card" style="border-color:var(--bad)"><b>Tareas atrasadas</b>' + atrasadas.map(r2 => '<div class="row between small" style="padding:4px 0;gap:8px"><span>' + esc(r2.texto) + '</span><button class="btn sec sm" onclick="toggleHechoRecordatorio(\'' + r2.id + '\',\'agenda\')">Hecha</button></div>').join('') + '</div>';
+  if (atrasadas.length) h += '<div class="card" style="border-color:var(--bad)"><b>Tareas atrasadas</b>' + atrasadas.map(r2 => '<div class="row between small" style="padding:4px 0;gap:8px"><span>' + esc(r2.texto) + (puedeCerrarTarea(r2) ? '<br>' + linkCerrarTarea(r2.id, 'agenda') : '') + '</span><button class="btn sec sm" onclick="toggleHechoRecordatorio(\'' + r2.id + '\',\'agenda\')">Hecha</button></div>').join('') + '</div>';
   for (let i = 0; i < rango; i++) {
     const d = today(); d.setDate(d.getDate() + i);
     const f = iso(d), E = eventosDelDia(f);
     h += '<div class="sec-t">' + etiquetaDia(f, hoy) + (i < 2 ? ' <span class="small muted" style="font-weight:400">' + DIA[d.getDay()] + ' ' + f.slice(8, 10) + '/' + f.slice(5, 7) + '</span>' : '') + '</div>';
-    h += E.length ? E.map(e => '<div class="card row" style="gap:10px"><div class="grow tap" style="min-width:0" onclick="' + (e.boton ? '' : e.accion) + '"><span class="badge b-' + e.cls + '">' + esc(e.tipo) + '</span> <b>' + esc(e.texto) + '</b>' + (e.sub ? '<div class="small muted">' + esc(e.sub) + '</div>' : '') + '</div>' +
+    h += E.length ? E.map(e => '<div class="card row" style="gap:10px"><div class="grow tap" style="min-width:0" onclick="' + (e.boton ? '' : e.accion) + '"><span class="badge b-' + e.cls + '">' + esc(e.tipo) + '</span> <b>' + esc(e.texto) + '</b>' + (e.sub ? '<div class="small muted">' + esc(e.sub) + '</div>' : '') + (e.extra ? '<div>' + e.extra + '</div>' : '') + '</div>' +
       (e.boton ? '<button class="btn sec sm" onclick="' + e.accion + '">' + e.boton + '</button>' : '') + '</div>').join('') : '<div class="small muted" style="margin-bottom:8px">Nada agendado.</div>';
   }
   h += '<button class="btn sec block" style="margin-top:10px" onclick="agendaAlCalendario()">Pasar ' + (rango === 2 ? 'hoy y mañana' : 'estos 7 días') + ' al calendario del celular</button>' +
