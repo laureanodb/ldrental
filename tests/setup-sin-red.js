@@ -7,6 +7,12 @@ globalThis.fetch = vi.fn(async url => bloqueado('fetch ' + String(url).slice(0, 
 globalThis.WebSocket = class { constructor(url) { bloqueado('WebSocket ' + url); } };
 if (globalThis.XMLHttpRequest) globalThis.XMLHttpRequest.prototype.open = function (m, url) { bloqueado('XMLHttpRequest ' + url); };
 
+// Los tests que no eligen un rol (profilesEnabled: false) corren como una instalación sin la tabla de roles, donde todos
+// administran. En la app de verdad se empieza en 'cargando', sin permisos: eso se prueba en tests/perfil.test.js.
+// Va en beforeAll, y no suelto, para no cargar state.js antes de los vi.mock de cada archivo.
+import { beforeAll } from 'vitest';
+beforeAll(async () => { (await import('../src/state.js')).S.perfilEstado = 'sin-tabla'; });
+
 // Temporizadores de la app (avisos que se borran solos, focos, etc.) que quedan pendientes cuando un
 // archivo de tests termina: se cancelan, para que no se disparen sin pantalla ("document is not defined").
 import { afterAll } from 'vitest';

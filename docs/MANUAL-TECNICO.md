@@ -135,6 +135,14 @@ cada uno (`id`, `name`, `cat`, `type`, `size`, `fecha`); el archivo está en Sto
 **Permisos (RLS):** cualquier usuario activo lee y escribe; borrar, solo administrador o
 supervisor (`can_delete()`); auditoría y errores, solo el administrador los lee.
 
+**Rol en la app:** `loadOwnProfile` (`src/roles.js`) lee el perfil y anota en `S.perfilEstado` cómo salió: `cargando`, `ok`,
+`error` o `sin-tabla`. Falla cerrado: mientras carga o si hay un error, nadie es administrador ni supervisor y la app se
+comporta como para un operador, sin "Revisar datos" ni historial de cambios. Con `error`, o si el usuario no tiene fila en
+`profiles`, `nav.js` muestra un aviso con "Reintentar" (`reintentarPerfil`, en `session.js`); con `error` también se reintenta
+al volver internet. Solo `sin-tabla` (instalación vieja, sin roles) deja a todos como administradores, y pide el código exacto
+de la base: `PGRST205`, o `42P01` que nombre a `profiles`. Para dar un permiso usar `isAdmin()` y las demás funciones de
+`roles.js`, nunca `!S.profilesEnabled`. Esto es lo que muestra la interfaz: los permisos que valen son los de la base.
+
 **Guardado con versión:** `save()` actualiza solo si `updated_at` no cambió desde que se
 leyó. Si cambió, trae lo del servidor, junta los campos (`combinar`) y, si los dos tocaron
 el mismo campo, pregunta cuál dejar. Las funciones del servidor también tienen que cambiar `updated_at` en cada guardado: el

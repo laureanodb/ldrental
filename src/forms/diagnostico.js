@@ -6,7 +6,7 @@ import { SUPABASE_URL, SUPABASE_KEY, BUCKET } from '../config.js';
 import { COLS } from '../constants.js';
 import { esc } from '../utils.js';
 import { openModal } from '../modal.js';
-import { isAdmin, nombreRol } from '../roles.js';
+import { faltaTablaPerfiles, isAdmin, nombreRol } from '../roles.js';
 import { settings } from '../settings.js';
 import { marcarTabla } from '../tablas.js';
 import { revisarCopias, textoPrueba, textoFechaCopia } from './prueba-copia.js';
@@ -51,7 +51,9 @@ export async function revisarInstalacion() {
   // 3. Usuario y permisos
   // Se consulta el perfil en la base (no lo que quedó en memoria al entrar).
   const pr = await sb.from('profiles').select('rol,activo').eq('id', S.user.id).maybeSingle();
-  out.push(pr.error
+  out.push(pr.error && !faltaTablaPerfiles(pr.error)
+    ? fila('warn', 'Usuarios y roles', 'No se pudo leer tu perfil: ' + esc(pr.error.message || 'error') + '. Probá de nuevo.')
+    : pr.error
     ? fila('warn', 'Usuarios y roles', 'No está activada la tabla de perfiles: todos los usuarios son administradores. Correr sql/fase_roles.sql.')
     : !pr.data
       ? fila('warn', 'Usuarios y roles', 'La tabla de perfiles existe, pero tu usuario no tiene perfil. Volvé a correr sql/fase_roles.sql (crea los perfiles que faltan).')

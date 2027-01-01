@@ -175,7 +175,7 @@ describe('doble clic en "Cargar": una sola carga', () => {
     }));
     const { S: S2 } = await import('../src/state.js');
     const { tocarDatos: tocar } = await import('../src/memo.js');
-    S2.profilesEnabled = false;
+    S2.profilesEnabled = false; S2.perfilEstado = 'sin-tabla'; // copia nueva de la app: sin esto arranca sin permisos
     S2.payments = []; S2.depositos = []; S2.multas = [];
     S2.drivers = [{ id: 'jav', nombre: 'Javier Ioppolo' }];
     S2.cars = [{ id: 'lhd', patente: 'LHD404', tipo: 'alquiler', choferId: 'jav', inicio: '2026-08-11', monto: 300000 }];

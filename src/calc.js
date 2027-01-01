@@ -7,6 +7,7 @@ import { desdeImpago } from '../supabase/functions/_shared/recordatorio.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
+import { isAdmin } from './consulta.js';
 import { VENC, TIPOS, MANTENIMIENTO_ITEMS, COLS } from './constants.js';
 import { days, parse, today, iso, esc, fdate, money, moneyUSD, num1 } from './utils.js';
 import { settings } from './settings.js';
@@ -760,8 +761,7 @@ function _alerts() {
   S.recordatorios.filter(r => !r.hecho && r.fecha).forEach(r => {
     const s = vs(r.fecha); if (!s) return;
     const mia = r.asignadoA ? r.asignadoA.toLowerCase() === yoEmail : !r.creadoPor || r.creadoPor.toLowerCase() === yoEmail;
-    const esAdmin = !S.profilesEnabled || Boolean(S.profile && S.profile.rol === 'admin');
-    if (!mia && !(esAdmin && s.d < 0)) return;
+    if (!mia && !(isAdmin() && s.d < 0)) return;
     const key = 'recordatorio:' + r.id; if (isSnoozed(key)) return;
     out.push(Object.assign({ who: r.texto, sub: mia ? 'Tarea' : 'Tarea de ' + String(r.asignadoA || r.creadoPor || '').split('@')[0] + ' atrasada', kind: 'recordatorio', id: r.id, key }, s));
   });
