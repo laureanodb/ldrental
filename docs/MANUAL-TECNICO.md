@@ -260,6 +260,13 @@ La foto del mes (`settings.patrimonioHistorial`) lleva además `kuotta` (pesos q
 autos); las viejas no los tienen y no se completan. No se guarda mientras se consulta Kuotta ni si hay saldos en dólares y ninguna
 cotización; sin respuesta de Kuotta no pisa una del mismo mes que tenía datos en vivo.
 
+**Patrimonio incompleto y meses no comparables:** `patrimonio().incompleto` es verdadero si hay autos sin valor ni costo, financiados
+"Sin dato", o dólares sin cotización. La pantalla lo marca y lista qué falta, con el acceso para cargarlo. La foto del mes guarda
+`sinValor` (siempre, aunque sea 0), `sinDolar`, `sinDato` y `faltan` (los id de los autos que no suman). `porQueNoSeCompara`
+(`src/forms/patrimonio.js`) muestra la variación solo si a las dos fotos les falta lo mismo. Una foto sin `sinValor` es vieja: no se sabe si
+estaba completa, no se completa y no se compara con una nueva; entre dos viejas se muestra la variación, salvo que cambie `sinDato` o
+empiece a contarse `kuotta`.
+
 **Kuotta en vivo:** `src/kuotta-vivo.js` pide a la función `kuotta-autos` lo que informa Kuotta y lo muestra arriba de lo cargado a
 mano, cruzado por patente (`supabase/functions/_shared/kuotta-vivo.js`). Solo administrador y supervisor. No se guarda, no pisa el
 campo `kuotta` y entra en una sola cuenta, el saldo de Patrimonio; una patente puede venir en dos monedas y nunca se mezclan. Se ve en la ficha del auto

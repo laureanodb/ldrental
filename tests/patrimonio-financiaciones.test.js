@@ -96,7 +96,7 @@ describe('en la pantalla de Patrimonio', () => {
     const fila = id => limpio(document.querySelector('[data-saldo="' + id + '"]').textContent);
     expect(fila('k')).toContain('Kuotta en vivo · 2 financiaciones · actualizado 22/12/2026 11:30'); expect(fila('m')).toContain('Kuotta cargado a mano · dato del 10/12/2026');
     expect(fila('s')).toContain('No suma: no hay saldo de Kuotta en vivo ni cargado a mano'); expect(fila('s')).toContain('Sin dato'); expect(fila('s')).not.toContain('US$ 0');
-    expect(foto()).toEqual({ mes: MES, total: 13500000, activo: 13500000, pasivo: 0, kuotta: 8500000, vivo: 1, sinDato: 1 });
+    expect(foto()).toEqual({ mes: MES, total: 13500000, activo: 13500000, pasivo: 0, kuotta: 8500000, vivo: 1, sinDato: 1, sinValor: 0, faltan: ['s'] });
   });
   it('si no hay ningún dato dice "Sin dato", no $ 0', async () => {
     poner(enKuotta()); patrimonioView(); await esperar();
