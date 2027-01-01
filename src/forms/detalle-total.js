@@ -17,7 +17,7 @@ import { esEnDolares, textoMonedas, textoSinCotizar } from '../../supabase/funct
 import { cajaTotal, choferesAtrasados, choferesQueSeFueron, gananciaPorAuto } from '../cinco-numeros.js';
 import { nombre as nombrePersona } from './caja-chica.js';
 import { nombreMes } from './cierre-mes.js';
-import { metaSemanal } from './meta-semanal.js';
+import { metaSemanal, notaSemanaCruzada } from './meta-semanal.js';
 import { filaMovimiento, textoIngresos } from './plata-auto.js';
 
 const patente = id => (carById(id) || {}).patente || '';
@@ -60,7 +60,7 @@ function delMes(offset) {
 }
 function deLaSemana() {
   const m = metaSemanal();
-  return { titulo: 'Cobrado esta semana', periodo: 'Del ' + fdate(m.desde) + ' al ' + fdate(m.hasta) + '. Solo alquileres y cuotas.', total: monedas(m.cobrado, m.cobradoUSD), enSuMoneda: true,
+  return { titulo: 'Cobrado esta semana', periodo: 'Del ' + fdate(m.desde) + ' al ' + fdate(m.hasta) + '. Solo alquileres y cuotas.' + (notaSemanaCruzada(m) ? ' ' + notaSemanaCruzada(m) : ''), total: monedas(m.cobrado, m.cobradoUSD), enSuMoneda: true,
     filas: deCobros(m.filas.flatMap(f => f.alquileres), () => false).concat(deCobros(m.filas.flatMap(f => f.cuotas), () => true)) };
 }
 

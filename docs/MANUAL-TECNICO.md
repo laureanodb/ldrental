@@ -318,6 +318,12 @@ cobrado sale de `cobrosDelMesEnDosMonedas`, atrasado de `deudaDeChoferes`, ocupa
 resultado de `resultadoPorMes`, y depósitos de `panelDepositos`. Lo del mes va al dólar de cada día; atrasado y depósitos son saldos
 de hoy y van con `alDolarDeHoy`. Los demás roles ven las tarjetas de siempre.
 
+**Comparaciones en Inicio:** `comparacionCobrado` (`src/calc.js`) compara lo cobrado en lo que va del mes con los mismos días del mes
+anterior, solo en pesos. Sin cobros en alguno de los dos tramos no hay porcentaje. `notaSemanaCruzada` (`src/forms/meta-semanal.js`)
+avisa cuando la semana empezó el mes anterior. En "Cobranza por auto", `estadoSemana` separa "Semana pagada" de "Debe de antes": es la
+deuda de `calc` menos lo que venció esta semana y falta pagar. Es solo para mostrar, no cambia la deuda. Las otras deudas del chofer
+(`otrasDeudasChofer`) van aparte, como en la tabla Flota.
+
 **Los cinco números clave:** otra vista de Inicio para los mismos usuarios, que reemplaza a los seis si la eligen. La elección es de cada
 usuario en cada dispositivo (`localStorage`, `ld-inicio-vista:<usuario>`; por defecto, los seis). Las cuentas están en `src/cinco-numeros.js`:
 

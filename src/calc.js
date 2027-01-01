@@ -1481,6 +1481,18 @@ export function cobradoDelMes(offsetMeses) {
 export function cobradoDelMesUSD(offsetMeses) {
   return cobrosDelMes(offsetMeses).usd;
 }
+/* Lo cobrado en lo que va del mes contra los mismos días del mes anterior (el 1/1, contra el 1/12), en pesos. Si el mes anterior fue
+   más corto, llega hasta su último día. `pct` es null si en alguno de los dos tramos no hubo cobros en pesos: un 100% ahí no dice nada. */
+export function comparacionCobrado() {
+  const t = today(), a = t.getFullYear(), m = t.getMonth(), dia = Math.min(t.getDate(), new Date(a, m, 0).getDate()), fin = new Date(a, m - 1, dia);
+  const tramo = (offset, hasta) => sumarPorMoneda(pagosDelMes(offset).filter(p => p.fecha <= hasta));
+  const actual = tramo(0, iso(t)), anterior = tramo(1, iso(fin)), pesos = actual.usd || anterior.usd ? ' en pesos' : '';
+  const periodo = (dia === 1 ? 'el ' : 'del 1 al ') + fin.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+  const pct = actual.ars > 0 && anterior.ars > 0 ? Math.round((actual.ars - anterior.ars) / anterior.ars * 100) : null;
+  const texto = pct != null ? 'Contra lo cobrado' + pesos + ' ' + periodo + ': ' + money(anterior.ars)
+    : 'Todavía no hay con qué comparar: ' + (actual.ars > 0 ? 'no hubo cobros' + pesos + ' ' + periodo : 'este mes no hay cobros' + pesos);
+  return { pct, actual: actual.ars, anterior: anterior.ars, periodo, texto };
+}
 export function cobradoDelMesPorMetodo(offsetMeses) {
   const out = {};
   pagosDelMes(offsetMeses).filter(p => !esEnDolares(p)).forEach(p => {

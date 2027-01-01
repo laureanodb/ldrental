@@ -354,7 +354,8 @@ nav .nav-x{display:none;}
 @media (min-width:1000px){
   .hoy-fila>.hoy-cobrar,.hoy-mas,.hoy-fila>.desliza-mas{height:30px;min-height:30px;}
 }
-.cpa{display:flex;align-items:center;gap:10px;padding:7px 0;}
+.cpa{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 0;}
+.cpa-e{flex:0 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;}
 .cpa .progreso{flex:1;}
 .cpa .num{min-width:150px;text-align:right;white-space:nowrap;}
 
