@@ -360,13 +360,35 @@ function seccionVentaOptima() {
   return conExplicacion('<h2>Candidatos a vender según tendencia</h2>', 'Autos cuyo peor mes reciente dio pérdida y el mejor no la compensa. Vale la pena revisarlos.') +
   candidatos.map(x => '<div class="card row between tap" onclick="carForm(\'' + x.c.id + '\')"><span>' + plate(x.c.patente) + '</span><span class="small" style="color:var(--bad)">peor mes: ' + (x.mp.moneda === 'USD' ? moneyUSD : money)(x.mp.peor[1]) + '</span></div>').join('');
 }
+// Fechas de cada semana del flujo: la semana i va de hoy + 7·i a hoy + 7·i + 6.
+const diaCorto = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+export function rangoSemanaFlujo(i) {
+  const a = today(), b = today(); a.setDate(a.getDate() + i * 7); b.setDate(b.getDate() + i * 7 + 6);
+  return { desde: diaCorto(a), hasta: diaCorto(b) };
+}
+// Monto corto para poner arriba de cada barra: $ 350 mil, $ 1,2 M.
+export function montoCorto(n, usd) {
+  const v = Math.abs(+n || 0), signo = (+n || 0) < 0 ? '−' : '', p = usd ? 'US$ ' : '$ ';
+  const num = x => x.toLocaleString('es-AR', { maximumFractionDigits: 1 });
+  if (v >= 1e6) return signo + p + num(v / 1e6) + ' M';
+  if (v >= 1e3) return signo + p + num(Math.round(v / 1e3)) + ' mil';
+  return signo + p + num(Math.round(v));
+}
 function barritas(rows, key, neto) {
   const max = Math.max(...rows.map(x => Math.max(x[key], 1)));
-  return '<div class="row" style="align-items:flex-end;gap:6px;height:82px">' + rows.map(x => {
+    return '<div class="row" style="align-items:flex-end;gap:6px;min-height:104px">' + rows.map((x, i) => {
     const h = Math.max(4, Math.round(x[key] / max * 60));
     const color = neto ? (x.neto >= 0 ? 'var(--ok)' : 'var(--bad)') : 'var(--teal)';
-    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div style="width:100%;height:' + h + 'px;background:' + color + ';border-radius:4px 4px 0 0"></div><div class="small muted">S' + x.semana + '</div></div>';
-  }).join('') + '</div>';
+    const r = rangoSemanaFlujo(i);
+    const detalle = 'Semana ' + x.semana + ', del ' + r.desde + ' al ' + r.hasta + ': ' + (neto ? 'entra ' + money(x.ingreso) + ', sale ' + money(x.egreso || 0) + ', neto ' + money(x.neto) : moneyUSD(x.ingreso));
+    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:0" title="' + esc(detalle) + '" aria-label="' + esc(detalle) + '">' +
+      '<div class="small" style="font-size:10px;white-space:nowrap">' + montoCorto(x[key], !neto) + '</div>' +
+      '<div style="width:100%;height:' + h + 'px;background:' + color + ';border-radius:4px 4px 0 0"></div>' +
+      '<div class="small muted" style="font-size:10px;line-height:1.1;text-align:center">' + r.desde + '<br>' + r.hasta + '</div></div>';
+  }).join('') + '</div>' +
+  '<details style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Ver los montos semana por semana</summary>' +
+  rows.map((x, i) => { const r = rangoSemanaFlujo(i); return '<div class="row between small" style="padding:3px 0;border-top:1px solid var(--line)"><span>Semana ' + x.semana + ' · ' + r.desde + ' al ' + r.hasta + '</span><b>' +
+    (neto ? money(x.neto) + '<span class="muted" style="font-weight:400"> (entra ' + money(x.ingreso) + ', sale ' + money(x.egreso || 0) + ')</span>' : moneyUSD(x.ingreso)) + '</b></div>'; }).join('') + '</details>';
 }
 function seccionFlujoCajaReal() {
   if (!canVerFinanzas()) return '';
@@ -377,9 +399,11 @@ function seccionFlujoCajaReal() {
   return conExplicacion('<h2>Flujo de caja real (últimos 6 meses)</h2>', 'Lo que efectivamente entró (cobros) y salió (gastos), mes a mes, según lo cargado en la app.') + '<div class="card">' +
   '<div class="row" style="align-items:flex-end;gap:6px;height:82px">' + F.map(x => {
     const hc = Math.max(2, Math.round(x.cobrado / max * 60)), hg = Math.max(2, Math.round(x.gastos / max * 60));
-    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px"><div class="row" style="gap:2px;align-items:flex-end;height:60px"><div style="width:8px;height:' + hc + 'px;background:var(--ok);border-radius:3px 3px 0 0"></div><div style="width:8px;height:' + hg + 'px;background:var(--bad);border-radius:3px 3px 0 0"></div></div><div class="small muted">' + x.label + '</div></div>';
+    const det = x.label + ': cobrado ' + money(x.cobrado) + ', gastos ' + money(x.gastos) + ', neto ' + money(x.neto);
+    return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px" title="' + esc(det) + '" aria-label="' + esc(det) + '"><div class="row" style="gap:2px;align-items:flex-end;height:60px"><div style="width:8px;height:' + hc + 'px;background:var(--ok);border-radius:3px 3px 0 0"></div><div style="width:8px;height:' + hg + 'px;background:var(--bad);border-radius:3px 3px 0 0"></div></div><div class="small muted">' + x.label + '</div></div>';
   }).join('') + '</div>' +
   '<div class="row between small" style="margin-top:8px"><span class="muted">Verde: cobrado · Rojo: gastos</span></div>' +
+  '<details style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Ver los montos mes por mes</summary>' + F.map(x => '<div class="row between small" style="padding:3px 0;border-top:1px solid var(--line)"><span>' + x.label + '</span><b>' + money(x.neto) + '<span class="muted" style="font-weight:400"> (cobrado ' + money(x.cobrado) + ', gastos ' + money(x.gastos) + ')</span></b></div>').join('') + '</details>' +
   '<div class="row between" style="margin-top:6px"><span class="muted">Neto acumulado</span><b style="color:' + (totalNeto >= 0 ? 'var(--ok)' : 'var(--bad)') + '">' + money(totalNeto) + '</b></div></div>';
 }
 function seccionFlujoCaja() {

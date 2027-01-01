@@ -74,7 +74,7 @@ describe('1. inicio del tramo distinto del contrato', () => {
   it('AA199WE: tramo cerrado 19/12 – 21/12 cuando empezó el 28/07', () => {
     const L = de(revisar({ cars: [aa199we()], drivers: [ronny, jesus] }), 'tramos');
     expect(L).toHaveLength(1);
-    expect(L[0].detalle).toBe('El tramo cerrado está guardado 19/12/2026 – 21/12/2026 y su contrato empezó el 28/07/2026');
+    expect(L[0].detalle).toBe('El historial dice que tuvo el auto del 19/12/2026 al 21/12/2026, pero su contrato empezó el 28/07/2026. En Revisar tramos se corrige con "Usar el inicio del contrato"');
   });
 });
 
@@ -84,7 +84,8 @@ describe('2. depósitos', () => {
     const c = alquilado(); delete c.historialChoferes[0].depositoAcordado;
     const L = revisar({ cars: [c], drivers: [rodman], depositos: [dep()] });
     expect(L).toEqual([expect.objectContaining({ tipo: 'depositos', entidad: 'car', id: 'ad' })]);
-    expect(L[0].detalle).toContain('acordado $0 · pagado $440.000 · pagado de más $440.000 (hay pagos y no hay monto acordado)');
+    expect(L[0].detalle).toContain('falta cargar el depósito acordado · pagado $440.000. Sin ese dato no se puede saber si pagó lo que correspondía');
+    expect(L[0].detalle).not.toContain('pagado de más');
   });
   it('da lo mismo que estadoDepositoTramo (atados, por auto y fecha, y sin auto)', () => {
     const casos = [[dep(), dep({ id: 'd2', monto: 60000 })], [dep({ asignacionId: '', monto: 500000 })], [dep({ asignacionId: '', carId: '', monto: 450000 })], [dep({ monto: -20000 })], [dep()], [dep({ monto: 100 })]];
@@ -113,13 +114,13 @@ describe('3. fechas', () => {
     expect(L.map(x => [x.entidad, x.gravedad])).toEqual([['car', 'alta'], ['payment', 'alta'], ['car', 'alta']]);
     const T = L.map(x => x.detalle).join('\n');
     expect(T).toContain('31/02/2027 no existe en el calendario');
-    expect(T).toContain('"02/12/2026" no tiene el formato');
+    expect(T).toContain('"02/12/2026" está mal escrita');
     expect(T).toContain('termina antes de empezar: 20/10/2026 – 01/10/2026');
   });
   it('fecha dudosa (año mal tipeado) y cobro con fecha futura', () => {
     const L = revisar({ cars: [alquilado({ seguro: '2062-03-01' })], drivers: [rodman], payments: [cobro({ fecha: '2027-12-02' })] });
     expect(L.map(x => [x.tipo, x.entidad])).toEqual([['fechas', 'payment'], ['fechas', 'car']]);
-    expect(L[1].detalle).toContain('fecha dudosa');
+    expect(L[1].detalle).toContain('queda muy lejos de hoy');
   });
   it('dos fechas del mismo auto con día y mes al revés; una sola fecha (AF407KK) no se marca', () => {
     const f = { id: 'f', patente: 'AF407KK', tipo: 'financiado', choferId: 'x', inicio: '2024-10-04', monto: 100, cuotas: 260, historialChoferes: [{ id: 'f1', choferId: 'x', desde: '2024-10-04', hasta: null }] };
@@ -132,7 +133,7 @@ describe('3. fechas', () => {
   it('cobro muy anterior al tramo, con la pista del día y el mes al revés', () => {
     const L = revisar({ cars: [alquilado()], drivers: [rodman], payments: [cobro({ fecha: '2026-02-12' })] });
     expect(L).toEqual([expect.objectContaining({ tipo: 'fechas', entidad: 'payment', id: 'p1' })]);
-    expect(L[0].detalle).toContain('días anterior al inicio de su tramo (04/11/2026). Con el día y el mes al revés (02/12/2026) caería en su tramo');
+    expect(L[0].detalle).toContain('días antes de que recibiera el auto (04/11/2026). Con el día y el mes al revés (02/12/2026) sí tenía el auto');
   });
 });
 
@@ -143,8 +144,8 @@ describe('4. cobros sin chofer o sin tramo', () => {
     const x = uno({ choferId: 'borrado' });
     expect(x.detalle).toContain('de un chofer que ya no existe'); expect(x.carId).toBe('ad'); expect(x.driverId).toBeUndefined();
     expect(uno({ carId: 'borrado' }).detalle).toContain('de un auto que ya no existe');
-    expect(uno({ asignacionId: 'borrado' }).detalle).toContain('un tramo que ya no existe');
-    expect(uno({ asignacionId: 'z1' }, [{ id: 'z', patente: 'ZZ999ZZ', tipo: 'disponible', historialChoferes: [{ id: 'z1', choferId: 'rodman', desde: '2026-01-01', hasta: '2026-02-01' }] }]).detalle).toContain('un tramo de otro auto (ZZ999ZZ)');
+    expect(uno({ asignacionId: 'borrado' }).detalle).toContain('está anotado en un contrato que ya no está en el historial del auto');
+    expect(uno({ asignacionId: 'z1' }, [{ id: 'z', patente: 'ZZ999ZZ', tipo: 'disponible', historialChoferes: [{ id: 'z1', choferId: 'rodman', desde: '2026-01-01', hasta: '2026-02-01' }] }]).detalle).toContain('está anotado en un contrato de otro auto (ZZ999ZZ)');
   });
   it('en ningún tramo de su chofer, y unos días antes del inicio (para confirmar)', () => {
     const c = { id: 'ad', patente: 'AD059EO', tipo: 'disponible', choferId: '', historialChoferes: [{ id: 'v', choferId: 'ronny', desde: '2026-08-01', hasta: '2026-09-01', estado: 'cerrada' }] };
@@ -165,7 +166,7 @@ describe('5. pago de un chofer anterior que no bajó el saldo pasado a otras deu
     const L = cierre([pagoRonny({ loteImportacion: 'imp-20261223-0900-bbbb' })]);
     expect(L).toEqual([expect.objectContaining({ gravedad: 'alta', entidad: 'payment', id: 'suelto', driverId: 'ronny', corrige: 'tramos' })]);
     expect(L[0].detalle).toContain('16/12/2026 por $ 380.000');
-    expect(L[0].detalle).toContain('debería quedar en $ 224.000');
+    expect(L[0].detalle).toContain('Debería quedar en $ 224.000');
   });
   it('cargado a mano: se detecta porque la cuenta del cierre no lo descontó', () => {
     const esperado = esperadoAlquiler({ inicio: '2026-07-28', tarifas: [T350, T380], tarifasInicio: '2026-07-28' }, '2026-12-22');
@@ -185,7 +186,7 @@ describe('6. autos y contratos', () => {
     ] }), 'contratos');
     expect(L.map(x => x.titulo + ': ' + x.detalle)).toEqual([
       'AA111AA: figura Disponible pero tiene chofer asignado (Rodman Liendo)', 'BB222BB: contrato sin monto ni fecha de inicio',
-      'CC333CC: figura Financiado pero no tiene comprador asignado', 'DD444DD: Tiene asignado un chofer que ya no existe']);
+      'CC333CC: figura Financiado pero no tiene comprador asignado', 'DD444DD: Tiene asignado un chofer que ya no existe en la app. Elegí quién lo tiene ahora']);
   });
 });
 
@@ -194,7 +195,7 @@ describe('7. otros', () => {
     const c = alquilado(); c.historialChoferes.unshift({ id: 'v', choferId: 'ronny', desde: '2026-08-01', hasta: null });
     const L = revisar({ cars: [c], drivers: [rodman, ronny] });
     expect(L).toEqual([expect.objectContaining({ tipo: 'tramos', gravedad: 'alta', corrige: 'tramos' })]);
-    expect(L[0].detalle).toContain('se superpone con otro chofer'); expect(L[0].detalle).toContain('no es el chofer actual');
+    expect(L[0].detalle).toContain('el auto también figura con otro chofer'); expect(L[0].detalle).toContain('ya no es su chofer actual');
   });
 });
 

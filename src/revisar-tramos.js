@@ -11,6 +11,16 @@ const FIN = '9999-12-31';
 const refTramo = (c, h, i) => h.id || (c.id + ':h' + i);
 const solapan = (a, b) => Boolean(a.desde && b.desde && a.desde <= (b.hasta || FIN) && b.desde <= (a.hasta || FIN));
 const contiene = (t, f) => Boolean(t.desde) && t.desde <= f && (!t.hasta || f <= t.hasta);
+// Cómo se le cuenta al usuario cada motivo (Revisar tramos, Revisar datos y Para corregir). Los códigos no cambian.
+const DE_ANTES = 'Se cargó cuando la app todavía no guardaba cada contrato por separado, así que las fechas pueden no ser exactas';
+const TEXTO_MOTIVO = {
+  'se superpone con otro chofer': 'En esas fechas el auto también figura con otro chofer',
+  'quedó abierto y no es el chofer actual': 'Falta la fecha en que devolvió el auto: ya no es su chofer actual',
+  'marcado para revisar': 'La app no pudo ordenar estas fechas sola y las dejó para revisar',
+  'sin id': DE_ANTES,
+  'viene del historial viejo': DE_ANTES,
+};
+export const textosDeMotivos = motivos => [...new Set(motivos.map(m => TEXTO_MOTIVO[m] || m))];
 const nombreDe = (drivers, id) => ((drivers || []).find(d => d.id === id) || {}).nombre || 'chofer sin nombre';
 
 /* Problemas de un auto:
@@ -59,11 +69,11 @@ export function revisarAuto(c, { payments, drivers, hoy }) {
     const propios = L.filter(t => t.choferId === p.choferId);
     const atado = p.asignacionId ? L.find(t => t.id === p.asignacionId) : null;
     const propuesto = propios.filter(t => raw.some(x => x.ref === t.id && x.h.id)).find(t => contiene(t, f)) || propios.filter(t => raw.some(x => x.ref === t.id && x.h.id)).find(t => t.estado === 'activa') || null;
-    if (atado && atado.choferId !== p.choferId) { cobros.push({ pago: p, motivo: 'está atado al tramo de ' + nombreDe(drivers, atado.choferId), tramoActual: atado, tramoPropuesto: propuesto }); return; }
+    if (atado && atado.choferId !== p.choferId) { cobros.push({ pago: p, motivo: 'está anotado en el contrato de ' + nombreDe(drivers, atado.choferId), tramoActual: atado, tramoPropuesto: propuesto }); return; }
     if (atado) return; // atado a un tramo propio: está bien
     const ajeno = raw.find(x => x.h.choferId !== p.choferId && contiene({ desde: x.h.desde, hasta: x.h.hasta }, f));
     const propioGuardado = raw.some(x => x.h.choferId === p.choferId && contiene({ desde: x.h.desde, hasta: x.h.hasta }, f));
-    if (ajeno && !propioGuardado) cobros.push({ pago: p, motivo: 'cae en el tramo de ' + nombreDe(drivers, ajeno.h.choferId) + ' (' + fdate(ajeno.h.desde) + ' a ' + (ajeno.h.hasta ? fdate(ajeno.h.hasta) : 'hoy') + ')', tramoActual: porRef.get(ajeno.ref) || null, tramoPropuesto: propuesto });
+    if (ajeno && !propioGuardado) cobros.push({ pago: p, motivo: 'ese día el auto lo tenía ' + nombreDe(drivers, ajeno.h.choferId) + ' (' + fdate(ajeno.h.desde) + ' a ' + (ajeno.h.hasta ? fdate(ajeno.h.hasta) : 'hoy') + ')', tramoActual: porRef.get(ajeno.ref) || null, tramoPropuesto: propuesto });
   });
   const anotadas = deudasAnotadas(c, drivers);
   const corregidos = raw.filter(x => x.h.correccion || x.h.revisado).map(x => ({ tipo: 'tramo', ref: x.ref, nombre: nombreDe(drivers, x.h.choferId), desde: x.h.desde || '', hasta: x.h.hasta || '', revisado: Boolean(x.h.revisado), antes: x.h.correccion ? x.h.correccion.antes : null }))

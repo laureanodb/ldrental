@@ -291,7 +291,7 @@ export function viewMas() {
   h += grupo('Administración', admin, { plegado: true, ico: 'admin', aviso: nPend ? nPend + ' para aprobar' : '' });
   // Revisar y ordenar datos: lo que se usa de vez en cuando para corregir o completar datos.
   if (menu.ordenar.length) h += grupo('Revisar y ordenar datos', menu.ordenar, { plegado: true, ico: 'ordenar' });
-  h += '</div></section><section class="seccion mas-extra"><div class="sec-cab"><div class="sec-t">Preferencias</div><span class="der">En este celular</span></div><div class="card lista">' +
+  h += '</div></section><section class="seccion mas-extra"><div class="sec-cab"><div class="sec-t">Preferencias</div><span class="der">En este dispositivo</span></div><div class="card lista">' +
     (canVerFinanzas() ? '<div class="fila ctl"><div class="t">Ver los montos en</div>' + selectorMonedaVista() + '</div>' : '') +
     '<div class="fila ctl"><div class="t">Tamaño de letra</div><div class="moneda-vista letra-vista" role="group" aria-label="Tamaño de letra">' +
     TAMANOS_LETRA.map(([k, l]) => '<button type="button" class="' + (tamanoLetra() === k ? 'on' : '') + '" aria-pressed="' + (tamanoLetra() === k) + '" onclick="elegirLetra(\'' + k + '\');render()">' + l + '</button>').join('') + '</div></div></div></section>';

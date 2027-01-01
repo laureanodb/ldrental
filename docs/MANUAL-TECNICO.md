@@ -188,6 +188,12 @@ guarda sus fallas (respuestas 500 y errores de pantalla) en `app_errores`, con `
 `ld-revision-diaria`); qué se guarda y cómo se reconoce un aviso nuevo está en `src/revision-diaria.js`. No modifica datos.
 La lista se recalcula siempre, así que puede no coincidir con la revisión guardada. Son nuevos los avisos que marcó la última revisión
 y los que aparecieron después, también los de un tema que la app no revisaba. La tarjeta dice cuántos se sumaron y cuántos ya no están.
+Un aviso se reconoce por su texto: si se reescriben los textos hay que subir `TEXTOS` en `src/revision-diaria.js`, así lo guardado con
+los de antes se compara por tema y registro y los avisos de siempre no figuran como nuevos.
+
+**Textos de "Para corregir":** dicen qué pasa y qué se puede hacer, sin "tramo" ni "id". Los motivos de `revisarAuto` son códigos internos;
+lo que se muestra sale de `textosDeMotivos` (`src/revisar-tramos.js`). Un tema que está en dos niveles lleva un nombre en cada uno
+(`nombreTema(tipo, nivel)`, en `src/para-corregir.js`).
 
 **Papelera:** `settings.papelera`, con las reglas de `_shared/papelera.js`. Los ajustes se suben enteros: antes de subirlos,
 la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pisarlo.
@@ -198,7 +204,8 @@ empresa con el chofer; pasa a ser ingreso recién cuando se aplica a una deuda: 
 (negativo, con `paymentId`) más un cobro con `metodo: 'deposito'`, que no es plata nueva (no va a la caja ni al
 cruce con el banco). Los dos se borran juntos (`src/deposito-aplicado.js`). Lo que se devuelve es un movimiento
 `devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato; `panelDepositos` arma con eso la pantalla
-"Depósitos en custodia" (`src/views/depositos.js`).
+"Depósitos en custodia" (`src/views/depositos.js`). Un monto acordado vacío o en 0 es un dato que falta (la ficha guarda 0 si el campo
+queda vacío): se pide cargarlo y no se calcula "pagado de más".
 
 **Total de depósitos en custodia:** la única cuenta es `depositosEnCustodia` (`src/calc.js`), para Inicio, Reportes, Patrimonio y la
 pantalla Depósitos en custodia. Suma el saldo de cada chofer de la lista, también los inactivos; un saldo negativo cuenta como 0. Los

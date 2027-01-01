@@ -1,6 +1,6 @@
 // La revisión diaria de "Para corregir": qué se guarda de cada día y qué avisos son nuevos. No calcula avisos propios ni
 // toca los datos de la app: el resultado queda solo en este celular (localStorage). La corre y la muestra
-// forms/para-corregir-ui.js. Queda { fecha, anterior, cuentas, claves, nuevas }; `anterior` es '' en la primera.
+// forms/para-corregir-ui.js. Queda { fecha, anterior, cuentas, claves, nuevas, textos }; `anterior` es '' en la primera.
 import { iso, today } from './utils.js';
 
 export const CLAVE_REVISION = 'ld-revision-diaria';
@@ -22,6 +22,15 @@ export function clavesDeAviso(x) {
   return [base + x.detalle.replace(/(una multa|\d+ multas) recientes? \([^)]*\)/, 'multas').replace(/\$\s?-?[\d.,]+/g, '$')];
 }
 
+// TEXTOS se sube cuando se reescriben los avisos. Una revisión guardada con los textos de antes se compara por tema y
+// registro, sin el texto: si no, el día de la actualización todos los avisos de siempre figurarían como nuevos.
+const TEXTOS = 2, REESCRITOS = ['sindeuda', 'cierre', 'pagos', 'depositos', 'contratos', 'tramos', 'fechas'];
+function buscador(claves, r) {
+  const corta = k => (r.textos === TEXTOS || !REESCRITOS.includes(k.split('|')[0]) ? k : k.split('|').slice(0, 3).join('|'));
+  const todas = new Set(claves.map(corta));
+  return k => todas.has(corta(k));
+}
+
 export function leerRevision() {
   try {
     const r = JSON.parse(localStorage.getItem(CLAVE_REVISION) || 'null');
@@ -32,8 +41,8 @@ export const revisadoHoy = () => (leerRevision() || {}).fecha === iso(today());
 
 // Guarda el resultado de hoy, comparado con la última revisión hecha (que puede no ser la de ayer).
 export function guardarRevision(L) {
-  const previa = leerRevision(), claves = [...new Set(L.filter(cuenta).flatMap(clavesDeAviso))], vistas = new Set(previa ? previa.claves : claves);
-  const r = { fecha: iso(today()), anterior: previa ? previa.fecha : '', cuentas: contarAvisos(L), claves, nuevas: claves.filter(k => !vistas.has(k)) };
+  const previa = leerRevision(), claves = [...new Set(L.filter(cuenta).flatMap(clavesDeAviso))], vista = previa ? buscador(previa.claves, previa) : () => true;
+  const r = { fecha: iso(today()), anterior: previa ? previa.fecha : '', cuentas: contarAvisos(L), claves, nuevas: claves.filter(k => !vista(k)), textos: TEXTOS };
   try { localStorage.setItem(CLAVE_REVISION, JSON.stringify(r)); } catch (e) { /* sin lugar: se vuelve a revisar la próxima vez */ }
   return r;
 }
@@ -41,14 +50,14 @@ export function guardarRevision(L) {
    de ella, porque cambió un dato o porque la app empezó a revisar un tema más. Los ya corregidos no están en la lista. */
 export function avisosNuevos(L, r) {
   if (!r) return new Set();
-  const nuevas = new Set(r.nuevas), vistas = new Set(r.claves);
-  return new Set(L.filter(x => cuenta(x) && clavesDeAviso(x).some(k => nuevas.has(k) || !vistas.has(k))));
+  const nueva = buscador(r.nuevas, r), vista = buscador(r.claves, r);
+  return new Set(L.filter(x => cuenta(x) && clavesDeAviso(x).some(k => nueva(k) || !vista(k))));
 }
 // Desde qué revisión son nuevos: la anterior o, si hubo una sola, esa.
 export const nuevosDesde = r => r.anterior || r.fecha;
 // Por qué la cantidad de ahora no es la de la última revisión: cuántos avisos se sumaron y cuántos ya no están.
 export function cambiosDesdeRevision(L, r) {
-  const vistas = new Set(r.claves), ahora = L.filter(cuenta);
-  const sumados = ahora.filter(x => clavesDeAviso(x).every(k => !vistas.has(k))).length;
+  const vista = buscador(r.claves, r), ahora = L.filter(cuenta);
+  const sumados = ahora.filter(x => clavesDeAviso(x).every(k => !vista(k))).length;
   return { sumados, yaNoEstan: Math.max(0, r.cuentas.corregir + sumados - ahora.length) };
 }

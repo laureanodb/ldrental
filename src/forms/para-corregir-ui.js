@@ -110,7 +110,7 @@ export function viewParaCorregir() {
     if (!N.length) return;
     h += '<div class="sec-t">' + titulo + ' <span class="small muted" style="font-weight:400">(' + N.length + ')</span></div>';
     // Los temas ya vienen ordenados en la lista.
-    [...new Set(N.map(x => x.tipo))].forEach(tipo => { h += grupo(nivel + '-' + tipo, nombreTema(tipo), N.filter(x => x.tipo === tipo), nuevos); });
+    [...new Set(N.map(x => x.tipo))].forEach(tipo => { h += grupo(nivel + '-' + tipo, nombreTema(tipo, nivel), N.filter(x => x.tipo === tipo), nuevos); });
   });
   return h + pantallasDeSiempre();
 }

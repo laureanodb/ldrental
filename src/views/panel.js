@@ -30,6 +30,10 @@ import { selectorMonedaVista } from '../moneda-vista.js';
 import { selectorVistaInicio, vistaInicio } from '../inicio-vista.js';
 import { cajaTotal, choferesAtrasados, choferesQueSeFueron, gananciaPorAuto } from '../cinco-numeros.js';
 
+// "11 alquilado" no: el nombre del estado en plural cuando hay más de uno ("en taller" y "de baja" no cambian).
+const PLURAL_TIPO = { alquiler: 'alquilados', financiado: 'financiados', disponible: 'disponibles' };
+export const pluralTipo = (k, n) => (n === 1 || !PLURAL_TIPO[k] ? TIPOS[k].toLowerCase() : PLURAL_TIPO[k]);
+
 // Los seis números del dueño: administrador y supervisor. Resultado y depósitos son pantallas de Reportes: si el administrador
 // le ocultó esa sección al supervisor, el Panel le queda como siempre.
 const veSeisNumeros = () => canVerFinanzas() && puedeVer('reportes');
@@ -70,7 +74,8 @@ export function viewPanel() {
   const nDeudores = deudores.length;
   const partesDeuda = TIPOS_DEUDA.filter(([k]) => totDeuda[k] > 0).map(([k, l]) => [l, money(totDeuda[k])]).concat(depPorCobrar > 0 ? [['Depósitos por cobrar', money(depPorCobrar)]] : []);
   const enLaCalle = [[nAlq === 1 ? 'Alquilado' : 'Alquilados', nAlq], [nFin === 1 ? 'Financiado' : 'Financiados', nFin]];
-  const parados = flota.length - enCalle.length ? '<a class="enlace" onclick="event.stopPropagation();autosParadosView()">Parados</a>' : '';
+  const nParados = flota.length - enCalle.length;
+  const parados = nParados ? '<a class="enlace" onclick="event.stopPropagation();autosParadosView()">' + nParados + (nParados === 1 ? ' auto parado' : ' autos parados') + '</a>' : '';
   const delta = deltaMes != null ? '<span class="' + (deltaMes >= 0 ? 'bien' : 'malo') + '">' + (deltaMes >= 0 ? '▲' : '▼') + ' ' + Math.abs(deltaMes) + '%</span>' : '';
   const semana = titulo => tarjetaNumero({ titulo, der: pctSem + '%', numero: totalTocable(money(ms.cobrado), 'semana', '', ms.cobrado || ms.cobradoUSD), clase: 'kpi-principal entera',
     pie: '<div class="progreso"><i style="width:' + pctSem + '%"></i></div>' + desglose([['Esperado de alquileres', money(ms.esperado)]].concat(cuotasSem.filas), 'junto') + notasSem.map(t => '<div class="small muted" style="margin-top:4px">' + t + '</div>').join('') });
@@ -116,11 +121,11 @@ export function viewPanel() {
   const ef = avanzadas ? resumenEstadoFlota() : { total: 0 };
   if (ef.total) {
     h += '<div class="card" style="margin-bottom:12px"><div class="small muted" style="margin-bottom:6px">Flota de un vistazo · ' + ef.total + ' auto' + (ef.total === 1 ? '' : 's') + '</div>' +
-    '<div class="row" style="flex-wrap:wrap;gap:6px 12px">' + Object.keys(TIPOS).filter(k => ef.porTipo[k]).map(k => '<span class="small">' + ef.porTipo[k] + ' ' + esc(TIPOS[k].toLowerCase()) + '</span>').join('') + '</div>' +
+    '<div class="row" style="flex-wrap:wrap;gap:6px 12px">' + Object.keys(TIPOS).filter(k => ef.porTipo[k]).map(k => '<span class="small">' + ef.porTipo[k] + ' ' + esc(pluralTipo(k, ef.porTipo[k])) + '</span>').join('') + '</div>' +
     '<div class="row" style="flex-wrap:wrap;gap:6px 12px;margin-top:6px">' +
     (ef.porEstado.ok + ef.porEstado.soft ? '<span class="small" style="color:var(--ok)">● ' + (ef.porEstado.ok + ef.porEstado.soft) + ' al día</span>' : '') +
     (ef.porEstado.warn ? '<span class="small" style="color:var(--warn)">● ' + ef.porEstado.warn + ' con pendientes</span>' : '') +
-    (ef.porEstado.bad ? '<span class="small" style="color:var(--bad)">● ' + ef.porEstado.bad + ' vencidos</span>' : '') +
+    (ef.porEstado.bad ? '<span class="small" style="color:var(--bad)">● ' + ef.porEstado.bad + (ef.porEstado.bad === 1 ? ' vencido' : ' vencidos') + '</span>' : '') +
     '</div></div>';
   }
   if (avanzadas) h += tarjetaMetaSemanal() + tarjetaMisTareas() + '<button class="btn sec block" style="margin-bottom:12px" onclick="agendaView()">Agenda de hoy y mañana</button>';

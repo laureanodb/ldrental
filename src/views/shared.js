@@ -86,7 +86,7 @@ function pushCard() {
   '<label class="chk"><input type="checkbox" id="pp_deuda"' + (cache.prefs.deuda !== false ? ' checked' : '') + '><span>Choferes con deuda</span></label>' +
   '<label class="chk"><input type="checkbox" id="pp_multas"' + (cache.prefs.multas !== false ? ' checked' : '') + '><span>Multas pendientes</span></label>' +
   '</div>' : '') +
-  (isAdmin() ? '<div style="margin-top:10px"><label class="f"><span>Hora del resumen <small>Argentina</small></span><input id="a_pushHora" inputmode="numeric" value="8"></label></div>' : '') +
+  (isAdmin() ? '<div style="margin-top:10px"><label class="f"><span>Hora del resumen <small>Argentina</small></span><input id="a_pushHora" inputmode="numeric" value="08:00" placeholder="08:00"></label></div>' : '') +
   '</div>';
 }
 // Vale para toda la empresa, no solo para este dispositivo: se ve aunque acá no se puedan activar las push.
@@ -110,7 +110,7 @@ export function ajustesCard() {
   plegado('limites', admin ? 'Avisos y límites de la flota' : 'Avisos de vencimientos', limitesCampos()) +
   plegado('indicadores', 'Indicadores de Inicio', indicadoresCampos()) +
   (admin ? plegado('funciones', 'Funciones opcionales', funcionesCampos()) + plegado('accesos', 'Accesos rápidos', accesosCampos()) : '') +
-  plegado('celular', 'En este celular', preferenciasCampos()) +
+  plegado('celular', 'En este dispositivo', preferenciasCampos()) +
   (admin ? plegado('emergencia', 'Protocolo de emergencia', emergenciaCampos()) + (consulta ? '' : plegado('consulta', 'Modo solo consulta', modoConsultaCampos())) : '') +
   '</div>' + barraAjustes();
 }

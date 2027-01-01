@@ -30,7 +30,18 @@ const NOMBRES = {
   tipeo: 'Posibles errores de tipeo',
 };
 // Los demás se llaman como en Revisar datos. Se busca al usarlo y no al cargar: los dos archivos se importan en círculo.
-export const nombreTema = k => NOMBRES[k] || (TIPOS_REVISION.find(t => t[0] === k) || [k, k])[1];
+// Un tema puede estar en dos niveles a la vez: ahí cada grupo lleva su nombre, para no ver dos iguales.
+const POR_NIVEL = {
+  plata: { depositos: 'Depósitos que no cierran con el contrato', fechas: 'Fechas mal cargadas que cambian las cuentas' },
+  revisar: {
+    depositos: 'Depósitos para confirmar: sin contrato asignado o repetidos',
+    tramos: 'Fechas de cada chofer con el auto, para confirmar',
+    pagos: 'Cobros de pocos días antes del contrato, para confirmar',
+    fechas: 'Vencimientos y otras fechas para revisar',
+    gastos: 'Seguro y patente: meses para confirmar',
+  },
+};
+export const nombreTema = (k, nivel) => (POR_NIVEL[nivel] || {})[k] || NOMBRES[k] || (TIPOS_REVISION.find(t => t[0] === k) || [k, k])[1];
 const GRAVEDAD = { alta: 0, media: 1, baja: 2 };
 const posTema = Object.fromEntries(TEMAS.map((t, i) => [t, i]));
 const posNivel = Object.fromEntries(NIVELES.map((n, i) => [n[0], i]));
@@ -71,7 +82,7 @@ export function paraCorregir({ cars = [], drivers = [], payments = [], puede = {
     cars.forEach(c => cierresSinDeuda(c, { payments, drivers }).forEach(x => {
       const motivo = x.cuenta.motivo;
       out.push({ tipo: 'sindeuda', nivel: 'plata', gravedad: motivo ? 'media' : 'alta', entidad: 'car', id: c.id, titulo: (c.patente || 'Auto') + ' · ' + x.nombre,
-        detalle: 'Contrato cerrado el ' + fdate(x.hasta) + ' sin anotar lo que debía: ' + (motivo ? 'no se puede calcular (' + motivo + ')' : money(x.cuenta.deuda)),
+        detalle: 'Contrato cerrado el ' + fdate(x.hasta) + ' sin anotar lo que debía: ' + (motivo ? 'no se puede calcular (' + motivo + ')' : money(x.cuenta.deuda) + '. En Revisar tramos se anota con "Anotar esta deuda"'),
         carId: c.id, ...(x.driver ? { driverId: x.driver.id } : {}), corrige: 'tramos' });
     }));
     salud.filter(x => x.tipo === 'texto').forEach(x => {

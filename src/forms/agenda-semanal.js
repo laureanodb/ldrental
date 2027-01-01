@@ -14,14 +14,15 @@ import { esc, val, iso, today, parse, fdate, days } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
 import { de } from '../memo.js';
-import { badge, driverName, choferEnFecha } from '../calc.js';
+import { badge, driverName, choferEnFecha, alerts } from '../calc.js';
+import { pestanaDeAviso, conFecha } from '../vencimientos.js';
 import { desdeReal } from '../tramos.js';
 import { modoConsultaActivo } from '../consulta.js';
 import { estadoActa } from '../../supabase/functions/_shared/actas.js';
 import { cargarUsuarios, nombreUsuario } from './recordatorio.js';
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const TIPOS = { entrega: ['Entrega', 'ok'], devolucion: ['Devolución', 'warn'], service: ['Service', 'info'], vtv: ['VTV', 'mute'] };
+const TIPOS = { entrega: ['Entrega', 'ok'], devolucion: ['Devolución', 'warn'], service: ['Service', 'info'], vtv: ['VTV', 'mute'], vencimiento: ['Vencimiento', 'bad'] };
 const ORDEN = Object.keys(TIPOS);
 
 /* ---------- La semana ---------- */
@@ -109,22 +110,53 @@ function todos() {
   movs.forEach((M, id) => { const c = de('cars', 'id', id)[0]; M.forEach(m => out.push(eventoMov(m, 'cars', c, c, ''))); });
   return out;
 }
+// Vencimientos de papeles (seguro, VTV, licencia, oblea GNC, contrato…) que ya están en los avisos de Vencimientos.
+// Solo documentación: no muestra plata. Los vencidos antes de esta semana van arriba, en "Vencimientos atrasados", para
+// que no queden escondidos en una semana que ya pasó.
+export function vencimientosDeSemana(lunes, anteriores = false) {
+  const fin = sumarDias(lunes, 6), hoy = iso(today()), out = [];
+  alerts().forEach(a => {
+    // La deuda de patente es plata y el turno de VTV ya sale como turno: no van como vencimientos.
+    if (pestanaDeAviso(a) !== 'docs' || !conFecha(a) || typeof a.d !== 'number' || /^(patente:|car:[^:]+:vtvturno)/.test(String(a.key))) return;
+    const fecha = sumarDias(hoy, a.d);
+    // `anteriores`: solo los vencidos antes del lunes (cuadro "Vencimientos atrasados"). Si no, solo los de la semana.
+    if (anteriores ? !(fecha < lunes && a.d < 0) : (fecha < lunes || fecha > fin)) return;
+    const dia = fecha;
+    const vencido = a.d < 0;
+    out.push({ id: 'venc:' + a.key, tipo: 'vencimiento', fecha: dia, fechaVence: fecha, hora: '', responsable: '',
+      patente: a.kind === 'car' ? a.who : '', chofer: a.kind === 'driver' ? a.who : '', carId: a.kind === 'car' ? a.id : '', driverId: a.kind === 'driver' ? a.id : '',
+      detalle: (a.sub || 'Vencimiento') + ': ' + (vencido ? 'venció el ' + fdate(fecha) + ' (hace ' + (-a.d) + (a.d === -1 ? ' día)' : ' días)') : a.d === 0 ? 'vence hoy' : 'vence el ' + fdate(fecha)),
+      vencido, soloLectura: true });
+  });
+  return out;
+}
+
 // Los de la semana que empieza en `lunes`: por día, después por hora (los que no tienen, al final) y por tipo.
 export function eventosDeSemana(lunes) {
   const fin = sumarDias(lunes, 6);
-  return todos().filter(e => e.fecha >= lunes && e.fecha <= fin)
+  return todos().filter(e => e.fecha >= lunes && e.fecha <= fin).concat(vencimientosDeSemana(lunes))
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.hora || '99').localeCompare(b.hora || '99') || ORDEN.indexOf(a.tipo) - ORDEN.indexOf(b.tipo) || a.patente.localeCompare(b.patente));
 }
 
 /* ---------- La pantalla ---------- */
 let lunesActual = '';
+// En la semana actual, los vencidos de antes van arriba, juntos.
+function vencidosAntes(lunes) {
+  if (lunes !== lunesDe(iso(today()))) return '';
+  const V = vencimientosDeSemana(lunes, true);
+  if (!V.length) return '';
+  return '<div class="card" id="agsem_vencidos" style="margin-top:8px"><b>' + (V.length === 1 ? '1 vencimiento atrasado' : V.length + ' vencimientos atrasados') + '</b>' +
+    V.map(e => '<div class="small' + (e.carId || e.driverId ? ' tap' : '') + '" style="padding:3px 0;color:var(--bad)"' +
+      (e.carId ? ' data-id="' + esc(e.carId) + '" onclick="carForm(this.dataset.id)"' : e.driverId ? ' data-id="' + esc(e.driverId) + '" onclick="driverForm(this.dataset.id)"' : '') + '>' +
+      esc([e.patente || e.chofer, e.detalle].filter(Boolean).join(' · ')) + '</div>').join('') + '</div>';
+}
 function filaEvento(e, edita) {
   const [nombre, cls] = TIPOS[e.tipo];
   return '<div class="card row agsem-ev"><b class="agsem-h' + (e.hora ? '' : ' muted') + '">' + (e.hora || 'Sin hora') + '</b>' +
     '<div class="grow' + (e.carId ? ' tap" data-id="' + esc(e.carId) + '" onclick="carForm(this.dataset.id)"' : '"') + '>' + badge(cls, nombre) + ' <b>' + esc(e.patente || 'Sin auto') + '</b>' +
     '<div class="small muted">' + [e.chofer || 'Sin chofer', e.detalle].filter(Boolean).map(esc).join(' · ') + '</div>' +
     '<div class="small' + (e.responsable ? '' : ' muted') + '">' + (e.responsable ? 'Responsable: ' + esc(e.responsable) : 'Sin responsable') + '</div></div>' +
-    (edita ? '<button class="btn sec sm" data-ev="' + esc(e.id) + '" aria-label="Hora y responsable: ' + esc(nombre + ' ' + e.patente) + '" onclick="agendaSemanalForm(this.dataset.ev)">' + (e.hora && e.responsable ? 'Editar' : 'Completar') + '</button>' : '') + '</div>';
+    (edita && !e.soloLectura ? '<button class="btn sec sm" data-ev="' + esc(e.id) + '" aria-label="Hora y responsable: ' + esc(nombre + ' ' + e.patente) + '" onclick="agendaSemanalForm(this.dataset.ev)">' + (e.hora && e.responsable ? 'Editar' : 'Completar') + '</button>' : '') + '</div>';
 }
 // Sin fecha: la semana actual. Con una fecha: la semana de ese día.
 export function agendaSemanalView(f) {
@@ -136,7 +168,8 @@ export function agendaSemanalView(f) {
     '<div class="row" style="gap:8px;margin-bottom:10px">' + ir(sumarDias(lunesActual, -7), '‹ Anterior') +
     '<button class="btn sm grow' + (lunesActual === actual ? '' : ' sec') + '" onclick="agendaSemanalView()">Esta semana</button>' + ir(sumarDias(lunesActual, 7), 'Siguiente ›') + '</div>' +
     '<div><b>Del ' + fdate(lunesActual) + ' al ' + fdate(sumarDias(lunesActual, 6)) + '</b></div>' +
-    '<div class="small muted">Entregas, devoluciones, services y turnos de VTV.</div>' +
+    '<div class="small muted">Entregas, devoluciones, services, turnos de VTV y vencimientos de papeles.</div>' +
+    vencidosAntes(lunesActual) +
     diasDeSemana(lunesActual).map((d, i) => {
       const L = E.filter(e => e.fecha === d);
       return '<section class="agsem-dia" data-dia="' + d + '"><div class="sec-t">' + DIAS[i] + ' ' + d.slice(8, 10) + '/' + d.slice(5, 7) + (d === hoy ? ' ' + badge('info', 'Hoy') : '') + '</div><div class="agsem-l">' +
@@ -158,6 +191,7 @@ function buscarEvento(id) {
 
 export function agendaSemanalForm(id) {
   if (!puedeGuardar()) return;
+  if (String(id).startsWith('venc:')) return; // un vencimiento solo se mira: se corrige en la ficha
   const e = buscarEvento(id); if (!e) return;
   editando = id;
   const g = e.guardarEn;

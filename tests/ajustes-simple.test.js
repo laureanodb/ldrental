@@ -20,7 +20,7 @@ const PLEGADOS = {
   emergencia: ['a_telEmergencia', 'a_protocoloEmergencia'],
   consulta: ['a_consultaHoras'],
 };
-const TITULOS = ['Avisos y límites de la flota', 'Indicadores de Inicio', 'Funciones opcionales', 'Accesos rápidos', 'En este celular', 'Protocolo de emergencia', 'Modo solo consulta'];
+const TITULOS = ['Avisos y límites de la flota', 'Indicadores de Inicio', 'Funciones opcionales', 'Accesos rápidos', 'En este dispositivo', 'Protocolo de emergencia', 'Modo solo consulta'];
 const app = () => document.getElementById('app');
 // happy-dom no respeta la opción con "selected" de la tercera en adelante: se elige acá, como hace el navegador.
 const abrir = () => {
@@ -103,7 +103,7 @@ describe('Ajustes: guardar', () => {
 describe('Ajustes: permisos', () => {
   it.each(['supervisor', 'empleado', 'lectura'])('%s ve solo lo que veía antes', r => {
     rol(r); abrir();
-    expect(titulos()).toEqual(['Avisos de vencimientos', 'Indicadores de Inicio', 'En este celular']);
+    expect(titulos()).toEqual(['Avisos de vencimientos', 'Indicadores de Inicio', 'En este dispositivo']);
     expect([...app().querySelectorAll('input[id],select[id],textarea[id]')].map(el => el.id)).toEqual(['a_warn', 'a_soft']);
     expect(app().querySelectorAll('.a_kpi').length).toBe(PANEL_KPIS.length);
     expect(app().querySelector('.a_feat')).toBeNull();
