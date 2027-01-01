@@ -172,9 +172,9 @@ export function carForm(id) {
     h += '<div class="card" style="margin-bottom:10px">' + (c.choferId ?
       '<div class="persona-asignada"><div class="small muted">' + rolDeAuto(c) + ' asignado' + (tiempoConChofer != null ? ' · hace ' + (tiempoConChofer < 30 ? tiempoConChofer + ' días' : Math.round(tiempoConChofer / 30) + ' meses') : '') + '</div>' +
       '<a class="tap persona-nombre" onclick="fichaChoferView(\'' + c.choferId + '\')">' + esc(driverName(c.choferId)) + '</a>' +
-      // Alquiler: el cambio de chofer va por "Cerrar y asignar otro" (cierra con su saldo); "Corregir" es para un chofer cargado por error.
+      // Alquiler: el cambio de chofer va por "Finalizar contrato y asignar otro" (cierra con su saldo); "Corregir" es para un chofer cargado por error.
       '<div class="acciones-fila">' + (c.tipo === 'alquiler'
-        ? '<button class="btn sec sm" onclick="cerrarYAsignarForm(\'' + c.id + '\')" title="Cierra la asignación con su saldo final y abre la del chofer nuevo">Cerrar y asignar otro</button><button class="btn sec sm" onclick="asignarChoferForm(\'' + c.id + '\')" title="Para un chofer cargado por error">Corregir</button><button class="btn danger sm" onclick="confirmDel(this,()=>quitarChofer(\'' + c.id + '\'))">Quitar</button>'
+        ? '<button class="btn sec sm" onclick="cerrarYAsignarForm(\'' + c.id + '\')" title="Cierra la asignación con su saldo final y abre la del chofer nuevo">Finalizar contrato y asignar otro</button><button class="btn sec sm" onclick="asignarChoferForm(\'' + c.id + '\')" title="Para un chofer cargado por error">Corregir</button><button class="btn danger sm" onclick="confirmDel(this,()=>quitarChofer(\'' + c.id + '\'))">Quitar</button>'
         : '<button class="btn sec sm" onclick="asignarChoferForm(\'' + c.id + '\')">Cambiar</button>') + '</div></div>'
       : '<div class="row between"><span class="muted">' + sinPersonaTexto(c) + ' asignado</span><button class="btn sm" onclick="asignarChoferForm(\'' + c.id + '\')">Asignar ' + rolDeAutoMin(c) + '</button></div>') +
     valorSemanalRow(c, 'auto') +

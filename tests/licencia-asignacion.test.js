@@ -110,7 +110,7 @@ describe('avisoLicencia', () => {
 describe('el aviso en cada camino de asignación', () => {
   it.each([
     ['Asignar chofer', () => { poner([libre()]); asignarChoferForm('libre'); }, 'ac_chofer'],
-    ['Cerrar y asignar otro', () => { poner([alquilado()]); cerrarYAsignarForm('alq'); }, 'cya_chofer'],
+    ['Finalizar contrato y asignar otro', () => { poner([alquilado()]); cerrarYAsignarForm('alq'); }, 'cya_chofer'],
     ['Alta rápida de auto', () => { poner([]); altaRapidaAutoForm(); }, 'nr_chofer'],
     ['Traspaso', () => { poner([alquilado()]); traspasoForm('alq'); }, 'tr_entrante'],
     ['Ficha del auto', () => { poner([libre()]); carForm('libre'); }, 'c_chofer'],
