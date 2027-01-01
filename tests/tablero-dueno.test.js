@@ -154,7 +154,7 @@ describe('lo que ya estaba', () => {
   it('sigue todo, y la deuda, los autos en la calle y lo cobrado en el mes no se repiten', () => {
     settings.featuresMostradas = ['herramientasAvanzadas']; pantalla(); const t = app().textContent;
     expect(seccion('Esta semana').textContent).toContain('Cobrado');
-    ['Esta semana', '+ Registrar cobro', 'A cuenta', 'Para hacer hoy', 'Quién debe', 'Vencimientos', 'Cobranza por auto', 'Parados', 'Esperado por semana', 'Tablero semanal por auto', 'Agenda de hoy'].forEach(x => expect(t, x).toContain(x));
+    ['Esta semana', '+ Registrar cobro', 'A cuenta', 'Para hacer hoy', 'Quién debe', 'Vencimientos', 'Cobranza por auto', 'autos parados', 'Esperado por semana', 'Tablero semanal por auto', 'Agenda de hoy'].forEach(x => expect(t, x).toContain(x));
     expect(t).not.toContain('Deuda de choferes'); expect(t).not.toContain('Autos en la calle'); expect(t).not.toContain('Cobrado este mes'); expect(app().querySelectorAll('[data-numero="cobrado"]')).toHaveLength(1);
   });
   it('Atrasado y Ocupación conservan sus dos destinos: el número abre la lista y la tarjeta lleva a Cobros o a Flota', () => {

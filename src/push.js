@@ -60,15 +60,22 @@ export async function activarPush() {
     toast('No se pudo activar: ' + ((e && e.message) || 'error')); render();
   }
 }
+// Acepta "8", "08" u "08:00" (solo en punto). Devuelve la hora 0 a 23, o null si no vale.
+export function horaDelResumen(v) {
+  const m = /^(\d{1,2})(?::00)?$/.exec(String(v == null ? '' : v).trim());
+  if (!m || +m[1] > 23) return null;
+  return +m[1];
+}
 export async function guardarHorarioPush() {
   const input = document.getElementById('a_pushHora');
   if (!input) return;
-  const horaAR = +input.value;
-  if (Number.isNaN(horaAR) || horaAR < 0 || horaAR > 23) { toast('Poné una hora entre 0 y 23'); return; }
+  const horaAR = horaDelResumen(input.value);
+  if (horaAR == null) { toast('Poné una hora entre 0 y 23, por ejemplo 08:00'); return; }
+  input.value = String(horaAR).padStart(2, '0') + ':00';
   const horaUTC = (horaAR + 3) % 24;
   const r = await sb.rpc('set_push_schedule', { hora_utc: horaUTC });
   if (r.error) { toast('No se pudo guardar el horario: ' + r.error.message); return; }
-  toast('Horario guardado. El resumen diario va a llegar a las ' + horaAR + ':00 (hora Argentina).');
+  toast('Horario guardado. El resumen diario va a llegar a las ' + String(horaAR).padStart(2, '0') + ':00 (hora Argentina).');
 }
 export async function guardarPreferenciasPush() {
   try {

@@ -17,7 +17,13 @@ import { canDelete, isAdmin, isSupervisor } from '../roles.js';
 import { de } from '../memo.js';
 
 const yo = () => ((S.user && S.user.email) || '').toLowerCase();
-export const nombreUsuario = email => String(email || '').split('@')[0];
+// Cómo se nombra a alguien del equipo: su nombre, si hay una ficha de chofer o comprador con ese mismo email; si no, la
+// parte del email antes de la @ (como hasta ahora). Los usuarios no tienen un nombre guardado aparte.
+export const nombreUsuario = email => {
+  const e = String(email || '').trim().toLowerCase();
+  const d = e && (S.drivers || []).find(x => x && x.nombre && String(x.email || '').trim().toLowerCase() === e);
+  return d ? d.nombre : String(email || '').split('@')[0];
+};
 export const esMia = r => (r.asignadoA ? r.asignadoA.toLowerCase() === yo() : !r.creadoPor || r.creadoPor.toLowerCase() === yo());
 const veTodo = () => isAdmin() || isSupervisor();
 // Cierra (y comenta) una tarea quien la puede ver: el que la tiene, o administrador y supervisor. Solo lectura, no.
@@ -153,12 +159,12 @@ export async function recordatoriosView(editId, f) {
       '<div class="small" style="color:' + (vencida ? 'var(--bad)' : 'var(--muted)') + '">' + [r.fecha ? (r.fecha === hoy ? 'Hoy' : (vencida ? 'Venció el ' : '') + fdate(r.fecha)) : 'Sin fecha', c ? c.patente : '', r.asignadoA && !esMia(r) ? 'para ' + nombreUsuario(r.asignadoA) : r.asignadoA ? 'asignada a vos' + (r.creadoPor && r.creadoPor !== r.asignadoA ? ' por ' + nombreUsuario(r.creadoPor) : '') : '', r.hecho && r.hechoPor ? 'hecha por ' + nombreUsuario(r.hechoPor) + (r.hechoEl ? ' el ' + fdate(r.hechoEl) : '') : ''].filter(Boolean).map(esc).join(' · ') + '</div>' +
       cierresHtml(r) + (r.hecho || !puedeCerrarTarea(r) ? '' : linkCerrarTarea(r.id, 'lista')) + '</div>' +
       '<button class="btn sec sm" onclick="event.stopPropagation();toggleHechoRecordatorio(\'' + r.id + '\')">' + (r.hecho ? 'Reabrir' : 'Hecha') + '</button></div>';
-  }).join('') : '<div class="small muted" style="margin-bottom:8px">' + (filtro === 'hechas' ? 'Todavía no hay tareas hechas.' : 'No tenés tareas pendientes.') + '</div>';
+  }).join('') : '<div class="small muted" style="margin-bottom:8px">' + (filtro === 'hechas' ? 'Todavía no hay tareas hechas.' : filtro === 'todas' ? 'El equipo no tiene tareas pendientes.' : 'No tenés tareas pendientes.') + '</div>';
   const autos = S.cars.filter(c => !c.vendido).sort((a, b) => String(a.patente).localeCompare(String(b.patente)));
   h += '<div class="sec-t">' + (ed ? 'Editar tarea' : 'Nueva tarea') + '</div>' +
     '<label class="f"><span>Qué hay que hacer</span><input id="rc_texto" value="' + esc(ed ? ed.texto : '') + '" placeholder="ej: llevar el auto a la VTV"></label>' +
     '<div class="two"><label class="f"><span>Para cuándo</span><input id="rc_fecha" type="date" value="' + esc(ed ? ed.fecha || '' : iso(today())) + '"></label>' +
-    '<label class="f"><span>Para quién</span><select id="rc_para"><option value="">Para mí</option>' + equipo.map(e => '<option value="' + esc(e) + '"' + (deQuien === e ? ' selected' : '') + '>' + esc(e) + '</option>').join('') + '</select></label></div>' +
+    '<label class="f"><span>Para quién</span><select id="rc_para"><option value="">Para mí</option>' + equipo.map(e => '<option value="' + esc(e) + '"' + (deQuien === e ? ' selected' : '') + '>' + esc(nombreUsuario(e)) + '</option>').join('') + '</select></label></div>' +
     '<label class="f"><span>Auto <small>opcional</small></span><select id="rc_auto"><option value="">Ninguno</option>' + autos.map(c => '<option value="' + c.id + '"' + (ed && ed.carId === c.id ? ' selected' : '') + '>' + esc(c.patente) + '</option>').join('') + '</select></label>' +
     '<div class="row"><button class="btn grow" onclick="saveRecordatorio(' + (ed ? "'" + ed.id + "'" : 'null') + ')">Guardar</button>' + (ed ? '<button class="btn sec" onclick="recordatoriosView()">Cancelar</button>' : '<button class="btn sec" onclick="closeModal()">Cerrar</button>') + '</div>' +
     (U.length < 2 && veTodo() ? '<div class="small muted" style="margin-top:6px">Para asignarle tareas a alguien, primero tiene que tener usuario (Más → Usuarios y permisos).</div>' : '') +

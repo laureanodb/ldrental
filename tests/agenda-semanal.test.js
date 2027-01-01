@@ -28,6 +28,7 @@ function cargar({ cars = [], drivers = [ANA, BETO], ...resto }) {
   Object.entries({ cars, drivers, ...resto }).forEach(([k, L]) => { S[k] = structuredClone(L); }); tocarDatos();
 }
 const semana = (f = LUNES) => eventosDeSemana(f).map(e => [e.tipo, e.fecha, e.chofer]);
+const sinVenc = L => L.filter(e => e.tipo !== 'vencimiento');
 const guardado = (t = 'cars', id = 'c1') => base.filas(t).find(x => x.id === id);
 const rol = r => { S.profilesEnabled = true; S.profile = { rol: r, activo: true }; S.user = { id: 'u1', email: r + '@prueba.test' }; };
 async function completar(i, hora, responsable) {
@@ -79,7 +80,7 @@ describe('la semana', () => {
 });
 
 describe('qué se muestra', () => {
-  it('los cuatro tipos, y nada de cobros, multas, vencimientos ni tareas', () => {
+  it('los cuatro tipos y los vencimientos de papeles, y nada de cobros, multas, deudas ni tareas', () => {
     cargar({
       cars: [alquilado('2026-12-22', { seguro: HOY, vtv: HOY, consultaPatente: { resultado: 'debe', vencimiento: HOY, monto: 5 }, turnosService: [service()], vtvTurno: { fecha: HOY, hora: '08:00' } }),
         auto({ id: 'c2', patente: 'BB222BB', tipo: 'alquiler', choferId: 'd2', inicio: '2026-12-16', monto: 1, historialChoferes: [{ id: 'h2', choferId: 'd2', desde: '2026-12-16', hasta: null }] })],
@@ -87,7 +88,9 @@ describe('qué se muestra', () => {
       multas: [{ id: 'm1', carId: 'c1', fechaLimitePago: HOY, estado: 'pendiente', monto: 5 }],
       recordatorios: [{ id: 'r1', texto: 'Comprar aceite', fecha: HOY }],
     });
-    expect(semana()).toEqual([['entrega', '2026-12-22', 'Ana Prueba'], ['vtv', HOY, 'Ana Prueba'], ['service', HOY, 'Ana Prueba'], ['devolucion', '2026-12-24', 'Beto Prueba']]);
+    expect(sinVenc(eventosDeSemana(LUNES)).map(e => [e.tipo, e.fecha, e.chofer])).toEqual([['entrega', '2026-12-22', 'Ana Prueba'], ['vtv', HOY, 'Ana Prueba'], ['service', HOY, 'Ana Prueba'], ['devolucion', '2026-12-24', 'Beto Prueba']]);
+    // Seguro y VTV del auto, y licencia de Ana, vencen hoy: salen como vencimientos. La deuda de patente, el atraso y las multas, no.
+    expect(eventosDeSemana(LUNES).filter(e => e.tipo === 'vencimiento').map(e => e.detalle.split(':')[0]).sort()).toEqual(['Licencia', 'Seguro', 'VTV']);
   });
   it('los services rechazados o cancelados y los turnos de VTV cancelados no salen; un pedido sin confirmar, sí y lo dice', () => {
     cargar({ cars: [auto({
@@ -102,7 +105,7 @@ describe('qué se muestra', () => {
   });
   it('ordena por hora, con los sin hora al final, y después por tipo', () => {
     cargar({ cars: [alquilado(HOY, { vtvTurno: { fecha: HOY }, turnosService: [service({ horaConfirmada: '14:00' }), service({ id: 't2', horaConfirmada: '9:05' })] })] });
-    expect(eventosDeSemana(LUNES).map(e => [e.tipo, e.hora])).toEqual([['service', '09:05'], ['service', '14:00'], ['entrega', ''], ['vtv', '']]);
+    expect(sinVenc(eventosDeSemana(LUNES)).map(e => [e.tipo, e.hora])).toEqual([['service', '09:05'], ['service', '14:00'], ['entrega', ''], ['vtv', '']]);
   });
   it('una hora que no es una hora cuenta como sin hora', () => {
     expect(['9:30', '09:30:00', '25:00', '10:75', '$ 5000', 'a la tarde', '', null].map(horaValida)).toEqual(['09:30', '09:30', '', '', '', '', '', '']);
@@ -139,7 +142,7 @@ describe('sin duplicados', () => {
   });
   it('el turno de VTV y su renglón del historial del mismo día son uno', () => {
     cargar({ cars: [auto({ vtvTurno: { fecha: HOY, hora: '08:00' }, vtvHistorial: [{ id: 'v1', fecha: HOY, hora: '08:00' }] })] });
-    expect(semana()).toHaveLength(1);
+    expect(sinVenc(eventosDeSemana(LUNES))).toHaveLength(1);
   });
 });
 
