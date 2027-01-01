@@ -15,7 +15,7 @@ import { render } from '../nav.js';
 import { toast } from '../modal.js';
 import { tarjetaMetas } from '../forms/control.js';
 import { tarjetaAvisosTareas, tarjetaMisTareas } from '../forms/recordatorio.js';
-import { tarjetaMetaSemanal, metaSemanal, diasDeLaSemana } from '../forms/meta-semanal.js';
+import { tarjetaMetaSemanal, metaSemanal, cuotasDeLaSemana, diasDeLaSemana } from '../forms/meta-semanal.js';
 import { cobroEnFecha } from '../forms/agenda.js';
 import { avatarChofer } from '../avatar.js';
 import { linkRecordatorio } from '../recordatorio-wa.js';
@@ -55,7 +55,6 @@ export function viewPanel() {
   const { deudores, total: deuda } = deudaDeChoferes();
   const totDeuda = ['alquiler', 'multas', 'adelantos', 'seguro', 'otras'].reduce((o, k) => { o[k] = deudores.reduce((a, x) => a + x.t[k], 0); return o; }, { cuotas: 0 });
   const depPorCobrar = depositosPorCobrarTotal();
-  const saldoFin = flota.filter(c => c.tipo === 'financiado' && calc(c).saldo != null).reduce((a, c) => a + (calc(c).saldo || 0), 0);
   const disponibles = flota.filter(c => c.tipo === 'disponible').length;
   // En la calle: alquilados con chofer y todos los financiados activos (el auto lo tiene quien lo compra en cuotas).
   const nAlq = O.alquilados.length, nFin = O.financiados.length;
@@ -67,7 +66,7 @@ export function viewPanel() {
   let h = '<div class="titulo"><h1>Inicio</h1>' + (canVerFinanzas() ? selectorMonedaVista() : '') + '</div><p class="sub">' + fechaDeHoy(t0) + '</p>' + tarjetaAvisosTareas();
   // En el celular, lo que más se usa va arriba de todo (en la compu estos botones están en el encabezado).
   h += '<div class="acciones solo-celu-grid"><button class="btn" onclick="payForm()">+ Registrar cobro</button><button class="btn sec" onclick="payFormACuenta()">A cuenta</button><button class="btn sec" onclick="gastoRapidoForm()">Gasto</button></div>';
-  const ms = metaSemanal();
+  const ms = metaSemanal(), cuotasSem = cuotasDeLaSemana(ms);
   const pctSem = ms.esperado > 0 ? Math.min(100, Math.round(ms.cobrado / ms.esperado * 100)) : (ms.cobrado > 0 ? 100 : 0);
   const nDeudores = deudores.length;
   const partesDeuda = TIPOS_DEUDA.filter(([k]) => totDeuda[k] > 0).map(([k, l]) => [l, money(totDeuda[k])]).concat(depPorCobrar > 0 ? [['Depósitos por cobrar', money(depPorCobrar)]] : []);
@@ -75,7 +74,7 @@ export function viewPanel() {
   const parados = flota.length - enCalle.length ? '<a class="enlace" onclick="event.stopPropagation();autosParadosView()">Parados</a>' : '';
   const delta = deltaMes != null ? '<span class="' + (deltaMes >= 0 ? 'bien' : 'malo') + '">' + (deltaMes >= 0 ? '▲' : '▼') + ' ' + Math.abs(deltaMes) + '%</span>' : '';
   const semana = titulo => tarjetaNumero({ titulo, der: pctSem + '%', numero: totalTocable(money(ms.cobrado), 'semana', '', ms.cobrado || ms.cobradoUSD), clase: 'kpi-principal entera',
-    pie: '<div class="progreso"><i style="width:' + pctSem + '%"></i></div>' + desglose([['Esperado', money(ms.esperado)]].concat(ms.esperadoUSD ? [['Cuotas', moneyUSD(ms.cobradoUSD) + ' de ' + moneyUSD(ms.esperadoUSD)]] : []), 'junto') });
+    pie: '<div class="progreso"><i style="width:' + pctSem + '%"></i></div>' + desglose([['Esperado de alquileres', money(ms.esperado)]].concat(cuotasSem.filas), 'junto') + (cuotasSem.nota ? '<div class="small muted" style="margin-top:4px">' + cuotasSem.nota + '</div>' : '') });
   // Con los números agrupados, la deuda, los autos en la calle y lo cobrado en el mes no se repiten abajo.
   const seis = veSeisNumeros(), enLinea = seis && vistaInicio() === 'cinco'; // `enLinea`: en lugar de los seis, cinco en una línea
   if (seis) h += selectorVistaInicio() + (enLinea ? cincoNumeros(O) : seisNumeros({ O, deuda, nDeudores, partesDeuda, enLaCalle, parados, delta, urg })) + seccion('Esta semana', semana('Cobrado'));
@@ -93,9 +92,9 @@ export function viewPanel() {
   }
   const kpis = {
     cobrado: '<div class="kpi tap" onclick="ui.showDesgloseCobrado=!ui.showDesgloseCobrado;render()"><div class="n">' + totalTocable(money(cobMes) + (cobMesUSD ? '<div class="small">+ ' + moneyUSD(cobMesUSD) + '</div>' : ''), 'mes', '0', cobMes || cobMesUSD) + '</div><div class="l">Cobrado este mes ' + delta + '</div></div>',
-    esperado: '<div class="kpi"><div class="n">' + money(esperado) + (esperadoUSD ? '<div class="small">+ ' + moneyUSD(esperadoUSD) + '</div>' : '') + '</div><div class="l">Esperado por semana</div></div>',
+    esperado: '<div class="kpi"><div class="n">' + money(esperado) + (esperadoUSD ? '<div class="small">+ ' + moneyUSD(esperadoUSD) + '</div>' : '') + '</div><div class="l">Esperado por semana' + (esperadoUSD ? '<div>Alquileres + cuotas, según los contratos</div>' : '') + '</div></div>',
     deuda: '<div class="kpi ' + (deuda > 0 ? 'bad' : '') + '"><div class="n">' + money(deuda) + '</div><div class="l">Deuda de choferes</div></div>',
-    saldoFin: '<div class="kpi"><div class="n">' + moneyUSD(saldoFin) + '</div><div class="l">Falta cobrar de financiados</div></div>',
+    saldoFin: saldoFinanciados(flota.filter(c => c.tipo === 'financiado')),
     autosCalle: '<div class="kpi"><div class="n">' + enCalle.length + ' de ' + flota.length + '</div><div class="l">Autos en la calle</div></div>',
     vencUrgentes: '<div class="kpi ' + (urg.length ? 'warn' : '') + ' tap" onclick="go(\'venc\')"><div class="n">' + urg.length + '</div><div class="l">Vencimientos urgentes</div></div>',
     autosDisponibles: '<div class="kpi tap" onclick="ui.filtroAutoTipo=\'disponible\';go(\'autos\')"><div class="n">' + disponibles + '</div><div class="l">Autos disponibles</div></div>',
@@ -135,6 +134,19 @@ export function viewPanel() {
     h += seccion('Pagadas, falta transferir titularidad', '<div class="card lista">' + finSinTransferir.map(c => filaAuto(c, badge('warn', 'Pendiente'))).join('') + '</div>');
   }
   return h;
+}
+/* Lo que falta cobrar de los contratos financiados hasta el final (no de esta semana). calc() da `saldo: null` si los pagos se
+   cargan en Kuotta o si al contrato le falta un dato: ahí no se sabe cuánto falta, y un US$ 0 diría que ya está todo cobrado. */
+function saldoFinanciados(F) {
+  const saldos = F.map(c => calc(c).saldo).filter(s => s != null), enKuotta = F.filter(c => !registraPagosEnApp(c)).length, sinDato = F.length - saldos.length - enKuotta;
+  const autos = n => n + (n === 1 ? ' auto' : ' autos');
+  const notas = [
+    saldos.length ? 'Total de los contratos, no solo esta semana' : '',
+    enKuotta ? (saldos.length ? 'Sin contar ' + autos(enKuotta) + (enKuotta === 1 ? ' que se cobra en Kuotta' : ' que se cobran en Kuotta') : 'Los pagos de ' + autos(enKuotta) + ' se cargan en Kuotta: el saldo se ve ahí') : '',
+    sinDato ? autos(sinDato) + ' sin saldo calculado en LD' : '',
+  ].filter(Boolean);
+  const numero = saldos.length || !F.length ? moneyUSD(saldos.reduce((a, s) => a + s, 0)) : enKuotta ? 'En Kuotta' : 'Sin dato';
+  return '<div class="kpi"><div class="n">' + numero + '</div><div class="l">Falta cobrar de financiados' + notas.map(t => '<div>' + t + '</div>').join('') + '</div></div>';
 }
 const filaAuto = (c, der) => renglon({ titulo: plate(c.patente), chico: esc(driverName(c.choferId)), der, accion: "carForm('" + c.id + "')" });
 // Una tarjeta con un número: rótulo (y algo a la derecha), la cifra y abajo el desglose. `ir`: a qué pantalla lleva la tarjeta.
@@ -314,13 +326,13 @@ function cobranzaPorAuto(act) {
     let esperado = 0; dias.forEach(f => { if (cobroEnFecha(c, f)) esperado += +c.monto || 0; });
     const tipo = c.tipo === 'financiado' ? 'cuota' : 'alquiler';
     const cobrado = S.payments.filter(p => p.carId === c.id && p.tipo === tipo && p.fecha >= dias[0] && p.fecha <= dias[6]).reduce((s, p) => s + (+p.monto || 0), 0);
-    return { c, esperado, cobrado };
+    return { c, esperado, cobrado, enKuotta: c.tipo === 'financiado' && !registraPagosEnApp(c) };
   }).sort((a, b) => (b.esperado - b.cobrado) - (a.esperado - a.cobrado));
   if (!F.length) return seccion('Cobranza por auto', '<div class="card small muted">Cuando tengas autos alquilados o financiados, vas a ver acá lo cobrado en la semana.</div>', { clase: 'solo-compu-block' });
   return seccion('Cobranza por auto', '<div class="card">' + F.map(x => {
     const mon = x.c.tipo === 'financiado' ? moneyUSD : money;
     const p = x.esperado > 0 ? Math.min(100, Math.round(x.cobrado / x.esperado * 100)) : (x.cobrado > 0 ? 100 : 0);
-    return '<div class="cpa tap" onclick="carForm(\'' + x.c.id + '\')"><span class="plate">' + esc(x.c.patente) + '</span><div class="progreso grow"><i style="width:' + p + '%"></i></div><span class="small num">' + mon(x.cobrado) + '<span class="muted"> / ' + (x.esperado ? mon(x.esperado) : 'no vence') + '</span></span></div>';
+    return '<div class="cpa tap" onclick="carForm(\'' + x.c.id + '\')"><span class="plate">' + esc(x.c.patente) + '</span><div class="progreso grow"><i style="width:' + p + '%"></i></div><span class="small num">' + (x.enKuotta && x.esperado && !x.cobrado ? '<span class="muted">vence ' + mon(x.esperado) + ' · en Kuotta</span>' : mon(x.cobrado) + '<span class="muted"> / ' + (x.esperado ? mon(x.esperado) : 'no vence') + '</span>') + '</span></div>';
   }).join('') + '</div>', { clase: 'solo-compu-block', der: '<span class="der">Esta semana</span>' });
 }
 // Tabla de la flota (en la compu): patente, modelo, chofer, un solo estado, valor semanal y deuda.

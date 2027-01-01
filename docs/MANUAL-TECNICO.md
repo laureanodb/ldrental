@@ -177,6 +177,8 @@ guarda sus fallas (respuestas 500 y errores de pantalla) en `app_errores`, con `
 **Revisión diaria:** al abrir la app, `session.js` corre "Para corregir" una vez por día si el usuario es administrador
 (`programarRevisionDiaria`), con todo cargado y después de dibujar. El resultado queda en ese celular (`localStorage`,
 `ld-revision-diaria`); qué se guarda y cómo se reconoce un aviso nuevo está en `src/revision-diaria.js`. No modifica datos.
+La lista se recalcula siempre, así que puede no coincidir con la revisión guardada. Son nuevos los avisos que marcó la última revisión
+y los que aparecieron después, también los de un tema que la app no revisaba. La tarjeta dice cuántos se sumaron y cuántos ya no están.
 
 **Papelera:** `settings.papelera`, con las reglas de `_shared/papelera.js`. Los ajustes se suben enteros: antes de subirlos,
 la app suma lo que otro (el bot, otro celular) mandó a la papelera, para no pisarlo.
@@ -234,6 +236,11 @@ Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'pan
 `choferId`, el comprador al que corresponden). La regla está en `supabase/functions/_shared/kuotta.js` (app y bot) y las pantallas
 usan `src/kuotta-ui.js`. No son cobros: nunca sumarlos a cobros, deudas ni reportes. `resultadoConKuotta` da el resultado contando lo
 cobrado ahí, solo en la pestaña Plata y sin tocar `neto`; no suma las cuotas ni los anticipos cargados en LD, para no contarlos dos veces.
+
+**Financiados en Inicio:** son tres cuentas distintas. Las cuotas de "Esta semana" son las que vencen de lunes a domingo
+(`metaSemanal`). "Esperado por semana" suma el monto semanal de los contratos. "Falta cobrar de financiados" es el saldo total de los
+contratos que tienen "Registrar pagos en esta app" (`registrarPagosEnApp`). En los demás, `calc` da `saldo: null`, porque los pagos
+se cargan en Kuotta: Inicio dice "En Kuotta" y no US$ 0. Ninguna usa los totales de Kuotta, ni los cargados a mano ni los en vivo.
 
 **Kuotta en vivo:** `src/kuotta-vivo.js` pide a la función `kuotta-autos` lo que informa Kuotta y lo muestra arriba de lo cargado a
 mano, cruzado por patente (`supabase/functions/_shared/kuotta-vivo.js`). Solo administrador y supervisor. No se guarda, no pisa el

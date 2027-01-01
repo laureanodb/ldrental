@@ -37,8 +37,18 @@ export function guardarRevision(L) {
   try { localStorage.setItem(CLAVE_REVISION, JSON.stringify(r)); } catch (e) { /* sin lugar: se vuelve a revisar la próxima vez */ }
   return r;
 }
-// Los avisos de la lista de ahora que en la última revisión salieron como nuevos (los ya corregidos no están más).
+/* Los avisos de la lista de ahora que son nuevos: los que la última revisión marcó como nuevos y los que aparecieron después
+   de ella, porque cambió un dato o porque la app empezó a revisar un tema más. Los ya corregidos no están en la lista. */
 export function avisosNuevos(L, r) {
-  const nuevas = new Set(r ? r.nuevas : []);
-  return new Set(nuevas.size ? L.filter(x => cuenta(x) && clavesDeAviso(x).some(k => nuevas.has(k))) : []);
+  if (!r) return new Set();
+  const nuevas = new Set(r.nuevas), vistas = new Set(r.claves);
+  return new Set(L.filter(x => cuenta(x) && clavesDeAviso(x).some(k => nuevas.has(k) || !vistas.has(k))));
+}
+// Desde qué revisión son nuevos: la anterior o, si hubo una sola, esa.
+export const nuevosDesde = r => r.anterior || r.fecha;
+// Por qué la cantidad de ahora no es la de la última revisión: cuántos avisos se sumaron y cuántos ya no están.
+export function cambiosDesdeRevision(L, r) {
+  const vistas = new Set(r.claves), ahora = L.filter(cuenta);
+  const sumados = ahora.filter(x => clavesDeAviso(x).every(k => !vistas.has(k))).length;
+  return { sumados, yaNoEstan: Math.max(0, r.cuentas.corregir + sumados - ahora.length) };
 }
