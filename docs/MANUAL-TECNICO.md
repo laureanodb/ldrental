@@ -198,7 +198,12 @@ empresa con el chofer; pasa a ser ingreso recién cuando se aplica a una deuda: 
 (negativo, con `paymentId`) más un cobro con `metodo: 'deposito'`, que no es plata nueva (no va a la caja ni al
 cruce con el banco). Los dos se borran juntos (`src/deposito-aplicado.js`). Lo que se devuelve es un movimiento
 `devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato; `panelDepositos` arma con eso la pantalla
-"Depósitos en custodia" (`src/views/depositos.js`) y la diferencia con el total de Reportes.
+"Depósitos en custodia" (`src/views/depositos.js`).
+
+**Total de depósitos en custodia:** la única cuenta es `depositosEnCustodia` (`src/calc.js`), para Inicio, Reportes, Patrimonio y la
+pantalla Depósitos en custodia. Suma el saldo de cada chofer de la lista, también los inactivos; un saldo negativo cuenta como 0. Los
+movimientos huérfanos (sin chofer, o de uno que ya no está en la app) no entran en el total: van en `huerfanos` y se avisan aparte con
+`notaHuerfanos` (`src/depositos-ui.js`). El detalle del total lista `enCustodia`, los movimientos que suman justo ese número.
 
 **Cierre de contrato:** hay una sola lógica, `supabase/functions/_shared/cierre-contrato.js` (app y bot). Cierra
 el tramo con su `saldoFinal`, pasa el alquiler adeudado a `cargosOtros` del chofer que se va (id fijo

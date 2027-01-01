@@ -475,10 +475,27 @@ export function saludDeDatos() {
   });
   return items;
 }
-// Lo que la empresa debe en depósitos: también a los choferes inactivos. Un saldo negativo no resta de lo de los demás.
-export function totalDepositosFlota() {
-  return S.drivers.reduce((a, d) => a + aFavorDeposito(saldoDeposito(d.id)), 0);
+/* Depósitos en custodia: la única cuenta del total (Inicio, Reportes, Patrimonio y la pantalla Depósitos en custodia).
+   `custodia` es lo que la empresa les debe a los choferes de la lista, también a los inactivos. Se mira chofer por chofer: un
+   saldo negativo cuenta como 0 y no resta de lo de los demás (`negativos`; `deMas` es cuánto suman, en positivo).
+   Los movimientos sin chofer, o de uno que ya no está en la app, no entran: van en `huerfanos`, con la misma cuenta.
+   `movimientos` son todos los del grupo; `enCustodia`, los que suman exactamente `custodia`. */
+export function depositosEnCustodia() {
+  const conFicha = new Set((S.drivers || []).map(d => d.id)), porChofer = new Map();
+  (S.depositos || []).filter(esMovimientoDeposito).forEach(m => {
+    const k = m.driverId || '';
+    if (porChofer.has(k)) porChofer.get(k).push(m); else porChofer.set(k, [m]);
+  });
+  const filas = [...porChofer].map(([driverId, movimientos]) => ({ driverId, movimientos, saldo: desgloseDeposito(movimientos).custodia }));
+  const cent = n => Math.round(n * 100) / 100;
+  const grupo = L => {
+    const movimientos = L.flatMap(x => x.movimientos), negativos = L.filter(x => x.saldo < 0);
+    return { ...desgloseDeposito(movimientos), custodia: cent(L.reduce((a, x) => a + aFavorDeposito(x.saldo), 0)), deMas: cent(negativos.reduce((a, x) => a - x.saldo, 0)),
+      movimientos, enCustodia: L.filter(x => x.saldo >= 0).flatMap(x => x.movimientos), negativos, conSaldo: L.filter(x => x.saldo > 0).map(x => x.driverId) };
+  };
+  return { ...grupo(filas.filter(x => conFicha.has(x.driverId))), huerfanos: grupo(filas.filter(x => !conFicha.has(x.driverId))) };
 }
+export const totalDepositosFlota = () => depositosEnCustodia().custodia;
 export function totalSemanaAdelantadaFlota() {
   return activeDrivers().reduce((a, d) => a + semanaAdelantadaDisponible(d.id), 0);
 }

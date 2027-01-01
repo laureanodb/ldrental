@@ -6,7 +6,8 @@
 import { S } from '../state.js';
 import { esc, val, iso, today, money, moneyUSD, fdate } from '../utils.js';
 import { openModal, toast } from '../modal.js';
-import { badge, isContract, calc, plate, registraPagosEnApp, totalDepositosFlota } from '../calc.js';
+import { badge, isContract, calc, plate, registraPagosEnApp, depositosEnCustodia } from '../calc.js';
+import { notaHuerfanos } from '../depositos-ui.js';
 import { settings, saveSettings } from '../settings.js';
 import { cotizacion, enPesos, textoCotizacion } from '../dolar.js';
 import { CONFIRMA_MONEDA, costoHoy } from '../moneda-ui.js';
@@ -40,13 +41,13 @@ export function patrimonio() {
   const finKuotta = aPesos(fin.fuentes.vivo) + aPesos(fin.fuentes.manual);
   const caja = +settings.patrimonioCaja || 0;
   const cajaChica = totalCajaChica();
-  const garantias = totalDepositosFlota();
+  const { custodia: garantias, huerfanos } = depositosEnCustodia();
   const patentes = autos.filter(c => c.consultaPatente && c.consultaPatente.resultado === 'debe').reduce((s, c) => s + (+c.consultaPatente.monto || 0), 0);
   const otrasDeudas = +settings.patrimonioDeudas || 0;
   const activo = valorAutos + deudaAlquileres + saldoFin + caja + cajaChica;
   const pasivo = garantias + patentes + otrasDeudas;
   const finSinCotizar = saldoFinUSD > 0 && !cotizacion();
-  return { incompleto: Boolean(sinValor || sinDolar || fin.sinDato || finSinCotizar), autosSinValor, autosSinDolar, finSinCotizar, valorAutos, sinValor, porCosto, porCostoUSD, sinDolar, sinConfirmar, deudaAlquileres, saldoFinUSD, saldoFinARS, saldoFin, fin, finKuotta, kuotta, caja, cajaChica, garantias, patentes, otrasDeudas, activo, pasivo, total: activo - pasivo, nFinanciados: financiados.length };
+  return { incompleto: Boolean(sinValor || sinDolar || fin.sinDato || finSinCotizar), autosSinValor, autosSinDolar, finSinCotizar, valorAutos, sinValor, porCosto, porCostoUSD, sinDolar, sinConfirmar, deudaAlquileres, saldoFinUSD, saldoFinARS, saldoFin, fin, finKuotta, kuotta, caja, cajaChica, garantias, huerfanos, patentes, otrasDeudas, activo, pasivo, total: activo - pasivo, nFinanciados: financiados.length };
 }
 
 /* Guarda la foto del mes actual (se actualiza cada vez que se abre en el mes). `kuotta`: los pesos que vienen de Kuotta (las
@@ -169,7 +170,7 @@ function numerosHtml(p) {
     fila('Plata disponible (cuentas y efectivo)', p.caja, 'La anotás vos abajo.') +
     (p.cajaChica ? fila('En la caja chica del equipo', p.cajaChica) : '') + '</div>';
   h += '<div class="card"><b>Lo que debés</b>' +
-    fila('Garantías de choferes para devolver', p.garantias, 'Es plata de ellos. Incluye a los inactivos con saldo.', '−') +
+    fila('Garantías de choferes para devolver', p.garantias, 'Es plata de ellos. Incluye a los inactivos con saldo.' + (p.huerfanos.custodia ? '<div id="pt_huerfanos">' + notaHuerfanos(p.huerfanos) + '</div>' : ''), '−') +
     (p.patentes ? fila('Patente adeudada', p.patentes, 'De la consulta de deuda de patente.', '−') : '') +
     fila('Otras deudas (créditos, prendas, proveedores)', p.otrasDeudas, 'La anotás vos abajo.', '−') + '</div>';
   // Si la foto de este mes todavía es de las viejas (en modo consulta no se vuelve a guardar), se mira lo que falta hoy. No se guarda.

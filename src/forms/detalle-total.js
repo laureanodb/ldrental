@@ -1,7 +1,7 @@
 // De dónde sale un total: la lista de cobros y gastos que lo forman (se abre con totalTocable, de src/rentabilidad-ui.js).
 // Solo muestra. La lista y el total salen de la misma función que calcula el número de la pantalla (rentabilidadAuto,
 // tableroSemanal, cobrosDelMes, metaSemanal, panelDepositos, resultadoPorMes, deudaDeChoferes, ocupacionFlota): acá no se suma nada.
-import { alDolarDeHoy, badge, carById, cobrosDelMes, cobrosDelMesEnDosMonedas, deudaDeChoferes, driverName, ocupacionFlota, plate, rentabilidadAuto, resultadoPorMes, sinContratoRevisar, tableroSemanal, textoDesglose, totalesTablero } from '../calc.js';
+import { alDolarDeHoy, badge, carById, cobrosDelMes, cobrosDelMesEnDosMonedas, depositosEnCustodia, deudaDeChoferes, driverName, ocupacionFlota, plate, rentabilidadAuto, resultadoPorMes, sinContratoRevisar, tableroSemanal, textoDesglose, totalesTablero } from '../calc.js';
 import { nombreMetodo, TIPOS } from '../constants.js';
 import { textoCotizacion } from '../dolar.js';
 import { openModal, toast } from '../modal.js';
@@ -11,6 +11,7 @@ import { anotarLista } from '../rutas.js';
 import { ui } from '../state.js';
 import { esc, fdate, money, moneyUSD, today } from '../utils.js';
 import { panelDepositos, parteDeposito } from '../depositos-contrato.js';
+import { textoHuerfanos } from '../depositos-ui.js';
 import { esCobroConDeposito, nombreMovimientoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { esEnDolares, textoMonedas, textoSinCotizar } from '../../supabase/functions/_shared/dolar.js';
 import { cajaTotal, choferesAtrasados, choferesQueSeFueron, gananciaPorAuto } from '../cinco-numeros.js';
@@ -66,16 +67,21 @@ function deLaSemana() {
 /* ---------- Depósitos en custodia ---------- */
 const NOMBRE_DEPOSITO = { recibido: 'Depósito cobrado', descontado: 'Depósito aplicado', devuelto: 'Depósito devuelto', custodia: 'Depósito en custodia' };
 const periodoContrato = a => 'Contrato ' + (a.desde ? 'desde el ' + fdate(a.desde) : 'sin fecha de inicio') + (a.hasta ? ' hasta el ' + fdate(a.hasta) : '') + '.';
-// `id`: 'total', 'sin-asignar' o la `clave` de una fila del panel.
+const DE_MAS = 'No están los de choferes a los que les salió más de lo que pagaron: cuentan como $ 0.';
+// `id`: 'total', 'sin-asignar', 'huerfanos' o la `clave` de una fila del panel.
 function deDepositos(parte, id) {
-  const P = panelDepositos(), todas = P.contratos.concat(P.sinAsignar);
-  const filas = id === 'total' ? todas : id === 'sin-asignar' ? P.sinAsignar : todas.filter(x => x.clave === id);
-  const numeros = id === 'total' ? P.total : id === 'sin-asignar' ? P.totalSinAsignar : filas[0], contrato = numeros && numeros.tramo;
+  const P = panelDepositos(), todas = P.contratos.concat(P.sinAsignar), G = id === 'total' ? P.total : id === 'huerfanos' ? P.huerfanos : null;
+  const filas = id === 'total' ? todas : id === 'huerfanos' ? [G] : id === 'sin-asignar' ? P.sinAsignar : todas.filter(x => x.clave === id);
+  const numeros = G || (id === 'sin-asignar' ? P.totalSinAsignar : filas[0]), contrato = numeros && numeros.tramo;
   if (!numeros) return null;
+  // Del total y de los huérfanos, solo los movimientos que suman ese número.
+  const cuentan = G && new Set(parte === 'custodia' ? G.enCustodia : G.movimientos);
+  const periodo = contrato ? periodoContrato(contrato) : id === 'total' ? 'Todos los contratos y lo que está sin asignar.'
+    : id === 'huerfanos' ? 'Sin chofer, o de un chofer que ya no está en la app. No están en el total.' : 'Sin asignar a un contrato.';
   return {
     titulo: NOMBRE_DEPOSITO[parte] + (contrato ? ' · ' + (contrato.patente || 'Sin patente') : ''),
-    periodo: contrato ? periodoContrato(contrato) : id === 'total' ? 'Todos los contratos y lo que está sin asignar.' : 'Sin asignar a un contrato.',
-    filas: filas.flatMap(f => f.movimientos.map(m => ({ auto: f.tramo ? f.tramo.patente : patente(m.carId), x: {
+    periodo: [periodo, G && G.deMas && parte === 'custodia' ? DE_MAS : '', id === 'total' ? textoHuerfanos(P.huerfanos) : ''].filter(Boolean).join(' '),
+    filas: filas.flatMap(f => f.movimientos.filter(m => !cuentan || cuentan.has(m)).map(m => ({ auto: f.tramo ? f.tramo.patente : patente(m.carId), x: {
       fecha: String(m.fecha || ''), monto: parteDeposito(m, parte), usd: null, clase: 'deposito', nombre: nombreMovimientoDeposito(m), texto: m.nota || '', choferId: m.driverId,
     } }))).filter(f => f.x.monto),
     total: money(numeros[parte]), enSuMoneda: true,
@@ -159,7 +165,7 @@ function cajaPanel() {
       (C.leida ? '' : '<div class="small ojo">No se pudieron leer los movimientos de la caja chica: puede faltar plata.</div>'),
     partes: [['Plata disponible', C.disponible == null ? '<span class="ojo">Sin cargar</span>' : pesos(C.disponible)], ['Caja chica', pesos(C.chica)]] };
 }
-const PANEL = { atrasados: atrasadosPanel, promedio: promedioPanel, bajas: bajasPanel, caja: cajaPanel, cobrado: cobradoPanel, atrasado: atrasadoPanel, ocupacion: ocupacionPanel, depositos: () => aHoy(deDepositos('custodia', 'total'), panelDepositos().total.custodia) };
+const PANEL = { atrasados: atrasadosPanel, promedio: promedioPanel, bajas: bajasPanel, caja: cajaPanel, cobrado: cobradoPanel, atrasado: atrasadoPanel, ocupacion: ocupacionPanel, depositos: () => aHoy(deDepositos('custodia', 'total'), depositosEnCustodia().custodia) };
 
 /* ---------- La ventana ---------- */
 // { titulo, periodo, filas: [{ x: movimiento, auto }], total, partes?, conSigno?, enSuMoneda?, unidad?, ordenado?, cuerpo? }, o null si

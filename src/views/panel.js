@@ -4,7 +4,7 @@ import { desglose, flecha, renglon, seccion } from '../modulos.js';
 import { money, moneyUSD, today, esc, num1, iso } from '../utils.js';
 import { sinPersonaTexto } from '../personas.js';
 import { resumenParaCorregir } from '../forms/para-corregir-ui.js';
-import { isContract, calc, driverName, plate, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, cobrosDelMesEnDosMonedas, deudaDeChoferes, ocupacionFlota, resultadoPorMes, alDolarDeHoy, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, carById, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
+import { isContract, calc, driverName, plate, cobradoDelMes, cobradoDelMesUSD, cobradoDelMesPorMetodo, cobrosDelMesEnDosMonedas, deudaDeChoferes, ocupacionFlota, resultadoPorMes, depositosEnCustodia, alDolarDeHoy, financiacionesProximas, financiacionesCompletadasSinTransferir, resumenEstadoFlota, badge, gastosFijosFlotaMensual, semanaAdelantadaDisponible, badgeDeuda, carById, estadoPlan, deudaPorTipo, textoDesglose, TIPOS_DEUDA, desdeMulta, sinContratoRevisar, registraPagosEnApp, deudaAlquilerAuto } from '../calc.js';
 import { nombreMetodo, TIPOS } from '../constants.js';
 import { settings, verHerramientasAvanzadas } from '../settings.js';
 import { alertRow } from './shared.js';
@@ -22,10 +22,10 @@ import { linkRecordatorio } from '../recordatorio-wa.js';
 import { de } from '../memo.js';
 import { canVerFinanzas, puedeVer } from '../roles.js';
 import { dosMonedasHtml, netoHtml, totalTocable } from '../rentabilidad-ui.js';
-import { depositosPorCobrarTotal, panelDepositos, parteDeposito } from '../depositos-contrato.js';
+import { depositosPorCobrarTotal } from '../depositos-contrato.js';
+import { notaHuerfanos } from '../depositos-ui.js';
 import { textoCotizacion } from '../dolar.js';
 import { textoMonedas } from '../../supabase/functions/_shared/dolar.js';
-import { textoSaldoDeposito } from '../../supabase/functions/_shared/depositos.js';
 import { selectorMonedaVista } from '../moneda-vista.js';
 import { selectorVistaInicio, vistaInicio } from '../inicio-vista.js';
 import { cajaTotal, choferesAtrasados, choferesQueSeFueron, gananciaPorAuto } from '../cinco-numeros.js';
@@ -160,9 +160,9 @@ const seToca = html => html.includes('ver-total');
    Cobrado, Gastos, Resultado y Depósitos: toda la tarjeta abre la lista. Atrasado y Ocupación tienen dos destinos: el número
    abre la lista y el resto de la tarjeta lleva a Cobros o a Flota. */
 function seisNumeros({ O, deuda, nDeudores, partesDeuda, enLaCalle, parados, delta, urg }) {
-  const mes = iso(today()).slice(0, 7), R = resultadoPorMes().meses.get(mes), D = panelDepositos().total, C = cobrosDelMesEnDosMonedas(0);
+  const mes = iso(today()).slice(0, 7), R = resultadoPorMes().meses.get(mes), D = depositosEnCustodia(), C = cobrosDelMesEnDosMonedas(0);
   const cobrado = C.usd == null || C.ars == null ? textoMonedas({ ars: cobradoDelMes(0), usd: cobradoDelMesUSD(0) }, money, moneyUSD) : dosMonedasHtml(C.usd, C.ars);
-  const custodia = totalTocable(D.custodia < 0 ? textoSaldoDeposito(D, money) : dosMonedasHtml(alDolarDeHoy(D.custodia), D.custodia), 'panel', 'depositos', D.movimientos.some(m => parteDeposito(m, 'custodia')));
+  const custodia = totalTocable(dosMonedasHtml(alDolarDeHoy(D.custodia), D.custodia), 'panel', 'depositos', D.enCustodia.length);
   const de2 = k => dosMonedasHtml(R[k].usd, R[k].ars), cero = dosMonedasHtml(0, 0), dolarHoy = textoCotizacion();
   const gastosHtml = R && dosMonedasHtml(R.quedo.enUSD.gastos, R.quedo.gastos);
   const gastos = R ? totalTocable(gastosHtml, 'resultado-gastos', mes, R.salio.movimientos.length + R.generales.movimientos.length) : cero;
@@ -185,7 +185,7 @@ function seisNumeros({ O, deuda, nDeudores, partesDeuda, enLaCalle, parados, del
       '<div class="card lista">' +
         renglon({ ico: 'deposito', titulo: 'Depósitos en custodia', chico: 'Es plata de los choferes', attrs: 'data-numero="depositos"', clase: seToca(custodia) ? 'entera tap' : '', der: '<span class="v n">' + custodia + '</span>' + (abre(custodia) || '<span class="hueco"></span>') }) +
         multas + renglon({ ico: 'venc', titulo: 'Vencimientos', chico: urg.length ? 'Urgentes' : 'Nada urgente', der: '<span class="v' + (urg.length ? ' ojo' : '') + '">' + urg.length + '</span>', accion: "go('venc')" }) +
-      '</div></div>', { der: dolarHoy ? '<span class="der">' + esc(dolarHoy) + '</span>' : '' });
+      '</div></div>' + (D.huerfanos.custodia ? '<div class="nota-pto" id="inicio_huerfanos"><span>' + notaHuerfanos(D.huerfanos) + '</span></div>' : ''), { der: dolarHoy ? '<span class="der">' + esc(dolarHoy) + '</span>' : '' });
 }
 /* Los cinco números clave, en una línea (en el celular se desliza de costado). Las cuentas están en src/cinco-numeros.js; toda la
    tarjeta abre de dónde sale el número, con su definición. */

@@ -5,6 +5,7 @@
 import { S } from './state.js';
 import { de } from './memo.js';
 import { asignacionesDeAuto } from './asignaciones.js';
+import { depositosEnCustodia } from './calc.js';
 import { esMovimientoDeposito, desgloseDeposito, saldoDeDeposito, aFavorDeposito, textoSaldoDeposito } from '../supabase/functions/_shared/depositos.js';
 
 const idPropio = id => Boolean(id) && !String(id).endsWith(':actual') && !/:h\d+$/.test(String(id));
@@ -163,32 +164,24 @@ export function depositosPorCobrarTotal() {
 export const parteDeposito = (m, parte) => desgloseDeposito([m])[parte];
 
 /* Todo lo que hay en custodia, contrato por contrato (panel "Depósitos en custodia"). Solo lectura.
-   Cada movimiento cae una sola vez: en su contrato (asignacionDeDeposito) o en `sinAsignar`, junto por chofer. Se arma en
-   una pasada, como en revisar-datos.js. `total` = contratos + sin asignar.
-   Reportes (totalDepositosFlota) suma el saldo de cada chofer sin contar los negativos ni a quien no está en la lista:
-   `negativos` y `sinFicha` son esa diferencia. total = Reportes + negativos + sinFicha. */
+   Cada movimiento cae en su contrato (asignacionDeDeposito) o en `sinAsignar`, junto por chofer. Los que no tienen chofer en la
+   lista están en `huerfanos` y, si son de un contrato, también en él (`conHuerfanos`). Se arma en una pasada, como en
+   revisar-datos.js. `total` y `huerfanos` son los de depositosEnCustodia (src/calc.js), la cuenta de Inicio, Reportes y Patrimonio. */
 export function panelDepositos() {
-  const porTramo = new Map(), porChofer = new Map(), sueltos = new Map();
+  const porTramo = new Map(), sueltos = new Map();
   const poner = (M, k, m) => { if (M.has(k)) M.get(k).push(m); else M.set(k, [m]); };
-  const movimientos = (S.depositos || []).filter(esMovimientoDeposito);
-  movimientos.forEach(m => {
+  const { huerfanos, ...total } = depositosEnCustodia(), sinFicha = new Set(huerfanos.movimientos);
+  total.movimientos.concat(huerfanos.movimientos).forEach(m => {
     const a = asignacionDeDeposito(m);
-    if (a) poner(porTramo, a.carId + '|' + a.id, m); else poner(sueltos, m.driverId || '', m);
-    poner(porChofer, m.driverId || '', m);
+    if (a) poner(porTramo, a.carId + '|' + a.id, m); else if (!sinFicha.has(m)) poner(sueltos, m.driverId, m);
   });
   const contratos = (S.cars || []).filter(c => c && c.tipo !== 'financiado').flatMap(c => asignacionesDeAuto(c).map(a => {
     const k = c.id + '|' + a.id, L = porTramo.get(k) || [];
     porTramo.delete(k);
-    return { clave: 'contrato|' + k, tramo: a, movimientos: L, ...numerosDeposito(a.depositoAcordado, L, a.estado === 'cerrada') };
+    return { clave: 'contrato|' + k, tramo: a, movimientos: L, conHuerfanos: L.some(m => sinFicha.has(m)), ...numerosDeposito(a.depositoAcordado, L, a.estado === 'cerrada') };
   }).filter(x => x.acordado || x.movimientos.length || (!x.cerrado && c.tipo === 'alquiler' && !c.vendido)));
   const sinAsignar = [...sueltos].map(([driverId, L]) => ({ clave: 'suelto|' + driverId, driverId, movimientos: L, ...desgloseDeposito(L) }));
-  const conFicha = new Set((S.drivers || []).map(d => d.id));
-  const saldos = [...porChofer].map(([driverId, L]) => ({ driverId, saldo: saldoDeDeposito(L) }));
-  return {
-    contratos, sinAsignar, total: { movimientos, ...desgloseDeposito(movimientos) }, totalSinAsignar: desgloseDeposito([...sueltos.values()].flat()),
-    negativos: saldos.filter(x => conFicha.has(x.driverId) && x.saldo < 0),
-    sinFicha: saldoDeDeposito(movimientos.filter(m => !conFicha.has(m.driverId))),
-  };
+  return { contratos, sinAsignar, total, huerfanos, totalSinAsignar: desgloseDeposito([...sueltos.values()].flat()) };
 }
 
 export function textoEstadoDeposito(e, fmt = n => '$' + Math.round(n).toLocaleString('es-AR')) {
