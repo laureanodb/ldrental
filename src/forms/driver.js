@@ -9,7 +9,8 @@ import { renderFiles, purgeFiles } from '../files.js';
 import { hydrateThumbs } from '../storage.js';
 import { canDelete, canVerFinanzas } from '../roles.js';
 import { seccionAdelantos } from './adelanto.js';
-import { valorSemanalRow } from './car.js';
+import { valorSemanalRow, fichaEnLectura } from './car.js';
+import { modoConsultaActivo } from '../consulta.js';
 import { cerrarYGuardar, avisoSaldoAPasar, textoSaldoPasado, unaALaVez } from '../cierre.js';
 import { liquidar, liquidacionSinTerminar, planLiquidacion, resultadoLiquidacion } from '../liquidacion.js';
 import { aFavorDeposito, textoSaldoDeposito, nombreMovimientoDeposito } from '../../supabase/functions/_shared/depositos.js';
@@ -66,6 +67,9 @@ function tieneMasDatos(d) {
   return CAMPOS_MAS_DATOS.some(k => tiene(d[k])) || tiene(em.nombre) || tiene(em.tel) || (d.otrosTelefonos || []).some(t => tiene(t.tel) || tiene(t.etiqueta));
 }
 
+// El formulario de edición. Para mirar está fichaChoferView (ficha-chofer.js), que llega acá con "Editar".
+// En modo consulta (o con el rol Solo lectura) se ve todo, con los campos bloqueados y sin Guardar.
+const CAMPOS_CHOFER = '#modal [id^="d_"], #modal [id^="dc_"], #modal [id^="ob_"], #modal #d_tels input';
 export function driverForm(id) {
   const ex = de('drivers', 'id', id)[0];
   const d = ex || { docs: {} };
@@ -286,13 +290,13 @@ export function driverForm(id) {
     h += tabpanelChofer('financiacion', false, financiacion);
     h += tabpanelChofer('sanciones', false, sanciones);
     h += tabpanelChofer('hist', false, hist);
-    h += accionesRow;
+    h += '<div class="solo-edicion">' + accionesRow + '</div>';
     // Guardar al final y fijo abajo: se ve siempre, en cualquier pestaña y bajando hasta el fondo.
-    h += saveCancelRow;
+    h += saveCancelRow + '<div class="row stickysave solo-lectura"><button class="btn sec grow" onclick="closeModal()">Cerrar</button></div>';
   } else {
     h += datos + financiacion + saveCancelRow;
   }
-  openModal(h); if (ex) anotarFicha('chofer', ex); renderFiles('drivers', ex ? ex.id : null); hydrateThumbs(document.getElementById('modal'));
+  openModal(h); if (ex) anotarFicha('chofer', ex, true); fichaEnLectura(Boolean(ex) && modoConsultaActivo(), CAMPOS_CHOFER); renderFiles('drivers', ex ? ex.id : null); hydrateThumbs(document.getElementById('modal'));
 }
 export async function saveDriver(id) {
   const nombre = val('d_nombre');

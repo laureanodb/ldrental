@@ -24,7 +24,7 @@ export function closeModal(sinHistoria) { $('#modal').classList.remove('open', '
 export function volverDeForm(solapa) {
   const f = fichaActual();
   if (f && f.tipo === 'auto' && S.cars.some(c => c.id === f.id)) { window.carForm(f.id); if (solapa) window.setTabAuto(solapa); return; }
-  if (f && f.tipo === 'chofer' && S.drivers.some(d => d.id === f.id)) { window.driverForm(f.id); return; }
+  if (f && f.tipo === 'chofer' && S.drivers.some(d => d.id === f.id)) { if (f.edicion) window.driverForm(f.id); else window.fichaChoferView(f.id); return; }
   const accion = f && f.tipo === 'mas' && window.PAGINAS_MAS && window.PAGINAS_MAS.get(f.id);
   if (accion && window.ejecutarAccionMas(accion)) return;
   closeModal();

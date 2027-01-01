@@ -67,7 +67,7 @@ export function gpsView() {
       (g.fecha ? '<div class="small muted">' + haceTxt(g.fecha) + (g.velocidad != null ? ' · ' + g.velocidad + ' km/h' : '') + (g.bateria != null ? ' · batería ' + g.bateria + ' V' : '') + (x.km ? ' · ' + Number(x.km).toLocaleString('es-AR') + ' km' : '') +
         (g.lat != null ? ' · <a class="tap" style="text-decoration:underline" target="_blank" rel="noopener" href="https://maps.google.com/?q=' + g.lat + ',' + g.lng + '">ver en el mapa</a>' : '') + '</div>' : '') + '</div>';
   }).join('');
-  h += '<div class="sec-t">Manejo por chofer (30 días)</div>' + (manejo.length ? manejo.map(m => '<div class="card row between tap" onclick="driverForm(\'' + m.choferId + '\')"><span>' + esc(driverName(m.choferId) || 'Chofer') + '</span><span class="small">' +
+  h += '<div class="sec-t">Manejo por chofer (30 días)</div>' + (manejo.length ? manejo.map(m => '<div class="card row between tap" onclick="fichaChoferView(\'' + m.choferId + '\')"><span>' + esc(driverName(m.choferId) || 'Chofer') + '</span><span class="small">' +
     [m.exceso ? m.exceso + ' excesos' + (m.maxVel ? ' (máx ' + m.maxVel + ' km/h)' : '') : '', m.frenada ? m.frenada + ' frenadas' : '', m.aceleracion ? m.aceleracion + ' aceleraciones' : ''].filter(Boolean).join(' · ') + '</span></div>').join('') : '<div class="small muted">Sin excesos ni maniobras bruscas registradas.</div>');
   h += '<button class="btn sec block" style="margin-top:10px" onclick="closeModal()">Cerrar</button>';
   openModal(h);

@@ -134,7 +134,7 @@ export function listChoferes() {
     const resto = E.slice(1);
     const b = (E[0] ? badge(E[0][0], E[0][1]) : '') + (resto.length ? '<span class="mas-badges" title="' + esc(resto.map(x => x[1]).join(' · ')) + '">+' + resto.length + ' más</span>' : '');
     const avatar = avatarChofer(d);
-    return '<div class="card tap" onclick="driverForm(\'' + d.id + '\')"><div class="row between"><b><span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoChofer(\'' + d.id + '\')">' + (d.favorito ? '★' : '☆') + '</span>' + avatar + esc(d.nombre) + '</b><div>' + cars.map(c => plate(c.patente)).join(' ') + '</div></div>' +
+    return '<div class="card tap" onclick="fichaChoferView(\'' + d.id + '\')"><div class="row between"><b><span class="tap" style="margin-right:4px" onclick="event.stopPropagation();toggleFavoritoChofer(\'' + d.id + '\')">' + (d.favorito ? '★' : '☆') + '</span>' + avatar + esc(d.nombre) + '</b><div>' + cars.map(c => plate(c.patente)).join(' ') + '</div></div>' +
     '<div class="small muted">' + (esComprador(d) ? '<span class="badge b-info" style="margin-right:6px">Comprador</span>' : '') + esc(d.tel || 'Sin teléfono') + '</div>' + (b ? '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + b + '</div>' : '') + '</div>';
   }).join('') + (restantes > 0 ? '<button class="btn sec block" style="margin-top:8px" onclick="ui.choferesLimite=(ui.choferesLimite||30)+30;renderList()">Cargar más (quedan ' + restantes + ')</button>' : '');
 }

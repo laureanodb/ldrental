@@ -12,6 +12,7 @@ import { nombreMetodo } from '../constants.js';
 import { medioCobro, separarNota } from '../nota-cobro.js';
 import { openModal, toast } from '../modal.js';
 import { save } from '../data.js';
+import { fichaActual } from '../rutas.js';
 import { canVerFinanzas, puedeModificarCobro } from '../roles.js';
 import { settings } from '../settings.js';
 import { esImputado, pagaSaldoAlquiler, abonoOtras } from '../imputacion-cierre.js';
@@ -98,7 +99,7 @@ function tarjetaPlan(d) {
 
 /* ---------- Pantalla ---------- */
 const LIMITE = 40;
-const linkEditar = (x, driverId) => (x.pagoId && puedeModificarCobro(de('payments', 'id', x.pagoId)[0])
+const linkEditar = (x, driverId) => (driverId && x.pagoId && puedeModificarCobro(de('payments', 'id', x.pagoId)[0])
   ? ' · <a class="tap" style="text-decoration:underline" onclick="editarCobroForm(\'' + esc(x.pagoId) + '\',\'' + esc(driverId) + '\')">Editar</a>' : '');
 // Los pagos muestran el medio y la nota por separado, igual que el historial de Cobros.
 function detalleEnPantalla(x) {
@@ -107,27 +108,36 @@ function detalleEnPantalla(x) {
   const { nota } = separarNota(p.nota);
   return (x.resto ? ' · ' + esc(x.resto) : '') + ' · Medio: ' + esc(medioCobro(p)) + (nota ? ' · Nota: ' + esc(nota) : '');
 }
-export function cuentaCorrienteView(driverId, todo) {
-  const d = de('drivers', 'id', driverId)[0]; if (!d) return;
+// Una fila de la cuenta corriente. Sin driverId no lleva "Editar" (la ficha del chofer es solo para mirar).
+export const filaMovimiento = (x, driverId) =>
+  '<div class="row between" style="border-bottom:1px solid var(--line);padding:6px 0;gap:8px"><div class="grow" style="min-width:0"><div class="small">' + esc(x.concepto) + '</div><div class="small muted" style="overflow-wrap:anywhere">' + fdate(x.fecha) + detalleEnPantalla(x) + linkEditar(x, driverId) + '</div></div>' +
+  '<div style="text-align:right;white-space:nowrap"><div class="small" style="color:' + (x.cargo ? 'var(--bad)' : 'var(--ok)') + '">' + (x.cargo ? '+' + mon(x.moneda, x.cargo) : '−' + mon(x.moneda, x.abono)) + '</div><div class="small muted">' + (x.saldo < 0 ? 'a favor ' + mon(x.moneda, -x.saldo) : 'saldo ' + mon(x.moneda, x.saldo)) + '</div></div></div>';
+// Lo que debe hoy, por concepto, y lo que tiene a favor. La usan la cuenta corriente y la ficha del chofer.
+export function tarjetaSaldos(driverId) {
   const s = saldosCuenta(driverId);
-  const M = movimientosCuenta(driverId);
   const linea = (l, n, m, color) => n ? '<div class="row between small"><span class="muted">' + l + '</span><span' + (color ? ' style="color:' + color + '"' : '') + '>' + mon(m || 'ARS', n) + '</span></div>' : '';
-  let h = '<h3>Cuenta corriente · ' + esc(d.nombre) + '</h3>' +
-    '<div class="card"><div class="row between"><span class="muted">Debe en pesos</span><b style="font-size:18px;color:' + (s.ars > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(s.ars) + '</b></div>' +
+  return '<div class="card"><div class="row between"><span class="muted">Debe en pesos</span><b style="font-size:18px;color:' + (s.ars > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + money(s.ars) + '</b></div>' +
     linea('Alquiler', s.alquiler) + linea('Seguro', s.seguro) + linea('Multas', s.multas) + linea(s.adelantos >= 0 ? 'Adelantos' : 'Adelantos (a favor)', Math.abs(s.adelantos)) + linea('Otras deudas', s.otras) +
     (s.usd || de('cars', 'choferId', driverId).some(c => c.choferId === driverId && c.tipo === 'financiado' && c.registrarPagosEnApp) ? '<div class="row between" style="margin-top:6px"><span class="muted">Debe en dólares (cuotas)</span><b style="font-size:18px;color:' + (s.usd > 0 ? 'var(--bad)' : 'var(--ok)') + '">' + moneyUSD(s.usd) + '</b></div>' +
       (s.usd > 0 && cotizacion() ? '<div class="row between small muted"><span>En pesos hoy (' + esc(textoCotizacion()) + ')</span><span>' + money(enPesos(s.usd)) + '</span></div>' : '') : '') +
     (s.deposito || s.semanaAdelantada ? '<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:6px">' + (s.deposito < 0 ? '<div class="small" style="color:var(--warn)">Depósito de garantía: ' + textoSaldoDeposito(desgloseDepositoChofer(driverId), money) + '</div>' : linea('Depósito de garantía (a favor)', s.deposito, 'ARS', 'var(--ok)')) + linea('Semana adelantada sin usar (a favor)', s.semanaAdelantada, 'ARS', 'var(--ok)') + '</div>' : '') +
     '</div>';
+}
+export function cuentaCorrienteView(driverId, todo) {
+  const d = de('drivers', 'id', driverId)[0]; if (!d) return;
+  const s = saldosCuenta(driverId);
+  const M = movimientosCuenta(driverId);
+  // Si se estaba editando la ficha, vuelve a la edición; si no, a la vista para mirar.
+  const f = fichaActual(), editando = f && f.tipo === 'chofer' && f.id === d.id && f.edicion;
+  const volver = editando ? "driverForm('" + d.id + "');setTabChofer('financiacion')" : "fichaChoferView('" + d.id + "')";
+  let h = '<h3>Cuenta corriente · ' + esc(d.nombre) + '</h3>' + tarjetaSaldos(driverId);
   h += tarjetaPlan(d);
   if (canVerFinanzas()) h += '<button class="btn sec block" style="margin-bottom:10px" onclick="cargarDeudaForm(\'' + d.id + '\')">+ Cargar deuda (adelanto u otra)</button>';
   if (canVerFinanzas() && !estadoPlan(d) && (s.ars > 0 || s.usd > 0)) h += '<button class="btn sec block" style="margin-bottom:10px" onclick="planPagosForm(\'' + d.id + '\')">+ Armar un plan de pagos</button>';
   h += '<div class="row" style="margin-bottom:10px">' + (canVerFinanzas() ? '<button class="btn sec sm grow" onclick="cuentaCorrientePDF(\'' + d.id + '\')">Descargar PDF</button>' : '') +
-    '<button class="btn sec sm grow" onclick="driverForm(\'' + d.id + '\');setTabChofer(\'financiacion\')">‹ Volver a la ficha</button></div>';
+    '<button class="btn sec sm grow" onclick="' + volver + '">‹ Volver a la ficha</button></div>';
   const vis = todo ? M.slice().reverse() : M.slice(-LIMITE).reverse();
-  h += '<div class="sec-t">Movimientos (del más nuevo al más viejo)</div>' + (vis.length ? vis.map(x =>
-    '<div class="row between" style="border-bottom:1px solid var(--line);padding:6px 0;gap:8px"><div class="grow" style="min-width:0"><div class="small">' + esc(x.concepto) + '</div><div class="small muted" style="overflow-wrap:anywhere">' + fdate(x.fecha) + detalleEnPantalla(x) + linkEditar(x, d.id) + '</div></div>' +
-    '<div style="text-align:right;white-space:nowrap"><div class="small" style="color:' + (x.cargo ? 'var(--bad)' : 'var(--ok)') + '">' + (x.cargo ? '+' + mon(x.moneda, x.cargo) : '−' + mon(x.moneda, x.abono)) + '</div><div class="small muted">' + (x.saldo < 0 ? 'a favor ' + mon(x.moneda, -x.saldo) : 'saldo ' + mon(x.moneda, x.saldo)) + '</div></div></div>').join('')
+  h += '<div class="sec-t">Movimientos (del más nuevo al más viejo)</div>' + (vis.length ? vis.map(x => filaMovimiento(x, d.id)).join('')
     : '<div class="card empty">Sin movimientos todavía.</div>');
   if (!todo && M.length > LIMITE) h += '<button class="btn sec block" style="margin-top:10px" onclick="cuentaCorrienteView(\'' + d.id + '\',true)">Ver los ' + M.length + ' movimientos</button>';
   h += '<div class="small muted" style="margin-top:10px">+ es lo que se le cobra, − lo que pagó. El saldo corre por separado en pesos y en dólares.</div>';

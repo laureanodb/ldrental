@@ -53,7 +53,7 @@ export function doSearch() {
     const esChofer = rows.length && rows[0].nombre !== undefined;
     el.innerHTML = '<div class="sec-t">' + smart.label + ' (' + rows.length + ')</div>' +
       (rows.length ? rows.map(x => esChofer ?
-        '<div class="card tap" onclick="driverForm(\'' + x.id + '\')">' + esc(x.nombre) + (driverDebt(x.id) ? ' <span class="small" style="color:var(--bad)">' + esc(textoDeudaChofer(x.id)) + '</span>' : '') + '</div>' :
+        '<div class="card tap" onclick="fichaChoferView(\'' + x.id + '\')">' + esc(x.nombre) + (driverDebt(x.id) ? ' <span class="small" style="color:var(--bad)">' + esc(textoDeudaChofer(x.id)) + '</span>' : '') + '</div>' :
         '<div class="card tap" onclick="carForm(\'' + x.id + '\')">' + plate(x.patente) + ' <span class="small muted">' + esc([x.marca, x.modelo].filter(Boolean).join(' ')) + '</span></div>'
       ).join('') : '<div class="small muted">Nada coincide con este filtro ahora.</div>');
     return;
@@ -71,7 +71,7 @@ export function doSearch() {
   const repuestos = S.repuestos.filter(r => [r.nombre, stockCatLabel(r.categoria), r.notas].join(' ').toLowerCase().includes(q)).slice(0, 8);
   let h = '';
   if (autos.length) h += '<div class="sec-t">Autos</div>' + autos.map(c => '<div class="card row between"><div class="grow tap" onclick="carForm(\'' + c.id + '\')">' + plate(c.patente) + ' <span class="small muted">' + esc([c.marca, c.modelo].filter(Boolean).join(' ')) + '</span></div>' + (c.choferId ? '<button class="btn sec sm" onclick="closeModal();payForm(\'' + c.id + '\')">Cobrar</button>' : '') + '</div>').join('');
-  if (choferes.length) h += '<div class="sec-t">Choferes</div>' + choferes.map(d => '<div class="card row between"><div class="grow tap" onclick="driverForm(\'' + d.id + '\')">' + esc(d.nombre) + '</div>' + (d.tel ? '<a class="btn sec sm" target="_blank" href="https://wa.me/' + telWa(d.tel) + '">WhatsApp</a>' : '') + '</div>').join('');
+  if (choferes.length) h += '<div class="sec-t">Choferes</div>' + choferes.map(d => '<div class="card row between"><div class="grow tap" onclick="fichaChoferView(\'' + d.id + '\')">' + esc(d.nombre) + '</div>' + (d.tel ? '<a class="btn sec sm" target="_blank" href="https://wa.me/' + telWa(d.tel) + '">WhatsApp</a>' : '') + '</div>').join('');
   if (cobros.length) h += '<div class="sec-t">Cobros</div>' + cobros.map(p => { const c = carById(p.carId); return '<div class="card tap" onclick="carForm(\'' + c.id + '\')">' + (p.tipo === 'cuota' ? moneyUSD(p.monto) : money(p.monto)) + ' <span class="small muted">' + fdate(p.fecha) + ' · ' + esc(c.patente) + '</span></div>'; }).join('');
   if (multas.length) h += '<div class="sec-t">Multas</div>' + multas.map(m => { const c = carById(m.carId); return '<div class="card tap" onclick="multaForm(\'' + m.carId + '\',\'' + m.id + '\')">' + money(m.monto) + ' <span class="small muted">' + fdate(m.fecha) + ' · ' + esc(c ? c.patente : '') + '</span></div>'; }).join('');
   if (siniestros.length) h += '<div class="sec-t">Siniestros</div>' + siniestros.map(s => { const c = carById(s.carId); return '<div class="card tap" onclick="siniestroForm(\'' + s.carId + '\',\'' + s.id + '\')">' + esc(tipoSinLabel(s.tipo)) + ' <span class="small muted">' + fdate(s.fecha) + ' · ' + esc(c ? c.patente : '') + '</span></div>'; }).join('');
