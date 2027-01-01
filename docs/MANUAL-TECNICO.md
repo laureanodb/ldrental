@@ -222,6 +222,14 @@ formulario. Guarda solo los campos cambiados (`save` con `soloCambios` y `alChoc
 `grupoCobro`, `fechaPago` de las multas y la devolución de adelanto. El permiso (`puedeModificarCobro`) lo controla la app: la
 base deja modificar cobros a cualquiera que pueda cargar.
 
+**Concepto, medio y nota:** `src/nota-cobro.js` los separa solo para mostrarlos (Cobros y cuenta corriente); el "medio: …" que
+traen algunas notas no se saca del dato. `notaContradice` avisa, en la lista y en "Para corregir" (tema `notas`), si la nota nombra un
+depósito, una multa, un seguro o un alquiler y el concepto es otro. Ante la duda no avisa: no mira "Otras deudas", "Otro" ni `grupoCobro`.
+
+**Marcar como depositados:** `src/forms/depositar-cobros.js` pone `depositado: true` en varios cobros, de a uno, con `save` y
+`soloCambios`. Mismos permisos que el botón de cada cobro (administrador; supervisor hasta `cobroEdicionDias`) y respeta el mes
+cerrado. `conciliado` ("✓ Banco") es otra marca: la pone solo el cruce con el resumen.
+
 **Cobros duplicados:** la única regla está en `supabase/functions/_shared/cobro-duplicado.js` (Registrar cobro, comprobante del
 portal, cobro repartido, importación, cruce con el banco y bot). Mismo número de operación (`comprobanteRef` o el que diga la
 nota) o mismo archivo es la misma transferencia: la app pide confirmar. Mismo monto, fecha y chofer solo avisa. Se compara contra

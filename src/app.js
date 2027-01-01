@@ -91,6 +91,7 @@ import { cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cru
 import { closeModal, volverDeForm, confirmDel, toast } from './modal.js';
 import { attach, liveCam, closeCam, shoot, viewFile, closeViewer, addLink, onPaste, delFile } from './files.js';
 import { exportarListaForm, exportarLista } from './exportar.js';
+import { depositarCobrosForm, contarDepositar, elegirTodosDepositar, filtrarDepositar, volverDepositar, confirmarDepositar, guardarDepositar } from './forms/depositar-cobros.js';
 import { contarMultasSel, elegirTodasMultas, pagarMultasForm, infoRecargoMultas, pagarMultasEnBloque } from './views/multas.js';
 import { backup, pickRestore, probarRestore, doRestore, exportCSV, cancelRestore, archivarCobrosViejosForm, actualizarInfoArchivar, archivarCobrosViejos } from './backup.js';
 import { corregirTextosAutos, guardarTodoAjustes, descartarCambiosAjustes, saveAjustes, snoozeAlert, toggleEnTramite, silenciarAlertasAuto, guardarNombreEmpresa, guardarDolarAjustes, guardarDatosPago, subirLogo, quitarLogo, guardarProtocoloEmergencia, protocoloEmergenciaForm, anunciosForm, agregarAnuncio, borrarAnuncio, activarModoConsultaUI, desactivarModoConsultaUI, guardarNotaInterna, desafioMesForm, guardarDesafioMes, borrarDesafioMes } from './views/shared.js';
@@ -158,6 +159,7 @@ Object.assign(window, { cargaGuiadaForm, previsualizarCarga, guardarCargaGuiada,
   driverForm, saveDriver, delDriver, addTelRow, toggleInactivo, aprobarProspecto, onFotoPerfil, regenerarLinkPortal, copiarLinkPortal, togglePortalDesactivado, setTabChofer, liquidacionForm, actualizarLiquidacion, addConceptoRow, confirmarLiquidacion, toggleFavoritoChofer, agregarComunicacion, borrarComunicacion,
   adelantoForm, guardarAdelanto, borrarAdelanto,
   depositoForm, saveDeposito, delDeposito, semanaAdelantadaForm, guardarSemanaAdelantada, delSemanaAdelantada, confirmarBorrarSemanaAdelantada, fusionarDuplicadosLedger,
+  depositarCobrosForm, contarDepositar, elegirTodosDepositar, filtrarDepositar, volverDepositar, confirmarDepositar, guardarDepositar,
   payForm, payFormACuenta, cobrarMulta, onPayCar, savePay, delPay, toggleDepositado, cobrarComprobantePortal, marcarComprobantePortal, aceptarDocPortal, rechazarDocPortal, payFormSeguro, onPayTipo, leerComprobanteCobro, onPayPesos, avisoMontoCobro, avisoDuplicadoCobro, renderCarpetaLegal, subirDocLegal, originalLegalForm, guardarOriginalLegal, cerrarOriginalLegal, renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro,
   mandarContratoAFirmar, avisoFirmaRemota, cancelarFirmaRemota, descargarContratoFirmado, copiarLinkFirma,
   cruceArchivo, cruceColumna, cruceOrigen, cruceLimpiar, cruceCobrar, cruceIgnorar, cruceConfirmar, ayudaSeguroPaga, corregirSeguroForm, guardarCorreccionSeguro,

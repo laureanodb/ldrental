@@ -1,9 +1,11 @@
 // "Para corregir": una sola lista con lo que antes estaba repartido en Revisar datos, Salud de los datos, Datos que
 // faltan cargar, Revisar tramos y Revisar depósitos. Solo lectura y sin DOM. No tiene chequeos propios: junta los de
 // revisarDatos (que ya trae tramos, depósitos y los estados de saludDeDatos), cierresSinDeuda, saludDeDatos y
-// camposAuto/camposChofer (la licencia, en un tema propio) y las fechas de GNC que faltan (gncSinFecha), saca lo repetido y ordena por importancia.
+// camposAuto/camposChofer (la licencia, en un tema propio), las fechas de GNC que faltan (gncSinFecha) y los cobros cuya
+// nota no coincide con el concepto (notaContradice), saca lo repetido y ordena por importancia.
 // Cada aviso es como los de revisarDatos, más `nivel` (ver NIVELES) y `corrige` también puede ser 'salud'.
-import { iso, today, fdate, money } from './utils.js';
+import { iso, today, fdate, money, moneyUSD } from './utils.js';
+import { conceptoCobro, notaContradice } from './nota-cobro.js';
 import { revisarDatos, TIPOS_REVISION } from './revisar-datos.js';
 import { cierresSinDeuda } from './deuda-cierre-viejo.js';
 import { saludDeDatos } from './calc.js';
@@ -16,7 +18,7 @@ export const NIVELES = [
   ['completar', 'Para completar'],
 ];
 // En este orden se muestran los temas de un mismo nivel (primero los que tienen algo para corregir sí o sí).
-const TEMAS = ['sindeuda', 'cierre', 'pagos', 'depositos', 'contratos', 'tramos', 'fechas', 'gastos', 'faltaplata', 'sinseguro', 'gnc', 'licencia', 'fichas', 'tipeo'];
+const TEMAS = ['sindeuda', 'cierre', 'pagos', 'depositos', 'contratos', 'tramos', 'fechas', 'gastos', 'notas', 'faltaplata', 'sinseguro', 'gnc', 'licencia', 'fichas', 'tipeo'];
 const NOMBRES = {
   sindeuda: 'Contratos cerrados sin anotar la deuda',
   faltaplata: 'Autos sin un dato que hace falta para las cuentas',
@@ -24,6 +26,7 @@ const NOMBRES = {
   gnc: 'Autos a GNC sin la fecha de la oblea o de la prueba hidráulica',
   licencia: 'Choferes sin la foto o el vencimiento de la licencia',
   fichas: 'Fichas incompletas',
+  notas: 'Cobros con una nota que no coincide con el concepto',
   tipeo: 'Posibles errores de tipeo',
 };
 // Los demás se llaman como en Revisar datos. Se busca al usarlo y no al cargar: los dos archivos se importan en círculo.
@@ -52,6 +55,17 @@ const faltantes = L => L.filter(x => !x[1]).map(x => x[0]);
 export function paraCorregir({ cars = [], drivers = [], payments = [], puede = {}, hoy = iso(today()), ...resto } = {}) {
   const out = [], salud = saludDeDatos();
   if (puede.revisar) revisarDatos({ cars, drivers, payments, hoy, ...resto, completo: Boolean(puede.admin) }).forEach(x => out.push(Object.assign({}, x, { nivel: nivelDe(x) })));
+
+  if (puede.revisar) {
+    const autos = new Map(cars.map(c => [c.id, c])), choferes = new Map(drivers.map(d => [d.id, d]));
+    payments.forEach(p => {
+      const dice = notaContradice(p); if (!dice) return;
+      const c = autos.get(p.carId), d = choferes.get(p.choferId);
+      out.push({ tipo: 'notas', nivel: 'revisar', gravedad: 'baja', entidad: 'payment', id: p.id, titulo: [(c && c.patente) || 'Cobro', d && d.nombre].filter(Boolean).join(' · '),
+        detalle: 'Cobro de ' + (p.tipo === 'cuota' ? moneyUSD : money)(p.monto) + ' del ' + fdate(p.fecha) + ': el concepto es ' + conceptoCobro(p) + ' y la nota dice "' + dice + '"',
+        ...(c ? { carId: c.id } : {}), ...(d ? { driverId: d.id } : {}) });
+    });
+  }
 
   if (puede.admin) {
     cars.forEach(c => cierresSinDeuda(c, { payments, drivers }).forEach(x => {
