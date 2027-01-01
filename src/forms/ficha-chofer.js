@@ -1,6 +1,7 @@
 // Ficha del chofer para mirar: lo que debe, los últimos movimientos y sus datos principales. Es lo primero que se abre
 // al tocar un chofer; "Editar" abre el formulario de siempre (driverForm). No guarda nada.
 // Los saldos y los movimientos son los de la cuenta corriente, así siempre coinciden.
+import { S } from '../state.js';
 import { $, esc, fdate } from '../utils.js';
 import { badge, vs, plate, estadoGeneralChofer, estadoPlan } from '../calc.js';
 import { ETAPAS_PROSPECTO } from '../constants.js';
@@ -10,6 +11,7 @@ import { de } from '../memo.js';
 import { anotarFicha } from '../rutas.js';
 import { esComprador } from '../personas.js';
 import { avatarChofer } from '../avatar.js';
+import { periodosPorChofer, avisosHistorial } from '../historial-chofer.js';
 import { tarjetaSaldos, movimientosCuenta, filaMovimiento } from './cuenta.js';
 import { seccionCambiosDatos } from './portal-pedidos.js';
 import { seccionPedidosChofer } from './pedidos-chofer.js';
@@ -45,6 +47,12 @@ function datosPrincipales(d) {
     siHay('Garante', [d.garanteNombre, d.garanteTel].filter(Boolean).join(' · ')) + siHay('Notas', d.notas) + '</div>';
 }
 
+// Lo que no cierra en su historial de autos o en la fecha de ingreso. Solo avisa: no frena nada ni cambia datos.
+function avisosHistorialHtml(d) {
+  const L = avisosHistorial(d, periodosPorChofer(S.cars).get(d.id));
+  return L.length ? '<div class="card small" id="fc_avisos" style="border-color:var(--warn)"><b>Para revisar</b>' + L.map(x => '<div style="margin-top:4px">' + esc(x.texto) + '</div>').join('') + '</div>' : '';
+}
+
 export function fichaChoferView(id) {
   const d = de('drivers', 'id', id)[0]; if (!d) return;
   const autos = de('cars', 'choferId', id).filter(c => c.choferId === id && !c.vendido);
@@ -55,6 +63,7 @@ export function fichaChoferView(id) {
     fila(autos.length > 1 ? 'Autos' : 'Auto', autos.length ? autos.map(c => '<a class="tap" onclick="carForm(\'' + c.id + '\')">' + plate(c.patente) + '</a>').join(' ') : '<span class="muted">Sin auto asignado</span>') +
     (plan ? fila('Plan de pagos', plan.cumplido ? badge('ok', 'Cumplido') : plan.alDia ? badge('ok', 'Al día') : badge('bad', 'Atrasado')) : '') + '</div>';
   if (hayDelPortal(d)) h += '<div class="card row between" style="border-color:var(--warn)"><span class="small">Mandó algo desde el portal: está en la ficha completa.</span><button class="btn sec sm" onclick="' + abrir + '">Ver</button></div>';
+  h += avisosHistorialHtml(d);
   h += '<div class="sec-t">Saldo</div>' + tarjetaSaldos(id) +
     '<div class="sec-t">Últimos movimientos</div>' + (M.length ? M.slice(-ULTIMOS).reverse().map(x => filaMovimiento(x)).join('') : '<div class="card empty">Sin movimientos todavía.</div>') +
     '<button class="btn sec block" style="margin:10px 0 14px" onclick="cuentaCorrienteView(\'' + d.id + '\')">Ver la cuenta corriente completa</button>' +
