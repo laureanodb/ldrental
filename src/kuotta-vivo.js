@@ -1,6 +1,6 @@
 // Totales de Kuotta en vivo: los pide a la función kuotta-autos y los muestra junto a los cargados a mano (kuotta-ui.js).
-// Solo muestra: no se guardan, no pisan lo cargado a mano y no entran en ninguna cuenta. Si la consulta falla, queda un
-// aviso en la tarjeta y la app sigue igual.
+// No se guardan, no pisan lo cargado a mano y no entran en cobros, deudas ni reportes. La única cuenta que los usa es
+// Patrimonio, para el saldo (saldo-financiados.js). Si la consulta falla, queda un aviso en la tarjeta y la app sigue igual.
 import { S, sb } from './state.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { enPractica } from './practica.js';
@@ -50,6 +50,16 @@ export async function pedirKuottaVivo() {
   if (e === estado()) pintar();
 }
 
+// Lo que se sabe ahora, para quien lo usa en una cuenta. `autos` es null si todavía no se sabe o el usuario no tiene acceso.
+export function kuottaVivoAhora() {
+  if (!puedeVerKuottaVivo()) return { autos: null, buscando: false, aviso: '' };
+  const e = estado();
+  return { autos: e.autos, buscando: e.buscando && !e.autos, aviso: avisoDe(e) };
+}
+// Para redibujar lo que depende de Kuotta cuando termina una consulta, haya andado o no.
+const alTerminar = new Set();
+export const alTerminarKuottaVivo = fn => { alTerminar.add(fn); };
+
 /* ---------- Cómo se ve ---------- */
 const fila = (l, v) => '<div class="row between small" style="padding:2px 0;gap:10px"><span class="muted">' + l + '</span><span style="text-align:right">' + v + '</span></div>';
 const NOMBRE_MONEDA = { USD: 'En dólares', ARS: 'En pesos' };
@@ -58,7 +68,7 @@ function plata(n, moneda) {
   if (moneda === 'USD') return moneyUSD(n);
   return moneda === 'ARS' ? money(n) : (moneda + ' ' + Math.round(n).toLocaleString('es-AR')).trim();
 }
-function fechaHora(f) {
+export function fechaHora(f) {
   const d = new Date(f || NaN);
   return isNaN(d) ? '' : d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '');
 }
@@ -99,10 +109,11 @@ function contenido(patente, forma) {
   else if (!L.length) datos = '<div class="small muted">' + SIN_DATOS_KUOTTA + '</div>';
   return '<div class="sec-t" style="margin-top:0">Kuotta en vivo</div>' + datos +
     (aviso ? '<div class="small muted" style="margin-top:4px">' + esc(aviso) + '</div>' : '') +
-    (L.length ? '<div class="small muted" style="margin-top:4px">Es solo para mirar: no está sumado en los cobros ni en los reportes.</div>' : '');
+    (L.length ? '<div class="small muted" style="margin-top:4px">No está sumado en los cobros ni en los reportes. El saldo se usa en Patrimonio si los pagos no se registran en esta app.</div>' : '');
 }
 function pintar() {
   document.querySelectorAll('[data-kuotta-vivo]').forEach(el => { el.innerHTML = contenido(el.dataset.kuottaVivo, el.dataset.forma); });
+  alTerminar.forEach(fn => fn());
 }
 function bloque(c, forma, atributos) {
   if (!esFinanciado(c) || !puedeVerKuottaVivo()) return '';

@@ -55,6 +55,7 @@ En Vercel, `buildCommand` es `npm test && npm run build`: si un test falla, no s
 | `src/valor-mercado.js` | Valor de mercado con el dólar de su día y pérdida por año. |
 | `src/cinco-numeros.js`, `src/inicio-vista.js` | Los cinco números clave de Inicio y qué vista eligió cada usuario. |
 | `src/kuotta-ui.js`, `src/kuotta-vivo.js` | Totales de Kuotta: cargados a mano y en vivo. |
+| `src/saldo-financiados.js` | Lo que falta cobrar de cada financiado y de dónde sale (Patrimonio). |
 | `src/backup.js`, `src/google-drive.js` | Copia manual, restauración y subida a Drive desde la app. |
 | `src/conflictos.js` | Junta cambios cuando dos personas editan lo mismo. |
 | `src/errores.js` | Registro de errores en la tabla `app_errores`. |
@@ -234,7 +235,7 @@ Campos opcionales: `pagadaPor` en la multa (`empresa` / `chofer`), `origen: 'pan
 
 **Totales de Kuotta:** se cargan a mano en la ficha del financiado y van en `kuotta` del auto (`cobrado`, `falta`, `moneda`, `fecha` y
 `choferId`, el comprador al que corresponden). La regla está en `supabase/functions/_shared/kuotta.js` (app y bot) y las pantallas
-usan `src/kuotta-ui.js`. No son cobros: nunca sumarlos a cobros, deudas ni reportes. `resultadoConKuotta` da el resultado contando lo
+usan `src/kuotta-ui.js`. No son cobros: nunca sumarlos a cobros, deudas ni reportes (`falta` solo se usa en Patrimonio, ver abajo). `resultadoConKuotta` da el resultado contando lo
 cobrado ahí, solo en la pestaña Plata y sin tocar `neto`; no suma las cuotas ni los anticipos cargados en LD, para no contarlos dos veces.
 
 **Financiados en Inicio:** son tres cuentas distintas. Las cuotas de "Esta semana" son las que vencen de lunes a domingo
@@ -242,9 +243,18 @@ cobrado ahí, solo en la pestaña Plata y sin tocar `neto`; no suma las cuotas n
 contratos que tienen "Registrar pagos en esta app" (`registrarPagosEnApp`). En los demás, `calc` da `saldo: null`, porque los pagos
 se cargan en Kuotta: Inicio dice "En Kuotta" y no US$ 0. Ninguna usa los totales de Kuotta, ni los cargados a mano ni los en vivo.
 
+**Saldo de las financiaciones (Patrimonio):** `saldosFinanciados` (`src/saldo-financiados.js`) da lo que falta cobrar de cada
+financiado, con una sola fuente por auto: `calc().saldo` si registra los pagos en LD; si no, el `saldo` de Kuotta en vivo (todas las
+financiaciones de la patente); si no, `kuotta.falta`, cargado a mano. Sin ninguna es "Sin dato" y no suma; un saldo 0 sí es un dato.
+Si a una financiación en vivo le falta el saldo o la moneda, no se usa ninguna de esa patente. Dólares y pesos van aparte; para el
+total, los dólares van a `cotizacion()` (la de hoy) y sin cotización no suman. Cuando llega Kuotta se redibuja solo `#pt_numeros`.
+La foto del mes (`settings.patrimonioHistorial`) lleva además `kuotta` (pesos que vienen de Kuotta), `vivo` y `sinDato` (cantidad de
+autos); las viejas no los tienen y no se completan. No se guarda mientras se consulta Kuotta ni si hay saldos en dólares y ninguna
+cotización; sin respuesta de Kuotta no pisa una del mismo mes que tenía datos en vivo.
+
 **Kuotta en vivo:** `src/kuotta-vivo.js` pide a la función `kuotta-autos` lo que informa Kuotta y lo muestra arriba de lo cargado a
 mano, cruzado por patente (`supabase/functions/_shared/kuotta-vivo.js`). Solo administrador y supervisor. No se guarda, no pisa el
-campo `kuotta` y no entra en ninguna cuenta; una patente puede venir en dos monedas y nunca se suman. Se ve en la ficha del auto
+campo `kuotta` y entra en una sola cuenta, el saldo de Patrimonio; una patente puede venir en dos monedas y nunca se mezclan. Se ve en la ficha del auto
 (Contrato y Plata), en la lista de Autos y en el rendimiento de las financiaciones.
 
 - **Qué devuelve la función:** `{ ok, autos, consultadoEn, viejo, aviso? }`. Cada auto trae `id`, `patente`, `moneda`,
