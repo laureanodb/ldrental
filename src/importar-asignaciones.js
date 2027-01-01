@@ -112,8 +112,8 @@ export function planificar(tipo, filasCrudas, ctx) {
       vistos.add(['t', c.id, ch.id, ini.valor].join('|'));
       const extra = Object.assign({}, dep.valor ? { deposito: dep.valor, depositoAcordado: dep.valor } : {}, sem.valor ? { semanaAdelantada: sem.valor } : {}, f.observaciones ? { notas: f.observaciones } : {});
       if (!fin.valor) {
-        // Tramo abierto: tiene que ser el chofer que hoy tiene el auto (para cambiarlo está "Cerrar y asignar otro").
-        if (a.choferId !== ch.id) { err(f, c.patente + ' hoy lo tiene ' + (ctx.drivers.find(d => d.id === a.choferId) || {}).nombre + '; un tramo sin fin solo puede ser del chofer actual. Poné la fecha de fin o usá "Cerrar y asignar otro".'); return; }
+        // Tramo abierto: tiene que ser el chofer que hoy tiene el auto (para cambiarlo está "Finalizar contrato y asignar otro").
+        if (a.choferId !== ch.id) { err(f, c.patente + ' hoy lo tiene ' + (ctx.drivers.find(d => d.id === a.choferId) || {}).nombre + '; un tramo sin fin solo puede ser del chofer actual. Poné la fecha de fin o usá "Finalizar contrato y asignar otro".'); return; }
         const antes = JSON.stringify([H, a.tarifas || null]);
         // Tramo viejo de otro chofer que quedó abierto: se muestra y se cierra el día antes de este inicio (o queda para revisar).
         const cv = cerrarTramosViejos(H, ch.id, ini.valor);

@@ -11,6 +11,7 @@ export const NOTAS = {
   fechas: 'Acá las fechas van día/mes/año. En la ficha, el campo de fecha usa el formato del navegador: si está en inglés, muestra mes/día/año aunque el dato esté bien.',
   gastos: 'Estos meses no tienen ni estimado ni recibo, así que no están en la rentabilidad. La app no los completa sola: cargá el recibo desde la ficha del auto, eligiendo el mes.',
   gnc: 'Sin la fecha, la app no puede avisar cuando vence.',
+  notas: 'Puede estar bien: la app solo compara palabras y no cambia nada. Si el concepto está mal, corregilo en el cobro; si era una multa o un depósito, borralo y volvé a cargarlo con ese tipo.',
   licencia: 'Sin la fecha, la app no puede avisar cuando vence.',
 };
 

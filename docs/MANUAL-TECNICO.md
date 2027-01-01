@@ -222,6 +222,25 @@ formulario. Guarda solo los campos cambiados (`save` con `soloCambios` y `alChoc
 `grupoCobro`, `fechaPago` de las multas y la devolución de adelanto. El permiso (`puedeModificarCobro`) lo controla la app: la
 base deja modificar cobros a cualquiera que pueda cargar.
 
+**Concepto, medio y nota:** `src/nota-cobro.js` los separa solo para mostrarlos (Cobros y cuenta corriente); el "medio: …" que
+traen algunas notas no se saca del dato. `notaContradice` avisa, en la lista y en "Para corregir" (tema `notas`), si la nota nombra un
+depósito, una multa, un seguro o un alquiler y el concepto es otro. Ante la duda no avisa: no mira "Otras deudas", "Otro" ni `grupoCobro`.
+
+**Marcar como depositados:** `src/forms/depositar-cobros.js` pone `depositado: true` en varios cobros, de a uno, con `save` y
+`soloCambios`. Mismos permisos que el botón de cada cobro (administrador; supervisor hasta `cobroEdicionDias`) y respeta el mes
+cerrado. `conciliado` ("✓ Banco") es otra marca: la pone solo el cruce con el resumen.
+
+**Ficha del chofer:** al tocar un chofer se abre `fichaChoferView` (`src/forms/ficha-chofer.js`), que solo muestra: saldos y últimos
+movimientos (`tarjetaSaldos` y `filaMovimiento`, de la cuenta corriente) y datos principales. "Editar" abre `driverForm`. La usan la
+lista, el buscador, la ficha del auto, el GPS y la dirección `/choferes/<id>`; los avisos y las listas de datos para corregir siguen
+abriendo `driverForm`. En modo consulta no hay "Editar" y `driverForm` queda bloqueado. `fichaActual().edicion` dice a cuál volver.
+
+**Avisos del historial del chofer:** `src/historial-chofer.js` avisa si tuvo dos autos al mismo tiempo, dos períodos que se pisan en
+un auto o una fecha de ingreso (`fechaIngreso`) posterior al primer auto. Sale en `fichaChoferView` y, por `revisarDatos`, en "Para
+corregir", sin repetir los avisos que ya había. No cuenta el cambio de auto en el mismo día, los reemplazos temporales en curso
+(`esReemplazoTemporalDe`), los financiados, los vendidos ni los tramos sin fecha de fin de un chofer que ya no tiene el auto. Un
+ingreso anterior al primer auto no avisa. No guarda nada.
+
 **Cobros duplicados:** la única regla está en `supabase/functions/_shared/cobro-duplicado.js` (Registrar cobro, comprobante del
 portal, cobro repartido, importación, cruce con el banco y bot). Mismo número de operación (`comprobanteRef` o el que diga la
 nota) o mismo archivo es la misma transferencia: la app pide confirmar. Mismo monto, fecha y chofer solo avisa. Se compara contra

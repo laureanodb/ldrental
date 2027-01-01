@@ -13,6 +13,7 @@ import { days, parse, iso, today, fdate, money } from './utils.js';
 import { fechaDudosa, finFinanciado, saludDeDatos } from './calc.js';
 import { asignacionesDeAuto } from './asignaciones.js';
 import { revisarAuto } from './revisar-tramos.js';
+import { periodosPorChofer, avisosHistorial } from './historial-chofer.js';
 import { revisarDepositos, asignacionDeDeposito, numerosDeposito, textoEstadoDeposito } from './depositos-contrato.js';
 import { tramosCerrados, planImputacion, cargoDelTramo } from './imputacion-cierre.js';
 import { desdeReal, tramoContiene } from './tramos.js';
@@ -243,6 +244,13 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
     ['Fecha de nacimiento', d.fechaNacimiento, false], ['Fecha de ingreso', d.fechaIngreso, false],
   ].concat((d.adelantos || []).flatMap(x => [['Adelanto', x.fecha, false], ['Vencimiento de un adelanto', x.vence, false]]))
     .concat((d.cargosOtros || []).flatMap(x => [['Otra deuda', x.fecha, false], ['Vencimiento de otra deuda', x.vence, false]])), { driverId: d.id }));
+
+  // Los avisos de la ficha del chofer, sin los que ya salen arriba (dos tramos en el mismo auto) o abajo (dos alquileres en curso).
+  const periodos = periodosPorChofer(cars, c => tramosDe.get(c.id));
+  drivers.forEach(d => avisosHistorial(d, periodos.get(d.id)).forEach(x => {
+    if (x.tipo === 'autos' && !x.dosActuales) poner('tramos', 'media', 'driver', d, d.nombre || 'Chofer', x.texto, { driverId: d.id });
+    if (x.tipo === 'ingreso') poner('fechas', 'baja', 'driver', d, d.nombre || 'Chofer', x.texto, { driverId: d.id });
+  }));
 
   /* ---------- Autos y contratos ---------- */
   // Estado, chofer, monto e inicio que no cierran, y depósitos repetidos: los mismos de "Salud de los datos".

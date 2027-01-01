@@ -3,8 +3,8 @@
 import { S, ui } from '../state.js';
 import { conExplicacion } from '../explicacion.js';
 import { esc, fdate, iso, today } from '../utils.js';
-import { derivadoDeVarias } from '../memo.js';
-import { isAdmin, puedeRevisarDatos, puedeVer } from '../roles.js';
+import { de, derivadoDeVarias } from '../memo.js';
+import { isAdmin, puedeModificarCobro, puedeRevisarDatos, puedeVer } from '../roles.js';
 import { paraCorregir, NIVELES, nombreTema } from '../para-corregir.js';
 import { avisosNuevos, cambiosDesdeRevision, contarAvisos, guardarRevision, leerRevision, nuevosDesde, revisadoHoy } from '../revision-diaria.js';
 import { enPractica } from '../practica.js';
@@ -63,6 +63,7 @@ const boton = (texto, accion, sec) => '<button class="btn ' + (sec ? 'sec ' : ''
 function botones(x) {
   const ficha = abrirAviso(x), L = [];
   if (x.corrige && isAdmin()) L.push(boton(PANTALLAS[x.corrige][0], PANTALLAS[x.corrige][1]));
+  if (x.tipo === 'notas' && puedeModificarCobro(de('payments', 'id', x.id)[0])) L.push(boton('Editar cobro', "editarCobroForm('" + esc(x.id) + "')"));
   if (ficha) L.push(boton(ficha.startsWith('car') ? 'Abrir auto' : ficha.startsWith('driver') ? 'Abrir chofer' : 'Abrir multa', ficha, true));
   // Sin auto ni chofer que abrir: a la lista donde está cargado.
   if (!L.length && x.entidad === 'payment' && puedeVer('cobros')) L.push(boton('Ir a Cobros', "go('cobros')", true));

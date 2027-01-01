@@ -1,5 +1,5 @@
 // Pantallas de asignaciones: historial de choferes por auto (cada tramo con fechas, tarifas, cobros y
-// saldo final), "Cerrar y asignar otro" y los autos que tuvo cada chofer.
+// saldo final), "Finalizar contrato y asignar otro" y los autos que tuvo cada chofer.
 import { S } from '../state.js';
 import { conExplicacion } from '../explicacion.js';
 import { val, uid, iso, today, esc, fdate, money } from '../utils.js';
@@ -64,7 +64,7 @@ export function autosQueTuvoHtml(driverId) {
   }).join('');
 }
 
-/* ---------- Cerrar y asignar otro ---------- */
+/* ---------- Finalizar contrato y asignar otro ---------- */
 export function cerrarYAsignarForm(carId) {
   const c = de('cars', 'id', carId)[0]; if (!c) return;
   if (c.tipo !== 'alquiler' || !c.choferId) { toast('Esta acción es para autos alquilados con chofer. Para asignar uno nuevo usá "Asignar chofer".', 'error'); return; }
@@ -72,7 +72,7 @@ export function cerrarYAsignarForm(carId) {
   const s = saldoFinalSalida(c);
   const choferes = S.drivers.filter(d => d.id !== c.choferId && !d.inactivo && !d.prospecto).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const hoy = iso(today());
-  openModal('<h3>Cerrar y asignar otro — ' + esc(c.patente) + '</h3>' +
+  openModal('<h3>Finalizar contrato y asignar otro — ' + esc(c.patente) + '</h3>' +
     '<div class="small muted" style="margin-bottom:10px">Se cierra la asignación de ' + esc(driverName(c.choferId)) + ' y se abre la del chofer nuevo. El historial no se pierde.</div>' +
     '<div class="sec-t" style="margin-top:0">Saldo final de ' + esc(driverName(c.choferId)) + '</div><div class="card" style="margin-bottom:10px">' + saldoFinalHtml(s) + '</div>' +
     (s.alquiler > 0 ? '<label class="chk"><input type="checkbox" id="cya_pasar" checked><span>Pasar el alquiler adeudado (' + money(s.alquiler) + ') a "Cuotas / otras deudas" del chofer, para que no se pierda al cerrar el contrato</span></label>' : '') +

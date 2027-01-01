@@ -61,7 +61,7 @@ async function guardarFicha(cambios) {
 }
 const abrirAsignar = nuevo => { cerrarYAsignarForm('a1'); if (nuevo) { const s = document.getElementById('cya_chofer'); s.value = 'beto'; } };
 const CAMINOS = {
-  'Cerrar y asignar otro': [async () => { abrirAsignar(true); await confirmarCerrarYAsignar('a1'); }, 'beto'],
+  'Finalizar contrato y asignar otro': [async () => { abrirAsignar(true); await confirmarCerrarYAsignar('a1'); }, 'beto'],
   'Cerrar sin asignar a nadie': [async () => { abrirAsignar(); await confirmarCerrarYAsignar('a1'); }, ''],
   'Asignar chofer': [async () => { asignarChoferForm('a1'); poner('ac_chofer', 'beto'); poner('ac_inicio', HOY); await guardarAsignacionChofer('a1'); }, 'beto'],
   'Quitar chofer': [() => quitarChofer('a1'), ''],
@@ -72,6 +72,16 @@ const CAMINOS = {
   'Ficha: En taller': [() => guardarFicha({ c_tipo: 'taller' }), ''],
   'Ficha: otro chofer': [() => guardarFicha({ c_chofer: 'beto', c_inicio: HOY }), 'beto'],
 };
+describe('el botón de la ficha del auto', () => {
+  it('dice "Finalizar contrato y asignar otro", igual que la ventana que abre', () => {
+    carForm('a1');
+    const btn = [...document.querySelectorAll('#modal button')].find(b => (b.getAttribute('onclick') || '').startsWith('cerrarYAsignarForm('));
+    expect(btn.textContent).toBe('Finalizar contrato y asignar otro');
+    expect(modal()).not.toContain('Cerrar y asignar otro');
+    cerrarYAsignarForm('a1');
+    expect(document.querySelector('#modal h3').textContent).toBe('Finalizar contrato y asignar otro — AA111AA');
+  });
+});
 describe('cada camino deja la deuda en quien corresponde', () => {
   Object.entries(CAMINOS).forEach(([nombre, [hacer, nuevo]]) => it(nombre, async () => {
     const debia = driverDebt('ana');

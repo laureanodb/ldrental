@@ -57,9 +57,10 @@ describe('importar historial desde planillas', () => {
     expect(p2.avisos.length).toBeGreaterThan(0);
   });
 
-  it('un tramo sin fin de otro chofer que el actual es un error (para eso está Cerrar y asignar)', () => {
+  it('un tramo sin fin de otro chofer que el actual es un error (para eso está Finalizar contrato y asignar otro)', () => {
     const p = planificar('tramos', [{ _fila: 2, patente: 'OOK915', chofer: 'Omar Díaz Martínez', inicio: '19/09/2026', fin: '' }], ctx());
     expect(p.errores[0].msg).toContain('hoy lo tiene Edwin');
+    expect(p.errores[0].msg).toContain('usá "Finalizar contrato y asignar otro"');
   });
 
   it('cambios de tarifa: sin chofer es el actual; baja la deuda inflada', async () => {

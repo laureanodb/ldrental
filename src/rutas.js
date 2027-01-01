@@ -19,7 +19,7 @@ const VISTAS_MAS = ['mantenimiento', 'reportes', 'multas', 'siniestros', 'stock'
 const slugPatente = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 let aplicando = false;      // mientras se aplica una dirección (Atrás/Adelante o al abrir), no se escribe otra
-let fichaAbierta = null;    // { tipo, id } de la ficha que abrió una dirección propia
+let fichaAbierta = null;    // { tipo, id } de la ficha que abrió una dirección propia (con edicion, si es un chofer abierto para editar)
 let cerrandoLista = false;  // el Atrás que está por llegar es el de una lista que se cerró: la pantalla ya está
 
 // Dirección de la pantalla actual (sin ficha abierta).
@@ -41,11 +41,11 @@ function escribir(ruta, reemplazar, estado) {
 export function anotarPantalla() { if (!fichaAbierta) escribir(rutaDePantalla(), false); }
 
 // Ficha de auto o chofer: se agrega a la historia, así Atrás la cierra.
-export function anotarFicha(tipo, obj) {
+export function anotarFicha(tipo, obj, edicion = false) {
   if (aplicando || !obj) return;
   const ruta = tipo === 'auto' ? '/autos/' + encodeURIComponent(slugPatente(obj.patente) || obj.id) : '/choferes/' + encodeURIComponent(obj.id);
   const yaEstaba = fichaAbierta && location.pathname === ruta;
-  fichaAbierta = { tipo, id: obj.id };
+  fichaAbierta = { tipo, id: obj.id, edicion };
   if (!yaEstaba) escribir(ruta, Boolean(location.pathname.match(/^\/(autos|choferes)\/./)), { ficha: true });
 }
 // Ventana abierta desde Más: /mas/<nombre> (cierre-de-mes, auditoria, glosario…).
@@ -113,7 +113,7 @@ export function aplicarRuta() {
       else { fichaAbierta = null; ui.masView = ''; history.replaceState(null, '', '/mas'); }
     } else if (ficha) {
       fichaAbierta = ficha;
-      if (ficha.tipo === 'auto') window.carForm(ficha.id); else window.driverForm(ficha.id);
+      if (ficha.tipo === 'auto') window.carForm(ficha.id); else window.fichaChoferView(ficha.id);
     } else if (fichaAbierta || document.querySelector('#modal.open')) {
       fichaAbierta = null;
       window.closeModal && window.closeModal();
