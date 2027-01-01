@@ -9,7 +9,7 @@ import { esc, fdate, money, iso, today } from '../utils.js';
 import { openModal, toast } from '../modal.js';
 import { save, auditarImportacion } from '../data.js';
 import { isAdmin } from '../roles.js';
-import { revisarTramos, corregirTramo, marcarTramoRevisado, deshacerTramo, corregirInicioActivo, corregirInicioCerrado, imputarCobro, deshacerImputacionCobro, hayPendientes, reasignarCobro, deshacerCobro, anotarDeuda, deshacerDeudaAnotada } from '../revisar-tramos.js';
+import { revisarTramos, textosDeMotivos,corregirTramo, marcarTramoRevisado, deshacerTramo, corregirInicioActivo, corregirInicioCerrado, imputarCobro, deshacerImputacionCobro, hayPendientes, reasignarCobro, deshacerCobro, anotarDeuda, deshacerDeudaAnotada } from '../revisar-tramos.js';
 import { diaAnterior } from '../asignaciones.js';
 
 const soloAdmin = () => { if (isAdmin()) return true; toast('Solo un administrador puede hacer esto', 'error'); return false; };
@@ -42,8 +42,8 @@ export function revisarTramosView() {
     const c = r.car;
     h += '<div class="card" style="margin-bottom:8px"><div class="row between"><b><span class="plate">' + esc(c.patente) + '</span></b><span class="small muted">' + esc(((S.drivers.find(d => d.id === c.choferId) || {}).nombre) || 'sin chofer') + (c.inicio ? ' desde ' + fdate(c.inicio) : '') + '</span></div>';
     r.tramos.forEach(t => {
-      h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>' + esc(t.nombre) + '</b> ' + rango(t.desde, t.hasta) + '<div style="color:var(--warn)">' + esc(t.motivos.join(' · ')) + '</div>' +
-        t.superponeCon.map(o => '<div class="muted">Se superpone con ' + esc(o.nombre) + ' ' + rango(o.desde, o.hasta) + '</div>').join('') +
+      h += '<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><b>' + esc(t.nombre) + '</b> ' + rango(t.desde, t.hasta) + '<div style="color:var(--warn)">' + esc(textosDeMotivos(t.motivos).join('. ')) + '</div>' +
+        t.superponeCon.map(o => '<div class="muted">También figura con ' + esc(o.nombre) + ' ' + rango(o.desde, o.hasta) + '</div>').join('') +
         '<div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap"><button class="btn sec sm" onclick="corregirTramoForm(\'' + c.id + '\',\'' + esc(t.ref) + '\')">Corregir fechas</button><button class="btn sec sm" onclick="confirmarRevisionTramo(\'revisado\',\'' + c.id + '\',\'' + esc(t.ref) + '\')">Marcar revisado</button></div></div>';
     });
     if (r.inicioDistinto) {

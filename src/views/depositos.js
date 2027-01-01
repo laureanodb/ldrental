@@ -25,7 +25,7 @@ function tarjetaContrato(x) {
   const a = x.tramo;
   return '<div class="card" data-deposito="' + esc(x.clave) + '"><div class="row between"><b>' + nombre(a.choferId) + '</b>' + plate(a.patente) + '</div>' +
     '<div class="small muted" style="margin-bottom:4px">' + (a.desde ? fdate(a.desde) : 'Sin fecha de inicio') + ' – ' + (a.hasta ? fdate(a.hasta) : x.cerrado ? 'terminado' : 'actual') + '</div>' +
-    linea('Depósito acordado', money(x.acordado)) + numeros(x, x.movimientos, x.clave) +
+    linea('Depósito acordado', x.acordado ? money(x.acordado) : 'Sin cargar') + numeros(x, x.movimientos, x.clave) +
     (x.cerrado && x.custodia > 0 ? '<div class="small" style="color:var(--warn)">El contrato terminó y esta plata sigue guardada.</div>' : '') +
     (x.conHuerfanos ? '<div class="small muted">Lo de un chofer que ya no está en la app no está sumado en el total.</div>' : '') + '</div>';
 }

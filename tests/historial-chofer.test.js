@@ -25,7 +25,7 @@ const DOS_AUTOS = 'Tiene dos autos al mismo tiempo: OOK915 y AF388HW desde el 19
 const INGRESO = 'La fecha de ingreso (30/10/2026) es posterior a su primer auto (19/09/2026)';
 const avisos = (cars, d = { id: 'omar' }) => avisosHistorial(d, periodosPorChofer(cars).get(d.id)).map(x => x.texto);
 const corregir = datos => { poner(datos); return paraCorregir({ ...datos, hoy: HOY, puede: { revisar: true, admin: true } }); };
-const sobreAutos = L => L.filter(x => /dos autos|autos alquilados a la vez|se pisan/.test(x.detalle));
+const sobreAutos = L => L.filter(x => /dos autos|autos alquilados a la vez|se pisan|dos veces con este auto/.test(x.detalle));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] }); vi.setSystemTime(new Date(2027, 0, 1, 12));
@@ -77,7 +77,7 @@ describe('cuándo avisa y cuándo no', () => {
   it('dos autos en curso van sin fecha de fin, y en Para corregir queda solo el aviso que ya existía', () => {
     const datos = { drivers: [{ id: 'omar', nombre: 'Omar' }], cars: [alquilado('c1', 'AA111AA', 'omar', '2026-09-19'), alquilado('c2', 'BB222BB', 'omar', '2026-10-01')] };
     expect(avisos(datos.cars)).toEqual(['Tiene dos autos al mismo tiempo: AA111AA y BB222BB desde el 01/10/2026']);
-    expect(sobreAutos(corregir(datos)).map(x => x.detalle)).toEqual(['Figura con 2 autos alquilados a la vez: AA111AA, BB222BB']);
+    expect(sobreAutos(corregir(datos)).map(x => x.detalle)).toEqual(['Figura con 2 autos alquilados a la vez: AA111AA, BB222BB. Si ya devolvió alguno, falta cerrar ese contrato']);
   });
   it('dos períodos en el mismo auto: la ficha avisa y Para corregir no lo repite', () => {
     const datos = { drivers: [{ id: 'omar', nombre: 'Omar' }], cars: [alquilado('c1', 'AA111AA', 'omar', '2026-10-01', { historialChoferes: [cerrado('omar', '2026-09-01', '2026-10-20'), activo('omar', '2026-10-01')] })] };

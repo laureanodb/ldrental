@@ -88,7 +88,7 @@ describe('cada contrato', () => {
   });
   it('un auto viejo, sin historial ni monto acordado, también aparece', () => {
     poner({ cars: [{ id: 'v1', patente: 'VV111VV', tipo: 'alquiler', choferId: 'ana', inicio: '2026-10-01', monto: 1000 }], depositos: [mov('d1', 'ana', 90)] }); pantalla();
-    expect(texto(caja('contrato|v1|v1:actual'))).toContain('Depósito acordado$ 0Cobrado$ 90');
+    expect(texto(caja('contrato|v1|v1:actual'))).toContain('Depósito acordadoSin cargarCobrado$ 90');
   });
 });
 

@@ -91,10 +91,11 @@ export function depositosSinAsignar() {
 export const depositosSinAsignarDeChofer = driverId => depositosSinAsignar().filter(m => m.driverId === driverId);
 
 // Los números de un contrato a partir de sus movimientos. `pagado` es lo que queda en custodia.
+// Sin monto acordado (o en 0, que es lo que queda al guardar el campo vacío) falta el dato: no se sabe si pagó de más.
 // Cerrado el contrato no "falta" nada: el depósito ya se devolvió, se aplicó o está para devolver.
 export function numerosDeposito(acordado, movimientos, cerrado) {
   const d = desgloseDeposito(movimientos), pagado = d.custodia;
-  return Object.assign({ acordado, pagado, falta: cerrado ? 0 : Math.max(0, acordado - pagado), pagadoDeMas: Math.max(0, pagado - acordado), cerrado: Boolean(cerrado) }, d);
+  return Object.assign({ acordado, pagado, falta: cerrado ? 0 : Math.max(0, acordado - pagado), pagadoDeMas: acordado ? Math.max(0, pagado - acordado) : 0, cerrado: Boolean(cerrado) }, d);
 }
 export function estadoDepositoTramo(a) {
   const vacio = Object.assign(numerosDeposito(0, [], a && a.estado === 'cerrada'), { movimientos: [], sinAsignar: [] });
@@ -187,6 +188,7 @@ export function panelDepositos() {
 export function textoEstadoDeposito(e, fmt = n => '$' + Math.round(n).toLocaleString('es-AR')) {
   if (!e) return '';
   if (e.cerrado) return 'recibido ' + fmt(e.recibido) + ' · descontado o aplicado ' + fmt(e.descontado) + ' · devuelto ' + fmt(e.devuelto) + ' · ' + (e.custodia < 0 ? '' : 'en custodia ') + textoSaldoDeposito(e, fmt);
+  if (!e.acordado) return (e.pagado ? 'falta cargar el depósito acordado' : 'sin depósito acordado cargado') + ' · pagado ' + fmt(e.pagado);
   return 'acordado ' + fmt(e.acordado) + ' · pagado ' + fmt(e.pagado) + ' · ' + (e.pagadoDeMas > 0 ? 'pagado de más ' + fmt(e.pagadoDeMas) : 'falta ' + fmt(e.falta));
 }
 
@@ -253,27 +255,27 @@ export function deshacerAsignacionDeposito(m) {
   return o;
 }
 
-const MOTIVO_SALIDA = 'salida posterior al cierre de su único contrato';
+const MOTIVO_SALIDA = 'es una devolución o un descuento de después de cerrar su único contrato';
 export function propuestaTramoDeposito(m) {
   if (!m) return { tramo: null, motivo: 'movimiento vacío', ambiguo: false };
   if (m.asignacionId) {
     const a = tramoPorId(m.asignacionId);
-    if (a) return { tramo: a, motivo: 'ya está atado a un tramo', ambiguo: false, asignado: true };
-    return { tramo: null, motivo: 'el tramo guardado ya no existe', ambiguo: true };
+    if (a) return { tramo: a, motivo: 'ya está asignado a un contrato', ambiguo: false, asignado: true };
+    return { tramo: null, motivo: 'el contrato que tenía anotado ya no está en el historial del auto', ambiguo: true };
   }
   if (m.carId) {
     const a = tramoPorAutoFecha(m.carId, m.driverId, m.fecha);
-    if (a) return { tramo: a, motivo: 'mismo auto, chofer y fecha dentro del tramo', ambiguo: false };
+    if (a) return { tramo: a, motivo: 'por el auto, el chofer y la fecha, se sabe de qué contrato es', ambiguo: false };
     const s = tramoCerradoDeSalida(m);
     if (s) return { tramo: s, motivo: MOTIVO_SALIDA, ambiguo: false };
-    return { tramo: null, motivo: 'tiene auto pero no hay un tramo de ese chofer en esa fecha', ambiguo: true };
+    return { tramo: null, motivo: 'ese día el chofer no tenía ese auto', ambiguo: true };
   }
   const vigentes = tramosAlquilerVigentes(m.driverId, m.fecha);
-  if (vigentes.length === 1) return { tramo: vigentes[0], motivo: 'el chofer tenía un solo tramo de alquiler ese día', ambiguo: false };
-  if (vigentes.length > 1) return { tramo: null, motivo: 'el chofer tenía más de un tramo vigente ese día', ambiguo: true, candidatos: vigentes };
+  if (vigentes.length === 1) return { tramo: vigentes[0], motivo: 'ese día el chofer tenía un solo contrato de alquiler', ambiguo: false };
+  if (vigentes.length > 1) return { tramo: null, motivo: 'ese día el chofer tenía más de un contrato de alquiler', ambiguo: true, candidatos: vigentes };
   const salida = tramoCerradoDeSalida(m);
   if (salida) return { tramo: salida, motivo: MOTIVO_SALIDA, ambiguo: false };
-  return { tramo: null, motivo: 'el chofer no tenía un tramo de alquiler vigente ese día', ambiguo: true };
+  return { tramo: null, motivo: 'ese día el chofer no tenía ningún contrato de alquiler', ambiguo: true };
 }
 
 export function revisarDepositos({ cars, depositos, drivers } = {}) {

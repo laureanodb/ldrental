@@ -12,7 +12,7 @@ import { VENC } from './constants.js';
 import { days, parse, iso, today, fdate, money } from './utils.js';
 import { fechaDudosa, finFinanciado, saludDeDatos } from './calc.js';
 import { asignacionesDeAuto } from './asignaciones.js';
-import { revisarAuto } from './revisar-tramos.js';
+import { revisarAuto, textosDeMotivos } from './revisar-tramos.js';
 import { periodosPorChofer, avisosHistorial } from './historial-chofer.js';
 import { revisarDepositos, asignacionDeDeposito, numerosDeposito, textoEstadoDeposito } from './depositos-contrato.js';
 import { tramosCerrados, planImputacion, cargoDelTramo } from './imputacion-cierre.js';
@@ -21,11 +21,11 @@ import { esperadoAlquiler } from '../supabase/functions/_shared/tarifas.js';
 import { analizarGastos, esCategoriaFija, mesesDelGasto, sumarMes, textoMeses } from '../supabase/functions/_shared/gastos-vigentes.js';
 
 export const TIPOS_REVISION = [
-  ['tramos', 'Tramos del historial'],
+  ['tramos', 'Fechas en que cada chofer tuvo el auto'],
   ['depositos', 'Depósitos'],
   ['fechas', 'Fechas imposibles o dudosas'],
-  ['pagos', 'Cobros sin chofer o sin tramo'],
-  ['cierre', 'Pagos que no bajaron una deuda pasada a otras deudas'],
+  ['pagos', 'Cobros sin auto, sin chofer o fuera de las fechas del contrato'],
+  ['cierre', 'Pagos que no se descontaron de la deuda de un contrato cerrado'],
   ['contratos', 'Autos y contratos que no cierran'],
   ['gastos', 'Seguro y patente: meses sin cargar'],
 ];
@@ -49,6 +49,11 @@ export function fechaInvertida(f) {
 }
 const ver = f => (conFormato(f) ? fdate(f) : '"' + f + '"');
 const rango = t => (t.desde ? ver(t.desde) : '¿?') + ' – ' + (t.hasta ? ver(t.hasta) : 'actual');
+// Las fechas de un chofer con el auto y qué les pasa. `otros`: con quiénes se pisan.
+const textoTramo = (t, motivos, otros) => 'Tuvo el auto ' + rango(t) + '. ' + textosDeMotivos(motivos)
+  .map(x => x + (otros.length && x.endsWith('con otro chofer') ? ': ' + otros.map(b => b.nombre + ' ' + rango(b)).join('; ') : '')).join('. ');
+const SI_ESTA_BIEN = 'Si las fechas están bien, tocá "Marcar revisado" en Revisar tramos; si no, "Corregir fechas"';
+const USAR_INICIO = 'En Revisar tramos se corrige con "Usar el inicio del contrato"';
 const contiene = (t, f) => Boolean(t.desde) && t.desde <= f && (!t.hasta || f <= t.hasta);
 // Se pisan más de un día: el auto se entrega el mismo día que se devuelve, y eso está bien.
 const sePisan = (a, b) => Boolean(a.desde && b.desde) && a.desde < (b.hasta || FIN) && b.desde < (a.hasta || FIN);
@@ -80,8 +85,8 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
     });
     por.forEach((e, f) => {
       const donde = e.campos.join(', ') + ': ' + ver(f), mas = e.plata ? Object.assign({ plata: true }, extra) : extra;
-      if (!fechaValida(f)) poner('fechas', 'alta', entidad, o, titulo, donde + (conFormato(f) ? ' no existe en el calendario' : ' no tiene el formato correcto: volvé a cargarla'), mas);
-      else if (e.dudas && fechaDudosa(f)) poner('fechas', 'baja', entidad, o, titulo, donde + ' es una fecha dudosa (hace más de 3 años o dentro de más de 15): revisá el año', mas);
+      if (!fechaValida(f)) poner('fechas', 'alta', entidad, o, titulo, donde + (conFormato(f) ? ' no existe en el calendario' : ' está mal escrita') + ': volvé a cargarla', mas);
+      else if (e.dudas && fechaDudosa(f)) poner('fechas', 'baja', entidad, o, titulo, donde + ' queda muy lejos de hoy (hace más de 3 años o dentro de más de 15): fijate si el año está bien', mas);
     });
   };
 
@@ -98,34 +103,34 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
       const motivos = t.motivos.filter(m => choca.length || !m.startsWith('se superpone'));
       const soloViejo = motivos.every(m => m === 'sin id' || m === 'viene del historial viejo');
       if (!motivos.length || (soloViejo && t.hasta)) {
-        if (completo) poner('tramos', 'baja', 'car', c, pat + ' · ' + t.nombre, 'Tramo ' + rango(t) + ': ' + t.motivos.join(', ') +
-          (t.superponeCon.length ? ' (' + t.superponeCon.map(b => b.nombre + ' ' + rango(b)).join('; ') + '). Si el auto cambió de manos ese mismo día, está bien' : ''), enTramos);
+        if (completo) poner('tramos', 'baja', 'car', c, pat + ' · ' + t.nombre, textoTramo(t, t.motivos, t.superponeCon) +
+          (t.superponeCon.length ? '. Si el auto cambió de manos ese mismo día, está bien' : '') + '. ' + SI_ESTA_BIEN, enTramos);
         return;
       }
       poner('tramos', soloViejo ? 'baja' : 'alta', 'car', c, pat + ' · ' + t.nombre,
-        'Tramo ' + rango(t) + ': ' + motivos.join(', ') + (choca.length ? ' (' + choca.map(b => b.nombre + ' ' + rango(b)).join('; ') + ')' : ''), enTramos);
+        textoTramo(t, motivos, choca) + '. ' + (soloViejo ? SI_ESTA_BIEN : 'En Revisar tramos podés arreglarlo con "Corregir fechas"'), enTramos);
     });
     if (r.inicioDistinto) {
       const x = r.inicioDistinto, h = H.find(z => !z.hasta && z.choferId === c.choferId);
       // En un traspaso el tramo empieza después que el contrato, y está bien.
       const traspaso = x.guardado > x.contrato && desdeReal(c, h) === x.guardado;
-      if (!traspaso) poner('tramos', 'media', 'car', c, pat + ' · ' + x.nombre, 'El tramo actual está guardado desde el ' + ver(x.guardado) + ' y el contrato empieza el ' + ver(x.contrato), enTramos);
-      else if (completo) poner('tramos', 'baja', 'car', c, pat + ' · ' + x.nombre, 'El tramo actual empieza el ' + ver(x.guardado) + ' y el contrato el ' + ver(x.contrato) + '. Si fue un traspaso, está bien', enTramos);
+      if (!traspaso) poner('tramos', 'media', 'car', c, pat + ' · ' + x.nombre, 'El historial dice que tiene el auto desde el ' + ver(x.guardado) + ', pero su contrato empezó el ' + ver(x.contrato) + '. ' + USAR_INICIO, enTramos);
+      else if (completo) poner('tramos', 'baja', 'car', c, pat + ' · ' + x.nombre, 'Tiene el auto desde el ' + ver(x.guardado) + ' y el contrato es del ' + ver(x.contrato) + '. Si siguió con el contrato de otro chofer, está bien. Si no: ' + USAR_INICIO, enTramos);
     }
     r.iniciosCerrados.forEach(x => poner('tramos', 'media', 'car', c, pat + ' · ' + x.nombre,
-      'El tramo cerrado está guardado ' + ver(x.guardado) + ' – ' + ver(x.hasta) + ' y su contrato empezó el ' + ver(x.contrato), enTramos));
+      'El historial dice que tuvo el auto del ' + ver(x.guardado) + ' al ' + ver(x.hasta) + ', pero su contrato empezó el ' + ver(x.contrato) + '. ' + USAR_INICIO, enTramos));
     r.cobros.forEach(x => cobrosDeTramos.set(x.pago.id, x));
 
     // Dos tramos del mismo chofer que se pisan (el chequeo de tramos solo compara choferes distintos).
     L.forEach((a, i) => L.slice(i + 1).forEach(b => {
-      if (a.choferId === b.choferId && sePisan(a, b)) poner('tramos', 'media', 'car', c, pat + ' · ' + nombre(a.choferId), 'Tiene dos tramos que se pisan: ' + rango(a) + ' y ' + rango(b), enAuto);
+      if (a.choferId === b.choferId && sePisan(a, b)) poner('tramos', 'media', 'car', c, pat + ' · ' + nombre(a.choferId), 'Figura dos veces con este auto en las mismas fechas: ' + rango(a) + ' y ' + rango(b) + '. Abrí el auto y fijate en su historial cuál está mal', enAuto);
     }));
     H.forEach(h => {
       const t = pat + ' · ' + nombre(h.choferId), fin = fechaValida(h.hasta) ? h.hasta : '';
-      if (!choferes.has(h.choferId)) poner('tramos', 'media', 'car', c, pat, 'El tramo ' + rango(h) + ' es de un chofer que ya no existe', enAuto);
-      if (!h.desde) poner('fechas', 'media', 'car', c, t, 'Un tramo no tiene fecha de inicio' + (h.hasta ? ' (termina el ' + ver(h.hasta) + ')' : ''), enFechas);
-      if (fin && fechaValida(h.desde) && fin < h.desde) poner('fechas', 'alta', 'car', c, t, 'El tramo termina antes de empezar: ' + rango(h), enFechas);
-      else if (fin && fechaValida(h.inicioContrato) && fin < h.inicioContrato) poner('fechas', 'media', 'car', c, t, 'El tramo termina el ' + ver(fin) + ', antes del inicio de su contrato (' + ver(h.inicioContrato) + ')', enFechas);
+      if (!choferes.has(h.choferId)) poner('tramos', 'media', 'car', c, pat, 'El historial dice que lo tuvo un chofer que ya no existe en la app (' + rango(h) + '). Abrí el auto y fijate en su historial de quién se trata', enAuto);
+      if (!h.desde) poner('fechas', 'media', 'car', c, t, 'En el historial falta la fecha en que recibió el auto' + (h.hasta ? ' (lo devolvió el ' + ver(h.hasta) + ')' : ''), enFechas);
+      if (fin && fechaValida(h.desde) && fin < h.desde) poner('fechas', 'alta', 'car', c, t, 'En el historial, su contrato termina antes de empezar: ' + rango(h) + '. Una de las dos fechas está mal', enFechas);
+      else if (fin && fechaValida(h.inicioContrato) && fin < h.inicioContrato) poner('fechas', 'media', 'car', c, t, 'En el historial devolvió el auto el ' + ver(fin) + ', antes de que empezara su contrato (' + ver(h.inicioContrato) + '). Una de las dos fechas está mal', enFechas);
     });
 
     // Un financiado puede haber empezado hace más de 3 años y seguir en curso.
@@ -135,7 +140,7 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
       .concat((c.tarifas || []).filter(Boolean).map(t => ['Tarifa desde', t.desde, false]))
       .concat(H.flatMap(h => {
         const de = ' (' + nombre(h.choferId) + ')';
-        return [['Inicio del tramo' + de, h.desde, !(enCurso && !h.hasta)], ['Fin del tramo' + de, h.hasta, true], ['Inicio de contrato del tramo' + de, h.inicioContrato, false]];
+        return [['Recibió el auto' + de, h.desde, !(enCurso && !h.hasta)], ['Devolvió el auto' + de, h.hasta, true], ['Inicio de su contrato' + de, h.inicioContrato, false]];
       }));
     mirarFechas('car', c, pat, delContrato.map(x => x.concat(true))
       .concat(VENC.map(([k, l]) => [l, c[k], !c.vendido]))
@@ -143,7 +148,7 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
     // Dos fechas del contrato que son la misma con el día y el mes cambiados.
     const fechas = [...new Map(delContrato.filter(x => fechaValida(x[1])).map(x => [x[1], x[0]]))];
     fechas.forEach(([f, campo], i) => fechas.slice(i + 1).forEach(([g, otro]) => {
-      if (fechaInvertida(f) === g) poner('fechas', 'media', 'car', c, pat, 'Posible día y mes al revés: ' + campo + ' ' + ver(f) + ' y ' + otro + ' ' + ver(g), enFechas);
+      if (fechaInvertida(f) === g) poner('fechas', 'media', 'car', c, pat, 'Posible día y mes al revés: ' + campo + ' ' + ver(f) + ' y ' + otro + ' ' + ver(g) + '. Fijate cuál es la correcta', enFechas);
     }));
 
     /* ---------- Pagos que no bajaron el saldo pasado a otras deudas ---------- */
@@ -151,13 +156,13 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
     r.sinImputar.forEach(x => {
       yaAvisados.add(x.pago.id);
       poner('cierre', x.duda ? 'media' : 'alta', 'payment', x.pago, pat + ' · ' + x.nombre, textoSinImputar(x.pago, x.plan) +
-        (x.duda ? '. Se cargó el mismo día del cierre: puede que ya estuviera descontado' : ''), { carId: c.id, driverId: x.pago.choferId, corrige: 'tramos' });
+        (x.duda ? '. Se cargó el mismo día del cierre: antes fijate que no estuviera ya descontado' : '') + '. En Revisar tramos se descuenta con "Imputarlo a ese saldo"', { carId: c.id, driverId: x.pago.choferId, corrige: 'tramos' });
     });
     tramosCerrados(c).forEach(t => {
       const x = pagoFueraDelSaldo(c, t, { driver: choferes.get(t.choferId), payments, hoy });
       if (!x || yaAvisados.has(x.pago.id)) return;
       poner('cierre', 'media', 'payment', x.pago, pat + ' · ' + nombre(t.choferId), textoSinImputar(x.pago, x.plan) +
-        '. Por las cuentas del cierre, parece que un pago de este monto no estaba descontado: confirmalo antes de corregir', { carId: c.id, driverId: t.choferId });
+        '. La app lo dedujo de las cuentas del cierre: confirmalo antes de corregir la deuda en la ficha del chofer', { carId: c.id, driverId: t.choferId });
     });
   });
 
@@ -169,23 +174,23 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
     const fichas = { carId: p.carId, driverId: p.choferId };
     const avisar = (tipo, gravedad, texto, extra) => poner(tipo, gravedad, 'payment', p, titulo, 'Cobro ' + (f ? 'del ' + ver(f) : 'sin fecha') + ' por ' + monto + ': ' + texto, Object.assign({}, fichas, extra));
 
-    if (!f) avisar('fechas', 'alta', 'falta la fecha');
-    else if (futura(f)) avisar('fechas', 'media', 'la fecha es posterior a hoy');
+    if (!f) avisar('fechas', 'alta', 'falta la fecha. Cargala con "Editar", en Cobros');
+    else if (futura(f)) avisar('fechas', 'media', 'la fecha es posterior a hoy. Si está mal, cambiala con "Editar", en Cobros');
     else mirarFechas('payment', p, titulo, [['Cobro de ' + monto, f, false]], fichas);
 
-    if (p.carId && !c) { avisar('pagos', 'alta', 'es de un auto que ya no existe'); return; }
-    if (alquiler && !p.carId) { avisar('pagos', 'media', 'es de alquiler y no tiene auto'); return; }
-    if (alquiler && !p.choferId) { avisar('pagos', 'media', 'es de alquiler y no tiene chofer'); return; }
-    if (p.choferId && !choferes.has(p.choferId)) { avisar('pagos', 'alta', 'es de un chofer que ya no existe'); return; }
+    if (p.carId && !c) { avisar('pagos', 'alta', 'es de un auto que ya no existe en la app'); return; }
+    if (alquiler && !p.carId) { avisar('pagos', 'media', 'es de alquiler y no dice de qué auto es'); return; }
+    if (alquiler && !p.choferId) { avisar('pagos', 'media', 'es de alquiler y no tiene chofer: falta saber quién lo pagó'); return; }
+    if (p.choferId && !choferes.has(p.choferId)) { avisar('pagos', 'alta', 'es de un chofer que ya no existe en la app'); return; }
     if (!c) return;
     const L = tramosDe.get(c.id), atado = p.asignacionId ? L.find(a => a.id === p.asignacionId) : null;
     if (p.asignacionId && !atado) {
       const otro = cars.find(x => tramosDe.get(x.id).some(a => a.id === p.asignacionId));
-      avisar('pagos', 'alta', otro ? 'está atado a un tramo de otro auto (' + (otro.patente || 'Auto') + ')' : 'está atado a un tramo que ya no existe'); return;
+      avisar('pagos', 'alta', otro ? 'está anotado en un contrato de otro auto (' + (otro.patente || 'Auto') + ')' : 'está anotado en un contrato que ya no está en el historial del auto'); return;
     }
     if (!valida) return; // con la fecha mal no se puede saber en qué tramo cae
     const x = cobrosDeTramos.get(p.id);
-    if (x) { avisar('pagos', 'alta', x.motivo, { corrige: 'tramos' }); return; }
+    if (x) { avisar('pagos', 'alta', x.motivo + (x.tramoPropuesto ? '. En Revisar tramos podés pasarlo al contrato de quien pagó' : '. Fijate si el chofer y la fecha del cobro están bien'), { corrige: 'tramos' }); return; }
     if (!alquiler || futura(f)) return;
     const propios = L.filter(a => a.choferId === p.choferId && a.desde);
     if (!atado && propios.some(a => contiene(a, f))) return;
@@ -193,11 +198,11 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
     const antes = fechaValida(inicio) && f < inicio ? days(parse(f), parse(inicio)) : 0;
     if (atado && antes <= DIAS_MUY_ANTES) return;
     const alReves = fechaInvertida(f);
-    const pista = (alReves && alReves <= hoy && propios.some(a => contiene(a, alReves)) ? '. Con el día y el mes al revés (' + ver(alReves) + ') caería en su tramo' : '') +
-      (fechaDudosa(f) ? '. Es una fecha dudosa: revisá el año' : '');
-    if (antes > DIAS_MUY_ANTES) avisar('fechas', 'media', 'es ' + antes + ' días anterior al inicio de su tramo (' + ver(inicio) + ')' + pista);
-    else if (antes) avisar('pagos', 'baja', 'es ' + antes + (antes === 1 ? ' día' : ' días') + ' anterior al inicio de su tramo (' + ver(inicio) + ')' + pista);
-    else avisar('pagos', 'media', (propios.length ? 'no cae en ningún tramo de su chofer en este auto (' + propios.map(rango).join('; ') + ')' : 'su chofer no tiene ningún tramo en este auto') + pista);
+    const pista = (alReves && alReves <= hoy && propios.some(a => contiene(a, alReves)) ? '. Con el día y el mes al revés (' + ver(alReves) + ') sí tenía el auto' : '') +
+      (fechaDudosa(f) ? '. Queda muy lejos de hoy: fijate si el año está bien' : '');
+    if (antes > DIAS_MUY_ANTES) avisar('fechas', 'media', 'es de ' + antes + ' días antes de que recibiera el auto (' + ver(inicio) + ')' + pista);
+    else if (antes) avisar('pagos', 'baja', 'es de ' + antes + (antes === 1 ? ' día' : ' días') + ' antes de que recibiera el auto (' + ver(inicio) + '). Si pagó por adelantado, está bien' + pista);
+    else avisar('pagos', 'media', (propios.length ? 'ese día su chofer no tenía este auto (lo tuvo ' + propios.map(rango).join('; ') + ')' : 'su chofer nunca figuró con este auto') + pista);
   });
 
   /* ---------- Depósitos ---------- */
@@ -212,17 +217,21 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
   porTramo.forEach(({ a, movimientos }) => {
     const c = autos.get(a.carId), e = numerosDeposito(a.depositoAcordado, movimientos, a.estado === 'cerrada'), { acordado, pagado } = e;
     if (!c || c.vendido || (pagado >= 0 && pagado <= acordado)) return;
-    const nota = pagado < 0 ? (e.cerrado ? '' : ' (salió más de lo que se cobró)') : acordado ? '' : ' (hay pagos y no hay monto acordado)';
+    // Sin el monto acordado no se sabe si pagó de más: se pide el dato (al contrato abierto ya lo dice textoEstadoDeposito).
+    const nota = pagado < 0 ? (e.cerrado ? '' : '. Salió más plata de la que se cobró: revisá los movimientos en la ficha del chofer')
+      : !acordado ? (e.cerrado ? '. Falta cargar el depósito acordado' : '') + '. Sin ese dato no se puede saber si pagó lo que correspondía'
+        : '. Hay más plata guardada que los ' + money(acordado) + ' acordados: fijate si el acordado está bien o si sobra un movimiento';
     poner('depositos', 'media', 'car', c, (c.patente || 'Auto') + ' · ' + nombre(a.choferId), 'Contrato ' + rango(a) + ': ' + textoEstadoDeposito(e) + nota, { carId: c.id, driverId: a.choferId });
   });
   // cars: [] para que no calcule también el estado de cada tramo (ya está arriba).
   revisarDepositos({ cars: [], depositos, drivers }).movimientos.forEach(x => {
     const m = x.movimiento;
-    poner('depositos', x.tramoPropuesto ? 'baja' : 'media', 'deposito', m, x.nombre, 'Movimiento ' + (m.fecha ? 'del ' + ver(m.fecha) : 'sin fecha') + ' por ' + money(m.monto) + (x.asignado ? ': ' : ', sin asignar a un contrato: ') + x.motivo, { carId: m.carId, driverId: m.driverId, corrige: 'depositos' });
+    poner('depositos', x.tramoPropuesto ? 'baja' : 'media', 'deposito', m, x.nombre, (+m.monto < 0 ? 'Salida de depósito ' : 'Depósito ') + (m.fecha ? 'del ' + ver(m.fecha) : 'sin fecha') + ' por ' + money(m.monto) + (x.asignado ? ': ' : ', sin asignar a un contrato: ') + x.motivo +
+      (x.tramoPropuesto ? '. En Revisar depósitos lo confirmás' : '. En Revisar depósitos podés asignarlo o dejarlo sin asignar'), { carId: m.carId, driverId: m.driverId, corrige: 'depositos' });
   });
   depositos.forEach(m => {
     const t = choferes.has(m.driverId) ? nombre(m.driverId) : 'Depósito', fichas = { carId: m.carId, driverId: m.driverId }, mov = 'Movimiento de depósito de ' + money(m.monto);
-    if (!choferes.has(m.driverId)) poner('depositos', 'media', 'deposito', m, t, mov + (m.driverId ? ' de un chofer que ya no existe' : ' sin chofer'), fichas);
+    if (!choferes.has(m.driverId)) poner('depositos', 'media', 'deposito', m, t, mov + (m.driverId ? ' de un chofer que ya no existe en la app' : ' sin chofer') + ': fijate de quién es esa plata', fichas);
     if (futura(m.fecha)) poner('fechas', 'media', 'deposito', m, t, mov + ' con fecha posterior a hoy: ' + ver(m.fecha), fichas);
     else mirarFechas('deposito', m, t, [[mov, m.fecha, true]], fichas);
   });
@@ -261,10 +270,10 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
   });
   const alquilados = new Map();
   cars.filter(c => c.choferId && !c.vendido).forEach(c => {
-    if (!choferes.has(c.choferId)) poner('contratos', 'alta', 'car', c, c.patente || 'Auto', 'Tiene asignado un chofer que ya no existe', { carId: c.id });
+    if (!choferes.has(c.choferId)) poner('contratos', 'alta', 'car', c, c.patente || 'Auto', 'Tiene asignado un chofer que ya no existe en la app. Elegí quién lo tiene ahora', { carId: c.id });
     else if (c.tipo === 'alquiler' && !c.esReemplazoTemporalDe) alquilados.set(c.choferId, (alquilados.get(c.choferId) || []).concat([c.patente || 'Auto']));
   });
-  alquilados.forEach((L, id) => { if (L.length > 1) poner('contratos', 'media', 'driver', { id }, nombre(id), 'Figura con ' + L.length + ' autos alquilados a la vez: ' + L.join(', '), { driverId: id }); });
+  alquilados.forEach((L, id) => { if (L.length > 1) poner('contratos', 'media', 'driver', { id }, nombre(id), 'Figura con ' + L.length + ' autos alquilados a la vez: ' + L.join(', ') + '. Si ya devolvió alguno, falta cerrar ese contrato', { driverId: id }); });
 
   /* ---------- Seguro y patente: meses sin estimado ni recibo ---------- */
   if (gastos) {
@@ -285,7 +294,7 @@ export function revisarDatos({ cars = [], drivers = [], payments = [], depositos
         poner('gastos', +mensual || tiene.size ? 'media' : 'baja', 'car', c, pat, nombreCat + ': ' + (faltan.length === 1 ? 'falta ' : 'faltan ' + faltan.length + ' meses: ') + enTandas(faltan).map(textoMeses).join(', ') +
           ' (se mira desde ' + (compra ? 'la compra' : 'el primer movimiento') + ', ' + ver(inicio) + ')' + (tiene.size || +mensual ? '' : '. Nunca se cargó ninguno: si no lo pagás vos, no hace falta'), enAuto);
       });
-      if (repetidos.has(c.id)) poner('gastos', 'baja', 'car', c, pat, 'Tiene más de un estimado automático del mismo mes: ' + repetidos.get(c.id).join(', ') + '. Suma uno solo', enAuto);
+      if (repetidos.has(c.id)) poner('gastos', 'baja', 'car', c, pat, 'Tiene más de un estimado automático del mismo mes: ' + repetidos.get(c.id).join(', ') + '. En las cuentas suma uno solo: no hace falta que hagas nada', enAuto);
     });
   }
 
@@ -306,7 +315,7 @@ function enTandas(meses) {
   return out;
 }
 
-const textoSinImputar =(p, plan) => 'Pago del ' + ver(p.fecha) + ' por ' + money(p.monto) + ': no bajó el saldo de alquiler pasado a otras deudas (' + money(plan.pendiente) + '); debería quedar en ' + money(plan.pendiente - plan.aplica);
+const textoSinImputar = (p, plan) => 'El pago del ' + ver(p.fecha) + ' por ' + money(p.monto) + ' es de un contrato ya cerrado y no se descontó de lo que quedó debiendo (' + money(plan.pendiente) + '). Debería quedar en ' + money(plan.pendiente - plan.aplica);
 
 /* Cierres viejos con un pago cargado a mano: no quedó anotado qué cobros ya estaban descontados, así que
    pagosSinImputar no lo puede saber. Se rehace la cuenta del cierre: si el saldo que se pasó es mayor que

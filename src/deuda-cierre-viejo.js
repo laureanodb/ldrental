@@ -29,8 +29,8 @@ export function deudaDeTramo(c, t, { payments, driver }) {
   if (!driver) return falta('el chofer ya no está cargado');
   if (!t.desde) return falta('falta la fecha de inicio');
   if (t.hasta < t.desde) return falta('la fecha de fin es anterior a la de inicio');
-  if (h.revisar) return falta('las fechas del tramo están marcadas para revisar: corregilas primero');
-  if (h.inicioContrato && (c.historialChoferes || []).some(o => o && o !== h && o.choferId !== h.choferId && o.inicioContrato === h.inicioContrato)) return falta('en ese contrato hubo un traspaso y la deuda es de más de un chofer');
+  if (h.revisar) return falta('las fechas están marcadas para revisar: corregilas primero');
+  if (h.inicioContrato && (c.historialChoferes || []).some(o => o && o !== h && o.choferId !== h.choferId && o.inicioContrato === h.inicioContrato)) return falta('ese contrato pasó de un chofer a otro y la deuda es de más de uno');
   const base = { id: c.id, tipo: 'alquiler', choferId: t.choferId, inicio: t.desde, tarifas: h.tarifas || [], tarifasInicio: t.desde, historialChoferes: [] };
   const L = tarifasContrato(base);
   if (!L.length) return falta('faltan las tarifas del contrato');

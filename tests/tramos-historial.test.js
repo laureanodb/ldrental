@@ -78,7 +78,7 @@ describe('tramos del historial viejo', () => {
     expect(r.tramos.map(t => t.choferId)).toEqual(['rodman']);
     expect(r.inicioDistinto).toMatchObject({ guardado: '2026-12-19', contrato: '2026-10-21' });
     expect(r.cobros).toHaveLength(1);
-    expect(r.cobros[0].motivo).toContain('cae en el tramo de Rodman');
+    expect(r.cobros[0].motivo).toContain('ese día el auto lo tenía Rodman');
     expect(r.cobros[0].tramoPropuesto.id).toBe('tA');
     // Reasignar el cobro y usar el inicio del contrato; las dos cosas se pueden deshacer.
     const p2 = reasignarCobro(S.payments[0], 'tA', { usuario: 'admin@x' });

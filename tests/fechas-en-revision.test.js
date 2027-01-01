@@ -36,9 +36,9 @@ afterEach(() => { vi.useRealTimers(); setSb(null); S.user = null; });
 describe('fechas en día/mes/año', () => {
   it('Revisar tramos: el motivo del cobro que cae en el tramo de otro', () => {
     const motivo = () => revisarAuto(S.cars[0], { payments: S.payments, drivers: S.drivers, hoy: HOY }).cobros[0].motivo;
-    expect(motivo()).toBe('cae en el tramo de Beto Prueba (30/10/2026 a 19/12/2026)');
+    expect(motivo()).toBe('ese día el auto lo tenía Beto Prueba (30/10/2026 a 19/12/2026)');
     S.cars[0].historialChoferes[0].hasta = null; tocarDatos();
-    expect(motivo()).toBe('cae en el tramo de Beto Prueba (30/10/2026 a hoy)');
+    expect(motivo()).toBe('ese día el auto lo tenía Beto Prueba (30/10/2026 a hoy)');
   });
 
   it('las pantallas Revisar datos, Revisar tramos y Revisar depósitos', () => {
@@ -52,7 +52,7 @@ describe('fechas en día/mes/año', () => {
   it('una fecha mal guardada se muestra sin nombrar el formato interno', () => {
     S.payments[0].fecha = '09/12/2026'; tocarDatos();
     const t = revisarDatos({ cars: S.cars, drivers: S.drivers, payments: S.payments, hoy: HOY }).map(x => x.detalle).join('\n');
-    expect(t).toContain('"09/12/2026" no tiene el formato correcto');
+    expect(t).toContain('"09/12/2026" está mal escrita');
     expect(t).not.toContain('AAAA-MM-DD');
   });
 
