@@ -6,7 +6,7 @@ import { esc, fdate, iso, today } from '../utils.js';
 import { derivadoDeVarias } from '../memo.js';
 import { isAdmin, puedeRevisarDatos, puedeVer } from '../roles.js';
 import { paraCorregir, NIVELES, nombreTema } from '../para-corregir.js';
-import { avisosNuevos, contarAvisos, guardarRevision, leerRevision, revisadoHoy } from '../revision-diaria.js';
+import { avisosNuevos, cambiosDesdeRevision, contarAvisos, guardarRevision, leerRevision, nuevosDesde, revisadoHoy } from '../revision-diaria.js';
 import { enPractica } from '../practica.js';
 import { tarjetaCargaGuiada } from './carga-guiada-ui.js';
 import { GRAVEDAD, PANTALLAS, MAXIMO, NOTAS, datosParaRevisar, abrirAviso } from './aviso-datos.js';
@@ -42,12 +42,20 @@ export function cancelarRevisionDiaria() { clearTimeout(espera); espera = null; 
 const cambian = n => (n ? n + (n === 1 ? ' cambia' : ' cambian') : 'ninguno cambia') + ' las cuentas de plata';
 const nNuevos = n => n + (n === 1 ? ' aviso nuevo' : ' avisos nuevos');
 function tarjetaRevision(L, r, nuevos) {
-  const c = r.cuentas, ahora = contarAvisos(L), desde = ' desde la revisión del ' + fdate(r.anterior);
-  const novedad = !r.anterior ? 'Es la primera revisión en este celular: desde la próxima se marcan los avisos nuevos.'
-    : nuevos.size ? nNuevos(nuevos.size) + desde + (nuevos.size === 1 ? ' (dice "Nuevo")' : ' (dicen "Nuevo")') : 'No hay avisos nuevos' + desde;
-  return '<div class="card small" id="pc_revision" style="margin-bottom:8px"><b>' + (r.fecha === iso(today()) ? 'Revisión de hoy' : 'Última revisión (' + fdate(r.fecha) + ')') + ': ' + c.corregir + ' para corregir, ' + cambian(c.plata) + '</b>' +
-    (c.fichas ? '<div class="muted">Aparte, ' + c.fichas + (c.fichas === 1 ? ' ficha incompleta' : ' fichas incompletas') + '</div>' : '') +
-    (ahora.corregir !== c.corregir || ahora.plata !== c.plata ? '<div>Ahora: ' + ahora.corregir + ' para corregir, ' + cambian(ahora.plata) + '</div>' : '') +
+  const c = r.cuentas, ahora = contarAvisos(L), desde = ' desde la revisión del ' + fdate(nuevosDesde(r)), deHoy = r.fecha === iso(today());
+  const novedad = nuevos.size ? nNuevos(nuevos.size) + desde + (nuevos.size === 1 ? ' (dice "Nuevo")' : ' (dicen "Nuevo")')
+    : !r.anterior ? 'Es la primera revisión en este celular: desde la próxima se marcan los avisos nuevos.' : 'No hay avisos nuevos' + desde;
+  const { sumados, yaNoEstan } = cambiosDesdeRevision(L, r), cual = deHoy ? 'la revisión de hoy' : 'la última revisión';
+  const cambios = [
+    sumados ? 'Después de ' + cual + (sumados === 1 ? ' se sumó 1' : ' se sumaron ' + sumados) + ', porque cambió algún dato o porque la app empezó a revisar algo más.' : '',
+    yaNoEstan ? yaNoEstan + ' de los que había en ' + cual + (yaNoEstan === 1 ? ' ya no está.' : ' ya no están.') : '',
+  ].filter(Boolean).join(' ');
+  const revision = (deHoy ? 'Revisión de hoy' : 'Última revisión (' + fdate(r.fecha) + ')') + ': ' + c.corregir + ' para corregir, ' + cambian(c.plata);
+  const distinto = ahora.corregir !== c.corregir || ahora.plata !== c.plata;
+  // Si cambió desde la revisión, primero va lo de ahora: es el mismo número que se ve en Más y en Inicio.
+  return '<div class="card small" id="pc_revision" style="margin-bottom:8px"><b>' + (distinto ? 'Ahora: ' + ahora.corregir + ' para corregir, ' + cambian(ahora.plata) : revision) + '</b>' +
+    (distinto ? '<div>' + revision + '</div>' : '') + (cambios ? '<div>' + cambios + '</div>' : '') +
+    (ahora.fichas ? '<div class="muted">Aparte, ' + ahora.fichas + (ahora.fichas === 1 ? ' ficha incompleta' : ' fichas incompletas') + '</div>' : '') +
     '<div class="muted">' + novedad + '</div></div>';
 }
 
@@ -115,5 +123,5 @@ export function resumenParaCorregir() {
   const revisado = revision ? (revision.fecha === iso(today()) ? 'revisado hoy' : 'última revisión: ' + fdate(revision.fecha)) : '';
   return { n, titulo: n + (n === 1 ? ' dato para corregir' : ' datos para corregir'),
     afecta: plata ? plata + (plata === 1 ? ' afecta' : ' afectan') + ' la plata' : 'Ninguno afecta la plata', revisado,
-    nuevos: nuevos ? nNuevos(nuevos) + ' desde el ' + fdate(revision.anterior) : '' };
+    nuevos: nuevos ? nNuevos(nuevos) + ' desde el ' + fdate(nuevosDesde(revision)) : '' };
 }

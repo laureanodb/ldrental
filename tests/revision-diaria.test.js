@@ -155,6 +155,35 @@ describe('qué muestra', () => {
     expect(k('gastos', 'Seguro: falta octubre')).toEqual(k('gastos', 'Seguro: faltan 2 meses: octubre'));
     expect(k('gastos', 'Seguro: falta octubre')).not.toEqual(k('gastos', 'Patente: falta octubre'));
   });
+  // Lo que pasó el 31/12: la revisión del día corrió con la versión anterior y después la app sumó los temas GNC y licencia.
+  it('un tema que la app empezó a revisar después de la revisión del día cuenta como nuevo, sin reescribir lo guardado', () => {
+    dia(30); revisionDiaria(); dia(31); revisionDiaria();
+    const r = leerRevision(), total = r.cuentas.corregir, eraLicencia = k => k.startsWith('licencia|');
+    expect(r.claves.some(eraLicencia)).toBe(true);
+    const guardado = JSON.stringify({ ...r, claves: r.claves.filter(k => !eraLicencia(k)), cuentas: { ...r.cuentas, corregir: total - 1, revisar: r.cuentas.revisar - 1 } });
+    localStorage.setItem(CLAVE_REVISION, guardado);
+    const t = tarjeta();
+    expect(t).toContain('Ahora: ' + total + ' para corregir'); expect(t).toContain('Revisión de hoy: ' + (total - 1) + ' para corregir');
+    expect(t).toContain('Después de la revisión de hoy se sumó 1, porque cambió algún dato o porque la app empezó a revisar algo más.');
+    expect(t).toContain('1 aviso nuevo desde la revisión del 30/12/2026'); expect(t).not.toContain('No hay avisos nuevos');
+    expect(marcados()).toEqual(['Ana Prueba']); expect(resumenParaCorregir()).toMatchObject({ n: total, nuevos: '1 aviso nuevo desde el 30/12/2026' });
+    expect(localStorage.getItem(CLAVE_REVISION)).toBe(guardado);
+    // Al otro día sigue siendo nuevo, ahora contra la revisión del 31; al siguiente, ya no.
+    vi.setSystemTime(new Date(2027, 0, 1, 12)); revisionDiaria();
+    expect(tarjeta()).toContain('1 aviso nuevo desde la revisión del 31/12/2026'); expect(tarjeta()).not.toContain('Ahora: ');
+    vi.setSystemTime(new Date(2027, 0, 2, 12)); revisionDiaria();
+    expect(tarjeta()).toContain('No hay avisos nuevos desde la revisión del 01/01/2027');
+  });
+  it('lo que aparece y lo que se corrige después de la revisión se cuenta aparte, y los números cierran', () => {
+    S.payments.push({ ...cobroHuerfano }); tocarDatos(); revisionDiaria();
+    const antesN = leerRevision().cuentas.corregir;
+    S.payments = [{ ...cobroHuerfano, id: 'p2' }, { ...cobroHuerfano, id: 'p3' }]; tocarDatos();
+    const t = tarjeta();
+    expect(t).toContain('Ahora: ' + (antesN + 1) + ' para corregir'); expect(t).toContain('se sumaron 2,');
+    expect(t).toContain('1 de los que había en la revisión de hoy ya no está.');
+    // Hubo una sola revisión: son nuevos desde esa.
+    expect(t).toContain('2 avisos nuevos desde la revisión del 23/12/2026'); expect(t).not.toContain('primera revisión');
+  });
   it('si hoy todavía no corrió, dice de qué día es', () => {
     revisionDiaria(); dia(24);
     expect(tarjeta()).toContain('Última revisión (23/12/2026)'); expect(tarjeta()).not.toContain('Revisión de hoy');
