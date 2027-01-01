@@ -3,8 +3,11 @@ const KEY = 'flota-modoconsulta-hasta';
 import { S } from './state.js';
 // Usuario con rol "Solo lectura": la app se comporta como en modo solo consulta, siempre.
 export const rolSoloLectura = () => Boolean(S.profilesEnabled && S.profile && S.profile.rol === 'lectura');
+// Instalación vieja, sin la tabla profiles (lo confirmó la base, no un error cualquiera): ahí no hay roles y todos administran.
+export const rolesSinInstalar = () => !S.profilesEnabled && S.perfilEstado === 'sin-tabla';
 // Está acá, y no en roles.js (que la vuelve a exportar), para que los ajustes la usen sin depender de las pantallas.
-export const isAdmin = () => !S.profilesEnabled || Boolean(S.profile && S.profile.rol === 'admin' && S.profile.activo);
+// Si el rol todavía no se leyó, o falló la lectura, nadie es administrador.
+export const isAdmin = () => rolesSinInstalar() || Boolean(S.profile && S.profile.rol === 'admin' && S.profile.activo);
 export function modoConsultaActivo() {
   if (rolSoloLectura()) return true;
   try {

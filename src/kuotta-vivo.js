@@ -12,7 +12,7 @@ const DURA = 2 * 60000, ESPERA_TRAS_FALLA = 60000;
 export const SIN_DATOS_KUOTTA = 'Sin datos de Kuotta todavía';
 
 /* ---------- La consulta ---------- */
-// Pide el perfil cargado: isAdmin() da verdadero mientras todavía no se sabe el rol, y ahí no hay que llamar.
+// Pide el perfil leído: en una instalación sin roles isAdmin() da verdadero, pero el servidor no contesta sin un perfil.
 export const puedeVerKuottaVivo = () => Boolean(S.user && S.profile && S.profile.activo && ['admin', 'supervisor'].includes(S.profile.rol) && !enPractica());
 
 // Lo último que se supo, de un solo usuario: si entra otro, se empieza de cero.

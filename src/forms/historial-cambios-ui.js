@@ -8,12 +8,14 @@ import { esc, money, moneyUSD } from '../utils.js';
 import { DOCS_LEGALES } from '../constants.js';
 import { openModal } from '../modal.js';
 import { de } from '../memo.js';
+import { rolesSinInstalar } from '../consulta.js';
 import { isAdmin } from '../roles.js';
 import { leerHistorial, leerSinDetalle, ultimoErrorHistorial } from '../historial-cambios.js';
 
-// Administrador y operador (rol "empleado"). Sin perfiles configurados, la app trata a todos como admin.
+// Administrador y operador (rol "empleado"). En una instalación sin la tabla de roles, todos.
+// Si no se pudo leer el rol, nadie.
 export function puedeVerHistorialCambios() {
-  if (!S.profilesEnabled) return true;
+  if (rolesSinInstalar()) return true;
   return Boolean(S.profile && S.profile.activo !== false && ['admin', 'empleado'].includes(S.profile.rol));
 }
 const llamada = (tabla, id, titulo) => "historialCambiosView('" + tabla + "','" + esc(String(id)).replace(/'/g, '') + "','" + esc(String(titulo || '')).replace(/'/g, '') + "')";

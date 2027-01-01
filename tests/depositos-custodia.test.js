@@ -108,14 +108,16 @@ describe('el total', () => {
     poner({ depositos: DATOS().depositos.concat(mov('d8', 'beto', 30, { fecha: '2025-01-01' })) }); pantalla();
     expect(texto(document.getElementById('dep_comparacion'))).toContain('La diferencia, $ 30, es de depósitos que no dicen de qué auto son');
   });
-  it('si no coincide con Reportes, dice por qué y las diferencias cierran', () => {
+  it('un saldo negativo no resta, un huérfano no suma, y se dice por qué', () => {
     poner({ depositos: DATOS().depositos.concat(mov('n1', 'beto', -60, { carId: 'a1', asignacionId: 't0', tipo: 'devolucion' }), mov('h1', 'borrado', 25)) }); pantalla();
     const P = panelDepositos();
-    expect(P.total.custodia).toBe(485);
-    expect(totalDepositosFlota() + P.negativos.reduce((t, x) => t + x.saldo, 0) + P.sinFicha).toBe(485);
+    expect(P.total.custodia).toBe(520); expect(totalDepositosFlota()).toBe(520);
+    expect(P.total.recibido - P.total.descontado - P.total.devuelto + P.total.deMas).toBe(520);
+    // Nada se pierde: con los negativos y los huérfanos da la suma de todos los movimientos.
+    expect(P.total.custodia + P.total.negativos.reduce((t, x) => t + x.saldo, 0) + P.huerfanos.custodia).toBe(485);
     const t = texto(document.getElementById('dep_comparacion'));
-    expect(t).not.toContain('Coincide');
-    ['Beto Prueba: salió más de lo que se cobró', '-$ 60', 'ya no están en la lista'].forEach(x => expect(t).toContain(x));
+    ['Coincide con Reportes, Inicio y Patrimonio', 'Beto Prueba: salió más de lo que se cobró', '-$ 60'].forEach(x => expect(t).toContain(x));
+    expect(texto(document.getElementById('dep_total'))).toContain('Salió de más: no resta$ 60En custodia$ 520Además hay $ 25 de depósitos de un chofer que ya no está en la app (ver Para corregir).');
     expect(texto(caja('contrato|a1|t0'))).toContain('se devolvió de más $ 60, para revisar');
   });
   it('la semana adelantada va aparte y no suma', () => {

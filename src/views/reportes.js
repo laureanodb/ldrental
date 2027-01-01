@@ -1,8 +1,9 @@
 import { S, ui } from '../state.js';
 import { conExplicacion } from '../explicacion.js';
 import { esc, money, moneyUSD, today, fdate, iso } from '../utils.js';
-import { plate, rentabilidadAuto, driverPagadoPorMoneda, autosSinRoiEnDolares, driverName, activeCars, isContract, calc, cobradoDelMes, cobradoDelMesUSD, diasEnTaller, gastoMantenimientoAuto, costoTotalAuto, gastosPorCategoria, rankingMultasChoferes, resumenAnual, siniestrosDeAuto, rankingSiniestrosChoferes, comparativaChoferes, comparativaAutos, gastosSinAuto,rankingMensualChoferes, rankingRoiAutos, porcentajePerdidaGanancia, saludChoferes, alertasTendencia, proyeccionRentabilidadTendencia, rentabilidadPorChofer, mapaCalorGastos, planRenovacionFlota, badge, tendenciaNps, flujoCajaSemanal, flujoCajaSemanalUSD, utilizacionFlota, mejorPeorMesAuto, indiceSaludFlota, segmentoMasRentable, gastosFijosMensuales, gastosFijosFlotaMensual, totalDepositosFlota, totalSemanaAdelantadaFlota, flujoCajaReal, rankingGastoRepuestosPorAuto, multasSinAtribuir, autosEnLaCalle } from '../calc.js';
+import { plate, rentabilidadAuto, driverPagadoPorMoneda, autosSinRoiEnDolares, driverName, activeCars, isContract, calc, cobradoDelMes, cobradoDelMesUSD, diasEnTaller, gastoMantenimientoAuto, costoTotalAuto, gastosPorCategoria, rankingMultasChoferes, resumenAnual, siniestrosDeAuto, rankingSiniestrosChoferes, comparativaChoferes, comparativaAutos, gastosSinAuto,rankingMensualChoferes, rankingRoiAutos, porcentajePerdidaGanancia, saludChoferes, alertasTendencia, proyeccionRentabilidadTendencia, rentabilidadPorChofer, mapaCalorGastos, planRenovacionFlota, badge, tendenciaNps, flujoCajaSemanal, flujoCajaSemanalUSD, utilizacionFlota, mejorPeorMesAuto, indiceSaludFlota, segmentoMasRentable, gastosFijosMensuales, gastosFijosFlotaMensual, depositosEnCustodia,totalSemanaAdelantadaFlota, flujoCajaReal, rankingGastoRepuestosPorAuto, multasSinAtribuir, autosEnLaCalle } from '../calc.js';
 import { canVerFinanzas } from '../roles.js';
+import { notaHuerfanos } from '../depositos-ui.js';
 import { GASTO_CATS, CANALES_PROSPECTO, MOTIVOS_REEMPLAZO } from '../constants.js';
 import { saldoAutoseguro } from '../autoseguro.js';
 import { settings, saveSettings, featureOculta } from '../settings.js';
@@ -132,14 +133,15 @@ function seccionGastoRepuestos() {
 }
 function seccionPasivosChofer() {
   if (!canVerFinanzas()) return '';
-  const deposito = totalDepositosFlota();
+  const { custodia: deposito, huerfanos } = depositosEnCustodia();
   const adelanto = totalSemanaAdelantadaFlota();
-  if (!deposito && !adelanto) return '';
+  if (!deposito && !adelanto && !huerfanos.custodia) return '';
   const max = Math.max(deposito, adelanto, 1);
   return conExplicacion('<h2>Depósitos y semana adelantada</h2>', 'Los depósitos son plata de los choferes que la empresa guarda (también de los inactivos con saldo): se deben, no son un ingreso.') +
   '<div class="card">' +
   '<div class="row between small"><span class="muted">Depósitos de garantía (pasivo)</span><b>' + money(deposito) + '</b></div>' +
   '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 10px"><div style="height:100%;width:' + Math.round(deposito / max * 100) + '%;background:var(--teal)"></div></div>' +
+  (huerfanos.custodia ? '<div class="small muted" id="rep_huerfanos" style="margin-bottom:10px">' + notaHuerfanos(huerfanos) + '</div>' : '') +
   '<div class="row between small"><span class="muted">Semana adelantada disponible</span><b>' + money(adelanto) + '</b></div>' +
   '<div style="height:6px;background:var(--accent-track);border-radius:3px;overflow:hidden;margin:4px 0 0"><div style="height:100%;width:' + Math.round(adelanto / max * 100) + '%;background:var(--ok)"></div></div>' +
   '<button class="btn sec sm block" style="margin-top:12px" onclick="goMas(\'depositos\')">Ver los depósitos contrato por contrato</button></div>';

@@ -5,7 +5,7 @@ import { elegirVistaInicio } from './inicio-vista.js';
 import { ui } from './state.js';
 import { init } from './session.js';
 import { go, render, renderList } from './nav.js';
-import { doLogin, logout } from './session.js';
+import { doLogin, logout, reintentarPerfil } from './session.js';
 import { activarBiometria, desactivarBiometria, loginConBiometria } from './biometric.js';
 import { renderSeguroDocs, subirDocSeguro, completarSeguroConIA, leerCotizacionSeguro, agregarCotizacionSeguro, quitarCotizacionSeguro, elegirCotizacionSeguro, ayudaSeguroPaga, corregirSeguroForm, guardarCorreccionSeguro, valorSemanalForm, guardarValorSemanal, volverDeValorSemanal, actualizarTarifaForm, guardarTarifa, quitarTarifa, carForm, onTipo, autoCuota, saveCar, delCar, toggleVendido, sugerirAjusteInflacion, sacarDeTaller, marcarEnTaller, setTabAuto, venderAutoForm, confirmarVenta, cronogramaCuotasForm, accesorioForm, saveAccesorio, delAccesorio, qrAutoForm, toggleFavoritoAuto, simularAumentoForm, calcularSimulacionAumento , editarFichaAuto, eliminarAutoForm } from './forms/car.js';
 import { agregarCostoExtra, quitarCostoExtra } from './forms/costos-extra.js';
@@ -137,7 +137,7 @@ Object.assign(window, { cargaGuiadaForm, previsualizarCarga, guardarCargaGuiada,
   onFrecuencia, onRegistrarPagos, cargoFinanciadoForm, calcCargoFinanciado, guardarCargoFinanciado, borrarCargoFinanciado, rankingFinanciacionesView,
   mensajesProgramadosView, guardarMensajeProgramado, borrarMensajeProgramado, enviarMensajeProgramado, marcarMensajeEnviado, cerrarMensajeProgramado, marcarLinkEnviado, marcarAgradecido,
   ui, go, verPestanaReportes, render, renderList, sincronizarAhora: flushQueue,
-  doLogin, logout, activarBiometria, desactivarBiometria, loginConBiometria,
+  doLogin, logout, reintentarPerfil, activarBiometria, desactivarBiometria, loginConBiometria,
   valorSemanalForm, guardarValorSemanal, volverDeValorSemanal, actualizarTarifaForm, guardarTarifa, quitarTarifa,
   avisarLicencia, completarDato, cerrarCompletarDato, guardarDatoFaltante, subirPapelFaltante, agregarCostoExtra, quitarCostoExtra,
   carForm, onTipo, autoCuota, saveCar, delCar, toggleVendido, sugerirAjusteInflacion, sacarDeTaller, setTabAuto, venderAutoForm, confirmarVenta, cronogramaCuotasForm, accesorioForm, saveAccesorio, delAccesorio, qrAutoForm, toggleFavoritoAuto, simularAumentoForm, calcularSimulacionAumento,

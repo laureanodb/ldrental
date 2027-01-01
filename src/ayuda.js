@@ -5,7 +5,7 @@ import { esc } from './utils.js';
 import { openModal } from './modal.js';
 
 const PESTANAS = {
-  panel: 'El resumen del día: cuánto te deben, quién está atrasado, qué vence pronto y qué conviene hacer hoy. Tocá cualquier tarjeta para ir al detalle.',
+  panel: 'El resumen del día: cuánto te deben, quién está atrasado, qué vence pronto y qué conviene hacer hoy. "Cobrado" del mes se compara con los mismos días del mes anterior. "Esta semana" va de lunes a domingo: si empezó el mes anterior, incluye cobros de ese mes. En "Cobranza por auto" (en la compu), "Semana pagada" es solo por esta semana; "Debe de antes" es lo que quedó de las anteriores. Tocá cualquier tarjeta para ir al detalle.',
   autos: 'Todos los autos de la flota. Tocá uno para ver su ficha: chofer, contrato, deuda, papeles, seguro, mantenimiento, daños y actas. Arriba filtrás por estado (alquilado, financiado, disponible, en taller, con deuda) y con Exportar bajás lo que ves en Excel o CSV. "Cumplimiento 3/5" aparece solo si falta algo: pasá el mouse para ver qué.',
   choferes: 'Los choferes activos, los dados de baja y los postulantes. Arriba filtrás por estado (con deuda, en riesgo, al día, sin auto, papeles incompletos, inactivos, prospectos) y con Exportar bajás la lista. Cada chofer muestra solo su etiqueta más importante; las demás se ven al pasar el mouse por "+N más" o en su ficha. Desde la ficha mandás su link del portal, ves su cuenta corriente y lo liquidás.',
   cobros: 'Lo que pagó cada chofer en la semana. "Registrar cobro" anota un pago; si te equivocás, lo podés editar (nota, fecha, monto, método y concepto) o borrar desde la lista, y queda registrado quién lo hizo. Lo hacen el administrador y, solo con los cobros de los últimos días, el supervisor. Si el cobro está atado a otra cosa (depósito, multas, factura, contrato cerrado o cobro repartido), puede que el monto o el concepto no se cambien: ahí mismo te dice por qué.',
@@ -17,7 +17,7 @@ const PESTANAS = {
   'mas/stock': 'Pañol: repuestos, insumos y herramientas. Cada uso descuenta del stock y avisa cuando hay que comprar.',
   'mas/reportes': 'Cinco pestañas: Plata (lo que entra, lo que sale y lo que se espera), Autos, Choferes, Gastos y Mes (comparar meses, años o fechas).',
   'mas/resultadomes': 'Mes por mes: lo que entró, lo que salió en gastos de los autos, los gastos generales aparte y lo que quedó. Tocá un número para ver los cobros y gastos que lo forman. Es solo para mirar.',
-  'mas/depositos': 'La plata de los choferes que tenés guardada, contrato por contrato: lo acordado, lo cobrado, lo que se aplicó a deudas o daños, lo que se devolvió y lo que queda. Tocá un número para ver los movimientos. Es solo para mirar.',
+  'mas/depositos': 'La plata de los choferes que tenés guardada, contrato por contrato: lo acordado, lo cobrado, lo que se aplicó a deudas o daños, lo que se devolvió y lo que queda. El total es el mismo de Inicio, Reportes y Patrimonio. Los depósitos de un chofer que ya no está en la app, o sin chofer, van aparte y no suman. Tocá un número para ver los movimientos. Es solo para mirar.',
   'mas/ajustes': 'Datos de la empresa (nombre, logo, CUIT, teléfono), datos de pago, dólar y preferencias de la app. Cambiá lo que quieras y tocá "Guardar cambios" en la barra de abajo: guarda todo junto. Si te vas sin guardar, la app te pregunta.',
   'mas/backup': 'Descargá una copia de todo y guardala en un lugar seguro. Para restaurar, primero probá la copia: te dice qué cambiaría sin tocar nada.',
 };
@@ -46,7 +46,7 @@ const VENTANAS = [
   ['Gasto', 'Gasto de un auto o general. Si tenés la factura, sacale una foto: la app lee el monto y el proveedor.'],
   ['Restaurar copia', 'Antes de restaurar, tocá "Probar la copia": te dice qué se agregaría y qué se reemplazaría, sin cambiar nada.'],
   ['Portal del chofer', 'Cómo ve el chofer su portal: color, horario de atención, términos de uso y cuánto duran los links.'],
-  ['Usuarios', 'Quién usa la app y con qué permisos. Administrador: todo. Supervisor: casi todo, sin administración. Empleado: carga y consulta, sin borrar ni ver finanzas.'],
+  ['Usuarios', 'Quién usa la app y con qué permisos. Administrador: todo. Supervisor: casi todo, sin administración. Empleado: carga y consulta, sin borrar ni ver finanzas. Si la app no puede leer tu rol, te avisa arriba y no muestra las opciones de administración hasta que lo pueda leer (tocá Reintentar).'],
   ['Auditoría', 'Todo lo que se guardó o borró, quién y cuándo. Sirve para encontrar errores de carga.'],
   ['Errores de la app', 'Si algo falló en el celular de alguien, aparece acá con el detalle técnico. Pasáselo a quien mantiene la app. Para enterarte en el momento, un administrador puede encender "Avisarme cuando algo falla" en Más → Ajustes; les llega a los administradores con las notificaciones push activadas. Lo que le falla a un usuario que no es administrador queda acá, sin aviso.'],
   ['Cargas del bot que fallaron', 'Lo que alguien le mandó al bot de WhatsApp y no se pudo procesar: quién, qué mandó y qué error dio. Cargalo a mano si hace falta y marcalo como resuelto. Marcarlo no carga ni cambia ningún dato.'],

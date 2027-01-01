@@ -135,6 +135,14 @@ cada uno (`id`, `name`, `cat`, `type`, `size`, `fecha`); el archivo está en Sto
 **Permisos (RLS):** cualquier usuario activo lee y escribe; borrar, solo administrador o
 supervisor (`can_delete()`); auditoría y errores, solo el administrador los lee.
 
+**Rol en la app:** `loadOwnProfile` (`src/roles.js`) lee el perfil y anota en `S.perfilEstado` cómo salió: `cargando`, `ok`,
+`error` o `sin-tabla`. Falla cerrado: mientras carga o si hay un error, nadie es administrador ni supervisor y la app se
+comporta como para un operador, sin "Revisar datos" ni historial de cambios. Con `error`, o si el usuario no tiene fila en
+`profiles`, `nav.js` muestra un aviso con "Reintentar" (`reintentarPerfil`, en `session.js`); con `error` también se reintenta
+al volver internet. Solo `sin-tabla` (instalación vieja, sin roles) deja a todos como administradores, y pide el código exacto
+de la base: `PGRST205`, o `42P01` que nombre a `profiles`. Para dar un permiso usar `isAdmin()` y las demás funciones de
+`roles.js`, nunca `!S.profilesEnabled`. Esto es lo que muestra la interfaz: los permisos que valen son los de la base.
+
 **Guardado con versión:** `save()` actualiza solo si `updated_at` no cambió desde que se
 leyó. Si cambió, trae lo del servidor, junta los campos (`combinar`) y, si los dos tocaron
 el mismo campo, pregunta cuál dejar. Las funciones del servidor también tienen que cambiar `updated_at` en cada guardado: el
@@ -190,7 +198,12 @@ empresa con el chofer; pasa a ser ingreso recién cuando se aplica a una deuda: 
 (negativo, con `paymentId`) más un cobro con `metodo: 'deposito'`, que no es plata nueva (no va a la caja ni al
 cruce con el banco). Los dos se borran juntos (`src/deposito-aplicado.js`). Lo que se devuelve es un movimiento
 `devolucion`. `src/depositos-contrato.js` reparte esos movimientos por contrato; `panelDepositos` arma con eso la pantalla
-"Depósitos en custodia" (`src/views/depositos.js`) y la diferencia con el total de Reportes.
+"Depósitos en custodia" (`src/views/depositos.js`).
+
+**Total de depósitos en custodia:** la única cuenta es `depositosEnCustodia` (`src/calc.js`), para Inicio, Reportes, Patrimonio y la
+pantalla Depósitos en custodia. Suma el saldo de cada chofer de la lista, también los inactivos; un saldo negativo cuenta como 0. Los
+movimientos huérfanos (sin chofer, o de uno que ya no está en la app) no entran en el total: van en `huerfanos` y se avisan aparte con
+`notaHuerfanos` (`src/depositos-ui.js`). El detalle del total lista `enCustodia`, los movimientos que suman justo ese número.
 
 **Cierre de contrato:** hay una sola lógica, `supabase/functions/_shared/cierre-contrato.js` (app y bot). Cierra
 el tramo con su `saldoFinal`, pasa el alquiler adeudado a `cargosOtros` del chofer que se va (id fijo
@@ -252,6 +265,13 @@ La foto del mes (`settings.patrimonioHistorial`) lleva además `kuotta` (pesos q
 autos); las viejas no los tienen y no se completan. No se guarda mientras se consulta Kuotta ni si hay saldos en dólares y ninguna
 cotización; sin respuesta de Kuotta no pisa una del mismo mes que tenía datos en vivo.
 
+**Patrimonio incompleto y meses no comparables:** `patrimonio().incompleto` es verdadero si hay autos sin valor ni costo, financiados
+"Sin dato", o dólares sin cotización. La pantalla lo marca y lista qué falta, con el acceso para cargarlo. La foto del mes guarda
+`sinValor` (siempre, aunque sea 0), `sinDolar`, `sinDato` y `faltan` (los id de los autos que no suman). `porQueNoSeCompara`
+(`src/forms/patrimonio.js`) muestra la variación solo si a las dos fotos les falta lo mismo. Una foto sin `sinValor` es vieja: no se sabe si
+estaba completa, no se completa y no se compara con una nueva; entre dos viejas se muestra la variación, salvo que cambie `sinDato` o
+empiece a contarse `kuotta`.
+
 **Kuotta en vivo:** `src/kuotta-vivo.js` pide a la función `kuotta-autos` lo que informa Kuotta y lo muestra arriba de lo cargado a
 mano, cruzado por patente (`supabase/functions/_shared/kuotta-vivo.js`). Solo administrador y supervisor. No se guarda, no pisa el
 campo `kuotta` y entra en una sola cuenta, el saldo de Patrimonio; una patente puede venir en dos monedas y nunca se mezclan. Se ve en la ficha del auto
@@ -297,6 +317,12 @@ forma. La función que calcula el número devuelve también lo que sumó (`movim
 cobrado sale de `cobrosDelMesEnDosMonedas`, atrasado de `deudaDeChoferes`, ocupación de `ocupacionFlota` (`src/calc.js`), gastos y
 resultado de `resultadoPorMes`, y depósitos de `panelDepositos`. Lo del mes va al dólar de cada día; atrasado y depósitos son saldos
 de hoy y van con `alDolarDeHoy`. Los demás roles ven las tarjetas de siempre.
+
+**Comparaciones en Inicio:** `comparacionCobrado` (`src/calc.js`) compara lo cobrado en lo que va del mes con los mismos días del mes
+anterior, solo en pesos. Sin cobros en alguno de los dos tramos no hay porcentaje. `notaSemanaCruzada` (`src/forms/meta-semanal.js`)
+avisa cuando la semana empezó el mes anterior. En "Cobranza por auto", `estadoSemana` separa "Semana pagada" de "Debe de antes": es la
+deuda de `calc` menos lo que venció esta semana y falta pagar. Es solo para mostrar, no cambia la deuda. Las otras deudas del chofer
+(`otrasDeudasChofer`) van aparte, como en la tabla Flota.
 
 **Los cinco números clave:** otra vista de Inicio para los mismos usuarios, que reemplaza a los seis si la eligen. La elección es de cada
 usuario en cada dispositivo (`localStorage`, `ld-inicio-vista:<usuario>`; por defecto, los seis). Las cuentas están en `src/cinco-numeros.js`:

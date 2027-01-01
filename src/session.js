@@ -6,6 +6,7 @@ import { COLS } from './constants.js';
 import { load, flushQueue, aplicarCambios, asignarColeccion } from './data.js';
 import { readCachedCollections } from './offline.js';
 import { render } from './nav.js';
+import { toast } from './modal.js';
 import { makeStorage } from './storage.js';
 import { loadOwnProfile } from './roles.js';
 import { iniciarAlertasSupervisor, detenerAlertasSupervisor } from './admin-alertas.js';
@@ -59,8 +60,29 @@ export async function logout() {
 }
 const PRIORITY_COLS = ['cars', 'drivers', 'payments'];
 let vigilandoVuelta = false;
+let todoCargado = false; // se leyeron todas las tablas: recién ahí se puede hacer la revisión del día
+// "Reintentar" del aviso de rol sin verificar. Si ahora se pudo leer, hace también lo que al abrir se salteó por no saber
+// el rol. `solo`: lo pidió la app (al volver internet), sin avisar si vuelve a fallar.
+let reintentando = null;
+export function reintentarPerfil(solo) {
+  if (!reintentando) reintentando = volverALeerPerfil(solo).finally(() => { reintentando = null; });
+  return reintentando;
+}
+async function volverALeerPerfil(solo) {
+  await loadOwnProfile();
+  if (!S.user) return;
+  render();
+  if (S.perfilEstado === 'error' || (S.perfilEstado === 'ok' && !S.profile)) {
+    if (!solo) toast('Todavía no pudimos verificar tu rol. Fijate si tenés conexión y probá de nuevo en un rato.', 'error');
+    return;
+  }
+  iniciarAlertasSupervisor();
+  cargarSensibles().then(hay => { if (hay) render(); });
+  if (todoCargado) programarRevisionDiaria(render);
+}
 export async function start() {
-  S.ready = false;
+  S.ready = false; todoCargado = false;
+  S.profile = null; S.profilesEnabled = false; S.perfilEstado = 'cargando'; // nunca el rol de quien entró antes
   render();
   const cache = await readCachedCollections(COLS);
   COLS.forEach(c => { if (cache[c]) asignarColeccion(c, cache[c]); });
@@ -68,7 +90,7 @@ export async function start() {
   if (PRIORITY_COLS.every(c => S[c].length)) S.ready = true;
   render();
   await flushQueue();
-  const [, ...cargadas] = await Promise.all([loadOwnProfile(), ...PRIORITY_COLS.map(load)]);
+  const [, ...cargadas] = await Promise.all([loadOwnProfile().then(render), ...PRIORITY_COLS.map(load)]);
   S.ready = true; render();
   aplicarRutaInicial();
   checkChangelog();
@@ -82,7 +104,11 @@ export async function start() {
   if (!vigilandoVuelta) {
     vigilandoVuelta = true;
     alRecibirAjustes(render);
-    window.addEventListener('online', () => { if (S.user) sincronizarAjustes(); });
+    window.addEventListener('online', () => {
+      if (!S.user) return;
+      sincronizarAjustes();
+      if (S.perfilEstado === 'error') reintentarPerfil(true);
+    });
     // Al volver a la app: ajustes nuevos (cierres de sesión, meses cerrados) y cambios para revisar.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible' || !S.user) return;
@@ -97,7 +123,7 @@ export async function start() {
   Promise.all(resto.map(load)).then(r => {
     render();
     // La revisión del día va al final, con todo cargado: si una tabla no se pudo leer, saldrían avisos falsos.
-    const completo = cargadas.concat(r).every(Boolean);
+    const completo = todoCargado = cargadas.concat(r).every(Boolean);
     generarGastosRecurrentes().finally(() => { if (completo) programarRevisionDiaria(render); });
     suscribirEnVivo();
   });
@@ -144,7 +170,7 @@ function vigilarVuelta() {
 export function stop() {
   if (S.chan) { try { sb.removeChannel(S.chan); } catch (e) {} S.chan = null; }
   detenerAlertasSupervisor(); cancelarRevisionDiaria();
-  COLS.forEach(c => S[c] = []); S.pendientes = { gastos: [], mantenimientos: [] }; S.ready = false; S.profile = null; S.profilesEnabled = false;
+  COLS.forEach(c => S[c] = []); S.pendientes = { gastos: [], mantenimientos: [] }; S.ready = false; S.profile = null; S.profilesEnabled = false; S.perfilEstado = 'cargando'; todoCargado = false;
 }
 
 export async function init() {

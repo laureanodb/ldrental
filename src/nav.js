@@ -20,7 +20,7 @@ import { modoConsultaActivo, modoConsultaHasta, rolSoloLectura } from './consult
 import { nuevaPasada } from './memo.js';
 import { guardarFiltros } from './preferencias.js';
 import { enPractica } from './practica.js';
-import { puedeVer, nombreRol } from './roles.js';
+import { puedeVer, etiquetaRol } from './roles.js';
 import { programarRecorrido } from './recorrido.js';
 import { anotarPantalla } from './rutas.js';
 import { pestanaValida, urgentesVenc } from './vencimientos.js';
@@ -49,7 +49,7 @@ export function renderNav() {
   const cab = '<div class="nav-x nav-marca">' + (settings.companyLogo ? '<img src="' + settings.companyLogo + '" alt="" style="height:28px;max-width:40px;object-fit:contain">' : '<span class="logo-ld">LD</span>') + '<span>' + nombre + '</span></div>' +
     '<button class="nav-x nav-buscar" onclick="searchView()"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><span>Buscar…</span></button>';
   const pie = '<div class="nav-x nav-pie"><button class="' + (ui.tab === 'mas' && ui.masView === 'ajustes' ? 'on' : '') + '" onclick="goMas(\'ajustes\')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="nl">Ajustes</span></button>' +
-    (usuario ? '<div class="nav-usuario tap" onclick="goMas(\'\')" title="Más → Cuenta"><span class="avatar chico">' + esc(usuario.slice(0, 2).toUpperCase()) + '</span><span class="nu-t"><span>' + esc(usuario) + '</span><span class="muted">' + esc(nombreRol((S.profile || {}).rol || 'admin')) + '</span></span></div>' : '') + '</div>';
+    (usuario ? '<div class="nav-usuario tap" onclick="goMas(\'\')" title="Más → Cuenta"><span class="avatar chico">' + esc(usuario.slice(0, 2).toUpperCase()) + '</span><span class="nu-t"><span>' + esc(usuario) + '</span><span class="muted">' + esc(etiquetaRol()) + '</span></span></div>' : '') + '</div>';
   const antes = items.filter(x => !['venc', 'multas', 'mas'].includes(x[0])), control = items.filter(x => ['venc', 'multas'].includes(x[0])), resto = items.filter(x => x[0] === 'mas');
   $('#nav').innerHTML = cab + antes.map(boton).join('') + '<div class="nav-x nav-grupo">Control</div>' + control.map(boton).join('') + '<div class="nav-x nav-sep"></div>' + resto.map(boton).join('') + pie;
 }
@@ -77,6 +77,15 @@ function consultaBar() {
   const txt = hasta ? new Date(hasta).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
   if (rolSoloLectura()) return '<div class="offlinebar row between"><span>Tu usuario es de solo lectura: podés ver, no cambiar</span></div>';
   return '<div class="offlinebar row between"><span>Modo solo consulta activado' + (txt ? ' hasta ' + txt : '') + '</span></div>';
+}
+// No se pudo confirmar el rol: se explica por qué faltan opciones y se ofrece volver a probar.
+function rolBar() {
+  const sinRol = S.perfilEstado === 'ok' && !S.profile;
+  if (S.perfilEstado !== 'error' && !sinRol) return '';
+  return '<div class="offlinebar row between" id="rolBar" role="status"><span>' + (sinRol
+    ? 'Tu usuario no tiene un rol asignado. Por seguridad no mostramos las opciones de administración: pedile a un administrador que lo revise.'
+    : 'No pudimos verificar tu rol. Por seguridad no mostramos las opciones de administración.') +
+  '</span><button class="btn sec sm" onclick="reintentarPerfil()">Reintentar</button></div>';
 }
 function syncDot() {
   const n = queueLength();
@@ -148,7 +157,7 @@ export function render() {
   if (ui.tab === 'cobros' && !puedeVer('cobros')) ui.tab = 'panel';
   const aj = capturarAjustes();
   const v = { panel: viewPanel, autos: viewAutos, choferes: viewChoferes, cobros: viewCobros, venc: viewVenc, mas: viewMas }[ui.tab]();
-  app.innerHTML = practicaBar() + offlineBar() + consultaBar() + topBar() + v;
+  app.innerHTML = practicaBar() + offlineBar() + rolBar() + consultaBar() + topBar() + v;
   renderList();
   restaurarAjustes(aj);
   programarRecorrido();

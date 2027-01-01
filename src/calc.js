@@ -7,6 +7,7 @@ import { desdeImpago } from '../supabase/functions/_shared/recordatorio.js';
 import { desdeReal, tramoContiene } from './tramos.js';
 import { erroresDeTexto } from './textos.js';
 import { S } from './state.js';
+import { isAdmin } from './consulta.js';
 import { VENC, TIPOS, MANTENIMIENTO_ITEMS, COLS } from './constants.js';
 import { days, parse, today, iso, esc, fdate, money, moneyUSD, num1 } from './utils.js';
 import { settings } from './settings.js';
@@ -474,10 +475,27 @@ export function saludDeDatos() {
   });
   return items;
 }
-// Lo que la empresa debe en depósitos: también a los choferes inactivos. Un saldo negativo no resta de lo de los demás.
-export function totalDepositosFlota() {
-  return S.drivers.reduce((a, d) => a + aFavorDeposito(saldoDeposito(d.id)), 0);
+/* Depósitos en custodia: la única cuenta del total (Inicio, Reportes, Patrimonio y la pantalla Depósitos en custodia).
+   `custodia` es lo que la empresa les debe a los choferes de la lista, también a los inactivos. Se mira chofer por chofer: un
+   saldo negativo cuenta como 0 y no resta de lo de los demás (`negativos`; `deMas` es cuánto suman, en positivo).
+   Los movimientos sin chofer, o de uno que ya no está en la app, no entran: van en `huerfanos`, con la misma cuenta.
+   `movimientos` son todos los del grupo; `enCustodia`, los que suman exactamente `custodia`. */
+export function depositosEnCustodia() {
+  const conFicha = new Set((S.drivers || []).map(d => d.id)), porChofer = new Map();
+  (S.depositos || []).filter(esMovimientoDeposito).forEach(m => {
+    const k = m.driverId || '';
+    if (porChofer.has(k)) porChofer.get(k).push(m); else porChofer.set(k, [m]);
+  });
+  const filas = [...porChofer].map(([driverId, movimientos]) => ({ driverId, movimientos, saldo: desgloseDeposito(movimientos).custodia }));
+  const cent = n => Math.round(n * 100) / 100;
+  const grupo = L => {
+    const movimientos = L.flatMap(x => x.movimientos), negativos = L.filter(x => x.saldo < 0);
+    return { ...desgloseDeposito(movimientos), custodia: cent(L.reduce((a, x) => a + aFavorDeposito(x.saldo), 0)), deMas: cent(negativos.reduce((a, x) => a - x.saldo, 0)),
+      movimientos, enCustodia: L.filter(x => x.saldo >= 0).flatMap(x => x.movimientos), negativos, conSaldo: L.filter(x => x.saldo > 0).map(x => x.driverId) };
+  };
+  return { ...grupo(filas.filter(x => conFicha.has(x.driverId))), huerfanos: grupo(filas.filter(x => !conFicha.has(x.driverId))) };
 }
+export const totalDepositosFlota = () => depositosEnCustodia().custodia;
 export function totalSemanaAdelantadaFlota() {
   return activeDrivers().reduce((a, d) => a + semanaAdelantadaDisponible(d.id), 0);
 }
@@ -760,8 +778,7 @@ function _alerts() {
   S.recordatorios.filter(r => !r.hecho && r.fecha).forEach(r => {
     const s = vs(r.fecha); if (!s) return;
     const mia = r.asignadoA ? r.asignadoA.toLowerCase() === yoEmail : !r.creadoPor || r.creadoPor.toLowerCase() === yoEmail;
-    const esAdmin = !S.profilesEnabled || Boolean(S.profile && S.profile.rol === 'admin');
-    if (!mia && !(esAdmin && s.d < 0)) return;
+    if (!mia && !(isAdmin() && s.d < 0)) return;
     const key = 'recordatorio:' + r.id; if (isSnoozed(key)) return;
     out.push(Object.assign({ who: r.texto, sub: mia ? 'Tarea' : 'Tarea de ' + String(r.asignadoA || r.creadoPor || '').split('@')[0] + ' atrasada', kind: 'recordatorio', id: r.id, key }, s));
   });
@@ -1463,6 +1480,18 @@ export function cobradoDelMes(offsetMeses) {
 }
 export function cobradoDelMesUSD(offsetMeses) {
   return cobrosDelMes(offsetMeses).usd;
+}
+/* Lo cobrado en lo que va del mes contra los mismos días del mes anterior (el 1/1, contra el 1/12), en pesos. Si el mes anterior fue
+   más corto, llega hasta su último día. `pct` es null si en alguno de los dos tramos no hubo cobros en pesos: un 100% ahí no dice nada. */
+export function comparacionCobrado() {
+  const t = today(), a = t.getFullYear(), m = t.getMonth(), dia = Math.min(t.getDate(), new Date(a, m, 0).getDate()), fin = new Date(a, m - 1, dia);
+  const tramo = (offset, hasta) => sumarPorMoneda(pagosDelMes(offset).filter(p => p.fecha <= hasta));
+  const actual = tramo(0, iso(t)), anterior = tramo(1, iso(fin)), pesos = actual.usd || anterior.usd ? ' en pesos' : '';
+  const periodo = (dia === 1 ? 'el ' : 'del 1 al ') + fin.toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+  const pct = actual.ars > 0 && anterior.ars > 0 ? Math.round((actual.ars - anterior.ars) / anterior.ars * 100) : null;
+  const texto = pct != null ? 'Contra lo cobrado' + pesos + ' ' + periodo + ': ' + money(anterior.ars)
+    : 'Todavía no hay con qué comparar: ' + (actual.ars > 0 ? 'no hubo cobros' + pesos + ' ' + periodo : 'este mes no hay cobros' + pesos);
+  return { pct, actual: actual.ars, anterior: anterior.ars, periodo, texto };
 }
 export function cobradoDelMesPorMetodo(offsetMeses) {
   const out = {};
