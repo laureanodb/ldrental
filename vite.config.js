@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
+import { randomUUID } from 'node:crypto';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // Fecha y hora (de Argentina) en que se armó esta versión, para mostrarla en la app.
+const BUILD_ID = randomUUID();
 const VERSION = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 
 export default defineConfig({
@@ -16,6 +18,17 @@ export default defineConfig({
     },
   },
   plugins: [
+    {
+      // Identifica la versión publicada para no mostrar números de una copia anterior guardada.
+      name: 'version-app',
+      apply: 'build',
+      transformIndexHtml() {
+        return [{ tag: 'meta', attrs: { name: 'ld-version', content: BUILD_ID }, injectTo: 'head' }];
+      },
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version-app.json', source: JSON.stringify({ version: BUILD_ID }) });
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
