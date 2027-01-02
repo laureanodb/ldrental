@@ -15,7 +15,7 @@ const RUTA_A_TAB = Object.fromEntries(Object.entries(TAB_A_RUTA).map(([k, v]) =>
 const MAS_A_RUTA = { stock: 'panol', saluddatos: 'salud-de-los-datos', paracorregir: 'para-corregir', backup: 'copia-de-seguridad', segurosflota: 'seguros-de-la-flota', depositos: 'depositos-en-custodia', resultadomes: 'resultado-por-mes' };
 const RUTA_A_MAS = Object.fromEntries(Object.entries(MAS_A_RUTA).map(([k, v]) => [v, k]));
 // Secciones que se muestran dentro de Más (no son ventanas).
-const VISTAS_MAS = ['mantenimiento', 'reportes', 'multas', 'siniestros', 'stock', 'tablero', 'ajustes', 'backup', 'saluddatos', 'paracorregir', 'google', 'cruce', 'segurosflota', 'depositos', 'resultadomes'];
+export const VISTAS_MAS = ['mantenimiento', 'reportes', 'multas', 'siniestros', 'stock', 'tablero', 'ajustes', 'backup', 'saluddatos', 'paracorregir', 'google', 'cruce', 'segurosflota', 'depositos', 'resultadomes'];
 const slugPatente = p => String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 let aplicando = false;      // mientras se aplica una dirección (Atrás/Adelante o al abrir), no se escribe otra

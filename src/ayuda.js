@@ -3,6 +3,8 @@
 import { ui } from './state.js';
 import { esc } from './utils.js';
 import { openModal } from './modal.js';
+import { VISTAS_MAS } from './rutas.js';
+import { canVerFinanzas } from './roles.js';
 
 const PESTANAS = {
   panel: 'El resumen del día: cuánto te deben, quién está atrasado, qué vence pronto y qué conviene hacer hoy. "Cobrado" del mes se compara con los mismos días del mes anterior. "Esta semana" va de lunes a domingo: si empezó el mes anterior, incluye cobros de ese mes. En "Cobranza por auto" (en la compu), "Semana pagada" es solo por esta semana; "Debe de antes" es lo que quedó de las anteriores. Tocá cualquier tarjeta para ir al detalle.',
@@ -20,6 +22,12 @@ const PESTANAS = {
   'mas/depositos': 'La plata de los choferes que tenés guardada, contrato por contrato: lo acordado, lo cobrado, lo que se aplicó a deudas o daños, lo que se devolvió y lo que queda. El total es el mismo de Inicio, Reportes y Patrimonio. Los depósitos de un chofer que ya no está en la app, o sin chofer, van aparte y no suman. Tocá un número para ver los movimientos. Es solo para mirar.',
   'mas/ajustes': 'Datos de la empresa (nombre, logo, CUIT, teléfono), datos de pago, dólar y preferencias de la app. Cambiá lo que quieras y tocá "Guardar cambios" en la barra de abajo: guarda todo junto. Si te vas sin guardar, la app te pregunta.',
   'mas/backup': 'Descargá una copia de todo y guardala en un lugar seguro. Para restaurar, primero probá la copia: te dice qué cambiaría sin tocar nada.',
+  'mas/paracorregir': 'Acá ves los datos que faltan o no coinciden entre sí, agrupados por tema. Primero están los que cambian las cuentas de plata; después, los que tenés que revisar o confirmar, y al final, los datos que faltan completar. Tocá el nombre de un grupo para abrirlo o cerrarlo. Esta pantalla no cambia nada: usá los botones de cada aviso para abrir el auto, el chofer o la pantalla donde se corrige. Cuando lo arreglás, el aviso desaparece. La etiqueta "Nuevo" marca los avisos que aparecieron desde la revisión anterior.',
+  'mas/tablero': 'Cómo le fue a cada auto en los últimos 7 días: lo que cobraste, los gastos y lo que quedó. Arriba ves la ganancia neta; los autos financiados se muestran aparte. Podés ordenar por ganancia (primero los que menos dejan), por lo cobrado o por la deuda. Tocá un auto para abrir su ficha o Cobrar si debe plata.',
+  'mas/saluddatos': 'Los datos de autos y choferes que faltan o no coinciden, por ejemplo un auto cuyo estado no coincide con su chofer, o un seguro sin fecha de vencimiento. Tocá un aviso para abrir la ficha y completarlo. Si la app encuentra un posible error de escritura en los datos de un auto, no cambia nada hasta que toques Corregir. Los vencimientos están en su propia sección.',
+  'mas/google': 'Conectá tu cuenta de Google para pasar los vencimientos a Google Calendar, exportar los cobros y las multas a Google Sheets o guardar una copia de seguridad en Google Drive. Arriba ves si la cuenta está conectada.',
+  'mas/cruce': 'Compará la plata que entró a Mercado Pago o al banco con los cobros registrados en la app. Elegí el archivo del resumen (Excel, CSV o PDF) y de dónde vino la plata. La app te muestra qué cobros coinciden, qué plata entró y falta registrar, y qué cobros registrados no aparecen en el resumen. Los movimientos del archivo no quedan guardados: se olvidan al cerrar la sesión.',
+  'mas/segurosflota': 'El seguro de todos los autos en una sola lista: aseguradora, número de póliza, vencimiento y si cubre el uso en aplicaciones. Primero aparecen los vencidos, después los que no tienen fecha y los que vencen en los próximos 30 días. Usá los filtros para ver solo algunos, y tocá un auto para cargar o actualizar su seguro.',
 };
 
 // Por título de la ventana (empieza con…). El primero que coincide gana.
@@ -92,7 +100,12 @@ export const GLOSARIO = [
 ];
 
 export function textoAyudaPantalla() {
-  return PESTANAS[ui.tab === 'mas' && ui.masView ? 'mas/' + ui.masView : ui.tab] || PESTANAS[ui.tab] || '';
+  if (ui.tab === 'mas' && ui.masView && VISTAS_MAS.includes(ui.masView)) {
+    // Sin permiso para ver esa pantalla, se muestra el menú de Más.
+    if (['cruce', 'depositos', 'resultadomes'].includes(ui.masView) && !canVerFinanzas()) return PESTANAS.mas;
+    return PESTANAS['mas/' + ui.masView] || '';
+  }
+  return PESTANAS[ui.tab === 'mas' ? 'mas' : ui.tab] || '';
 }
 export function ayudaPantalla() {
   const t = textoAyudaPantalla();
