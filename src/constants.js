@@ -8,6 +8,8 @@ export const COLS = ['cars', 'drivers', 'payments', 'gastos', 'proveedores', 'sa
 
 export const CHANGELOG = [
   { v: '2027-01-15', items: [
+    'Ayuda: el botón "?" de Para corregir, Tablero semanal, Salud de los datos, Google, Cruce con Mercado Pago / banco y Seguros de la flota ahora explica cada una de esas pantallas, en lugar del menú de Más.',
+    'Inicio: al abrir, espera a tener la versión nueva de la app y todos los datos. Mientras tanto muestra que está cargando, para no mostrar números viejos.',
     'Arreglos chicos: en Inicio, Ocupación dice cuántos autos están parados ("1 auto parado") y los estados van en plural ("11 alquilados", "1 vencido"). En Reportes, el flujo de caja muestra los montos y las fechas de cada semana. La agenda semanal suma los vencimientos de papeles, también los atrasados. En Tareas, "Todo el equipo" dice "El equipo no tiene tareas pendientes". En Ajustes, la hora del resumen se ve como "08:00" y las preferencias dicen "En este dispositivo".',
     'Portal del chofer: las fotos, los comprobantes, los documentos y la firma del contrato que manda el chofer ya no se pierden si en ese momento tenías abierta la ficha del auto o del chofer y la guardabas.',
     'Una misma transferencia ya no entra dos veces sin que te enteres: si el número de operación (leído del comprobante o escrito en la nota, por ejemplo "Op. 123456") ya está cargado, la app te muestra el cobro que ya está y te pregunta antes de guardar. Vale para Registrar cobro, el comprobante del portal y Cobro repartido; al importar pagos queda marcado como posible duplicado. Si solo coinciden el monto, la fecha y el chofer, avisa sin frenarte.',

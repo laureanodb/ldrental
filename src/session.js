@@ -60,6 +60,7 @@ export async function logout() {
 }
 const PRIORITY_COLS = ['cars', 'drivers', 'payments'];
 let vigilandoVuelta = false;
+let sesionCarga = 0;
 let todoCargado = false; // se leyeron todas las tablas: recién ahí se puede hacer la revisión del día
 // "Reintentar" del aviso de rol sin verificar. Si ahora se pudo leer, hace también lo que al abrir se salteó por no saber
 // el rol. `solo`: lo pidió la app (al volver internet), sin avisar si vuelve a fallar.
@@ -81,7 +82,10 @@ async function volverALeerPerfil(solo) {
   if (todoCargado) programarRevisionDiaria(render);
 }
 export async function start() {
+  const sesion = ++sesionCarga;
   S.ready = false; todoCargado = false;
+  // Inicio espera todas las tablas: la copia local y la carga parcial pueden mostrar otros números.
+  S.inicioCargando = true;
   S.profile = null; S.profilesEnabled = false; S.perfilEstado = 'cargando'; // nunca el rol de quien entró antes
   render();
   const cache = await readCachedCollections(COLS);
@@ -90,13 +94,15 @@ export async function start() {
   if (PRIORITY_COLS.every(c => S[c].length)) S.ready = true;
   render();
   await flushQueue();
+  // Todas las tablas se piden juntas, así Inicio no espera dos veces.
+  const restoCarga = Promise.all(COLS.filter(c => !PRIORITY_COLS.includes(c)).map(load));
   const [, ...cargadas] = await Promise.all([loadOwnProfile().then(render), ...PRIORITY_COLS.map(load)]);
   S.ready = true; render();
   aplicarRutaInicial();
   checkChangelog();
   ejecutarAtajo();
   iniciarAlertasSupervisor();
-  cargarSettingsServidor().then(changed => { if (changed) render(); verificarCierreForzado(); });
+  const ajustesCarga = cargarSettingsServidor().then(changed => { if (changed) render(); verificarCierreForzado(); });
   cargarSensibles().then(hay => { if (hay) render(); });
   cargarCajaChica().then(() => render()).catch(() => {}); // Inicio puede mostrar la caja
   // Una vez por mes, probar sola la última copia automática (cuando ya cargó todo).
@@ -119,8 +125,9 @@ export async function start() {
   }
   cargarDolar().then(() => render());
   cargarSerieDolar().then(cambio => { if (cambio) render(); }); // por detrás: la app no la espera
-  const resto = COLS.filter(c => !PRIORITY_COLS.includes(c));
-  Promise.all(resto.map(load)).then(r => {
+  Promise.all([restoCarga, ajustesCarga]).then(([r]) => {
+    if (sesion !== sesionCarga) return;
+    S.inicioCargando = false;
     render();
     // La revisión del día va al final, con todo cargado: si una tabla no se pudo leer, saldrían avisos falsos.
     const completo = todoCargado = cargadas.concat(r).every(Boolean);
@@ -168,6 +175,8 @@ function vigilarVuelta() {
   });
 }
 export function stop() {
+  sesionCarga++;
+  S.inicioCargando = false;
   if (S.chan) { try { sb.removeChannel(S.chan); } catch (e) {} S.chan = null; }
   detenerAlertasSupervisor(); cancelarRevisionDiaria();
   COLS.forEach(c => S[c] = []); S.pendientes = { gastos: [], mantenimientos: [] }; S.ready = false; S.profile = null; S.profilesEnabled = false; S.perfilEstado = 'cargando'; todoCargado = false;

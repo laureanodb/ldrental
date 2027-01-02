@@ -1,7 +1,10 @@
 import './styles.css';
+import { puedeAbrirApp, avisarActualizacionPendiente } from './actualizar-inicio.js';
 import { instalarCamposFecha } from './campos-fecha.js';
 
 instalarCamposFecha();
+
+let recargando = false;
 
 /* Actualizaciones: cuando el service worker nuevo toma el control, se recarga la
    página para no quedarse con la versión vieja guardada en el celular. Si la
@@ -10,11 +13,11 @@ if ('serviceWorker' in navigator) {
   if (navigator.serviceWorker.controller) {
     let hecho = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hecho) return;
+      if (hecho || recargando) return;
       hecho = true;
       const a = document.activeElement;
       const ocupado = document.querySelector('#modal.open') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value);
-      if (!ocupado) { location.reload(); return; }
+      if (!ocupado) { recargando = true; location.reload(); return; }
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = 'Hay una versión nueva: tocá para actualizar';
@@ -43,5 +46,11 @@ if (portalMatch) {
   // Página pública de la empresa: en www.ldrental.com.ar o con #/empresa en cualquier dirección.
   import('./empresa.js').then(m => m.initEmpresa());
 } else {
-  import('./app.js');
+  const recargar = () => {
+    if (recargando) return;
+    recargando = true;
+    location.reload();
+  };
+  puedeAbrirApp({ recargar, avisar: avisarActualizacionPendiente })
+    .then(abrir => { if (abrir) import('./app.js'); }, () => import('./app.js'));
 }

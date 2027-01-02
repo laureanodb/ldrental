@@ -156,7 +156,9 @@ export function render() {
   if (!S.ready) { app.innerHTML = '<div class="loading">Cargando tu flota…</div>'; return; }
   if (ui.tab === 'cobros' && !puedeVer('cobros')) ui.tab = 'panel';
   const aj = capturarAjustes();
-  const v = { panel: viewPanel, autos: viewAutos, choferes: viewChoferes, cobros: viewCobros, venc: viewVenc, mas: viewMas }[ui.tab]();
+  const v = ui.tab === 'panel' && S.inicioCargando
+    ? '<h1>Inicio</h1><div class="loading" role="status" id="inicio_cargando">Cargando los datos de Inicio…</div>'
+    : { panel: viewPanel, autos: viewAutos, choferes: viewChoferes, cobros: viewCobros, venc: viewVenc, mas: viewMas }[ui.tab]();
   app.innerHTML = practicaBar() + offlineBar() + rolBar() + consultaBar() + topBar() + v;
   renderList();
   restaurarAjustes(aj);
